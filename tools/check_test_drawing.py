@@ -122,7 +122,7 @@ class TestDrawingTests(unittest.TestCase):
         for token in ('id="tabTest"','makeTestDrawing','showTestGuide',"api('test_drawing'"):self.assertIn(token,text)
         app_text=(Path(__file__).resolve().parents[1]/'app'/'telecom_core_app.pyw').read_text(encoding='utf-8')
         self.assertIn("'test_drawing':self.work_view_test_drawing",app_text)
-        print('PASS page has the 테스트 도면 tab and the program serves it')
+        print('PASS page has the test drawing tab and the program serves it')
 
 
 if __name__=='__main__':
