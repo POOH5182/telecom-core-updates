@@ -1,5 +1,20 @@
 # Telecom Core updater project
 
+- V232 / 261203.06v (user: EXE가 같이 뜸, HTML에서 도면 고르기): cause = cloud
+  CloudController opened 「내 도면」 (Toplevel) at 200 ms, so work_view_hide_app
+  kept Tk visible. App._work_view_html_start (AUTO_HTML and start enabled) is
+  set first in __init__; then CloudController.projects_id=None (no dialog;
+  finish_close skips None timers) and local StartupProjectDialog is skipped.
+  auto_open_work_view always starts the server and hides Tk. Server route
+  'page' = work_view_page: work view, or planning/drawing_picker.py page when
+  work_view_picker_reason() (cloud without current / 임시도면 / scene
+  ValueError). GET /?t=..&pick=1 -> 'picker' route. POST drawings
+  {refresh} (cloud: CloudController.web_drawings, catalog fetched via jobs,
+  cached 30 s; local: data/telecom_core.sqlite3 + data/projects/*.sqlite3 +
+  open store, id = resolved path), open_drawing {id} (cloud web_open ->
+  open_drawing; local switch_project via after), new_drawing {name}. Page
+  polls drawings until current matches, then reloads /. Work page tab
+  #tabPick. Copy/rename/delete/import still in Tk. check_drawing_picker.py.
 - V231 / 261203.05v (user: 케이블에서 코어를 클릭하면 경로가 나와야 하는데 안
   나옴): not a regression - the HTML cable panel never traced; row click only
   opened the edit box (path only from the 코어 추적 tab). Now in LIVE the row

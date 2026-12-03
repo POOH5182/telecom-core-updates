@@ -740,7 +740,7 @@ footer .r{margin-left:auto}
 <div class="app" id="app">
   <div class="mode-strip" id="strip"></div>
   <header class="top">
-    <nav class="apptabs" id="appTabs" style="display:none"><button class="apptab on" id="tabWork" title="지금 보고 있는 HTML 작업도면">▦ 작업도면 <small>HTML</small></button><button class="apptab" id="tabApp" title="기존 프로그램 화면(전체 기능)을 앞으로 가져옵니다">▭ 기존 프로그램</button><button class="apptab test" id="tabTest" title="여러 경우가 담긴 연습용 도면을 새로 만들어 엽니다 (지금 도면은 그대로)">🧪 테스트 도면</button><span class="hint">전체 기능이 필요하면 「기존 프로그램」 탭 · 기존 창은 닫아도 숨겨지기만 해요</span><button class="apptab quit" id="tabQuit" title="저장하고 프로그램을 끝냅니다 (기존 프로그램 포함)">⏻ 프로그램 종료</button></nav>
+    <nav class="apptabs" id="appTabs" style="display:none"><button class="apptab on" id="tabWork" title="지금 보고 있는 HTML 작업도면">▦ 작업도면 <small>HTML</small></button><button class="apptab" id="tabPick" title="내 도면 목록에서 다른 도면을 고릅니다">📂 도면 목록</button><button class="apptab" id="tabApp" title="기존 프로그램 화면(전체 기능)을 앞으로 가져옵니다">▭ 기존 프로그램</button><button class="apptab test" id="tabTest" title="여러 경우가 담긴 연습용 도면을 새로 만들어 엽니다 (지금 도면은 그대로)">🧪 테스트 도면</button><span class="hint">전체 기능이 필요하면 「기존 프로그램」 탭 · 기존 창은 닫아도 숨겨지기만 해요</span><button class="apptab quit" id="tabQuit" title="저장하고 프로그램을 끝냅니다 (기존 프로그램 포함)">⏻ 프로그램 종료</button></nav>
     <div class="brand">
       <svg width="30" height="30" viewBox="0 0 30 30" fill="none" stroke="#9cc0ff" stroke-width="1.8"><circle cx="7" cy="7" r="4"/><circle cx="23" cy="7" r="4"/><circle cx="7" cy="23" r="4"/><circle cx="23" cy="23" r="4"/><path d="M11 7h8M7 11v8M23 11v8M11 23h8"/></svg>
       <div><b>작업도면 · 전·중·후</b><small id="ver"></small></div>
@@ -1781,7 +1781,7 @@ async function quitProgram(){
   try{const r=await api('quit',{});if(!r.ok){toast(r.error||'종료하지 못했어요');return}}catch(e){toast('프로그램과 연결이 끊겼어요');return}
   document.body.innerHTML='<div style="display:grid;place-items:center;height:100vh;font-size:15px;color:#334155;text-align:center;line-height:1.7"><div><b style="font-size:18px">프로그램을 종료하고 있어요</b><br>서버 저장이 끝나면 닫혀요. 이 탭은 닫아도 돼요.<br><small style="color:#64748b">저장이 오래 걸리면 기존 프로그램 창이 나타나 진행 상황을 보여 줘요.</small></div></div>';
 }
-if(LIVE){$('reload').onclick=reload;$('appTabs').style.display='';$('showApp').onclick=$('tabApp').onclick=async()=>{try{const r=await api('show_app',{});toast(r.ok?'기존 프로그램 화면을 열었어요 · 이 탭으로 돌아오면 새로 불러와요':(r.error||'열지 못했어요'))}catch(e){toast('프로그램과 연결이 끊겼어요')}};$('tabQuit').onclick=quitProgram;$('tabTest').onclick=makeTestDrawing;showTestGuide()}
+if(LIVE){$('reload').onclick=reload;$('appTabs').style.display='';$('showApp').onclick=$('tabApp').onclick=async()=>{try{const r=await api('show_app',{});toast(r.ok?'기존 프로그램 화면을 열었어요 · 이 탭으로 돌아오면 새로 불러와요':(r.error||'열지 못했어요'))}catch(e){toast('프로그램과 연결이 끊겼어요')}};$('tabQuit').onclick=quitProgram;$('tabPick').onclick=()=>{location.href='/?t='+encodeURIComponent(M.token)+'&pick=1'};$('tabTest').onclick=makeTestDrawing;showTestGuide()}
 window.addEventListener('focus',()=>{if(LIVE&&!busy&&editN==null&&!newCable&&!document.querySelector('.infoform[open] input:focus'))reload(true)});
 
 /* copy for Excel */

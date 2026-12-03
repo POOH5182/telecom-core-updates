@@ -54,6 +54,8 @@ class WorkViewServer:
                 if parsed.path=='/':
                     token=(_wv_parse_qs(parsed.query).get('t') or [''])[0]
                     if not _wv_secrets.compare_digest(token,server.token):return self.send_text(403,'<!doctype html><meta charset="utf-8">프로그램의 「작업도면 전·중·후」 버튼으로 다시 여세요.','text/html; charset=utf-8')
+                    # V232: /?t=..&pick=1 -> 도면 고르기 page (when the program offers it).
+                    if (_wv_parse_qs(parsed.query).get('pick') or [''])[0]=='1' and 'picker' in server.routes:return self.answer('picker',None,html=True)
                     return self.answer('page',None,html=True)
                 if parsed.path in ('/api/scene','/api/status') and parsed.path.rsplit('/',1)[-1] in server.routes:
                     if not self.header_token():return self.send_json(403,{'ok':False,'error':'다시 열어 주세요.'})
@@ -63,7 +65,7 @@ class WorkViewServer:
             def do_POST(self):
                 if not self.allowed_host() or not self.header_token():return self.send_json(403,{'ok':False,'error':'다시 열어 주세요.'})
                 name=_wv_urlparse(self.path).path.rsplit('/',1)[-1]
-                if not self.path.startswith('/api/') or name in ('page','scene','status') or name not in server.routes:return self.send_json(404,{'ok':False,'error':'없는 기능입니다.'})
+                if not self.path.startswith('/api/') or name in ('page','scene','status','picker') or name not in server.routes:return self.send_json(404,{'ok':False,'error':'없는 기능입니다.'})
                 try:size=int(self.headers.get('Content-Length') or 0)
                 except ValueError:size=-1
                 if size<0 or size>WORK_SERVER_MAX_BODY:return self.send_json(413,{'ok':False,'error':'요청이 너무 큽니다.'})

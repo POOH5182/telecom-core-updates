@@ -544,7 +544,12 @@ class CloudController:
         self.status=tk.StringVar(value='내 도면을 불러오고 있습니다…')
         self.status_label=tk.Label(self.bar,textvariable=self.status,bg='#eaf0f8',fg='#155e42')
         self.status_label.pack(side='right',padx=10)
-        self.projects_id = self.app.after(200,self.projects)
+        # V232: when the program starts with the HTML screen, drawings are picked in
+        # the page (도면 고르기), so the 「내 도면」 window does not pop up.
+        self.projects_id = None if getattr(app,'_work_view_html_start',False) else self.app.after(200,self.projects)
+        self.web_catalog = None
+        self.web_catalog_at = 0
+        self.web_catalog_error = ''
         self.tick_id = self.app.after(2000,self.tick)
 
     def persist(self):
@@ -1131,6 +1136,76 @@ class CloudController:
         if messagebox.askyesno('기존 도면 가져오기','이 PC에서 마지막으로 사용한 도면을 현재 Google 계정에 복사하고 동기화할까요?\n\n'+str(source),parent=self.dialog or self.app):
             self.import_external(source,legacy=True)
 
+    def web_drawings(self, refresh=False):
+        """V232: 도면 고르기 page. Local docs at once; the server list is fetched in
+        the background (same catalog/reconcile as the 「내 도면」 window)."""
+        def loaded(catalog):
+            try:
+                self.web_catalog = self.reconcile_catalog(catalog)
+                self.web_catalog_error = ''
+            except Exception as error:
+                self.web_catalog_error = cloud_error_text(error)
+            self.web_catalog_at = time.monotonic()
+        def failed(error):
+            self.web_catalog_error = cloud_error_text(error)
+            self.web_catalog_at = time.monotonic()
+        stale = refresh or self.web_catalog is None or time.monotonic()-self.web_catalog_at > 30
+        loading = False
+        if stale and not self.access_lost:
+            loading = bool(self.jobs.run(lambda:self.session.call('catalog'),loaded,failed)) or self.jobs.busy
+        rows = {}
+        for row in (self.web_catalog or []):
+            if row['id'] in self.index.get('deleted',{}):
+                continue
+            rows[row['id']] = {'id':row['id'],'name':row.get('name',''),'revision':row.get('revision',''),
+                               'updated':str(row.get('updated_at') or '')[:16].replace('T',' '),'local':False}
+        for key,entry in self.index['docs'].items():
+            if key not in rows and key not in self.index.get('deleted',{}):
+                rows[key] = {'id':key,'name':entry['name'],'revision':entry.get('base_revision',0),'updated':'','local':True}
+        ordered = sorted(rows.values(), key=lambda r:r['updated'], reverse=True)
+        ordered.sort(key=lambda r:(r['id']!=self.current, r['id']!=self.index.get('current')))
+        return {'rows':ordered,'current':self.current,'last':self.index.get('current'),
+                'current_name':self.entry()['name'] if self.current else '',
+                'loading':loading and self.web_catalog is None,'busy':bool(self.jobs.busy),'switching':bool(self.switching),
+                'error':self.web_catalog_error,'email':self.session.profile.get('email','')}
+
+    def web_open(self, drawing_id):
+        """V232: open a drawing from the HTML list (same steps as the 「열기」 button)."""
+        try:
+            drawing_id = str(uuid.UUID(str(drawing_id)))
+        except ValueError:
+            raise ValueError('도면을 다시 골라 주세요.')
+        if drawing_id in self.index.get('deleted',{}):
+            raise ValueError('삭제된 도면입니다.')
+        if self.jobs.busy:
+            raise ValueError('서버와 연결 중입니다. 잠시 후 다시 누르세요.')
+        known = {r['id'] for r in (self.web_catalog or [])} | set(self.index['docs'])
+        if drawing_id not in known:
+            raise ValueError('목록에 없는 도면입니다. 새로고침 후 다시 누르세요.')
+        if drawing_id == self.current:
+            return drawing_id
+        self.open_drawing({'id':drawing_id})
+        return drawing_id
+
+    def web_new(self, name):
+        """V232: 새 도면 from the HTML list (same as the 「새 도면」 button, name typed in the page)."""
+        name = str(name or '').strip()[:120]
+        if not name:
+            raise ValueError('새 도면 이름을 입력하세요.')
+        if self.jobs.busy:
+            raise ValueError('서버와 연결 중입니다. 잠시 후 다시 누르세요.')
+        drawing_id = str(uuid.uuid4())
+        def create():
+            entry = {'name':name,'stem':uuid.UUID(drawing_id).hex,'base_revision':0}
+            self.ns['Store'](self.working(entry)).close()
+            self.index['docs'][drawing_id] = entry
+            self.activate(drawing_id)
+            if self.dialog and self.dialog.winfo_exists():
+                self.dialog.destroy()
+            self.sync_now()
+        self.ensure_saved(create)
+        return drawing_id
+
     def projects(self):
         if self.dialog and self.dialog.winfo_exists():
             self.dialog.lift()
@@ -1282,8 +1357,9 @@ class CloudController:
         self.closing=True
         self.jobs.stop()
         for timer in (self.projects_id,self.tick_id):
+            if not timer:continue
             try:self.app.after_cancel(timer)
-            except tk.TclError:pass
+            except (tk.TclError,ValueError):pass
         if self.logout_requested:
             (self.root_home/'cloud_login.bin').unlink(missing_ok=True)
         self.app.on_close()
