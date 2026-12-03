@@ -81,11 +81,12 @@ def ui_checks():
         try:
             login.update()
             assert login.web is not None and len(opened) == 1, opened
-            # V227: only the HTML login page is on screen; the window waits in the taskbar.
+            # V228: only the HTML login page is on screen; the window is hidden.
             wait = time.time() + 1.0
             while time.time() < wait:
                 login.update(); time.sleep(.02)
-            assert login.state() == 'iconic', login.state()
+            assert login.state() == 'withdrawn', login.state()
+            assert json.loads((Path(temp) / 'data' / 'work_view_open.json').read_text(encoding='utf-8'))['url'] == opened[0]
             url = opened[0]; token = url.split('t=', 1)[1]; base = url.split('/?', 1)[0]
             calls = []
             login.login = lambda: calls.append('login')
@@ -133,7 +134,7 @@ def ui_checks():
                 login.close()
             except Exception:
                 pass
-    print('PASS Windows login window serves the HTML login page, waits in the taskbar, runs its own login/check, keeps status after approval')
+    print('PASS Windows login window serves the HTML login page, stays hidden, runs its own login/check, keeps status after approval')
 
 
 if __name__ == '__main__':

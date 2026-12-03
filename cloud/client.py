@@ -299,8 +299,8 @@ class CloudLogin(tk.Tk):
             except Exception:
                 self.stop_web()
             else:
-                # V227: only the HTML login page is on screen; this window waits in
-                # the taskbar (the page's 「로그인 창 보기」 brings it back).
+                # V228: only the HTML login page is on screen; this window is hidden
+                # (not even in the taskbar). The page's 「로그인 창 보기」 brings it back.
                 self.after(300, self.hide_for_web)
 
     def start_web(self, namespace):
@@ -317,6 +317,14 @@ class CloudLogin(tk.Tk):
         state['_server'] = self.web
         self.web_pump_id = self.after(60, self.web_pump)
         webbrowser.open(self.web.url())
+        # V228: starting the program again while this hidden window waits opens
+        # this page again (the program's work_view_open_record format).
+        try:
+            record = self.home / 'data' / 'work_view_open.json'
+            record.parent.mkdir(parents=True, exist_ok=True)
+            record.write_text(json.dumps({'url': self.web.url(), 'pid': os.getpid()}), encoding='utf-8')
+        except OSError:
+            pass
 
     def web_pump(self):
         self.web_pump_id = None
@@ -350,7 +358,7 @@ class CloudLogin(tk.Tk):
     def hide_for_web(self):
         try:
             if self.web is not None and not self.web.closed:
-                self.iconify()
+                self.withdraw()
         except tk.TclError:
             pass
 

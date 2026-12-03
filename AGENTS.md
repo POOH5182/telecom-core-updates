@@ -10,6 +10,21 @@
   (launcher is not updated by the ZIP). RELEASE_NOTES heading: "## <label> (V<N>)".
   Before bumping, look at RELEASE_NOTES to find today's last NN.
 
+- V228 / 261203.02v (user: EXE 창이 뜨지 않게, 필요할 때 탭으로): hide =
+  withdraw (not iconify), both App (work_view_hide_app) and CloudLogin
+  (hide_for_web). App._work_view_main=True after auto-open; WM_DELETE_WINDOW ->
+  on_window_close: while main+server alive it only hides again; real quit =
+  page 「프로그램 종료」 (#tabQuit -> api quit -> work_view_quit -> after(80)
+  on_close, after(4000) shows the window if still alive) or file menu
+  「프로그램 종료 (HTML 화면 포함)」 (file menu now has a separator: skip
+  separators when reading labels). Server pump every 10th tick calls
+  work_view_watch_hidden: a NEW Toplevel child while hidden -> show window.
+  Page address record: work_view_open_file() = (_CLOUD_ROOT_HOME or
+  app_dir())/data/work_view_open.json {url,pid}, written by auto-open and by
+  CloudLogin.start_web, cleared at App start (AUTO_HTML) and on_close.
+  run_desktop: telecom_app.lock busy -> work_view_reopen_running() opens that
+  URL + mark_launch_ready() instead of the 이미 실행 중 error.
+
 - V227 / 261203.01v (user: 열면 HTML만, 원래 프로그램은 탭으로): after
   auto_open_work_view succeeds, App.work_view_hide_app() ICONIFIES the Tk
   window (taskbar, so it can still be closed; never withdraw) unless a child

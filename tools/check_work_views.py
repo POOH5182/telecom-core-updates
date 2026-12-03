@@ -661,9 +661,10 @@ def windows_ui():
             assert box['edit']['ok'],box['edit']
             assert s.core(k,1)['core_id']=='WV-9' and s.core(k,1)['detail']=='웹'
             assert box['edit']['scene']['cores'][k][0]['b']=='WV-9'
-            labels_menu=[app.file_menu.entrycget(i,'label') for i in range(app.file_menu.index('end')+1)]
+            labels_menu=[app.file_menu.entrycget(i,'label') for i in range(app.file_menu.index('end')+1) if app.file_menu.type(i)!='separator']
             assert '작업도면 전·중·후 (HTML)' in labels_menu,labels_menu
             assert '시작할 때 HTML 작업도면 열기' in labels_menu,labels_menu
+            assert '프로그램 종료 (HTML 화면 포함)' in labels_menu,labels_menu
             assert code['AUTO_HTML_ON_START'] is False,'checks never auto-open the browser'
             assert app.work_view_start_enabled() is True
             app.set_work_view_start(False);assert app.work_view_start_enabled() is False and app.work_view_start_var.get() is False
@@ -671,24 +672,41 @@ def windows_ui():
             with patch.object(code['webbrowser'],'open',lambda url:opened.append(url)):
                 again=app.auto_open_work_view();assert again==url,(again,url)
                 assert app.auto_open_work_view() is None,'auto open runs once'
-            # V227: at start only the HTML page is on screen; this window waits in the
-            # taskbar and the page's 「기존 프로그램」 tab brings it back.
+            # V227/V228: at start only the HTML page is on screen; this window is hidden
+            # (not in the taskbar) and the page's 「기존 프로그램」 tab brings it back.
             app.update()
-            assert app.state()=='iconic' and app._work_view_hidden is True,app.state()
+            assert app.state()=='withdrawn' and app._work_view_hidden is True and app._work_view_main,app.state()
             assert 'id="appTabs"' in box['page'] and 'id="tabApp"' in box['page'] and "$('tabApp').onclick" in box['page']
+            assert 'id="tabQuit"' in box['page'] and 'quitProgram' in box['page']
+            record=json.loads(code['work_view_open_file']().read_text(encoding='utf-8'))
+            assert record['url']==url,'running program leaves its page address'
             assert app.work_view_show_app()=={'ok':True}
             app.update();assert app.state()=='normal' and app._work_view_hidden is False,app.state()
+            app.on_window_close();app.update()
+            assert app.state()=='withdrawn' and app.winfo_exists(),'closing the old window only hides it'
+            app.work_view_show_app();app.update()
             dialog=code['tk'].Toplevel(app);app.update()
             assert app.work_view_hide_app() is False and app.state()=='normal','a window with an open dialog stays on screen'
             dialog.destroy();app.update()
-            assert app.work_view_hide_app() is True;app.update();assert app.state()=='iconic'
-            app.work_view_show_app();app.update()
+            assert app.work_view_hide_app() is True;app.update();assert app.state()=='withdrawn'
+            assert app.work_view_watch_hidden() is False
+            late=code['tk'].Toplevel(app)
+            assert app.work_view_watch_hidden() is True and app._work_view_hidden is False,'a new dialog brings the window back'
+            late.destroy();app.update()
+            with patch.object(code['webbrowser'],'open',lambda u:opened.append(('again',u))):
+                assert code['work_view_reopen_running']() is True and opened[-1]==('again',url)
+            quits=[]
+            with patch.object(app,'on_close',lambda:quits.append(1)):
+                assert app.work_view_quit({})=={'ok':True}
+                deadline=time.time()+2
+                while not quits and time.time()<deadline:app.update();time.sleep(.02)
+            assert quits==[1],'page quit closes the program'
             assert app.work_view_switch({'kind':'before'})['started'] is False,'already open'
             assert any(r['id']=='work_view' for r in app.drawing_tool_catalog())
             assert not errors,errors
         finally:app.on_close()
     faulthandler.cancel_dump_traceback_later()
-    print('PASS Windows work drawing button opens the live page, HTML edits change the open drawing, start-up option works, start hides the old window behind the program tab')
+    print('PASS Windows work drawing button opens the live page, HTML edits change the open drawing, start-up option works, start hides the old window behind the program tab, close hides, page quit and reopen')
 
 
 if __name__=='__main__':
