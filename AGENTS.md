@@ -1,5 +1,18 @@
 # Telecom Core updater project
 
+- V231 / 261203.05v (user: 케이블에서 코어를 클릭하면 경로가 나와야 하는데 안
+  나옴): not a regression - the HTML cable panel never traced; row click only
+  opened the edit box (path only from the 코어 추적 tab). Now in LIVE the row
+  click ALSO calls traceRow(c,n) -> api('trace') (existing work_view_trace):
+  id = idOf(r) per view; in 작업중 (no stage) r.a with view 'during', else r.b
+  with view 'before'. Result kept in rowTrace (seq guarded), sets
+  traceSet/traceResult -> purple glow (now 22px, .6) and a 「코어 경로」 box in
+  #rowTraceSlot (refreshRowTrace updates ONLY that slot so a half-typed edit
+  box is never re-rendered). Steps data-rtc jump to the cable. Cleared by
+  경로 끄기, Esc, setView to another view, trace tab 지우기/runTrace. Check:
+  tools/check_work_view_row_trace.py (browser part via node playwright, skips
+  if missing).
+
 - V230 / 261203.04v (user: 함체 등 고급스럽게; picked 「C 굵은 링 배지형」,
   then "RN·가입자 음영 빼고 함체처럼 깔끔하게"): look-only change in
   planning/work_views.py. Nodes: white halo r+7 + soft shadow, status ring
