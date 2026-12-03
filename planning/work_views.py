@@ -1056,13 +1056,12 @@ function draw(){
       el('polygon',{points:n.poly,fill:'#0e1a2f','fill-opacity':.16,transform:'translate(0 4)'},g);
       el('polygon',{points:n.poly,fill:'#fff',stroke:'#fff','stroke-width':14,'stroke-linejoin':'round'},g);
       el('polygon',{points:n.poly,fill:v.fill,stroke:v.outline,'stroke-width':4.5,'stroke-linejoin':'round','stroke-dasharray':rem},g);
-      el('polygon',{points:n.poly,fill:'url(#nodeGloss)'},g);
     }else{
       const r=n.type==='sub'?27:28,ring=v.shape==='circle_x'?7:5;
       el('circle',{cx:x,cy:y+3,r:r+7,fill:'#0e1a2f','fill-opacity':.14},g);
       el('circle',{cx:x,cy:y,r:r+7,fill:'#fff'},g);
       el('circle',{cx:x,cy:y,r,fill:v.fill,stroke:v.outline,'stroke-width':ring,'stroke-dasharray':rem},g);
-      el('circle',{cx:x,cy:y,r:r-ring/2,fill:'url(#nodeGloss)'},g)}
+      if(v.shape==='circle_x')el('circle',{cx:x,cy:y,r:r-ring/2,fill:'url(#nodeGloss)'},g)}
     if(v.shape==='circle_x')el('path',{d:`M ${x-11} ${y-11} L ${x+11} ${y+11} M ${x-11} ${y+11} L ${x+11} ${y-11}`,fill:'none',stroke:v.outline,'stroke-width':4.5,'stroke-linecap':'round'},g);
     if(v.symbol_font){const t=el('text',{x,y,'dominant-baseline':'central','text-anchor':'middle','font-family':'Arial','font-size':v.symbol_font,'font-weight':'bold',fill:v.text_fill},g);t.textContent=v.text}
     else if(v.text){const t=el('text',{x,y:y+6,'text-anchor':'middle','font-size':17,'font-weight':'bold',fill:v.text_fill,'font-family':'var(--font)'},g);t.textContent=v.text}
