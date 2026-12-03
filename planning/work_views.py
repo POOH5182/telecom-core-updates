@@ -675,6 +675,9 @@ tbody tr.editing td{background:#e8f0ff}
 .apptab small{font-weight:500;font-size:10.5px;color:#8ea3c4}
 .apptab.quit{margin-left:10px;align-self:center;border:1px solid #5b2a2a;border-radius:6px;padding:4px 12px;margin-bottom:5px;color:#fecaca}
 .apptab.quit:hover{background:#7f1d1d;color:#fff}
+.apptab.test{align-self:center;border:1px solid #2f4a74;border-radius:6px;padding:4px 12px;margin:0 0 5px 10px;color:#c7d7f2}
+.apptab.test:hover{background:#16243d;color:#fff}
+.help ol{margin:4px 0 10px 18px;padding:0;font-size:12.5px;line-height:1.55}.help ol b{color:#0f172a}.help .sub{font-size:12px;color:#64748b;margin:0 0 8px}
 .apptabs .hint{margin-left:auto;align-self:center;font-size:11px;color:#7d90b0;padding-bottom:4px}
 .btn-top.kind{background:#1e3a8a;border-color:#3b5bb5}
 .chip kbd,.help kbd{font-family:var(--mono);font-size:10px;border:1px solid #cbd5e1;border-bottom-width:2px;border-radius:4px;padding:0 4px;margin-left:5px;color:var(--ink-3);background:#f8fafc}
@@ -731,7 +734,7 @@ footer .r{margin-left:auto}
 <div class="app" id="app">
   <div class="mode-strip" id="strip"></div>
   <header class="top">
-    <nav class="apptabs" id="appTabs" style="display:none"><button class="apptab on" id="tabWork" title="지금 보고 있는 HTML 작업도면">▦ 작업도면 <small>HTML</small></button><button class="apptab" id="tabApp" title="기존 프로그램 화면(전체 기능)을 앞으로 가져옵니다">▭ 기존 프로그램</button><span class="hint">전체 기능이 필요하면 「기존 프로그램」 탭 · 기존 창은 닫아도 숨겨지기만 해요</span><button class="apptab quit" id="tabQuit" title="저장하고 프로그램을 끝냅니다 (기존 프로그램 포함)">⏻ 프로그램 종료</button></nav>
+    <nav class="apptabs" id="appTabs" style="display:none"><button class="apptab on" id="tabWork" title="지금 보고 있는 HTML 작업도면">▦ 작업도면 <small>HTML</small></button><button class="apptab" id="tabApp" title="기존 프로그램 화면(전체 기능)을 앞으로 가져옵니다">▭ 기존 프로그램</button><button class="apptab test" id="tabTest" title="여러 경우가 담긴 연습용 도면을 새로 만들어 엽니다 (지금 도면은 그대로)">🧪 테스트 도면</button><span class="hint">전체 기능이 필요하면 「기존 프로그램」 탭 · 기존 창은 닫아도 숨겨지기만 해요</span><button class="apptab quit" id="tabQuit" title="저장하고 프로그램을 끝냅니다 (기존 프로그램 포함)">⏻ 프로그램 종료</button></nav>
     <div class="brand">
       <svg width="30" height="30" viewBox="0 0 30 30" fill="none" stroke="#9cc0ff" stroke-width="1.8"><circle cx="7" cy="7" r="4"/><circle cx="23" cy="7" r="4"/><circle cx="7" cy="23" r="4"/><circle cx="23" cy="23" r="4"/><path d="M11 7h8M7 11v8M23 11v8M11 23h8"/></svg>
       <div><b>작업도면 · 전·중·후</b><small id="ver"></small></div>
@@ -1698,12 +1701,27 @@ async function api(name,body){
 function applyScene(scene){if(scene)setData(scene)}
 function renderAll(){runSearch();renderHeader();renderDash();renderLegend();draw();renderSide();renderFoot();renderTools();renderPhaseBar()}
 async function reload(quiet){if(!LIVE||busy||movesPending)return;try{const res=await api('scene');if(res.ok){applyScene(res.value);renderAll();if(quiet!==true)toast('프로그램 도면을 다시 불러왔어요')}else if(quiet!==true)toast(res.error||'불러오지 못했어요')}catch(e){if(quiet!==true)toast('프로그램과 연결이 끊겼어요')}}
+/* V229 테스트 도면: a NEW practice drawing with many cases; the open drawing stays. */
+function showTestGuide(){let g=null;try{g=JSON.parse(localStorage.getItem('workview.testguide')||'null');localStorage.removeItem('workview.testguide')}catch(e){}
+  if(!g||!g.name)return;const h=$('help');
+  h.innerHTML=`<div class="box" style="max-width:min(640px,94vw);max-height:86vh;overflow:auto"><h3>🧪 테스트 도면 · ${esc(g.name)}</h3><p class="sub">순서대로 해 보세요. 지금 도면(현장반영)만 만들어져 있고, 작업중·작업후는 1차작업을 할 때 자동으로 생겨요.</p><ol>${(g.steps||[]).map(s=>`<li><b>${esc(s[0])}</b> · ${esc(s[1])}</li>`).join('')}</ol><h3 style="font-size:13px">들어 있는 경우</h3><ol>${(g.cases||[]).map(s=>`<li><b>${esc(s[0])}</b> · ${esc(s[1])}</li>`).join('')}</ol><div style="text-align:right;margin-top:8px"><button class="mini" id="helpClose">닫기 (Esc)</button></div></div>`;
+  h.classList.add('open');$('helpClose').onclick=()=>toggleHelp(false)}
+async function makeTestDrawing(){
+  if(busy||movesPending){toast('저장 중이에요. 잠시 후 다시 누르세요.');return}
+  if(!window.confirm('연습용 테스트 도면을 새로 만들어 열까요?\n지금 도면은 저장되고 그대로 남아요 (도면 목록에서 다시 열 수 있어요).'))return;
+  let r;try{r=await api('test_drawing',{})}catch(e){toast('프로그램과 연결이 끊겼어요');return}
+  if(!r.ok){toast(r.error||'만들지 못했어요');return}
+  const g={name:r.name,cases:r.cases,steps:r.steps};try{localStorage.setItem('workview.testguide',JSON.stringify(g))}catch(e){}
+  toast('테스트 도면을 여는 중이에요 …');
+  for(let i=0;i<60;i++){await new Promise(ok=>setTimeout(ok,1000));
+    try{const s=await api('test_drawing',{check:g.name});if(s.ok&&s.open){location.reload();return}}catch(e){}}
+  toast('테스트 도면이 아직 열리지 않았어요 · 기존 프로그램 탭에서 확인하세요')}
 async function quitProgram(){
   if(!window.confirm('프로그램을 종료할까요?\n도면은 저장되고, 기존 프로그램도 함께 닫혀요.'))return;
   try{const r=await api('quit',{});if(!r.ok){toast(r.error||'종료하지 못했어요');return}}catch(e){toast('프로그램과 연결이 끊겼어요');return}
   document.body.innerHTML='<div style="display:grid;place-items:center;height:100vh;font-size:15px;color:#334155;text-align:center;line-height:1.7"><div><b style="font-size:18px">프로그램을 종료하고 있어요</b><br>서버 저장이 끝나면 닫혀요. 이 탭은 닫아도 돼요.<br><small style="color:#64748b">저장이 오래 걸리면 기존 프로그램 창이 나타나 진행 상황을 보여 줘요.</small></div></div>';
 }
-if(LIVE){$('reload').onclick=reload;$('appTabs').style.display='';$('showApp').onclick=$('tabApp').onclick=async()=>{try{const r=await api('show_app',{});toast(r.ok?'기존 프로그램 화면을 열었어요 · 이 탭으로 돌아오면 새로 불러와요':(r.error||'열지 못했어요'))}catch(e){toast('프로그램과 연결이 끊겼어요')}};$('tabQuit').onclick=quitProgram}
+if(LIVE){$('reload').onclick=reload;$('appTabs').style.display='';$('showApp').onclick=$('tabApp').onclick=async()=>{try{const r=await api('show_app',{});toast(r.ok?'기존 프로그램 화면을 열었어요 · 이 탭으로 돌아오면 새로 불러와요':(r.error||'열지 못했어요'))}catch(e){toast('프로그램과 연결이 끊겼어요')}};$('tabQuit').onclick=quitProgram;$('tabTest').onclick=makeTestDrawing;showTestGuide()}
 window.addEventListener('focus',()=>{if(LIVE&&!busy&&editN==null&&!newCable&&!document.querySelector('.infoform[open] input:focus'))reload(true)});
 
 /* copy for Excel */

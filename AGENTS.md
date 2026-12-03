@@ -1,5 +1,22 @@
 # Telecom Core updater project
 
+- V229 / 261203.03v (user: 테스트할 도면 하나 만들어 줘): planning/test_drawing.py
+  (bundled >=229 after login_view). build_test_drawing(Store, folder, name)
+  writes ONLY new files: folder/<name>.sqlite3 (= 현장반영 copy, active
+  before) + folder/scenarios/<name>/{gis,before}.sqlite3; refuses an existing
+  name. gis = system data written raw (_write_core + splices); before =
+  field_slot_copy(gis) then real Store edits (update_core/connect/disconnect in
+  field slot mode) so 시스템≠ tags come from the program's own compare. No
+  after.sqlite3: the first 작업중 edit makes it (work_view_ensure_after).
+  Case/step texts: TEST_DRAWING_CASES / TEST_DRAWING_STEPS (keep check counts in
+  sync). App.work_view_test_drawing (route 'test_drawing'): {check:name} ->
+  {open}; else saves, builds in app_dir()/data/test_drawings, local -> copies to
+  data/projects + app_dir()/scenarios/<name>; then after(50) switch_project
+  (cloud = import_external = new server drawing). Refuses while cloud
+  jobs.busy/switching. Page: #tabTest in #appTabs -> makeTestDrawing (confirm,
+  polls check, location.reload) and showTestGuide() from localStorage
+  workview.testguide in the #help overlay. check_test_drawing.py.
+
 - VERSION LABEL RULE (user, 2026-11-21; format changed 2026-11-22): the
   shown version is APP_VERSION_LABEL = "YYMMDD.NNv" (e.g. 261122.08v; before
   V226 it was "YY.MM.DD.NN") (KST date of the release + the number of

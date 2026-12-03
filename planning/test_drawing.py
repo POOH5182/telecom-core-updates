@@ -1,0 +1,180 @@
+"""V229: 테스트 도면 — one ready-made drawing with many cases to test in order.
+
+build_test_drawing(store_type, folder, name) writes a NEW drawing only:
+  folder/<name>.sqlite3                      (opened drawing = 현장반영)
+  folder/scenarios/<name>/gis.sqlite3        (임시도면 = 시스템 기준)
+  folder/scenarios/<name>/before.sqlite3     (전도면 = 현장반영)
+Nothing else is touched. 후도면 is made by the program on the first edit in
+작업중·작업후 (that is part of the test).
+
+Cases (see TEST_DRAWING_CASES): 신호 ON/OFF/확인필요/오류/예외, 빈 코어 신호,
+시스템과 내역 다름, 연결 다름, 연결됨·내역 다름, 현장 신규 케이블, 시스템에만
+있는 케이블, 임시코어, 오류코어(중복 ID), 절단(1차, K-002)·철거(2차, K-006) 케이블.
+"""
+
+TEST_DRAWING_PREFIX='테스트도면'
+
+# 회선 (core ID, 내역, 신호) for the main route 국사 MDF -> A -> B -> C -> E
+TEST_DRAWING_MAIN=(
+    ('T-101','서울-0101 OO은행 본점','on'),
+    ('T-102','서울-0102 OO증권','on'),
+    ('T-103','서울-0103 OO병원 1회선','on'),
+    ('T-104','서울-0104 OO병원 2회선','on'),
+    ('T-105','서울-0105 OO마트','on'),
+    ('T-106','서울-0106 해지예정 회선','off'),
+    ('T-107','서울-0107 확인 안 된 회선',''),
+    ('T-108','서울-0108 신호 오류 회선','error'),
+)
+# 회선 for the branch 국사 MDF -> A -> D -> F
+TEST_DRAWING_BRANCH=(
+    ('T-201','서울-0201 OO학교','on'),
+    ('T-202','서울-0202 OO아파트 관리실','on'),
+    ('T-203','서울-0203 CCTV 1','on'),
+    ('T-204','서울-0204 예외 회선(고객 자가망)','exception'),
+    ('T-205','서울-0205 OO상가','on'),
+    ('T-206','서울-0206 OO상가 예비','off'),
+)
+
+TEST_DRAWING_CASES=(
+    ('신호 ON·OFF·확인필요·오류·예외','K-001 1~8번(T-101~108), K-001 9~14번(T-201~206)'),
+    ('ID 없는 코어에 신호만 있음','K-001 20번 (ON, 코어ID 없음)'),
+    ('시스템과 내역 다름','함체A·함체B: K-002 2번 T-102 내역을 현장에서 다르게 적음'),
+    ('연결 다름','함체B·함체C: T-104가 시스템은 K-003 4번, 현장은 K-003 9번으로 지나감'),
+    ('연결됨·내역 다름','함체D: K-005 5번(T-205)이 K-006 7번(T-299)과 연결'),
+    ('현장 신규 케이블','함체C↔함체D K-현장1 (시스템에 없음)'),
+    ('시스템에만 있는 케이블','함체B↔함체D K-007 (현장에 없음)'),
+    ('임시코어','K-002 10번 → K-003 10번 → K-현장1 1번 (ID 없이 연결, ON)'),
+    ('오류코어 (중복 ID)','K-001 22번에 T-103 (같은 케이블 3번과 같은 ID)'),
+    ('절단 케이블 · 1차작업','K-002 함체A↔함체B'),
+    ('철거 케이블 · 2차작업','K-006 함체D↔함체F'),
+)
+
+
+# Short test order shown in the page right after the drawing opens.
+TEST_DRAWING_STEPS=(
+    ('작업전 보기 (키 1)','함체 위 빨간 이름표 「시스템≠」가 보이는지 · 오른쪽 「확인 필요」 목록 보기'),
+    ('함체B 누르기','K-002 4번 「연결 다름」 → 현장값으로 확정'),
+    ('함체A 누르기','K-002 2번 「내역 다름」 → 시스템값 또는 직접 입력'),
+    ('함체D 누르기','K-005 5번 ↔ K-006 7번 「연결됨·내역 다름」 → 경로 내역 맞추기'),
+    ('임시코어','K-002 10번 임시코어 → 실제 ID (예: T-110) 확정 → 경로 전체가 바뀌는지'),
+    ('오류코어','K-001 3번·22번 T-103 중복 → 22번 지우면 오류가 사라지는지'),
+    ('신호','K-001 1~8번 ON·OFF·확인필요·오류, 20번(ID 없음) ON → 신호 바꿔 보기'),
+    ('케이블 비교','K-현장1 「현장 신규」, K-007 「시스템에만 있음」이 보이는지'),
+    ('1차작업 (절단)','작업중에서 함체A↔함체B 신설 케이블 → T-101~108 옮기기 (번호 바꾸면 코어절체)'),
+    ('1차 후 · 점검','차수 단계 「1차 후」 → 「점검」에서 K-002 끊긴 코어가 0인지'),
+    ('2차작업 (철거)','함체D↔함체F 신설 → T-201~205 옮기기 → 「철거 (최종)」에서 K-006이 사라지는지'),
+)
+
+def test_drawing_name(now=None):
+    now=now or datetime.now()
+    return TEST_DRAWING_PREFIX+'_'+now.strftime('%y%m%d_%H%M%S')
+
+
+def _test_put(store,cable,number,core_id,detail,signal=''):
+    store._write_core(cable,number,[core_id,detail,'normal' if core_id else '','',signal])
+
+
+def _test_splice(store,node,a,b):
+    pair=sorted((tuple(a),tuple(b)))
+    store.conn.execute('INSERT INTO splices VALUES(?,?,?,?,?)',(node,*pair[0],*pair[1]))
+
+
+def _test_system_drawing(store_type,path):
+    """임시도면 (시스템에서 받은 선번)."""
+    s=store_type(path)
+    try:
+        s.conn.execute("INSERT OR REPLACE INTO meta VALUES('active_scenario','gis')")
+        s.conn.execute("INSERT OR REPLACE INTO meta VALUES('test_drawing','v229')")
+        node={}
+        for key,name,x,y in (('M','OO국사 MDF',120,320),('A','함체A',380,320),('B','함체B',640,320),('C','함체C',900,320),
+                             ('E','함체E (말단)',1160,320),('D','함체D',380,600),('F','함체F (말단)',640,600)):
+            node[key]=s.add_node(name,x,y)
+        for key in ('M','E','F'):s.set_node_terminal(node[key],True)
+        cable={}
+        for key,a,b,name,spec in (('K1','M','A','K-001','24C'),('K2','A','B','K-002','12C'),('K3','B','C','K-003','12C'),
+                                  ('K4','C','E','K-004','12C'),('K5','A','D','K-005','12C'),('K6','D','F','K-006','8C'),
+                                  ('K7','B','D','K-007','8C')):
+            cable[key]=s.add_cable(node[a],node[b],name,spec,'기설')
+        main=('K1','K2','K3','K4');joints=('A','B','C')
+        for n,(cid,detail,signal) in enumerate(TEST_DRAWING_MAIN,1):
+            for key in main:_test_put(s,cable[key],n,cid,detail,signal)
+            for i,joint in enumerate(joints):_test_splice(s,node[joint],(cable[main[i]],n),(cable[main[i+1]],n))
+        for n,(cid,detail,signal) in enumerate(TEST_DRAWING_BRANCH,1):
+            _test_put(s,cable['K1'],8+n,cid,detail,signal);_test_put(s,cable['K5'],n,cid,detail,signal)
+            _test_splice(s,node['A'],(cable['K1'],8+n),(cable['K5'],n))
+            if n<=5:
+                _test_put(s,cable['K6'],n,cid,detail,signal);_test_splice(s,node['D'],(cable['K5'],n),(cable['K6'],n))
+        # K-007: only in the system (field finds it missing)
+        for n in (1,2):
+            _test_put(s,cable['K7'],n,f'T-30{n}',f'서울-030{n} 시스템에만 있는 회선','on')
+        s.conn.commit()
+        return node,cable
+    finally:s.close()
+
+
+def _test_field_changes(store_type,path,node,cable):
+    """전도면 (현장반영): what the field check found, plus 작업 구분과 차수."""
+    s=store_type(path)
+    try:
+        with s.action('테스트 도면: 현장 확인 내용'):
+            # 시스템과 내역 다름 (K-002 2번 only, both ends of K-002)
+            row=s.core(cable['K2'],2)
+            s.update_core(cable['K2'],2,[row['core_id'],'서울-0102 OO증권 (현장 라벨: OO투자증권)',row['status1'],row['status2'],row['signal']])
+            # 연결 다름: T-104 runs in K-003 9번, not 4번 (함체B and 함체C)
+            s.disconnect(node['B'],cable['K2'],4);s.disconnect(node['C'],cable['K3'],4)
+            s.delete_core_assignment(cable['K3'],4)
+            row=s.core(cable['K2'],4)
+            field_slot_write(s,(cable['K3'],9),(row['core_id'],row['detail'],row['status1'],row['status2'],row['signal']))
+            s.connect(node['B'],(cable['K2'],4),(cable['K3'],9))
+            s.connect(node['C'],(cable['K3'],9),(cable['K4'],4))
+            # 연결됨·내역 다름: at 함체D K-005 5번 is spliced to K-006 7번 that carries another ID
+            s.update_core(cable['K6'],7,['T-299','서울-0299 현장 표기 다른 회선','normal','','on'])
+            s.disconnect(node['D'],cable['K5'],5)
+            s.connect(node['D'],(cable['K5'],5),(cable['K6'],7))
+            # 현장 신규 케이블 (C <-> D) and 시스템에만 있는 케이블 (K-007 removed)
+            field=s.add_cable(node['C'],node['D'],'K-현장1','8C','기설')
+            s.conn.execute('DELETE FROM splices WHERE cable1_id=? OR cable2_id=?',(cable['K7'],cable['K7']))
+            s.conn.execute('DELETE FROM cables WHERE id=?',(cable['K7'],))
+            # 임시코어: K-002 10 -> K-003 10 -> K-현장1 1, no ID, signal ON
+            s.connect(node['B'],(cable['K2'],10),(cable['K3'],10))
+            s.connect(node['C'],(cable['K3'],10),(field,1))
+            temp=str(s.core(cable['K2'],10)['core_id'] or '')
+            for slot in ((cable['K2'],10),(cable['K3'],10),(field,1)):
+                row=s.core(*slot)
+                if str(row['core_id'] or '').startswith('임시-'):
+                    field_slot_write(s,slot,(row['core_id'],'현장에서 신호 확인 (ID 모름)','','','on'))
+            # 오류코어: the same ID twice, not connected
+            s.update_core(cable['K1'],22,['T-103','서울-0103 OO병원 1회선 (중복 입력)','normal','','on'])
+            # 빈 코어 신호: signal ON, no ID
+            s.set_empty_core_signal((cable['K1'],20),'on')
+            # 작업 구분: 절단 (1차) / 철거 (2차)
+            s.set_cable_status(cable['K2'],'절단')
+            s.set_cable_status(cable['K6'],'철거')
+        set_cable_phase(s,[cable['K2']],'1차작업')
+        set_cable_phase(s,[cable['K6']],'2차작업')
+        s.conn.commit()
+        return field,temp
+    finally:s.close()
+
+
+def build_test_drawing(store_type,folder,name=None):
+    """Make a new test drawing in folder. Never overwrites: refuses an existing name."""
+    folder=Path(folder);name=name or test_drawing_name()
+    main=folder/(name+'.sqlite3');scenario=folder/'scenarios'/name
+    if main.exists() or scenario.exists():raise ValueError('같은 이름의 테스트 도면이 이미 있습니다. 잠시 후 다시 누르세요.')
+    scenario.mkdir(parents=True)
+    gis=scenario/'gis.sqlite3';before=scenario/'before.sqlite3'
+    node,cable=_test_system_drawing(store_type,gis)
+    field_slot_copy(gis,before)
+    field,temp=_test_field_changes(store_type,before,node,cable)
+    src=sqlite3.connect(before);dst=sqlite3.connect(main)
+    try:src.backup(dst)
+    finally:dst.close();src.close()
+    return dict(path=main,scenario=scenario,name=name,nodes=node,cables=dict(cable,field=field),temp=temp)
+
+
+def test_drawing_guide_text(name=''):
+    lines=['테스트 도면 '+(name or '')+' — 들어 있는 경우','']
+    lines+=[f'{i}. {title}: {where}' for i,(title,where) in enumerate(TEST_DRAWING_CASES,1)]
+    lines+=['','테스트 순서']+[f'{i}. {title}: {how}' for i,(title,how) in enumerate(TEST_DRAWING_STEPS,1)]
+    return '\n'.join(lines)
