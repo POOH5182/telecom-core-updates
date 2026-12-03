@@ -1,5 +1,18 @@
 # Telecom Core updater project
 
+- V230 / 261203.04v (user: 함체 등 고급스럽게; picked 「C 굵은 링 배지형」,
+  then "RN·가입자 음영 빼고 함체처럼 깔끔하게"): look-only change in
+  planning/work_views.py. Nodes: white halo r+7 + soft shadow, status ring
+  (circle_x 7px, others 5px) with the SAME node_visual fill/outline, X 11px; the
+  shared #nodeGloss gradient (svg <defs>, outside #world) is used ONLY on 함체
+  (circle_x), never on RN/가입자. Name = white card under the symbol (ny=y+41,
+  status colour top bar n.border, name_fill/name_ink kept: locked = yellow).
+  신설 role badge sits above (y-58); route-end labels moved to y+72. Cable label
+  = pill filled with ROLE_C (dashed white outline pill for 철거/절단/철거대기 in
+  작업중), lines get a white casing. Keep meaning colours/marks unchanged;
+  design changes need before/after previews + user OK before release.
+  Check: tools/check_work_view_design.py.
+
 - V229 / 261203.03v (user: 테스트할 도면 하나 만들어 줘): planning/test_drawing.py
   (bundled >=229 after login_view). build_test_drawing(Store, folder, name)
   writes ONLY new files: folder/<name>.sqlite3 (= 현장반영 copy, active
