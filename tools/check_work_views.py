@@ -671,13 +671,24 @@ def windows_ui():
             with patch.object(code['webbrowser'],'open',lambda url:opened.append(url)):
                 again=app.auto_open_work_view();assert again==url,(again,url)
                 assert app.auto_open_work_view() is None,'auto open runs once'
+            # V227: at start only the HTML page is on screen; this window waits in the
+            # taskbar and the page's 「기존 프로그램」 tab brings it back.
+            app.update()
+            assert app.state()=='iconic' and app._work_view_hidden is True,app.state()
+            assert 'id="appTabs"' in box['page'] and 'id="tabApp"' in box['page'] and "$('tabApp').onclick" in box['page']
             assert app.work_view_show_app()=={'ok':True}
+            app.update();assert app.state()=='normal' and app._work_view_hidden is False,app.state()
+            dialog=code['tk'].Toplevel(app);app.update()
+            assert app.work_view_hide_app() is False and app.state()=='normal','a window with an open dialog stays on screen'
+            dialog.destroy();app.update()
+            assert app.work_view_hide_app() is True;app.update();assert app.state()=='iconic'
+            app.work_view_show_app();app.update()
             assert app.work_view_switch({'kind':'before'})['started'] is False,'already open'
             assert any(r['id']=='work_view' for r in app.drawing_tool_catalog())
             assert not errors,errors
         finally:app.on_close()
     faulthandler.cancel_dump_traceback_later()
-    print('PASS Windows work drawing button opens the live page, HTML edits change the open drawing, start-up option works')
+    print('PASS Windows work drawing button opens the live page, HTML edits change the open drawing, start-up option works, start hides the old window behind the program tab')
 
 
 if __name__=='__main__':

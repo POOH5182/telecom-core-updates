@@ -81,6 +81,11 @@ def ui_checks():
         try:
             login.update()
             assert login.web is not None and len(opened) == 1, opened
+            # V227: only the HTML login page is on screen; the window waits in the taskbar.
+            wait = time.time() + 1.0
+            while time.time() < wait:
+                login.update(); time.sleep(.02)
+            assert login.state() == 'iconic', login.state()
             url = opened[0]; token = url.split('t=', 1)[1]; base = url.split('/?', 1)[0]
             calls = []
             login.login = lambda: calls.append('login')
@@ -108,6 +113,7 @@ def ui_checks():
             assert json.loads(box['login'][1])['ok'] and calls == ['login'] and login.remember.get() is False
             check = json.loads(box['check'][1]); assert check['ok'] is False and '로그인' in check['error'], check
             assert json.loads(box['show'][1])['ok']
+            login.update(); assert login.state() == 'normal', 'login window back with 로그인 창 보기'
             login.info.set('승인 대기'); assert login.web_state['info'] == '승인 대기'
             login.candidate = SimpleNamespace(remember=lambda: None)
             login.checked({'status': 'approved', 'email': 'a@b'})
@@ -127,7 +133,7 @@ def ui_checks():
                 login.close()
             except Exception:
                 pass
-    print('PASS Windows login window serves the HTML login page, runs its own login/check, keeps status after approval')
+    print('PASS Windows login window serves the HTML login page, waits in the taskbar, runs its own login/check, keeps status after approval')
 
 
 if __name__ == '__main__':

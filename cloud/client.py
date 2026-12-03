@@ -298,6 +298,10 @@ class CloudLogin(tk.Tk):
                 self.start_web(namespace)
             except Exception:
                 self.stop_web()
+            else:
+                # V227: only the HTML login page is on screen; this window waits in
+                # the taskbar (the page's 「로그인 창 보기」 brings it back).
+                self.after(300, self.hide_for_web)
 
     def start_web(self, namespace):
         state = login_view_state()
@@ -342,6 +346,13 @@ class CloudLogin(tk.Tk):
             raise ValueError('먼저 Google 계정으로 로그인하세요.')
         self.check()
         return {'ok': True}
+
+    def hide_for_web(self):
+        try:
+            if self.web is not None and not self.web.closed:
+                self.iconify()
+        except tk.TclError:
+            pass
 
     def web_show(self, payload):
         try:

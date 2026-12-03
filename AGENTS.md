@@ -10,6 +10,18 @@
   (launcher is not updated by the ZIP). RELEASE_NOTES heading: "## <label> (V<N>)".
   Before bumping, look at RELEASE_NOTES to find today's last NN.
 
+- V227 / 261203.01v (user: 열면 HTML만, 원래 프로그램은 탭으로): after
+  auto_open_work_view succeeds, App.work_view_hide_app() ICONIFIES the Tk
+  window (taskbar, so it can still be closed; never withdraw) unless a child
+  Toplevel is visible (work_view_open_dialogs) -> stays normal. gis stage /
+  open failure -> work_view_unhide_app. work_view_show_app clears
+  _work_view_hidden. Page: #appTabs row at the top of header.top (LIVE only):
+  「작업도면 HTML」(on) | 「기존 프로그램」 -> api show_app (old #showApp button
+  kept hidden, same handler). CloudLogin: after start_web succeeds,
+  after(300, hide_for_web) iconifies the login window; 「로그인 창 보기」 brings
+  it back. Local GUI checks for iconify need a WM: xvfb-run sh -c "openbox &
+  ...". Removing Tk still waits for the user's explicit confirmation.
+
 - V226 / 261122.08v (V225 never released alone; shipped here): label format
   YYMMDD.NNv. work_view_linked_mismatch(store) -> {cable#n: variants} for
   spliced paths whose numbers carry different 코어ID/내역 (scene mismatch
