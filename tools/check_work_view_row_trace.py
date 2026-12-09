@@ -4,7 +4,8 @@ Before V231 the HTML cable panel only opened the edit box for the clicked row;
 the path was shown only from the 코어 추적 tab. Now the row click also traces the
 row's core (작업중: 작업후 ID, or the 작업전 ID on the 작업전 drawing when the
 slot was removed), keeps the cable panel open, lists the steps in a 「코어 경로」
-box and glows every cable of the path. 경로 끄기 / Esc / another view clear it."""
+box and glows every cable of the path. 경로 끄기 / Esc / another view clear it.
+V233: the purple path glow blinks (CSS animation traceBlink) so it is easier to see."""
 import json
 import os
 import re
@@ -41,6 +42,8 @@ class RowTraceTests(unittest.TestCase):
         page=self.app.work_view_text(live='T')
         for mark in ('function traceRow','function rowTracePanel','id="rowTraceSlot"','traceRow(c,editN)',"id=\"rowTraceOff\"","'stroke-width':22"):
             self.assertIn(mark,page)
+        for mark in ("class:'trace-blink'",'@keyframes traceBlink','.trace-blink{animation:traceBlink'):
+            self.assertIn(mark,page,'V233 blinking path')
         self.assertIn("r.a?{id:r.a,view:'during'}:{id:r.b||'',view:'before'}",page,'removed slot traces the 작업전 ID')
         print('PASS core row click traces that core (panel stays, purple glow)')
 
@@ -65,7 +68,7 @@ class RowTraceTests(unittest.TestCase):
             print('SKIP chromium not available');return
         self.assertEqual(r.returncode,0,(r.stdout+r.stderr)[-1500:])
         self.assertIn('ALLOK',r.stdout,r.stdout[-1500:])
-        print('PASS browser: core row click shows the path box and purple glow; 철거 slot uses the 작업전 ID')
+        print('PASS browser: core row click shows the path box and blinking purple glow; 철거 slot uses the 작업전 ID')
 
 
 BROWSER_JS=r"""
@@ -91,6 +94,9 @@ function check(c,m){if(!c){console.log('FAIL '+m);process.exit(1)}}
   check(box.includes('X1'),'box names the core: '+box);
   check(JSON.stringify(calls[calls.length-1])==='{"view":"during","id":"X1"}','during traces after id: '+JSON.stringify(calls));
   check(await glow()>=1,'purple glow on the drawing');
+  check(await pg.evaluate("[...document.querySelectorAll('path.trace-blink')].every(p=>getComputedStyle(p).animationName==='traceBlink'&&getComputedStyle(p).animationIterationCount==='infinite')&&document.querySelectorAll('path.trace-blink').length>0"),'glow blinks (V233)');
+  const ops=[];for(let i=0;i<6;i++){ops.push(await pg.evaluate("getComputedStyle(document.querySelector('path.trace-blink')).strokeOpacity"));await pg.waitForTimeout(170)}
+  check(new Set(ops).size>1,'blink opacity changes over time: '+ops.join(','));
   check(await pg.evaluate("sel.kind+':'+sel.id")==='cable:'+K,'cable panel stays open');
   check(!!(await pg.$('.editbox')),'edit box still opens');
   await pg.screenshot({path:path.join(dir,'shot.png')});

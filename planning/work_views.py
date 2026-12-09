@@ -708,6 +708,9 @@ tbody tr.editing td{background:#e8f0ff}
 .tab.on{color:var(--navy);font-weight:700;border-bottom-color:var(--gold)}
 .tr-in{display:flex;gap:6px}.tr-in input{flex:1;border:1px solid var(--line);border-radius:6px;padding:7px 9px;font-family:var(--mono);font-size:12.5px}
 .tr-sum{padding:8px 10px;border-radius:8px;font-weight:700;font-size:12.5px;margin-bottom:6px}.tr-sum.good{background:#f2f8f3;color:var(--ok)}.tr-sum.bad{background:#fdecec;color:var(--bad)}
+/* V233: core path glow blinks so the traced route stands out */
+@keyframes traceBlink{0%,100%{stroke-opacity:.85;stroke-width:26px}50%{stroke-opacity:.12;stroke-width:18px}}
+.trace-blink{animation:traceBlink 1s ease-in-out infinite}
 .tr-g{border:1px solid var(--line-2);border-radius:8px;padding:8px 10px;margin:8px 0}.tr-h{font-weight:700;font-size:12px;color:#7c3aed;margin-bottom:4px}
 .tr-path{margin:0;padding-left:20px;font-size:12px}.tr-path li{padding:4px 0;border-bottom:1px dashed var(--line-2)}.tr-path li[data-tc]{cursor:pointer}.tr-path li[data-tc]:hover{background:#f7faff}
 .tr-path li span{display:block;color:var(--ink-3);font-size:11.5px}
@@ -1024,7 +1027,7 @@ function draw(){
     const g=el('g',{class:'cable'+(dim?' dim':''),'data-id':c.id},gC);
     const hasBad=(cores[c.id]||[]).some(r=>bad.has(c.id+'#'+r.n));
     if(hasBad)el('path',{d:c.d,fill:'none',stroke:'#ff1744','stroke-width':16,'stroke-opacity':.28},g);
-    if(traceSet.has(c.id))el('path',{d:c.d,fill:'none',stroke:'#a855f7','stroke-width':22,'stroke-opacity':.6,'stroke-linecap':'round'},g);
+    if(traceSet.has(c.id))el('path',{d:c.d,class:'trace-blink',fill:'none',stroke:'#a855f7','stroke-width':22,'stroke-opacity':.6,'stroke-linecap':'round'},g);
     if(route&&route.colors[c.id])el('path',{d:c.d,fill:'none',stroke:route.colors[c.id],'stroke-width':14,'stroke-opacity':.5},g);
     if(on)el('path',{d:c.d,fill:'none',stroke:'#b9f6ca','stroke-width':16},g);
     if(query&&hits.has('c:'+c.id))el('path',{d:c.d,fill:'none',stroke:'#ffd54f','stroke-width':16,'stroke-opacity':.8},g);

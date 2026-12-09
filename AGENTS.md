@@ -1,5 +1,12 @@
 # Telecom Core updater project
 
+- V233 / 261209.01v (user: 케이블에서 코어 누르면 경로 표시할 때 깜빡이게): the
+  purple trace glow path in draw() (traceSet, 22px) has class 'trace-blink';
+  CSS @keyframes traceBlink pulses stroke-opacity .85<->.12 and width 26<->18
+  every 1 s (infinite). Covers row-click trace and the 코어 추적 tab (same
+  traceSet). draw() rebuilds the path so the animation restarts; that is fine.
+  Check: tools/check_work_view_row_trace.py (static marks + browser samples
+  computed strokeOpacity over time).
 - V232 / 261203.06v (user: EXE가 같이 뜸, HTML에서 도면 고르기): cause = cloud
   CloudController opened 「내 도면」 (Toplevel) at 200 ms, so work_view_hide_app
   kept Tk visible. App._work_view_html_start (AUTO_HTML and start enabled) is
