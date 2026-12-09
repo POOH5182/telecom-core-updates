@@ -75,6 +75,8 @@ async function api(name,body){
   const r=await fetch('/api/'+name,opt);return r.json();
 }
 function say(t,bad){const m=$('msg');m.textContent=t||'';m.className='msg'+(bad?' bad':'')}
+/* V234: while this tab is open the program stays on. */
+try{if(window.EventSource)new EventSource('/api/live?t='+encodeURIComponent(M.token))}catch(e){};
 function workPage(){location.href='/?t='+encodeURIComponent(M.token)}
 $('sub').textContent=(M.email?M.email+' · ':'')+(M.version||'');
 if(M.reason){const n=$('note');n.style.display='block';n.innerHTML=esc(M.reason)+(M.gis?'<br><button class="btn primary" id="toBefore">현장반영으로 전환</button><button class="btn" id="stayApp">기존 프로그램에서 계속</button>':'');

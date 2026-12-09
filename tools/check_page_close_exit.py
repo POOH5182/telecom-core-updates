@@ -1,0 +1,192 @@
+"""V234: closing the HTML page (tab or browser) ends the hidden program.
+
+User: "한번 켰다가 끄면 ... 이미 실행 중입니다" - the program window is hidden
+(HTML is the main screen), so after the browser was closed it stayed in the
+background, kept the BAT launcher's lock, and the next 실행.bat stopped.
+
+- Each open page keeps GET /api/live?t=.. (EventSource) open; the server
+  counts open pages and page_gone(grace, never) says when none is left.
+- The hidden program saves and ends like 「프로그램 종료」 once no page has
+  been open for 20 s (not while its window is shown or a question is open).
+- The hidden login window does the same for the HTML login page.
+All PASS/error lines are ASCII (Windows console)."""
+import socket
+import sys
+import time
+from types import SimpleNamespace
+
+from check_field_survey import code, wf
+
+
+def fail(text):
+    print('::error::' + text)
+    sys.exit(1)
+
+
+def wait_for(pred, seconds=6.0):
+    end = time.monotonic() + seconds
+    while time.monotonic() < end:
+        if pred():
+            return True
+        time.sleep(0.05)
+    return pred()
+
+
+def open_live(server, token):
+    s = socket.create_connection(('127.0.0.1', server.port), timeout=5)
+    s.sendall(f'GET /api/live?t={token} HTTP/1.1\r\nHost: 127.0.0.1:{server.port}\r\n\r\n'.encode())
+    head = b''
+    while b'\r\n\r\n' not in head:
+        chunk = s.recv(1024)
+        if not chunk:
+            break
+        head += chunk
+    return s, head
+
+
+def server_checks():
+    server = wf.WorkViewServer({'page': lambda: 'WORK'}, direct=('page',))
+    try:
+        if server.page_gone(20, 300):
+            fail('a new server must wait for its page')
+        if not server.page_gone(20, 0):
+            fail('never-connected limit must end it')
+        bad, head = open_live(server, 'wrong')
+        bad.close()
+        if b' 403 ' not in head.split(b'\r\n', 1)[0]:
+            fail('live stream needs the page token')
+        if server.ever_live:
+            fail('a wrong token must not count as an open page')
+        first, head = open_live(server, server.token)
+        if b' 200 ' not in head or b'text/event-stream' not in head:
+            fail('live stream must answer as event-stream')
+        second, _ = open_live(server, server.token)
+        if not wait_for(lambda: server.live == 2):
+            fail('two open pages must be counted, got %d' % server.live)
+        if server.page_gone(0, 0):
+            fail('open page: program must stay')
+        first.close()
+        if not wait_for(lambda: server.live == 1):
+            fail('closed tab must be noticed')
+        if server.page_gone(0, 0):
+            fail('one page still open: program must stay')
+        second.close()
+        if not wait_for(lambda: server.live == 0):
+            fail('last closed tab must be noticed')
+        if server.page_gone(20, 0):
+            fail('grace time covers a reload / moving between pages')
+        if not server.page_gone(0, 300):
+            fail('after the grace time with no page the program may end')
+        # reload: a page comes back within the grace time
+        third, _ = open_live(server, server.token)
+        if not wait_for(lambda: server.live == 1) or server.page_gone(0, 0):
+            fail('reopened page must keep the program')
+        server.close()
+        if not wait_for(lambda: server.live == 0, 4):
+            fail('closing the server must end the live streams')
+        third.close()
+    finally:
+        server.close()
+    print('PASS live stream counts open pages; closing the last tab is noticed; grace for reloads')
+
+
+def page_checks():
+    page = wf.drawing_picker_document({'token': 'T', 'version': 'x', 'email': '', 'reason': '', 'gis': False})
+    if "new EventSource('/api/live?t='" not in page:
+        fail('picker page must keep the live stream')
+    login = wf.login_view_document({'token': 'T', 'version': 'x'})
+    if "new EventSource('/api/live?t='" not in login:
+        fail('login page must keep the live stream')
+    work_src = open(wf.__file__, encoding='utf-8').read()
+    if "if(LIVE){/* V234" not in work_src or "new EventSource('/api/live?t='+encodeURIComponent(M.token))" not in work_src:
+        fail('live work page must keep the live stream')
+    print('PASS work page, drawing picker and login page keep the live stream')
+
+
+class FakeServer:
+    def __init__(self, gone):
+        self.gone = gone
+        self.closed = False
+
+    def page_gone(self, grace, never):
+        return self.gone
+
+
+def app_checks():
+    App = code['App']
+    if code.get('WORK_VIEW_PAGE_GRACE') != 20:
+        fail('grace must be 20 s')
+
+    def fake(**kw):
+        quits = []
+        state = dict(dict(state='withdrawn', dialogs=[], hold=0, depth=0, main=True, hidden=True), **kw)
+        self = SimpleNamespace()
+        self.__dict__.update(_work_view_main=state['main'], _work_view_hidden=state['hidden'])
+        self.state = lambda: state['state']
+        self.work_view_open_dialogs = lambda: state['dialogs']
+        self.store = SimpleNamespace(conn=SimpleNamespace(hold_commit=state['hold']), _history_depth=state['depth'])
+        self.work_view_quit = lambda payload=None: quits.append(1) or {'ok': True}
+        return self, quits
+
+    for label, kw, gone, expect in [
+        ('page closed, hidden', {}, True, 1),
+        ('page open', {}, False, 0),
+        ('window shown', {'state': 'normal', 'hidden': False}, True, 0),
+        ('question open', {'dialogs': [1]}, True, 0),
+        ('saving', {'hold': 1}, True, 0),
+        ('not html main', {'main': False}, True, 0),
+    ]:
+        self, quits = fake(**kw)
+        App.work_view_watch_page_gone(self, FakeServer(gone))
+        if len(quits) != expect:
+            fail('auto end: %s -> %d (want %d)' % (label, len(quits), expect))
+    self, quits = fake()
+    App.work_view_watch_page_gone(self, FakeServer(True))
+    App.work_view_watch_page_gone(self, FakeServer(True))
+    if len(quits) != 1:
+        fail('auto end must run only once (cloud save waits)')
+    # Tk X with the page already gone ends the program instead of hiding it.
+    closed = []
+    self = SimpleNamespace(_work_view_main=True, _work_server=FakeServer(True))
+    self.on_close = lambda: closed.append(1)
+    self.work_view_hide_app = lambda: True
+    App.on_window_close(self)
+    if closed != [1]:
+        fail('window X with no page must end the program')
+    self = SimpleNamespace(_work_view_main=True, _work_server=FakeServer(False))
+    self.on_close = lambda: closed.append(2)
+    self.work_view_hide_app = lambda: True
+    App.on_window_close(self)
+    if closed != [1]:
+        fail('window X with the page open still only hides')
+    print('PASS hidden program ends itself once when its page is closed (not when shown/asking/saving)')
+
+
+def login_checks():
+    Login = wf.CloudLogin
+    for label, approved, busy, st, gone, expect in [
+        ('login page closed', False, False, 'withdrawn', True, 'close'),
+        ('login page open', False, False, 'withdrawn', False, 'pump'),
+        ('login window shown', False, False, 'normal', True, 'pump'),
+        ('approved', True, False, 'withdrawn', True, 'pump'),
+        ('google login running', False, True, 'withdrawn', True, 'pump'),
+    ]:
+        scheduled = []
+        self = SimpleNamespace(web=SimpleNamespace(closed=False, pump=lambda: 0, page_gone=lambda g, n: gone),
+                               web_state={'approved': approved}, jobs=SimpleNamespace(busy=busy), web_pump_id=None)
+        self.state = lambda: st
+        self.close = 'close'
+        self.web_pump = 'pump'
+        self.after = lambda ms, fn: scheduled.append(fn) or 'id'
+        Login.web_pump(self)
+        if scheduled != [expect]:
+            fail('login: %s -> %s' % (label, scheduled))
+    print('PASS hidden login window ends when the login page is closed')
+
+
+if __name__ == '__main__':
+    server_checks()
+    page_checks()
+    app_checks()
+    login_checks()
+    print('PASS V234 page close ends the program')

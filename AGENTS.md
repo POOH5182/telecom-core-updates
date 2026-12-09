@@ -1,5 +1,19 @@
 # Telecom Core updater project
 
+- V234 / 261209.02v (user: 한번 켰다 끄면 "이미 실행 중"): cause = with HTML
+  as the main screen Tk is withdrawn; closing the browser left the hidden GUI
+  copy alive holding telecom_app.lock, so the installed launcher (cannot be
+  updated) raised UpdateError on the next 실행.bat. Fix (app side only):
+  WorkViewServer GET /api/live?t=<token> = SSE stream each page keeps open
+  (work page LIVE, drawing picker, login page; EventSource). Server counts
+  live/ever_live/idle_since; page_gone(grace, never). App pump (every 10th)
+  -> work_view_watch_page_gone: hidden + _work_view_main + no dialogs + not
+  saving + page_gone(WORK_VIEW_PAGE_GRACE=20, WORK_VIEW_PAGE_NEVER=300) ->
+  work_view_quit() once (_work_view_auto_quit). Tk X with page gone ->
+  on_close instead of hide. CloudLogin.web_pump closes the hidden login
+  window when its page is gone (not approved, not busy). Check:
+  tools/check_page_close_exit.py (raw-socket SSE + fake self). A user with an
+  already stuck hidden process must end it once (restart / Task Manager).
 - V233 / 261209.01v (user: 케이블에서 코어 누르면 경로 표시할 때 깜빡이게): the
   purple trace glow path in draw() (traceSet, 22px) has class 'trace-blink';
   CSS @keyframes traceBlink pulses stroke-opacity .85<->.12 and width 26<->18

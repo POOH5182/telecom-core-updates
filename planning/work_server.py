@@ -8,15 +8,24 @@ thread, so the same Store methods and rules as the desktop screens run
 
 - WorkViewServer(routes) serves GET / (page), GET /api/scene and POST /api/<name>
 - run_ui(fn) waits for pump() (called from the Tk thread) to run fn
+- V234: GET /api/live?t=.. is a stream each open page keeps (EventSource).
+  When the tab or browser closes, the connection drops; page_gone(grace)
+  then tells the hidden program that nobody can see it any more, so it can
+  save and end instead of staying in the background (a hidden program kept
+  the BAT launcher's lock and the next start said "이미 실행 중").
 """
 import http.server as _wv_http
 import queue as _wv_queue
 import secrets as _wv_secrets
 import threading as _wv_threading
+import time as _wv_time
+import select as _wv_select
+import socket as _wv_socket
 from urllib.parse import urlparse as _wv_urlparse, parse_qs as _wv_parse_qs
 
 
 WORK_SERVER_MAX_BODY=64*1024
+WORK_SERVER_LIVE_PING=15
 
 
 class WorkViewServer:
@@ -27,6 +36,8 @@ class WorkViewServer:
         # V216: names in `direct` run on the server thread (must be thread safe),
         # e.g. the login page status that is still read after the login window closed.
         self.direct=set(direct);self.routes=dict(routes);self.token=_wv_secrets.token_urlsafe(24);self.requests=_wv_queue.Queue();self.closed=False
+        # V234: open pages (live streams) and since when none is open.
+        self.live=0;self.ever_live=False;self.idle_since=_wv_time.monotonic();self.live_lock=_wv_threading.Lock()
         server=self
 
         class Handler(_wv_http.BaseHTTPRequestHandler):
@@ -51,6 +62,10 @@ class WorkViewServer:
             def do_GET(self):
                 if not self.allowed_host():return self.send_json(403,{'ok':False,'error':'허용되지 않은 주소입니다.'})
                 parsed=_wv_urlparse(self.path)
+                if parsed.path=='/api/live':
+                    token=(_wv_parse_qs(parsed.query).get('t') or [''])[0]
+                    if not _wv_secrets.compare_digest(token,server.token):return self.send_json(403,{'ok':False,'error':'다시 열어 주세요.'})
+                    return self.live_stream()
                 if parsed.path=='/':
                     token=(_wv_parse_qs(parsed.query).get('t') or [''])[0]
                     if not _wv_secrets.compare_digest(token,server.token):return self.send_text(403,'<!doctype html><meta charset="utf-8">프로그램의 「작업도면 전·중·후」 버튼으로 다시 여세요.','text/html; charset=utf-8')
@@ -76,6 +91,32 @@ class WorkViewServer:
 
             def do_OPTIONS(self):self.send_json(405,{'ok':False})
 
+            def live_stream(self):
+                """V234: hold the page's EventSource open until the page goes away."""
+                self.close_connection=True
+                try:
+                    self.send_response(200)
+                    self.send_header('Content-Type','text/event-stream; charset=utf-8')
+                    self.send_header('Cache-Control','no-store');self.send_header('X-Content-Type-Options','nosniff')
+                    self.end_headers();self.wfile.write(b'retry: 3000\n: open\n\n');self.wfile.flush()
+                except OSError:return
+                server.live_enter()
+                try:
+                    last=_wv_time.monotonic()
+                    while not server.closed:
+                        try:ready,_,_=_wv_select.select([self.connection],[],[],1.0)
+                        except (OSError,ValueError):break
+                        if ready:
+                            try:
+                                if not self.connection.recv(1,_wv_socket.MSG_PEEK):break
+                                self.connection.recv(4096)
+                            except OSError:break
+                        if _wv_time.monotonic()-last>=WORK_SERVER_LIVE_PING:
+                            try:self.wfile.write(b': ping\n\n');self.wfile.flush()
+                            except OSError:break
+                            last=_wv_time.monotonic()
+                finally:server.live_leave()
+
             def answer(self,name,payload,html=False):
                 route=server.routes[name]
                 call=route if payload is None else (lambda:route(payload))
@@ -88,6 +129,22 @@ class WorkViewServer:
         self.httpd=_wv_http.ThreadingHTTPServer((host,0),Handler);self.httpd.daemon_threads=True
         self.port=self.httpd.server_address[1]
         self.thread=_wv_threading.Thread(target=self.httpd.serve_forever,name='work-view-server',daemon=True);self.thread.start()
+
+    def live_enter(self):
+        with self.live_lock:self.live+=1;self.ever_live=True
+
+    def live_leave(self):
+        with self.live_lock:
+            self.live=max(0,self.live-1)
+            if not self.live:self.idle_since=_wv_time.monotonic()
+
+    def page_gone(self,grace=20,never=300):
+        """V234: True when no page has been open for `grace` s (after one was
+        open), or no page ever connected within `never` s of starting."""
+        with self.live_lock:
+            if self.live:return False
+            idle=_wv_time.monotonic()-self.idle_since
+            return idle>=(grace if self.ever_live else never)
 
     def url(self):
         return f'http://127.0.0.1:{self.port}/?t={self.token}'

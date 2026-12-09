@@ -330,13 +330,18 @@ class CloudLogin(tk.Tk):
         self.web_pump_id = None
         if not self.web or self.web.closed:
             return
+        gone = False
         try:
             self.web.pump()
+            # V234: the login page (the only thing on screen) was closed while this
+            # window is hidden -> end instead of staying invisible in the background.
+            gone = (self.web_state is not None and not self.web_state.get('approved') and not self.jobs.busy
+                    and self.state() == 'withdrawn' and self.web.page_gone(20, 300))
         finally:
             if self.web_state is not None:
                 self.web_state['busy'] = bool(self.jobs.busy)
             try:
-                self.web_pump_id = self.after(60, self.web_pump)
+                self.web_pump_id = self.after(10, self.close) if gone else self.after(60, self.web_pump)
             except tk.TclError:
                 pass
 

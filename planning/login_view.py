@@ -106,6 +106,8 @@ async function poll(){
   catch(e){if(++lost>4&&!last.approved){$('state').className='state bad';$('state').textContent='프로그램과 연결이 끊겼어요. 프로그램이 켜져 있는지 확인하세요.'}}
   if(!last.next)setTimeout(poll,last.approved?500:1000);
 }
+/* V234: while this tab is open the program stays on. */
+try{if(window.EventSource)new EventSource('/api/live?t='+encodeURIComponent(M.token))}catch(e){};
 $('remember').onchange=()=>{rememberTouched=true};
 $('login').onclick=async()=>{$('login').disabled=true;try{const r=await api('login',{remember:$('remember').checked});if(r.ok===false)show(Object.assign({},last,{info:r.error}))}catch(e){}};
 $('check').onclick=async()=>{try{const r=await api('check',{});if(r.ok===false)show(Object.assign({},last,{info:r.error}))}catch(e){}};
