@@ -947,8 +947,10 @@ function cableStyle(c){
     if(r==='철거대기')return {color:'#64748b',dash:'6 6',w:4,op:.8};
     if(r==='신설완료')return {color:'#1565c0',dash:null,w:5,op:1};
   }
+  /* 2026-12-09 (V235): 작업중 철거·절단 = 작업전과 같은 모양 (점선 X) */
   if(view==='during'){
-    if(r==='철거'||r==='절단')return {color:'#d32f2f',dash:'14 9',w:4,op:.95};
+    if(r==='철거')return {color:'#424242',dash:null,w:4,op:1};
+    if(r==='절단')return {color:'#d32f2f',dash:null,w:4,op:1};
     if(r==='신설')return {color:'#f59e0b',dash:null,w:6,op:1};
     return {color:'#1565c0',dash:null,w:4,op:1};
   }
@@ -1035,14 +1037,14 @@ function draw(){
     el('path',{d:c.d,fill:'none',stroke:'#fff','stroke-width':(on?st.w+2:st.w)+4,'stroke-opacity':view==='during'&&rr==='신설'?1:.85,'stroke-linecap':'round','stroke-linejoin':'round'},g);
     el('path',{d:c.d,fill:'none',stroke:on?'#00a843':st.color,'stroke-width':on?st.w+2:st.w,'stroke-dasharray':st.dash,'stroke-opacity':st.op,'stroke-linecap':'round','stroke-linejoin':'round'},g);
     (c.marks||[]).forEach(m=>{
-      if(rr==='철거'||rr==='철거대기')el('path',{d:`M ${m[0]-9} ${m[1]-9} L ${m[0]+9} ${m[1]+9} M ${m[0]-9} ${m[1]+9} L ${m[0]+9} ${m[1]-9}`,fill:'none',stroke:rr==='철거대기'?'#64748b':view==='during'?'#b71c1c':'#111','stroke-width':3},g);
+      if(rr==='철거'||rr==='철거대기')el('path',{d:`M ${m[0]-9} ${m[1]-9} L ${m[0]+9} ${m[1]+9} M ${m[0]-9} ${m[1]+9} L ${m[0]+9} ${m[1]-9}`,fill:'none',stroke:rr==='철거대기'?'#64748b':'#111','stroke-width':3},g);
       else if(rr==='절단')el('polygon',{points:star(m[0],m[1],12,5.5),fill:'#ff1744',stroke:'#111','stroke-width':2},g);
     });
     el('path',{d:c.d,fill:'none',stroke:'transparent','stroke-width':22},g);
     g.addEventListener('click',e=>{e.stopPropagation();select('cable',c.id)});
     /* label */
     const L=el('g',{class:'cable'+(dim?' dim':'')},gL),[x,y]=c.lab||c.mid;
-    const text=cableName(c),w=Math.max(48,text.length*7.2+16),lc=on?'#00a843':ROLE_C[rr],open=view==='during'&&(rr==='철거'||rr==='절단'||rr==='철거대기');
+    const text=cableName(c),w=Math.max(48,text.length*7.2+16),lc=on?'#00a843':ROLE_C[rr],open=view==='during'&&rr==='철거대기';
     el('rect',{x:x-w/2,y:y-11,width:w,height:22,rx:11,fill:open?'#fff':lc,stroke:open?lc:'#fff','stroke-width':open?1.8:2,'stroke-dasharray':open?'4 3':null},L);
     const t=el('text',{x,y,'dominant-baseline':'central','text-anchor':'middle','font-size':11.5,'font-weight':'bold',fill:open?lc:'#fff','font-family':'var(--font)'},L);t.textContent=text;
     const b=cableBadge(c);
@@ -1176,7 +1178,7 @@ function renderDash(){
 function renderLegend(){
   const line=(c,dash,w)=>`<svg width="28" height="10"><line x1="1" y1="5" x2="27" y2="5" stroke="${c}" stroke-width="${w||4}" stroke-linecap="round"${dash?` stroke-dasharray="${dash}"`:''}/></svg>`;
   const items={before:[['#1565c0',null,'기설'],['#424242',null,'철거 ×'],['#d32f2f',null,'절단 ★']],
-    during:[['#1565c0',null,'기설'],['#d32f2f','7 5','철거·절단 (점선)'],['#f59e0b',null,'신설',6]],
+    during:[['#1565c0',null,'기설'],['#424242',null,'철거 ×'],['#d32f2f',null,'절단 ★'],['#f59e0b',null,'신설',6]],
     after:[['#1565c0',null,'기설'],['#f59e0b',null,'신설',6]]}[view];
   if(stage&&!stage.final)items.push(['#64748b','6 6','철거 대기 (마지막에 철거)']);
   $('legend').innerHTML='<span class="grp">선</span>'+items.map(x=>`<span class="sw">${line(x[0],x[1],x[3])}${x[2]}</span>`).join('')+

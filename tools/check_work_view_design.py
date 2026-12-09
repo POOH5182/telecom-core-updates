@@ -3,8 +3,8 @@
 Facilities keep their meaning colours (status fill/outline, 신설 dash, 절단 star,
 철거 cross) and get a thick status ring on a white halo with the name as a white
 card UNDER the symbol. RN/가입자 have no glossy shading (user: 깔끔하게).
-Cable labels are pills filled with the status colour (dashed outline for
-철거·절단 in 작업중). Every script in the page must still parse."""
+Cable labels are pills filled with the status colour (V235: 철거·절단 look the
+same in 작업중 as in 작업전; only stage 철거 대기 keeps a dashed outline). Every script in the page must still parse."""
 import re
 import subprocess
 import shutil

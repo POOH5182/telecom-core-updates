@@ -111,6 +111,8 @@ jobs:
         run: python tools/check_test_drawing.py
       - name: 작업도면 HTML 디자인(굵은 링 배지형 함체·RN·가입자, 이름 카드, 색 케이블 이름표, 뜻 있는 색 유지) 검증
         run: python tools/check_work_view_design.py
+      - name: 작업중 철거·절단 케이블이 작업전과 같은 모양(점선 아님) 검증
+        run: python tools/check_during_removal_style.py
       - name: 작업도면 HTML 케이블 창 코어 줄 클릭 시 코어 경로 표시(보라색, 경로 칸, 철거 칸은 작업전 ID) 검증
         run: python tools/check_work_view_row_trace.py
       - name: HTML 화면 닫으면 프로그램 종료(숨은 프로그램이 남아 "이미 실행 중" 나던 문제) 검증

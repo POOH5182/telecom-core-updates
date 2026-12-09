@@ -1,5 +1,12 @@
 # Telecom Core updater project
 
+- V235 / 261209.03v (user: 작업중에서 철거케이블이 점선인데 작업전이랑 모양이
+  같아야): planning/work_views.py cableStyle during branch now returns the
+  작업전 style for 철거 (#424242 solid) and 절단 (#d32f2f solid); X marks are
+  #111 in every view (철거대기 stays #64748b); label pill is the filled one
+  (open only for stage 철거대기); legend 작업중 = 기설 / 철거 × / 절단 ★ / 신설.
+  철거 facility dashed ring in 작업중 (rem) left as is (user asked cables only).
+  Check: tools/check_during_removal_style.py.
 - V234 / 261209.02v (user: 한번 켰다 끄면 "이미 실행 중"): cause = with HTML
   as the main screen Tk is withdrawn; closing the browser left the hidden GUI
   copy alive holding telecom_app.lock, so the installed launcher (cannot be
