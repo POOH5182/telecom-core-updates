@@ -9,6 +9,10 @@ background, kept the BAT launcher's lock, and the next 실행.bat stopped.
 - The hidden program saves and ends like 「프로그램 종료」 once no page has
   been open for 20 s (not while its window is shown or a question is open).
 - The hidden login window does the same for the HTML login page.
+- V236: the running program holds telecom_gui.lock and lets the launcher's
+  telecom_app.lock go, so starting again right after closing does not stop at
+  "이미 실행 중": the open page is shown again, or the start waits while the
+  first program saves and ends, then opens normally.
 All PASS/error lines are ASCII (Windows console)."""
 import socket
 import sys
@@ -77,6 +81,12 @@ def server_checks():
             fail('grace time covers a reload / moving between pages')
         if not server.page_gone(0, 300):
             fail('after the grace time with no page the program may end')
+        # V236: a second start asks the running program without its UI thread
+        answers = code['work_view_page_answers']
+        if not answers(server.url()) or answers(server.url().replace(server.token, 'wrong')):
+            fail('ping must answer only with the page token')
+        if server.page_gone(1, 300):
+            fail('a ping (page about to reopen) must keep the program a little longer')
         # reload: a page comes back within the grace time
         third, _ = open_live(server, server.token)
         if not wait_for(lambda: server.live == 1) or server.page_gone(0, 0):
@@ -85,6 +95,8 @@ def server_checks():
         if not wait_for(lambda: server.live == 0, 4):
             fail('closing the server must end the live streams')
         third.close()
+        if answers(server.url()):
+            fail('a closed program must not be reopened')
     finally:
         server.close()
     print('PASS live stream counts open pages; closing the last tab is noticed; grace for reloads')
@@ -184,9 +196,133 @@ def login_checks():
     print('PASS hidden login window ends when the login page is closed')
 
 
+class FakeClock:
+    def __init__(self):
+        self.t = 0.0
+
+    def __call__(self):
+        return self.t
+
+    def sleep(self, s):
+        self.t += s
+
+
+def gui_lock_checks():
+    import contextlib
+    take = code['take_gui_lock']
+
+    def run(free_after, rec, answers=lambda url: False, wait=120, short=15):
+        clock = FakeClock()
+        opened = []
+
+        class Lock:
+            def __init__(self, home, name):
+                if name != 'telecom_gui.lock':
+                    fail('wrong lock name ' + name)
+                if free_after is None or clock.t < free_after:
+                    raise RuntimeError('busy')
+
+            def __enter__(self):
+                return self
+
+            def __exit__(self, *a):
+                return False
+
+        def reopen(url):
+            ok = answers(url)
+            if ok:
+                opened.append(url)
+            return ok
+        with contextlib.ExitStack() as locks:
+            got = take(locks, Lock, '.', wait=wait, short=short, record=lambda: rec(clock.t) if callable(rec) else rec,
+                       reopen=reopen, sleep=clock.sleep, clock=clock)
+        return got, opened, clock.t
+
+    got, opened, t = run(0, {})
+    if got is not True or opened or t:
+        fail('free lock: start at once')
+    got, opened, _ = run(None, {'url': 'http://127.0.0.1:1/?t=a'}, answers=lambda u: True)
+    if got is not False or opened != ['http://127.0.0.1:1/?t=a']:
+        fail('running program with a page: reopen it')
+    got, opened, t = run(30, {'url': 'http://127.0.0.1:1/?t=a', 'closing': True}, answers=lambda u: True)
+    if got is not True or opened or t < 30:
+        fail('ending program: wait for it and start (no dying page), got %s %s %.1f' % (got, opened, t))
+    got, opened, t = run(None, {'url': '', 'closing': True})
+    if got is not None or t < 120:
+        fail('ending program that never ends: tell the user after the wait')
+    got, opened, t = run(None, {})
+    if got is not None or t < 15 or t > 20:
+        fail('busy without page/closing: short wait then tell')
+    # page address appears a bit later (login -> drawing): reopened then
+    got, opened, _ = run(None, lambda t: {'url': 'http://127.0.0.1:2/?t=b'} if t >= 5 else {}, answers=lambda u: True)
+    if got is not False or opened != ['http://127.0.0.1:2/?t=b']:
+        fail('page that appears later must be reopened')
+    print('PASS second start: reopens the open page, waits while the first one ends, never a dying page')
+
+
+def launcher_lock_release_check():
+    import os
+    import shutil
+    import tempfile
+    from pathlib import Path
+    if os.name == 'nt':
+        print('PASS launcher lock release (checked on Linux run)')
+        return
+    import fcntl
+    home = Path(tempfile.mkdtemp())
+    try:
+        root = Path(__file__).resolve().parent
+        shutil.copy(root / 'telecom_updater.py', home / 'telecom_updater.py')
+        seen = {}
+
+        def held(name):
+            f = open(home / name, 'a+b')
+            try:
+                fcntl.flock(f.fileno(), fcntl.LOCK_EX | fcntl.LOCK_NB)
+                fcntl.flock(f.fileno(), fcntl.LOCK_UN)
+                return False
+            except OSError:
+                return True
+            finally:
+                f.close()
+
+        class Stop(Exception):
+            pass
+
+        def fake_login(ns, home_):
+            seen['app'] = held('telecom_app.lock')
+            seen['gui'] = held('telecom_gui.lock')
+            raise Stop()
+        g = code['run_desktop'].__globals__
+        old = (os.environ.get('TELECOM_APP_HOME'), os.environ.get('TELECOM_LAUNCHED'), g['workflow'].CloudLogin)
+        os.environ['TELECOM_APP_HOME'] = str(home)
+        os.environ['TELECOM_LAUNCHED'] = '1'
+        g['workflow'].CloudLogin = fake_login
+        g['AUTO_HTML_ON_START'] = True
+        try:
+            try:
+                code['run_desktop']()
+            except Stop:
+                pass
+        finally:
+            g['workflow'].CloudLogin = old[2]
+            for key, value in (('TELECOM_APP_HOME', old[0]), ('TELECOM_LAUNCHED', old[1])):
+                if value is None:
+                    os.environ.pop(key, None)
+                else:
+                    os.environ[key] = value
+        if seen != {'app': False, 'gui': True}:
+            fail('running program must hold only the gui lock, got %s' % seen)
+    finally:
+        shutil.rmtree(home, ignore_errors=True)
+    print('PASS running program lets the launcher lock go and holds telecom_gui.lock')
+
+
 if __name__ == '__main__':
+    gui_lock_checks()
+    launcher_lock_release_check()
     server_checks()
     page_checks()
     app_checks()
     login_checks()
-    print('PASS V234 page close ends the program')
+    print('PASS V234/V236 page close ends the program; starting again right away works')

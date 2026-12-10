@@ -115,7 +115,7 @@ jobs:
         run: python tools/check_during_removal_style.py
       - name: 작업도면 HTML 케이블 창 코어 줄 클릭 시 코어 경로 표시(보라색, 경로 칸, 철거 칸은 작업전 ID) 검증
         run: python tools/check_work_view_row_trace.py
-      - name: HTML 화면 닫으면 프로그램 종료(숨은 프로그램이 남아 "이미 실행 중" 나던 문제) 검증
+      - name: HTML 화면 닫으면 프로그램 종료, 바로 다시 켜도 화면 다시 열기·꺼질 때까지 기다리기("이미 실행 중" 없음) 검증
         run: python tools/check_page_close_exit.py
       - name: HTML 도면 고르기(시작할 때 기존 창 안 뜸, 도면 목록·열기·새 도면) 검증
         run: python tools/check_drawing_picker.py

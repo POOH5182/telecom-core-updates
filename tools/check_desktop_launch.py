@@ -1,4 +1,8 @@
-"""V84: unchanged installed BAT/updater exits while a console-free GUI owns its lock."""
+"""V84: unchanged installed BAT/updater exits while a console-free GUI owns its lock.
+
+V236: the GUI owns telecom_gui.lock and lets the launcher's telecom_app.lock go,
+so a second 실행.bat passes the launcher and the app itself answers (reopens the
+page / waits / tells the user) instead of the launcher's "이미 실행 중"."""
 import ctypes
 import json
 import os
@@ -71,6 +75,12 @@ class Login(g['tk'].Tk):
         if (home/'close.gui').exists():self.destroy()
         else:self.after(100,self.poll)
 g['workflow'].CloudLogin=Login
+# V236: a second start finds this GUI busy with no page -> short wait, then a note.
+g['GUI_LOCK_SHORT']=1
+class Note:
+    @staticmethod
+    def showinfo(*args,**kw):(home/'busy.json').write_text(json.dumps(dict(pid=os.getpid())))
+g['messagebox']=Note
 result=g['launch_windowless_copy']()
 if result is not None:sys.exit(result)
 g['run_desktop']()
@@ -126,21 +136,23 @@ def run_case(mode):
             assert gui['console']==0 and alive(pid),gui
             assert read(home/'bootstrap.json')['console']!=0
             with InstanceLock(home):pass # Parent launcher really exited and released its lock.
+            with InstanceLock(home,'telecom_app.lock'):pass # V236: launcher lock is free again
             try:
-                with InstanceLock(home,'telecom_app.lock'):pass
+                with InstanceLock(home,'telecom_gui.lock'):pass
             except UpdateError:pass
-            else:raise AssertionError('Detached GUI did not retain the app lifetime lock')
+            else:raise AssertionError('Detached GUI did not retain the program lock')
             with (home/'second.log').open('wb') as log:
-                second=subprocess.run([sys.executable,str(home/'telecom_updater.py')],cwd=home,env=env,stdout=log,stderr=subprocess.STDOUT,timeout=10,creationflags=subprocess.CREATE_NO_WINDOW)
+                second=subprocess.run([sys.executable,str(home/'telecom_updater.py')],cwd=home,env=env,stdout=log,stderr=subprocess.STDOUT,timeout=40,creationflags=subprocess.CREATE_NO_WINDOW)
             second_gui=until(lambda:read(home/'gui.json'))
-            assert second.returncode!=0 and second_gui['pid']==pid and alive(pid)
+            assert second.returncode==0,(home/'second.log').read_text(encoding='utf-8',errors='replace')
+            assert second_gui['pid']==pid and alive(pid) and read(home/'busy.json').get('pid') not in (None,pid)
             if mode=='update':
                 assert state['active'].startswith(f'program_versions/v{VERSION}-') and not state.get('pending'),state
                 assert Path(gui['ready']).read_text()==gui['token'] # Never delete updater's commit marker.
             else:assert not Path(gui['ready']).exists() # Private normal-start marker is cleaned up.
             (home/'close.gui').touch();until(lambda:not alive(pid));pid=None
-            with InstanceLock(home,'telecom_app.lock'):pass
-            print('PASS Windows '+mode+': real CMD exited, GUI mapped without console, launcher lock released/app lock retained, duplicate blocked, normal close cleaned up')
+            with InstanceLock(home,'telecom_gui.lock'):pass
+            print('PASS Windows '+mode+': real CMD exited, GUI mapped without console, launcher+app locks released/program lock retained, second start answered by the app, normal close cleaned up')
         finally:
             (home/'close.gui').touch()
             pid=pid or read(home/'gui.json').get('pid')

@@ -445,6 +445,12 @@ class CloudLogin(tk.Tk):
         self.info.set(str(error))
 
     def close(self):
+        if self.web_state is not None and not self.web_state.get('approved') and self.web is not None:
+            # V236: ending (not moving on to the drawing) -> a new start waits, not reopens.
+            try:
+                (self.home / 'data' / 'work_view_open.json').write_text(json.dumps({'closing': True, 'pid': os.getpid()}), encoding='utf-8')
+            except OSError:
+                pass
         if self.web_state is not None:
             self.web_state['closed'] = True
         self.stop_web(keep_status=True)

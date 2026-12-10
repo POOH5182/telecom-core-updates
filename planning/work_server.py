@@ -37,7 +37,7 @@ class WorkViewServer:
         # e.g. the login page status that is still read after the login window closed.
         self.direct=set(direct);self.routes=dict(routes);self.token=_wv_secrets.token_urlsafe(24);self.requests=_wv_queue.Queue();self.closed=False
         # V234: open pages (live streams) and since when none is open.
-        self.live=0;self.ever_live=False;self.idle_since=_wv_time.monotonic();self.live_lock=_wv_threading.Lock()
+        self.live=0;self.ever_live=False;self.idle_since=_wv_time.monotonic();self.last_request=0.0;self.live_lock=_wv_threading.Lock()
         server=self
 
         class Handler(_wv_http.BaseHTTPRequestHandler):
@@ -60,8 +60,14 @@ class WorkViewServer:
                 return _wv_secrets.compare_digest(str(self.headers.get('X-Telecom-Token','')),server.token)
 
             def do_GET(self):
+                server.last_request=_wv_time.monotonic()  # V236: a page (re)opening keeps the program
                 if not self.allowed_host():return self.send_json(403,{'ok':False,'error':'허용되지 않은 주소입니다.'})
                 parsed=_wv_urlparse(self.path)
+                if parsed.path=='/api/ping':
+                    # V236: a second start asks "are you still here?" (no UI thread needed).
+                    token=(_wv_parse_qs(parsed.query).get('t') or [''])[0]
+                    if not _wv_secrets.compare_digest(token,server.token):return self.send_json(403,{'ok':False})
+                    return self.send_json(200,{'ok':not server.closed})
                 if parsed.path=='/api/live':
                     token=(_wv_parse_qs(parsed.query).get('t') or [''])[0]
                     if not _wv_secrets.compare_digest(token,server.token):return self.send_json(403,{'ok':False,'error':'다시 열어 주세요.'})
@@ -78,6 +84,7 @@ class WorkViewServer:
                 return self.send_json(404,{'ok':False,'error':'없는 주소입니다.'})
 
             def do_POST(self):
+                server.last_request=_wv_time.monotonic()
                 if not self.allowed_host() or not self.header_token():return self.send_json(403,{'ok':False,'error':'다시 열어 주세요.'})
                 name=_wv_urlparse(self.path).path.rsplit('/',1)[-1]
                 if not self.path.startswith('/api/') or name in ('page','scene','status','picker') or name not in server.routes:return self.send_json(404,{'ok':False,'error':'없는 기능입니다.'})
@@ -143,7 +150,7 @@ class WorkViewServer:
         open), or no page ever connected within `never` s of starting."""
         with self.live_lock:
             if self.live:return False
-            idle=_wv_time.monotonic()-self.idle_since
+            idle=_wv_time.monotonic()-max(self.idle_since,self.last_request)
             return idle>=(grace if self.ever_live else never)
 
     def url(self):

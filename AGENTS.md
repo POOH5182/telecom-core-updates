@@ -1,5 +1,19 @@
 # Telecom Core updater project
 
+- V236 / 261210.01v (user: 껐다가 바로 다시 켜도 오류 없이): the installed
+  launcher still refuses while telecom_app.lock is held, so run_desktop now takes
+  telecom_app.lock only briefly: take_gui_lock holds telecom_gui.lock for the
+  program's life, then telecom_app.lock is released. A second start passes the
+  launcher; if telecom_gui.lock is busy: record data/work_view_open.json has a
+  url and GET /api/ping?t= (server thread, no UI) answers -> open that page;
+  record {'closing':True} (work_view_quit / auto-quit / CloudLogin.close when not
+  approved) -> wait up to GUI_LOCK_WAIT=120 s then start normally; otherwise
+  GUI_LOCK_SHORT=15 s then a messagebox. Every busy exit calls
+  mark_launch_ready first (no launcher rollback while the other program lives).
+  Any GET/POST bumps server.last_request; page_gone counts it (reopened page
+  keeps the program). Programs before V236 hold telecom_app.lock (old path kept).
+  Checks: check_page_close_exit.py, check_desktop_launch.py (Windows gate now
+  expects app lock free, gui lock held, second start rc 0).
 - V235 / 261209.03v (user: 작업중에서 철거케이블이 점선인데 작업전이랑 모양이
   같아야): planning/work_views.py cableStyle during branch now returns the
   작업전 style for 철거 (#424242 solid) and 절단 (#d32f2f solid); X marks are
