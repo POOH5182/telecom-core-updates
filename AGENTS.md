@@ -1,5 +1,23 @@
 # Telecom Core updater project
 
+- V237 / 261211.01v (user picked 제안 1 「불일치 정리함」): page side tab 'fix'
+  (LIVE + D.field.source; count = fieldTotals().u). Route 'field_inbox' =
+  App.work_view_field_inbox -> workflow.work_view_field_inbox(before, ref,
+  names, shown): every non-같음 end of every facility (work_view_field_compare
+  every=True returns {nid: rows}), sorted unchecked first; {items,total,left,
+  done,source,log(newest 300),log_total}. Settle buttons reuse ops field_check /
+  field_fix (detail/link/manual). Both ops now log to workflow_state
+  'work_view_field_log' (FIELD_LOG_LIMIT 2000): {id,time,who,what
+  check|uncheck|detail|link|manual,how,items[{node,key,cable,n,name,
+  core_before/after,link_before/after,partner_before,marks_before{l,t}}]}.
+  who = cloud profile email else '이 PC (USERNAME)' (App.work_view_who).
+  op field_undo {id}: work_view_field_undo checks every item still has its
+  after value/link (else ValueError, nothing changes), restores values (작업후
+  follows when equal), relinks old partners, restores marks, sets undone.
+  Dash foot button 「정리함」 opens the tab; d>0 and u==0 shows 「✓ 전도면 확정
+  완료」. Jump (fixGo) switches to 작업전, focuses the node, traces the core
+  (purple). renderFieldList kept but no longer linked. Check:
+  tools/check_field_inbox.py (+browser part via node playwright).
 - V236 / 261210.01v (user: 껐다가 바로 다시 켜도 오류 없이): the installed
   launcher still refuses while telecom_app.lock is held, so run_desktop now takes
   telecom_app.lock only briefly: take_gui_lock holds telecom_gui.lock for the

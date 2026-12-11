@@ -294,7 +294,7 @@ def _field_end_partner_map(rows):
     return out
 
 
-def work_view_field_compare(field,reference,node_id=None):
+def work_view_field_compare(field,reference,node_id=None,every=False):
     """V225: 시스템(임시도면 기준본) vs 현장(현장반영) at every cable end.
     Per facility and per cable end number: system 코어ID·내역·연결 상대 vs the
     field ones. Equal ends pass; different ones are listed until checked.
@@ -342,6 +342,9 @@ def work_view_field_compare(field,reference,node_id=None):
                     sys=dict(id=sys_id,detail=sys_detail,link=name(sp[0],sp[1],ref_cables) if sp else '',has=slot in ref_cores),
                     fld=dict(id=fld_id,detail=fld_detail,link=name(fp[0],fp[1],cables) if fp else '',has=slot in cores),
                     checked=bool(done),how=rec.get('how','') if done else '',when=rec.get('time','') if done else '',tsig=tsig,lsig=lsig,sig=digest([tsig,lsig])))
+        if every:
+            # V237: 불일치 정리함 needs every facility's rows at once.
+            out[nid]=rows;continue
         if node_id is None:
             diff=[r for r in rows if r['state']!='같음']
             if diff:out[nid]=dict(d=len(diff),u=sum(1 for r in diff if not r['checked']))
@@ -351,6 +354,7 @@ def work_view_field_compare(field,reference,node_id=None):
                 if r['state']!='같음' and not r['checked']:tag['t']='시스템과 '+r['state']
                 if r['how'] and not tag['t']:tag['c']='확정: '+r['how']
         else:out=rows
+    if every:return out
     return out if node_id is not None else dict(nodes=out,slots=slots)
 
 
@@ -369,6 +373,123 @@ def work_view_field_check(store,node_id,items,checked,how='현장값'):
         if not root.get(name):root.pop(name,None)
     write_state(store,value,'현장·시스템 비교 확인')
     return len(items)
+
+
+FIELD_LOG_KEY='work_view_field_log'
+FIELD_LOG_LIMIT=2000
+
+
+def work_view_field_inbox(field,reference,names=None,shown=None):
+    """V237 불일치 정리함: every cable end where 시스템 and 현장 differ, in one
+    list (facility by facility). Settled ends stay in the list with their 확정
+    so the page can show 남은 n / 확정 n; 같음 ends are left out."""
+    names=names or {};items=[]
+    every=work_view_field_compare(field,reference,None,True) if reference else {}
+    for nid,rows in every.items():
+        for r in rows:
+            if r['state']=='같음':continue
+            items.append(dict(r,node=nid,node_name=names.get(nid,'') or nid,shown=bool(shown is None or nid in shown)))
+    items.sort(key=lambda r:(bool(r['checked']),str(r['node_name']),str(r['cable_name']),int(r['n'])))
+    left=sum(1 for r in items if not r['checked'])
+    return dict(items=items,total=len(items),left=left,done=len(items)-left)
+
+
+def work_view_field_marks(store,node_id,key):
+    """V237: the current 확정 records of one end (to put back on 되돌리기)."""
+    try:root=state(store).get(FIELD_END_CHECK_KEY,{})
+    except Exception:root={}
+    root=root if isinstance(root,dict) else {}
+    def pick(name):
+        box=root.get(name,{});box=box if isinstance(box,dict) else {}
+        value=box.get(str(key));return dict(value) if isinstance(value,dict) else None
+    return {'l':pick(str(node_id)),'t':pick('#core')}
+
+
+def work_view_field_partner(store,node_id,slot):
+    row=store.splice_for(str(node_id),slot[0],int(slot[1]))
+    if not row:return None
+    a=[str(row['cable1_id']),int(row['core1_index'])];b=[str(row['cable2_id']),int(row['core2_index'])]
+    return b if a==[str(slot[0]),int(slot[1])] else a
+
+
+def work_view_field_log(store):
+    """V237: 변경 기록 [{id,time,who,how,what,items,undone,...}] oldest first."""
+    try:value=state(store).get(FIELD_LOG_KEY,[])
+    except Exception:return []
+    return [x for x in value if isinstance(x,dict)] if isinstance(value,list) else []
+
+
+def work_view_field_log_add(store,entry):
+    value=state(store);log=value.get(FIELD_LOG_KEY);log=log if isinstance(log,list) else []
+    entry=dict(entry);entry.setdefault('time',now());entry.setdefault('id','L'+digest([entry['time'],len(log),entry.get('items')])[:12])
+    log.append(entry);value[FIELD_LOG_KEY]=log[-FIELD_LOG_LIMIT:]
+    write_state(store,value,'불일치 정리 변경 기록')
+    return entry['id']
+
+
+def work_view_field_item(store,row,node_id):
+    """V237: what one end looked like before a 확정 (values, link, marks)."""
+    slot=(str(row['cable']),int(row['n']));core=store.core(*slot) if not slot[0].startswith('PORT:') else None
+    partner=work_view_field_partner(store,node_id,slot)
+    return dict(node=str(node_id),key=str(row['key']),cable=slot[0],n=slot[1],name=f"{row.get('cable_name','')} {slot[1]}번".strip(),
+                state=row.get('state',''),sys=dict(row.get('sys') or {}),fld=dict(row.get('fld') or {}),
+                core_before=[str(core['core_id'] or '').strip(),str(core['detail'] or '').strip()] if core else None,
+                link_before=partner,marks_before=work_view_field_marks(store,node_id,row['key']))
+
+
+def work_view_field_item_done(store,item):
+    """V237: fill in what the end became (for 되돌리기 safety checks)."""
+    slot=(item['cable'],item['n']);core=store.core(*slot) if not slot[0].startswith('PORT:') else None
+    item['core_after']=[str(core['core_id'] or '').strip(),str(core['detail'] or '').strip()] if core else None
+    item['link_after']=work_view_field_partner(store,item['node'],slot)
+    return item
+
+
+def work_view_field_undo(store,log_id):
+    """V237: 되돌리기 one 변경 기록 entry: put the 코어ID·내역 / 연결 and the
+    확정 records back as they were. Refused (nothing changes) when the end was
+    changed again afterwards. Returns (entry, [(slot, after, before)]) so the
+    작업후 drawing can follow 코어ID·내역 changes."""
+    value=state(store);log=value.get(FIELD_LOG_KEY);log=log if isinstance(log,list) else []
+    entry=next((x for x in log if isinstance(x,dict) and x.get('id')==log_id),None)
+    if entry is None:raise ValueError('그 변경 기록을 찾지 못했어요. 새로 고친 뒤 다시 누르세요.')
+    if entry.get('undone'):raise ValueError('이미 되돌린 기록이에요.')
+    items=[x for x in entry.get('items',[]) if isinstance(x,dict)]
+    texts=[]
+    for it in items:
+        slot=(str(it['cable']),int(it['n']))
+        if it.get('core_after') is not None and it.get('core_before') is not None and it['core_after']!=it['core_before']:
+            row=store.core(*slot)
+            now_v=[str(row['core_id'] or '').strip(),str(row['detail'] or '').strip()] if row else None
+            if now_v!=list(it['core_after']):raise ValueError(f"{it.get('name','')}: 그 뒤에 다시 바뀌어서 되돌릴 수 없어요 (지금 {' / '.join(x for x in (now_v or []) if x) or '빈칸'}).")
+        if entry.get('what')=='link' and work_view_field_partner(store,it['node'],slot)!=it.get('link_after'):
+            raise ValueError(f"{it.get('name','')}: 그 뒤에 연결이 다시 바뀌어서 되돌릴 수 없어요.")
+    for it in reversed(items):
+        slot=(str(it['cable']),int(it['n']));node=str(it['node'])
+        if it.get('core_after') is not None and it.get('core_before') is not None and it['core_after']!=it['core_before']:
+            row=store.core(*slot)
+            store.update_core(slot[0],slot[1],[it['core_before'][0],it['core_before'][1],row['status1'],row['status2'],row['signal']])
+            texts.append((slot,list(it['core_after']),list(it['core_before'])))
+        if entry.get('what')=='link':
+            new=it.get('link_after');old=it.get('link_before');prev=it.get('partner_before')
+            store.disconnect(node,*slot)
+            def free(s):return s and store.core(s[0],int(s[1])) and not store.splice_for(node,s[0],int(s[1]))
+            if old and free(old):store.connect(node,slot,(old[0],int(old[1])),False)
+            if new and prev and list(prev)!=list(slot) and free(new) and free(prev):store.connect(node,(new[0],int(new[1])),(prev[0],int(prev[1])),False)
+    value=state(store);root=value.setdefault(FIELD_END_CHECK_KEY,{})
+    for it in items:
+        marks=it.get('marks_before') or {}
+        for name,mark in ((str(it['node']),marks.get('l')),('#core',marks.get('t'))):
+            box=root.setdefault(name,{})
+            if mark:box[str(it['key'])]=mark
+            else:box.pop(str(it['key']),None)
+            if not box:root.pop(name,None)
+    log=value.get(FIELD_LOG_KEY);log=log if isinstance(log,list) else []
+    for x in log:
+        if isinstance(x,dict) and x.get('id')==log_id:x['undone']=now()
+    value[FIELD_LOG_KEY]=log
+    write_state(store,value,'불일치 정리 되돌리기')
+    return entry,texts
 
 
 def work_view_linked_mismatch(store):
@@ -644,6 +765,32 @@ td.no{font-family:var(--mono);font-weight:700;color:var(--ink-2);width:30px}
 .done{font-size:11px;font-weight:700;white-space:nowrap}
 .ph-tag{font-size:10.5px;font-weight:700;color:#7c3aed;border:1px solid #7c3aed;border-radius:4px;padding:0 4px;margin-left:3px;white-space:nowrap;font-family:var(--font)}
 .empty{padding:28px 20px;text-align:center;color:var(--ink-3);line-height:1.7}
+/* V237 불일치 정리함 */
+.fx-sum{margin:10px 12px 4px;padding:12px 14px;border:1px solid var(--line-2);border-radius:12px;background:#fff;box-shadow:var(--sh-1)}
+.fx-sum.done{background:#f2f8f3;border-color:#a7d3b0}
+.fx-sum .big{font-size:26px;font-weight:800;color:var(--navy)}
+.fx-sum.done .big{color:var(--ok)}
+.fx-filt{display:flex;gap:4px;padding:6px 12px 0;flex-wrap:wrap}
+.fx-filt button{border:1px solid var(--line);background:#fff;border-radius:999px;padding:3px 10px;font-size:11.5px;color:var(--ink-2)}
+.fx-filt button.on{background:var(--navy);border-color:var(--navy);color:#fff}
+.fx-node{margin:10px 2px 6px;font-size:12px;font-weight:700;color:var(--ink-2);display:flex;align-items:center;gap:6px}
+.fx-node .mini{margin-left:auto}
+.fx-it{border:1px solid var(--line-2);border-left:4px solid var(--c);border-radius:10px;background:#fff;padding:8px 10px;margin-bottom:7px;box-shadow:var(--sh-1)}
+.fx-it.on{outline:2px solid #a855f7;outline-offset:1px}
+.fx-it .hd{display:flex;gap:6px;align-items:center;flex-wrap:wrap;cursor:pointer}
+.fx-it .hd b{font-size:12.5px}
+.fx-it .hd .go{margin-left:auto;font-size:11px;color:var(--accent)}
+.fx-it .vv{display:grid;grid-template-columns:42px 1fr;gap:2px 6px;font-size:11.5px;margin:6px 0;color:var(--ink-2)}
+.fx-it .vv .lb{color:var(--ink-3);white-space:nowrap}
+.fx-it .fd{color:#c62828;font-weight:700}.fx-it .fe{color:#cbd5e1}
+.fx-it .acts{display:flex;gap:4px;flex-wrap:wrap}
+.fx-log{border:1px solid var(--line-2);border-radius:10px;background:#fff;padding:8px 10px;margin-bottom:7px;font-size:12px}
+.fx-log.undone{opacity:.55}
+.fx-log .t{display:flex;gap:6px;align-items:center;flex-wrap:wrap}
+.fx-log .t .mini{margin-left:auto}
+.list .fx-it button.mini,.list .fx-node button.mini,.list .fx-log button.mini{display:inline-block;width:auto;margin:0;padding:3px 9px;border-radius:7px;transform:none;flex:none}
+.list .fx-node button.mini{margin-left:auto}.list .fx-log .t button.mini{margin-left:auto}
+.dash-f button{white-space:nowrap}
 .list{padding:8px 12px;overflow:auto;flex:1}
 .list h4{margin:10px 2px 6px;font-size:12px;color:var(--ink-2);display:flex;align-items:center;gap:6px}
 .list h4 .cnt{font-size:11px;color:#fff;background:var(--c);border-radius:999px;padding:0 7px}
@@ -1168,10 +1315,10 @@ function renderDash(){
   const extra=view==='after'?(k.broken||0):0;
   foot=(iss||extra)?`<div class="dash-f badf">확인 필요 ${iss+extra}건<button id="showIss">목록 보기</button></div>`:`<div class="dash-f good">이 보기 안에서 겹치는 코어 없음</div>`;
   const fc=Object.keys((D.field||{}).cables||{}).length+((D.field||{}).missing||[]).length;
-  const fu=fieldTotals();if((fu.d||fc)&&view!=='after')foot+=`<div class="dash-f ${fu.u?'badf':'good'}">시스템과 다른 말단 ${fu.d}칸 · 확정 안 함 ${fu.u}칸${fc?` · 케이블 차이 ${fc}`:''}<button id="showField">보기</button></div>`;
+  const fu=fieldTotals();if((fu.d||fc)&&view!=='after')foot+=fu.d&&!fu.u?`<div class="dash-f good">✓ 전도면 확정 완료 · 시스템과 다른 말단 ${fu.d}칸 모두 확정${fc?` · 케이블 차이 ${fc}`:''}<button id="showField">정리함</button></div>`:`<div class="dash-f ${fu.u?'badf':'good'}">시스템과 다른 말단 ${fu.d}칸 · 확정 안 함 ${fu.u}칸${fc?` · 케이블 차이 ${fc}`:''}<button id="showField">정리함</button></div>`;
   $('dash').innerHTML=`<div class="dash-h"><b>${VIEWS.find(x=>x[0]===view)[1]} 현황</b><span class="tag">${D.has_after?'후도면 기준':'후도면 없음'}</span></div><div class="dash-b">${body}</div>${foot}`;
   const sb=$('showIss');if(sb)sb.onclick=()=>select(null,null);
-  const sf=$('showField');if(sf)sf.onclick=renderFieldList;
+  const sf=$('showField');if(sf)sf.onclick=openFix;
 }
 
 /* legend */
@@ -1195,11 +1342,13 @@ function renderSide(){
   const item=(i,c)=>{const cb=C[i.cable]||{};return `<button data-i="${c}"><i style="--c:${i.kind==='끊김'?'#b71c1c':i.kind==='중복'?'#c62828':'#7b1fa2'}"></i><span><span class="t">${i.v?`[${esc(i.v)}] `:''}${esc(i.id||'(ID 없음)')} · ${esc(cableName(cb))} ${(i.n||[]).join(',')}번</span><span class="d">${esc(i.text)} · ${esc(ends(cb))}</span></span></button>`};
   const all=[...list,...broken];
   const tabs=[['check','확인 필요',list.length+broken.length],['work','작업 목록',(D.work||[]).length],['trace','코어 추적',null]];
+  if(LIVE&&(D.field||{}).source)tabs.splice(1,0,['fix','불일치 정리',fieldTotals().u]);
   const head=`<div class="side-h"><div class="crumb">작업도면 요약 · ${VIEWS.find(x=>x[0]===view)[1]}</div><div class="title-row"><h2>${esc(M.name||'')}</h2></div>
    <div class="meta"><div><span>기설</span><b>${(counts.roles||{})['기설']||0}</b></div><div><span>철거·절단</span><b>${((counts.roles||{})['철거']||0)+((counts.roles||{})['절단']||0)}</b></div><div><span>신설</span><b>${(counts.roles||{})['신설']||0}</b></div></div></div>
    <div class="tabs">${tabs.map(t=>`<button class="tab${sideTab===t[0]?' on':''}" data-tab="${t[0]}">${t[1]}${t[2]!=null?` <span>${t[2]}</span>`:''}</button>`).join('')}</div>`;
   if(sideTab==='work'){$('side').innerHTML=head+matchList()+workPanel();bindTabs();bindWork();bindList($('side'));return}
   if(sideTab==='trace'){$('side').innerHTML=head+tracePanel();bindTabs();bindTrace();return}
+  if(sideTab==='fix'){$('side').innerHTML=head+fixPanel();bindTabs();bindFix();return}
   $('side').innerHTML=head+`
    ${matchList()}${phaseList()}
    <div class="list">
@@ -1214,7 +1363,7 @@ function renderSide(){
 }
 /* V213 side tabs: 작업 목록 (작업필요코어 진행표) and 코어 추적 */
 let sideTab='check',workFilter='todo',traceId='',traceResult=null,traceSet=new Set(),traceBusy=false;
-function bindTabs(){$('side').querySelectorAll('[data-tab]').forEach(b=>b.onclick=()=>{sideTab=b.dataset.tab;renderSide();if(sideTab==='trace'){const i=$('trId');if(i)i.focus()}})}
+function bindTabs(){$('side').querySelectorAll('[data-tab]').forEach(b=>b.onclick=()=>{sideTab=b.dataset.tab;if(sideTab==='fix')fixData=null;renderSide();if(sideTab==='trace'){const i=$('trId');if(i)i.focus()}})}
 const RESULT_C=r=>r.done?'#15803d':r.excluded?'#64748b':r.error?'#c62828':'#ff1744';
 function workPanel(){
   const rows=D.work||[],f={todo:r=>!r.done&&!r.excluded,done:r=>r.done,excluded:r=>r.excluded,all:()=>true};
@@ -1435,6 +1584,76 @@ function bindField(n){
   box.querySelectorAll('[data-ff]').forEach(b=>b.onclick=async()=>{const r=fieldRows.rows.find(x=>x.key===b.dataset.ff),w=b.dataset.w;
     if(!window.confirm(`${r.cable_name} ${r.n}번을 시스템 ${w==='link'?'연결':'코어ID·내역'}으로 확정할까요? 현장반영 도면이 바뀌어요. Ctrl+Z로 되돌릴 수 있어요.`))return;
     after(await edit('field_fix',{node:n.id,keys:[r.key],what:w},'시스템값으로 확정',$('fieldMsg')))});
+}
+/* V237 불일치 정리함: every 「시스템과 내역/연결 다름」 end in one list beside the
+   drawing. 확정 (현장값 / 시스템값 / 직접 입력) takes it off the 남은 list;
+   0 left = 전도면 확정 완료. 변경 기록 keeps who/when/what, each one 되돌리기. */
+let fixData=null,fixBusy=false,fixFilter='todo',fixHi=null,fixSeq=0;
+function openFix(){sel={kind:null,id:null};sideTab='fix';fixData=null;if(view!=='before'||stage)setView('before');else{draw();renderSide()}}
+async function loadFix(){if(!LIVE||fixBusy)return;fixBusy=true;const seq=++fixSeq;
+  try{const r=await api('field_inbox',{});if(seq!==fixSeq)return;if(r.ok)fixData=r.value;else{fixData={error:r.error||'불러오지 못했어요',items:[],log:[]}}}
+  catch(e){fixData={error:'프로그램과 연결이 끊겼어요',items:[],log:[]}}
+  finally{fixBusy=false;if(sideTab==='fix'&&!sel.kind)renderSide()}}
+function fixVal(v,o){const d=k=>v[k]!==o[k];
+  return `${v.id?`<span${d('id')?' class="fd"':''}>${esc(v.id)}</span>`:`<span class="fe${d('id')?' fd':''}">ID 없음</span>`} · ${v.detail?`<span${d('detail')?' class="fd"':''}>${esc(v.detail)}</span>`:`<span class="fe${d('detail')?' fd':''}">내역 없음</span>`} · ${v.link?`↔ <span${d('link')?' class="fd"':''}>${esc(v.link)}</span>`:`<span${d('link')?' class="fd"':''}>연결 없음</span>`}`}
+function fixItem(it,i){
+  const on=fixHi&&fixHi.node===it.node&&fixHi.key===it.key,c=it.checked?'#15803d':FIELD_C[it.state]||'#c62828';
+  const acts=it.checked?`<span class="st ghost" style="--c:#15803d" title="${esc(String(it.when||'').replace('T',' '))}">확정: ${esc(it.how||'')}</span><button class="mini" data-fxa="uncheck" data-i="${i}">확정 취소</button>`:
+   `<button class="mini" data-fxa="check" data-i="${i}" title="현장반영 값이 맞다고 확정">현장값</button>${it.state!=='연결 다름'?`<button class="mini" data-fxa="detail" data-i="${i}" title="시스템 코어ID·내역을 현장반영에 넣고 확정">시스템값</button>`:''}${it.state!=='내역 다름'?`<button class="mini" data-fxa="link" data-i="${i}" title="이 함체에서 시스템과 같은 상대와 연결하고 확정">시스템 연결</button>`:''}${it.state!=='연결 다름'?`<button class="mini" data-fxa="manual" data-i="${i}" title="둘 다 틀렸을 때 새 코어ID·내역 입력">직접 입력</button>`:''}`;
+  return `<div class="fx-it${on?' on':''}" style="--c:${c}"><div class="hd" data-fxg="${i}" title="도면에서 이 코어로 이동"><b>${esc(it.cable_name)} ${it.n}번</b>${it.checked?'':`<span class="st" style="--c:${c}">시스템과 ${esc(it.state)}</span>`}<span class="go">${it.shown?'도면에서 보기 ›':'현장 도면에 없는 시설'}</span></div>
+   <div class="vv"><span class="lb">시스템</span><span>${fixVal(it.sys,it.fld)}</span><span class="lb">현장</span><span>${fixVal(it.fld,it.sys)}</span></div><div class="acts">${acts}</div></div>`}
+function fixLog(){const log=(fixData||{}).log||[];if(!log.length)return `<div class="empty" style="padding:16px 8px">아직 변경 기록이 없어요.<br>확정하거나 되돌리면 여기에 남아요.</div>`;
+  return log.map(x=>{const items=x.items||[],names=items.slice(0,3).map(t=>esc(t.name||'')).join(', ')+(items.length>3?` 외 ${items.length-3}칸`:'');
+   const what=items.length===1&&items[0].core_after&&items[0].core_before&&items[0].core_after.join()!==items[0].core_before.join()?`<div class="sub">${esc(items[0].core_before.filter(Boolean).join(' · ')||'빈칸')} → <b>${esc(items[0].core_after.filter(Boolean).join(' · ')||'빈칸')}</b></div>`:'';
+   return `<div class="fx-log${x.undone?' undone':''}"><div class="t"><span class="st${x.undone?' ghost':''}" style="--c:${x.what==='uncheck'?'#64748b':'#15803d'}">${esc(x.how||'')}</span><b>${items.length}칸</b><span class="sub">${esc(String(x.time||'').replace('T',' '))}</span>${x.undone?`<span class="sub">되돌림 ${esc(String(x.undone).replace('T',' '))}</span>`:`<button class="mini" data-fxu="${esc(x.id)}">되돌리기</button>`}</div>
+    <div class="sub">${names}${items[0]&&items[0].node?` · ${esc((N[items[0].node]||{}).name||'')}`:''}</div>${what}<div class="sub" style="color:var(--ink-3)">${esc(x.who||'')}</div></div>`}).join('')+((fixData.log_total||0)>log.length?`<div class="sub" style="padding:4px">최근 ${log.length}개만 보여요 (전체 ${fixData.log_total}개)</div>`:'')}
+function fixPanel(){
+  if(!fixData){if(!fixBusy)setTimeout(loadFix,0);return `<div class="empty">불일치 코어를 모으는 중…</div>`}
+  if(fixData.error)return `<div class="empty">${esc(fixData.error)}<br><button class="mini" id="fxReload">다시 불러오기</button></div>`;
+  const d=fixData,items=d.items||[];
+  const sum=!d.total?`<div class="fx-sum done"><div class="big">✓ 차이 없음</div><div class="sub">시스템(${esc(d.source||'임시도면')})과 현장반영의 말단이 모두 같아요.</div></div>`:
+   !d.left?`<div class="fx-sum done"><div class="big">✓ 전도면 확정 완료</div><div class="sub">시스템과 다른 말단 ${d.total}칸을 모두 확정했어요.</div></div>`:
+   `<div class="fx-sum"><div class="rate"><span class="big">남은 ${d.left}칸</span><span class="of">확정 ${d.done} / 전체 ${d.total}</span></div><div class="bar"><i style="width:${100*d.done/d.total}%;background:var(--ok)"></i><i style="width:${100*d.left/d.total}%;background:#c62828"></i></div><div class="sub">줄 이름을 누르면 도면에서 그 코어로 이동해요 (보라색).</div></div>`;
+  const filt=`<div class="fx-filt">${[['todo','남은 것',d.left],['done','확정한 것',d.done],['log','변경 기록',(d.log_total||0)]].map(f=>`<button data-fxf="${f[0]}" class="${fixFilter===f[0]?'on':''}">${f[1]} ${f[2]}</button>`).join('')}${fixHi?`<button id="fxOff">표시 끄기</button>`:''}</div>`;
+  let body='';
+  if(fixFilter==='log')body=fixLog();
+  else{const list=items.map((it,i)=>[it,i]).filter(([it])=>fixFilter==='done'?it.checked:!it.checked);
+    if(!list.length)body=`<div class="empty" style="padding:16px 8px">${fixFilter==='done'?'아직 확정한 칸이 없어요.':d.total?'남은 칸이 없어요. 전도면 확정 완료!':'시스템과 다른 칸이 없어요.'}</div>`;
+    else{let last=null;list.forEach(([it,i])=>{if(it.node!==last){last=it.node;const left=list.filter(([x])=>x.node===it.node).length;
+      body+=`<div class="fx-node">${esc(it.node_name)} <span class="cnt sub">${left}칸</span>${fixFilter==='todo'&&left>1&&it.shown?`<button class="mini" data-fxall="${esc(it.node)}" title="이 시설의 남은 칸을 모두 현장값으로 확정">남은 ${left}칸 현장값</button>`:''}</div>`}
+      body+=fixItem(it,i)})}}
+  return sum+filt+`<div class="list">${body}${fixFilter==='log'?'':cableCompareList()+tempLog()}<div class="ed-msg" id="fixMsg"></div></div>`}
+async function fixGo(it){
+  if(!it.shown||!N[it.node]){toast('이 시설은 현장 도면에 없어요 (시스템에만 있음)');return}
+  if(view!=='before'||stage){view='before';stage=null;try{localStorage.setItem('workview.mode','before')}catch(e){}renderAll()}
+  const n=N[it.node];fixHi={node:it.node,key:it.key};clearRowTrace();traceSet=new Set(C[it.cable]?[it.cable]:[]);focusOn(n.x,n.y);draw();renderSide();
+  const id=it.fld.id||it.sys.id;if(!id)return;
+  try{const r=await api('trace',{view:'before',id});if(!fixHi||fixHi.key!==it.key)return;
+    if(r.ok&&r.value&&r.value.found){traceResult=r.value;traceSet=new Set([...(r.value.cables||[]),...traceSet]);draw();toast(`${it.cable_name} ${it.n}번 · 「${id}」 경로를 보라색으로 표시했어요`)}}
+  catch(e){}}
+async function fixAct(it,a){
+  const msg=$('fixMsg');let res=null;
+  if(a==='check'||a==='uncheck')res=await edit('field_check',{node:it.node,keys:[it.key],checked:a==='check'},a==='check'?'현장값으로 확정':'확정 취소',msg);
+  else if(a==='manual'){const id=window.prompt(`${it.cable_name} ${it.n}번 · 확정할 코어ID (시스템 ${it.sys.id||'없음'} / 현장 ${it.fld.id||'없음'})`,it.fld.id||it.sys.id||'');if(id===null)return;
+    const det=window.prompt(`${it.cable_name} ${it.n}번 · 확정할 내역 (시스템 ${it.sys.detail||'없음'} / 현장 ${it.fld.detail||'없음'})`,it.fld.detail||it.sys.detail||'');if(det===null)return;
+    res=await edit('field_fix',{node:it.node,keys:[it.key],what:'manual',id:id.trim(),detail:det.trim()},'직접 입력값으로 확정',msg)}
+  else{if(!window.confirm(`${it.cable_name} ${it.n}번을 시스템 ${a==='link'?'연결':'코어ID·내역'}으로 확정할까요?\n현장반영 도면이 바뀌어요. 변경 기록에서 되돌릴 수 있어요.`))return;
+    res=await edit('field_fix',{node:it.node,keys:[it.key],what:a},'시스템값으로 확정',msg)}
+  if(res&&res.ok){fieldRows=null;await loadFix()}}
+function bindFix(){
+  const rl=$('fxReload');if(rl)rl.onclick=()=>{fixData=null;renderSide()};
+  const side=$('side'),items=(fixData||{}).items||[];
+  side.querySelectorAll('[data-fxf]').forEach(b=>b.onclick=()=>{fixFilter=b.dataset.fxf;renderSide()});
+  const off=$('fxOff');if(off)off.onclick=()=>{fixHi=null;clearRowTrace();draw();renderSide()};
+  side.querySelectorAll('[data-fxg]').forEach(b=>b.onclick=()=>fixGo(items[+b.dataset.fxg]));
+  side.querySelectorAll('[data-fxa]').forEach(b=>b.onclick=()=>fixAct(items[+b.dataset.i],b.dataset.fxa));
+  side.querySelectorAll('[data-fxall]').forEach(b=>b.onclick=async()=>{const node=b.dataset.fxall,keys=items.filter(x=>x.node===node&&!x.checked).map(x=>x.key);
+    if(!window.confirm(`${(N[node]||{}).name||''}의 남은 ${keys.length}칸을 모두 현장값으로 확정할까요?`))return;
+    const res=await edit('field_check',{node,keys,checked:true},`${keys.length}칸 현장값으로 확정`,$('fixMsg'));if(res&&res.ok){fieldRows=null;await loadFix()}});
+  side.querySelectorAll('[data-fxu]').forEach(b=>b.onclick=async()=>{const x=((fixData||{}).log||[]).find(l=>l.id===b.dataset.fxu);if(!x)return;
+    if(!window.confirm(`「${x.how}」 ${(x.items||[]).length}칸을 확정 전으로 되돌릴까요?${x.what!=='check'&&x.what!=='uncheck'?'\n현장반영 도면의 값도 예전으로 돌아가요.':''}`))return;
+    const res=await edit('field_undo',{id:x.id},'되돌리기',$('fixMsg'));if(res&&res.ok){fieldRows=null;await loadFix()}});
+  side.querySelectorAll('[data-cc]').forEach(b=>b.onclick=()=>{const c=C[b.dataset.cc];if(!c)return;if(!shown(c))setView('before');select('cable',c.id);if(c.mid)focusOn(c.mid[0],c.mid[1])});
 }
 function renderNode(n){
   const list=cables.filter(c=>shown(c)&&(c.a===n.id||c.b===n.id));
@@ -1765,7 +1984,7 @@ async function api(name,body){
 }
 function applyScene(scene){if(scene)setData(scene)}
 function renderAll(){runSearch();renderHeader();renderDash();renderLegend();draw();renderSide();renderFoot();renderTools();renderPhaseBar()}
-async function reload(quiet){if(!LIVE||busy||movesPending)return;try{const res=await api('scene');if(res.ok){applyScene(res.value);renderAll();if(quiet!==true)toast('프로그램 도면을 다시 불러왔어요')}else if(quiet!==true)toast(res.error||'불러오지 못했어요')}catch(e){if(quiet!==true)toast('프로그램과 연결이 끊겼어요')}}
+async function reload(quiet){if(!LIVE||busy||movesPending)return;try{const res=await api('scene');if(res.ok){applyScene(res.value);if(sideTab==='fix'&&!fixBusy)fixData=null;renderAll();if(quiet!==true)toast('프로그램 도면을 다시 불러왔어요')}else if(quiet!==true)toast(res.error||'불러오지 못했어요')}catch(e){if(quiet!==true)toast('프로그램과 연결이 끊겼어요')}}
 /* V229 테스트 도면: a NEW practice drawing with many cases; the open drawing stays. */
 function showTestGuide(){let g=null;try{g=JSON.parse(localStorage.getItem('workview.testguide')||'null');localStorage.removeItem('workview.testguide')}catch(e){}
   if(!g||!g.name)return;const h=$('help');
