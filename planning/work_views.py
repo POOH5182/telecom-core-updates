@@ -1384,6 +1384,9 @@ tbody tr.editing td{background:#e8f0ff}
 .apptab.quit:hover{background:#7f1d1d;color:#fff}
 .apptab.test{align-self:center;border:1px solid #2f4a74;border-radius:6px;padding:4px 12px;margin:0 0 5px 10px;color:#c7d7f2}
 .apptab.test:hover{background:#16243d;color:#fff}
+.apptab.test.upd-new{background:#f59e0b;border-color:#f59e0b;color:#1f2937;animation:updPulse 1.6s ease-in-out infinite}
+@keyframes updPulse{0%,100%{box-shadow:0 0 0 0 rgba(245,158,11,.6)}50%{box-shadow:0 0 0 6px rgba(245,158,11,0)}}
+.upd-veil{position:fixed;inset:0;background:rgba(14,26,47,.72);z-index:100;display:flex;align-items:center;justify-content:center}.upd-veil div{background:#fff;border-radius:12px;padding:22px 26px;max-width:420px;font-size:14px;line-height:1.6;box-shadow:0 10px 40px rgba(0,0,0,.35)}
 .help ol{margin:4px 0 10px 18px;padding:0;font-size:12.5px;line-height:1.55}.help ol b{color:#0f172a}.help .sub{font-size:12px;color:#64748b;margin:0 0 8px}
 .apptabs .hint{margin-left:auto;align-self:center;font-size:11px;color:#7d90b0;padding-bottom:4px}
 .btn-top.kind{background:#1e3a8a;border-color:#3b5bb5}
@@ -1481,7 +1484,7 @@ footer .r{margin-left:auto}
 <div class="app" id="app">
   <div class="mode-strip" id="strip"></div>
   <header class="top">
-    <nav class="apptabs" id="appTabs" style="display:none"><button class="apptab on" id="tabWork" title="지금 보고 있는 HTML 작업도면">▦ 작업도면 <small>HTML</small></button><button class="apptab" id="tabPick" title="내 도면 목록에서 다른 도면을 고릅니다">📂 도면 목록</button><button class="apptab" id="tabApp" title="기존 프로그램 화면(전체 기능)을 앞으로 가져옵니다">▭ 기존 프로그램</button><button class="apptab test" id="tabTest" title="여러 경우가 담긴 연습용 도면을 새로 만들어 엽니다 (지금 도면은 그대로)">🧪 테스트 도면</button><span class="hint">전체 기능이 필요하면 「기존 프로그램」 탭 · 기존 창은 닫아도 숨겨지기만 해요</span><button class="apptab test" id="tabIcon" title="바탕화면에 「통신코어도면」 아이콘을 (다시) 만듭니다 · 누르면 검은 창 없이 업데이트 확인 후 이 화면이 바로 열려요">🖥 바탕화면 아이콘</button><button class="apptab quit" id="tabQuit" title="저장하고 프로그램을 끝냅니다 (기존 프로그램 포함)">⏻ 프로그램 종료</button></nav>
+    <nav class="apptabs" id="appTabs" style="display:none"><button class="apptab on" id="tabWork" title="지금 보고 있는 HTML 작업도면">▦ 작업도면 <small>HTML</small></button><button class="apptab" id="tabPick" title="내 도면 목록에서 다른 도면을 고릅니다">📂 도면 목록</button><button class="apptab" id="tabApp" title="기존 프로그램 화면(전체 기능)을 앞으로 가져옵니다">▭ 기존 프로그램</button><button class="apptab test" id="tabTest" title="여러 경우가 담긴 연습용 도면을 새로 만들어 엽니다 (지금 도면은 그대로)">🧪 테스트 도면</button><span class="hint">전체 기능이 필요하면 「기존 프로그램」 탭 · 기존 창은 닫아도 숨겨지기만 해요</span><button class="apptab test" id="tabUpd" title="새 버전이 나왔는지 확인합니다 · 있으면 눌러서 바로 업데이트">⟳ 업데이트 확인</button><button class="apptab test" id="tabIcon" title="바탕화면에 「통신코어도면」 아이콘을 (다시) 만듭니다 · 누르면 검은 창 없이 업데이트 확인 후 이 화면이 바로 열려요">🖥 바탕화면 아이콘</button><button class="apptab quit" id="tabQuit" title="저장하고 프로그램을 끝냅니다 (기존 프로그램 포함)">⏻ 프로그램 종료</button></nav>
     <div class="brand">
       <svg width="30" height="30" viewBox="0 0 30 30" fill="none" stroke="#9cc0ff" stroke-width="1.8"><circle cx="7" cy="7" r="4"/><circle cx="23" cy="7" r="4"/><circle cx="7" cy="23" r="4"/><circle cx="23" cy="23" r="4"/><path d="M11 7h8M7 11v8M23 11v8M11 23h8"/></svg>
       <div><b>작업도면 · 전·중·후</b><small id="ver"></small></div>
@@ -2802,6 +2805,24 @@ async function makeTestDrawing(){
   for(let i=0;i<60;i++){await new Promise(ok=>setTimeout(ok,1000));
     try{const s=await api('test_drawing',{check:g.name});if(s.ok&&s.open){location.reload();return}}catch(e){}}
   toast('테스트 도면이 아직 열리지 않았어요 · 기존 프로그램 탭에서 확인하세요')}
+/* V244 업데이트 확인 / 지금 업데이트 */
+let updInfo=null;
+async function checkUpdate(quiet){
+  const b=$('tabUpd');if(!b)return;let r;
+  try{r=await api('update',{action:'check'})}catch(e){if(!quiet)toast('프로그램과 연결이 끊겼어요');return}
+  if(!r.ok){if(!quiet)toast(r.error||'확인하지 못했어요');return}
+  updInfo=r.value||{};
+  if(updInfo.new){b.classList.add('upd-new');b.textContent='🔔 새 버전 있음 · 지금 업데이트';b.title=`지금 ${updInfo.label} (V${updInfo.current}) → 새 V${updInfo.latest}`}
+  else{b.classList.remove('upd-new');b.textContent='⟳ 업데이트 확인';if(!quiet)toast(updInfo.error||`최신 버전이에요 · ${updInfo.label}`)}
+}
+async function updateNow(){
+  if(!updInfo||!updInfo.new)return checkUpdate(false);
+  if(!window.confirm(`새 버전으로 업데이트할까요?\n도면을 저장하고 프로그램을 껐다가 새 버전으로 다시 켜요 (10~30초).\n새 화면이 자동으로 열리면 이 탭은 닫아도 돼요.`))return;
+  let r;try{r=await api('update',{action:'now'})}catch(e){toast('프로그램과 연결이 끊겼어요');return}
+  if(!r.ok){toast(r.error||'업데이트를 시작하지 못했어요');return}
+  if(!r.started){updInfo=r.value;toast('이미 최신 버전이에요');return checkUpdate(true)}
+  const v=document.createElement('div');v.className='upd-veil';v.innerHTML='<div><b>업데이트 중이에요…</b><br>도면을 저장하고 새 버전으로 다시 켜는 중이에요.<br>잠시 뒤 <b>새 탭</b>에 작업도면이 열려요. 이 탭은 닫아도 돼요.</div>';document.body.appendChild(v);
+}
 async function makeDesktopIcon(){
   /* V239: desktop icon -> pythonw telecom_start.pyw (update check, no console) */
   let r;try{r=await api('desktop_icon',{})}catch(e){toast('프로그램과 연결이 끊겼어요');return}
@@ -2811,7 +2832,7 @@ async function quitProgram(){
   try{const r=await api('quit',{});if(!r.ok){toast(r.error||'종료하지 못했어요');return}}catch(e){toast('프로그램과 연결이 끊겼어요');return}
   document.body.innerHTML='<div style="display:grid;place-items:center;height:100vh;font-size:15px;color:#334155;text-align:center;line-height:1.7"><div><b style="font-size:18px">프로그램을 종료하고 있어요</b><br>서버 저장이 끝나면 닫혀요. 이 탭은 닫아도 돼요.<br><small style="color:#64748b">저장이 오래 걸리면 기존 프로그램 창이 나타나 진행 상황을 보여 줘요.</small></div></div>';
 }
-if(LIVE){/* V234: while this tab is open the program stays on; closing it ends the program. */try{if(window.EventSource)new EventSource('/api/live?t='+encodeURIComponent(M.token))}catch(e){};$('reload').onclick=reload;$('appTabs').style.display='';$('showApp').onclick=$('tabApp').onclick=async()=>{try{const r=await api('show_app',{});toast(r.ok?'기존 프로그램 화면을 열었어요 · 이 탭으로 돌아오면 새로 불러와요':(r.error||'열지 못했어요'))}catch(e){toast('프로그램과 연결이 끊겼어요')}};$('tabQuit').onclick=quitProgram;$('tabPick').onclick=()=>{location.href='/?t='+encodeURIComponent(M.token)+'&pick=1'};$('tabTest').onclick=makeTestDrawing;$('tabIcon').onclick=makeDesktopIcon;showTestGuide()}
+if(LIVE){/* V234: while this tab is open the program stays on; closing it ends the program. */try{if(window.EventSource)new EventSource('/api/live?t='+encodeURIComponent(M.token))}catch(e){};$('reload').onclick=reload;$('appTabs').style.display='';$('showApp').onclick=$('tabApp').onclick=async()=>{try{const r=await api('show_app',{});toast(r.ok?'기존 프로그램 화면을 열었어요 · 이 탭으로 돌아오면 새로 불러와요':(r.error||'열지 못했어요'))}catch(e){toast('프로그램과 연결이 끊겼어요')}};$('tabQuit').onclick=quitProgram;$('tabPick').onclick=()=>{location.href='/?t='+encodeURIComponent(M.token)+'&pick=1'};$('tabTest').onclick=makeTestDrawing;$('tabIcon').onclick=makeDesktopIcon;$('tabUpd').onclick=updateNow;setTimeout(()=>checkUpdate(true),4000);setInterval(()=>checkUpdate(true),30*60*1000);showTestGuide()}
 window.addEventListener('focus',()=>{if(LIVE&&!busy&&editN==null&&!newCable&&!document.querySelector('.infoform[open] input:focus'))reload(true)});
 
 /* copy for Excel */

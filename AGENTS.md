@@ -1,5 +1,20 @@
 # Telecom Core updater project
 
+- V244 / 261212.07v (user: 05를 켜 둔 채 껐다 켜도 05 그대로, 안에서 업데이트하는 법):
+  cause = the page was closed and the icon pressed again within the V234 grace
+  (20 s), so the still-running old program's page was reopened (V236 reopen);
+  the launcher had staged the new version but the user kept seeing the old one.
+  Fix 1: work_view_open_record writes 'version'; take_gui_lock (retire=
+  work_view_ask_quit = POST /api/quit with the record's token) asks an OLDER
+  running program (version lower or missing) to save and end, then waits like
+  a closing record (GUI_LOCK_WAIT) and starts the new version; same version still
+  reopens its page. Fix 2: HTML header 「⟳ 업데이트 확인」 (#tabUpd, checkUpdate
+  4 s after load + every 30 min): route 'update' (App.work_view_update) reads
+  root/update_config.json source via telecom_updater.manifest_from_source; action
+  now = save, closing record, Popen [pythonw, -c WORK_VIEW_UPDATE_WAITER, pid,
+  telecom_start.pyw] (waits for this pid to end, max 150 s, then runs the
+  installed launcher; env without TELECOM_*), then work_view_quit. Check:
+  tools/check_update_button.py.
 - V243 / 261212.06v (user: 표로 만들기 기본 500줄): BD_MIN_R=500. bdFill sizes the
   grid to max(500, last filled row+2, current rows) so a re-render no longer adds 2
   empty rows each time. Check: check_node_build.py browser part (501 tr).
