@@ -1436,7 +1436,8 @@ tbody tr.editing td{background:#e8f0ff}
 .apptab.test.upd-new{background:#f59e0b;border-color:#f59e0b;color:#1f2937;animation:updPulse 1.6s ease-in-out infinite}
 @keyframes updPulse{0%,100%{box-shadow:0 0 0 0 rgba(245,158,11,.6)}50%{box-shadow:0 0 0 6px rgba(245,158,11,0)}}
 .upd-notes{white-space:pre-wrap;font-size:12.5px;color:#334155;background:#f8fafc;border:1px solid #e2e8f0;border-radius:8px;padding:8px 10px;margin-top:10px;max-height:40vh;overflow:auto}
-.upd-veil{position:fixed;inset:0;background:rgba(14,26,47,.72);z-index:100;display:flex;align-items:center;justify-content:center}.upd-veil div{background:#fff;border-radius:12px;padding:22px 26px;max-width:420px;font-size:14px;line-height:1.6;box-shadow:0 10px 40px rgba(0,0,0,.35)}
+.upd-state{margin-top:10px;font-weight:700;font-size:14px}.upd-state.new{color:#c2410c}.upd-state.ok{color:#15803d}.upd-state.bad{color:#b91c1c}.upd-veil .upd-box{min-width:360px;max-width:520px}
+.upd-veil{position:fixed;inset:0;background:rgba(14,26,47,.72);z-index:100;display:flex;align-items:center;justify-content:center}.upd-veil>div{background:#fff;border-radius:12px;padding:22px 26px;max-width:420px;font-size:14px;line-height:1.6;box-shadow:0 10px 40px rgba(0,0,0,.35)}
 .help ol{margin:4px 0 10px 18px;padding:0;font-size:12.5px;line-height:1.55}.help ol b{color:#0f172a}.help .sub{font-size:12px;color:#64748b;margin:0 0 8px}
 .apptabs .hint{margin-left:auto;align-self:center;font-size:11px;color:#7d90b0;padding-bottom:4px}
 .btn-top.kind{background:#1e3a8a;border-color:#3b5bb5}
@@ -1536,7 +1537,7 @@ footer .r{margin-left:auto}
 <div class="app" id="app">
   <div class="mode-strip" id="strip"></div>
   <header class="top">
-    <nav class="apptabs" id="appTabs" style="display:none"><button class="apptab on" id="tabWork" title="지금 보고 있는 HTML 작업도면">▦ 작업도면 <small>HTML</small></button><button class="apptab" id="tabPick" title="내 도면 목록에서 다른 도면을 고릅니다">📂 도면 목록</button><button class="apptab" id="tabApp" title="기존 프로그램 화면(전체 기능)을 앞으로 가져옵니다">▭ 기존 프로그램</button><button class="apptab test" id="tabTest" title="여러 경우가 담긴 연습용 도면을 새로 만들어 엽니다 (지금 도면은 그대로)">🧪 테스트 도면</button><span class="hint">전체 기능이 필요하면 「기존 프로그램」 탭 · 기존 창은 닫아도 숨겨지기만 해요</span><button class="apptab test" id="tabUpd" title="새 버전이 나왔는지 확인합니다 · 있으면 눌러서 바로 업데이트">⟳ 업데이트 확인</button><button class="apptab test" id="tabIcon" title="바탕화면에 「통신코어도면」 아이콘을 (다시) 만듭니다 · 누르면 검은 창 없이 업데이트 확인 후 이 화면이 바로 열려요">🖥 바탕화면 아이콘</button><button class="apptab quit" id="tabQuit" title="저장하고 프로그램을 끝냅니다 (기존 프로그램 포함)">⏻ 프로그램 종료</button></nav>
+    <nav class="apptabs" id="appTabs" style="display:none"><button class="apptab on" id="tabWork" title="지금 보고 있는 HTML 작업도면">▦ 작업도면 <small>HTML</small></button><button class="apptab" id="tabPick" title="내 도면 목록에서 다른 도면을 고릅니다">📂 도면 목록</button><button class="apptab" id="tabApp" title="기존 프로그램 화면(전체 기능)을 앞으로 가져옵니다">▭ 기존 프로그램</button><button class="apptab test" id="tabTest" title="여러 경우가 담긴 연습용 도면을 새로 만들어 엽니다 (지금 도면은 그대로)">🧪 테스트 도면</button><span class="hint">전체 기능이 필요하면 「기존 프로그램」 탭 · 기존 창은 닫아도 숨겨지기만 해요</span><button class="apptab test" id="tabUpd" title="누르면 업데이트 확인 창이 열려요 · 지금 버전·새 버전·바뀐 내용을 보고 바로 업데이트">⟳ 업데이트 확인</button><button class="apptab test" id="tabIcon" title="바탕화면에 「통신코어도면」 아이콘을 (다시) 만듭니다 · 누르면 검은 창 없이 업데이트 확인 후 이 화면이 바로 열려요">🖥 바탕화면 아이콘</button><button class="apptab quit" id="tabQuit" title="저장하고 프로그램을 끝냅니다 (기존 프로그램 포함)">⏻ 프로그램 종료</button></nav>
     <div class="brand">
       <svg width="30" height="30" viewBox="0 0 30 30" fill="none" stroke="#9cc0ff" stroke-width="1.8"><circle cx="7" cy="7" r="4"/><circle cx="23" cy="7" r="4"/><circle cx="7" cy="23" r="4"/><circle cx="23" cy="23" r="4"/><path d="M11 7h8M7 11v8M23 11v8M11 23h8"/></svg>
       <div><b>작업도면 · 전·중·후</b><small id="ver"></small></div>
@@ -2909,12 +2910,37 @@ async function checkUpdate(quiet){
   else{b.classList.remove('upd-new');b.textContent='⟳ 업데이트 확인';if(!quiet)toast(updInfo.error||`최신 버전이에요 · ${updInfo.label}`)}
 }
 async function updateNow(){
-  if(!updInfo||!updInfo.new)return checkUpdate(false);
-  if(!window.confirm(`새 버전으로 업데이트할까요?${updInfo.notes?'\n\n[바뀌는 내용]\n'+updInfo.notes+'\n':''}\n도면을 저장하고 프로그램을 껐다가 새 버전으로 다시 켜요 (10~30초).\n새 화면이 자동으로 열리면 이 탭은 닫아도 돼요.`))return;
+  /* V246: one press opens the 업데이트 확인 window (was: color change only, then a second press) */
+  return openUpdateDialog()}
+function closeUpdateDialog(){const d=$('updDlg');if(d)d.remove()}
+async function openUpdateDialog(){
+  closeUpdateDialog();updInfo=null;
+  const v=document.createElement('div');v.className='upd-veil';v.id='updDlg';
+  v.innerHTML='<div class="upd-box"><b style="font-size:16px">⟳ 업데이트 확인</b><div id="updBody" style="margin-top:10px">새 버전이 있는지 확인하고 있어요…</div><div id="updBtns" style="text-align:right;margin-top:14px;display:flex;gap:8px;justify-content:flex-end"><button class="mini" id="updClose">닫기</button></div></div>';
+  document.body.appendChild(v);$('updClose').onclick=closeUpdateDialog;v.addEventListener('click',e=>{if(e.target===v)closeUpdateDialog()});
+  await checkUpdate(true);
+  if(!$('updDlg'))return;
+  const i=updInfo||{},body=$('updBody'),btns=$('updBtns');
+  const row=(k,val)=>`<div style="display:flex;gap:10px;padding:3px 0"><span style="width:70px;color:#64748b">${k}</span><b>${esc(val)}</b></div>`;
+  let h=row('지금 버전',i.label||M.version||'');
+  if(i.error&&!i.new){h+=`<div class="upd-state bad">확인하지 못했어요</div><div style="color:#b45309;font-size:13px">${esc(i.error)}</div>`}
+  else if(i.new){h+=row('새 버전',i.latest_label||('V'+i.latest))+`<div class="upd-state new">🔔 새 버전이 있어요</div>`+(i.notes?`<div style="font-size:12.5px;color:#64748b;margin-top:6px">바뀌는 내용</div><div class="upd-notes" style="margin-top:4px">${esc(i.notes)}</div>`:'')+`<div style="font-size:12.5px;color:#64748b;margin-top:8px">「지금 업데이트」를 누르면 도면을 저장하고 프로그램을 껐다가 새 버전으로 다시 켜요 (10~30초). 새 탭에 작업도면이 열리면 이 탭은 닫아도 돼요.</div>`}
+  else if(i.label!==undefined){h+=`<div class="upd-state ok">✅ 최신 버전이에요</div>`}
+  else{h+=`<div class="upd-state bad">프로그램과 연결이 끊겼어요</div>`}
+  body.innerHTML=h;
+  btns.innerHTML=(i.new?'<button class="mini primary" id="updGo">지금 업데이트</button>':'<button class="mini" id="updAgain">다시 확인</button>')+'<button class="mini" id="updClose">닫기</button>';
+  $('updClose').onclick=closeUpdateDialog;
+  if($('updAgain'))$('updAgain').onclick=openUpdateDialog;
+  if($('updGo'))$('updGo').onclick=startUpdate;
+}
+async function startUpdate(){
+  if(!updInfo||!updInfo.new)return openUpdateDialog();
+  const go=$('updGo');if(go){go.disabled=true;go.textContent='시작하는 중…'}
   await savePrefs({update_notes:updInfo.notes||''});
-  let r;try{r=await api('update',{action:'now'})}catch(e){toast('프로그램과 연결이 끊겼어요');return}
-  if(!r.ok){toast(r.error||'업데이트를 시작하지 못했어요');return}
-  if(!r.started){updInfo=r.value;toast('이미 최신 버전이에요');return checkUpdate(true)}
+  let r;try{r=await api('update',{action:'now'})}catch(e){toast('프로그램과 연결이 끊겼어요');if(go){go.disabled=false;go.textContent='지금 업데이트'}return}
+  if(!r.ok){toast(r.error||'업데이트를 시작하지 못했어요');if(go){go.disabled=false;go.textContent='지금 업데이트'}return}
+  if(!r.started){updInfo=r.value;toast('이미 최신 버전이에요');return openUpdateDialog()}
+  closeUpdateDialog();
   const v=document.createElement('div');v.className='upd-veil';v.innerHTML='<div><b>업데이트 중이에요…</b><br>도면을 저장하고 새 버전으로 다시 켜는 중이에요.<br>잠시 뒤 <b>새 탭</b>에 작업도면이 열려요. 이 탭은 닫아도 돼요.</div>';document.body.appendChild(v);
 }
 async function makeDesktopIcon(){

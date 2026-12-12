@@ -1,5 +1,13 @@
 # Telecom Core updater project
 
+- V246 / 261213.02v (user on 07v: 업데이트확인창이 없어): pressing 「⟳ 업데이트 확인」
+  only changed the button color (and needed a second press + browser confirm).
+  Now updateNow -> openUpdateDialog: #updDlg window (지금 버전, 새 버전, 바뀌는
+  내용, 「지금 업데이트」 -> startUpdate, or 최신 버전이에요 / 확인하지 못했어요 +
+  reason, 다시 확인, 닫기); no window.confirm. CSS `.upd-veil>div` (was
+  `.upd-veil div`, which boxed every nested div). Check: tools/check_update_dialog.py
+  (playwright browser test).
+
 - V245 / 261213.01v (user: 끊긴 코어 보이게 + 업데이트 내용/완료 알림 + 케이블 규격별 색):
   workflow.work_view_breaks(store) -> issues['before'] items kind '끊김'
   ({cable,n,id,node,name,text}): (a) same real core ID unjoined on 2+ cables
