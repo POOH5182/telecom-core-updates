@@ -301,6 +301,8 @@ class CloudLogin(tk.Tk):
             else:
                 # V228: only the HTML login page is on screen; this window is hidden
                 # (not even in the taskbar). The page's 「로그인 창 보기」 brings it back.
+                # V239: hidden right away (it used to show for a moment first).
+                self.hide_for_web()
                 self.after(300, self.hide_for_web)
 
     def start_web(self, namespace):

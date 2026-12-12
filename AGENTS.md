@@ -1,5 +1,24 @@
 # Telecom Core updater project
 
+- V239 / 261212.02v (user: 바탕화면 아이콘 하나로 켜자마자 HTML): the installed
+  launcher never self-updates, so the app does it. planning/desktop_shortcut.py:
+  on every launcher start (os.name nt, TELECOM_LAUNCHED=1, after the GUI lock in
+  run_desktop) desktop_shortcut_background(app_dir(), sys.executable) writes
+  telecom_start.pyw (runs telecom_updater.Launcher(ROOT, report=log).run(),
+  log start_output.log, Tk messagebox on errors) + telecom_core.ico into the
+  program folder and, via PowerShell -EncodedCommand + WScript.Shell (TC_* env
+  in, base64 UTF-8 JSON out, CREATE_NO_WINDOW), desktop 「통신코어도면.lnk」 ->
+  pythonw.exe "<root>\telecom_start.pyw". desktop_shortcut_plan: first time make
+  it; a desktop .lnk whose TargetPath is this folder's 실행.bat is rewritten
+  instead (one icon); made before + missing = user removed -> leave
+  (data/desktop_shortcut.json); ours with other python -> fix; pointing to a
+  start file that no longer exists -> fix; another live folder -> leave. HTML
+  header 「🖥 바탕화면 아이콘」 (route desktop_icon, force=True). Start flash
+  removed: App.__init__ veils (alpha 0) when _work_view_html_start; unveil in
+  hide (after withdraw)/unhide/show, WORK_VIEW_VEIL_LIMIT 30 s fallback;
+  CloudLogin hides at once (hide_for_web() before the old after(300)). Check:
+  tools/check_desktop_shortcut.py (Windows: real desktop .lnk + real start via
+  pythonw telecom_start.pyw, no console anywhere).
 - V238 / 261212.01v (user: 함체에 코어ID·내역 일괄로, HTML 기준): node side
   panel 「엑셀표 일괄 입력」 (bulkForm/bindBulk in planning/work_views.py, LIVE
   + node editable). Table: A 코어ID, B 코어명, C.. header 「케이블ID/규격」
