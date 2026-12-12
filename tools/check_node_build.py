@@ -5,7 +5,8 @@
 - 다른 함체 표에 같은 케이블ID가 나오면 끝 미정 자리를 그 함체로 옮겨 잇기
 - 오류(규격 밖, 3개 이상, 다른 코어ID, 규격 없음)는 목록에, 그 줄은 넣지 않음
 - 기록 하나씩 되돌리기 (나중 것부터), 작업후 도면이 있으면 같이 반영
-- V241: 입력은 엑셀 같은 칸 격자, 오른쪽 칸은 왼쪽 경계를 끌어 넓히기"""
+- V241: 입력은 엑셀 같은 칸 격자, 오른쪽 칸은 왼쪽 경계를 끌어 넓히기
+- V243: 칸은 기본 500줄"""
 import json
 import os
 import shutil
@@ -181,6 +182,8 @@ function check(c,m){if(!c){console.log('FAIL '+m);process.exit(1)}}
   await pg.waitForSelector('#bdGrid input[data-r="0"][data-c="0"]',{timeout:5000});
   await pg.waitForTimeout(200);
   check(calls.some(c=>c[0]==='node_build'&&!c[1].table),'status loaded on open');
+  // V243: the grid starts with 500 rows
+  check((await pg.$$('#bdGrid tr')).length===501,'500 rows + header: '+(await pg.$$('#bdGrid tr')).length);
   // paste without a name -> asks for the name
   await pg.evaluate(t=>{const c=document.querySelector('#bdGrid input[data-r="0"][data-c="0"]');c.focus();const dt=new DataTransfer();dt.setData('text/plain',t);c.dispatchEvent(new ClipboardEvent('paste',{clipboardData:dt,bubbles:true,cancelable:true}))},A.text);
   await pg.waitForTimeout(150);

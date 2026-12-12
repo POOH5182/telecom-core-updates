@@ -1,5 +1,8 @@
 # Telecom Core updater project
 
+- V243 / 261212.06v (user: 표로 만들기 기본 500줄): BD_MIN_R=500. bdFill sizes the
+  grid to max(500, last filled row+2, current rows) so a re-render no longer adds 2
+  empty rows each time. Check: check_node_build.py browser part (501 tr).
 - V242 / 261212.05v (user: 새 도면 만들면 "임시도면 단계라 작업도면으로 볼 수 없어요"로
   안 열림): an empty drawing has no active_scenario meta and no nodes, so
   scenario_kind() said 'gis'. work_view_picker_reason now calls

@@ -2535,8 +2535,9 @@ document.addEventListener('keydown',e=>{if(e.key==='Escape'){const m=$('bulkModa
 /* V240 표로 작업전도면 만들기: 함체 이름 + 그 함체 엑셀표 → 함체·케이블 자동, 같은 케이블ID로 잇기 */
 let bdName='',bdText='',bdPrev=null,bdStatus=null,bdSeq=0,bdMsg='',bdBad=false;
 /* V241 엑셀 같은 칸: bdGrid = rows of cells (row 1 = 제목). bdText stays the tab text of it. */
-const BD_MIN_R=8,BD_MIN_C=6;let bdGrid=[];
-function bdFill(){const r=Math.max(BD_MIN_R,bdGrid.length+2),c=Math.max(BD_MIN_C,...bdGrid.map(x=>x.length+1));
+const BD_MIN_R=500,BD_MIN_C=6;let bdGrid=[];
+function bdFill(){let lr=0,lc=0;bdGrid.forEach((x,i)=>x.forEach((v,j)=>{if(String(v||'').trim()){lr=Math.max(lr,i+1);lc=Math.max(lc,j+1)}}));
+  const r=Math.max(BD_MIN_R,lr+2,bdGrid.length),c=Math.max(BD_MIN_C,lc+1,...bdGrid.map(x=>x.length));
   for(let i=0;i<r;i++){bdGrid[i]=bdGrid[i]||[];for(let j=0;j<c;j++)if(bdGrid[i][j]===undefined)bdGrid[i][j]=''}}
 function bdRows(){const rows=bdGrid.map(r=>r.map(x=>String(x||'').trim()));let w=0;
   rows.forEach(r=>{for(let j=r.length-1;j>=0;j--)if(r[j]){w=Math.max(w,j+1);break}});
