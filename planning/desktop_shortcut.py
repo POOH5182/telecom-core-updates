@@ -368,6 +368,11 @@ DESKTOP_ICON_B64=(
 # answer goes out as base64(UTF-8 JSON) so Korean paths survive the console.
 DESKTOP_SHORTCUT_PS=r"""
 $ErrorActionPreference='Stop'
+trap{
+  $e=@{error=($_.Exception.Message); line=$_.InvocationInfo.ScriptLineNumber; at=$_.InvocationInfo.Line}
+  [Convert]::ToBase64String([Text.Encoding]::UTF8.GetBytes((ConvertTo-Json $e -Compress)))
+  exit 3
+}
 $desk=[Environment]::GetFolderPath('Desktop')
 $sh=New-Object -ComObject WScript.Shell
 $r=@{desktop=$desk; own=(Join-Path $desk $env:TC_NAME); exists=$false; target=''; args=''; bats=@(); written=@()}
@@ -462,9 +467,14 @@ def desktop_powershell(env_values,runner=None):
     done=run(['powershell.exe','-NoProfile','-NonInteractive','-ExecutionPolicy','Bypass','-EncodedCommand',script],
              env=env,cwd=home,stdin=subprocess.DEVNULL,capture_output=True,timeout=60,creationflags=flags)
     out=(done.stdout or b'').decode('ascii','ignore').strip().splitlines()
-    if done.returncode!=0 or not out:
-        raise RuntimeError('PowerShell '+str(done.returncode)+': '+(done.stderr or b'').decode('utf-8','ignore')[-300:])
-    value=json.loads(base64.b64decode(out[-1]).decode('utf-8'))
+    value=None
+    if out:
+        try:value=json.loads(base64.b64decode(out[-1]).decode('utf-8'))
+        except ValueError:value=None
+    if not isinstance(value,dict) or value.get('error') or done.returncode!=0:
+        detail=(value or {}).get('error') if isinstance(value,dict) else ''
+        if isinstance(value,dict) and value.get('at'):detail=str(detail)+' @'+str(value.get('line'))+': '+str(value.get('at')).strip()
+        raise RuntimeError('PowerShell '+str(done.returncode)+': '+str(detail or (done.stderr or b'').decode('utf-8','ignore')[-300:]))
     for key in ('bats','written'):
         if isinstance(value.get(key),str):value[key]=[value[key]]
         value[key]=value.get(key) or []
