@@ -1,0 +1,210 @@
+"""V240 표로 작업전도면 만들기 (HTML 작업도면 「표로 만들기」 탭).
+
+함체 이름 + 그 함체 엑셀표 (A 코어ID / B 코어명 / C~ 「케이블ID/규격」 + 선번):
+- 함체가 없으면 만들고, 케이블ID가 없으면 규격대로 만들어 반대쪽은 「끝 미정」
+- 다른 함체 표에 같은 케이블ID가 나오면 끝 미정 자리를 그 함체로 옮겨 잇기
+- 오류(규격 밖, 3개 이상, 다른 코어ID, 규격 없음)는 목록에, 그 줄은 넣지 않음
+- 기록 하나씩 되돌리기 (나중 것부터), 작업후 도면이 있으면 같이 반영"""
+import json
+import os
+import shutil
+import subprocess
+import tempfile
+import unittest
+from pathlib import Path
+
+from check_field_survey import code
+from check_work_views import FakeApp
+
+W=code['workflow']
+
+TABLE_A=[['코어ID','코어명','100000232939/72C','100003360045/72C','54655236/12C','606107827/12C'],
+         ['11','가가가','1','9','',''],
+         ['22','나나나','2','10','',''],
+         ['33','다다다','3','11','',''],
+         ['44','라라라','','4','12',''],
+         ['55','마마마','','5','29',''],      # 12C 범위 밖
+         ['66','바바바','','6','30',''],      # 12C 범위 밖
+         ['77','사사사','','','7','51']]      # 12C 범위 밖
+TABLE_B=[['코어ID','코어명','100003360045/72C','NEWCAB/24C','EXTRA/12C'],
+         ['11','가가가','9','1'],
+         ['99','충돌','10','2'],               # 10번은 이미 22
+         ['33','다른이름','11','3'],           # 코어명 다름 -> 확인
+         ['44','라라라','4','5','6']]          # 3개 -> 확인 필요
+
+
+class NodeBuildTests(unittest.TestCase):
+    def setUp(self):
+        self.temp=tempfile.TemporaryDirectory();self.folder=Path(self.temp.name)
+        b=code['Store'](self.folder/'before.sqlite3')
+        b.conn.execute("INSERT OR REPLACE INTO meta VALUES('active_scenario','before')");b.conn.commit();b.close()
+        self.app=FakeApp(code['Store'](self.folder/'before.sqlite3'),'before',self.folder);self.app.cable_k=''
+    def tearDown(self):
+        self.app.store.close();self.temp.cleanup()
+
+    @property
+    def s(self):return self.app.store
+    def build(self,name,table):return self.app.work_view_edit(dict(op='node_build',view='before',name=name,table=table))
+    def node(self,name):
+        rows=[n for n in self.s.nodes() if n['name']==name];self.assertEqual(len(rows),1,name);return rows[0]
+    def cable(self,ident):
+        rows=[c for c in self.s.cables() if c['cable_id']==ident];self.assertEqual(len(rows),1,ident);return rows[0]
+    def core(self,ident,n):
+        r=self.s.core(self.cable(ident)['id'],n);return (str(r['core_id'] or ''),str(r['detail'] or ''))
+    def status(self):return self.app.work_view_node_build({})['value']['status']
+
+    def test_preview_writes_nothing(self):
+        p=self.app.work_view_node_build(dict(name='함체A',table=TABLE_A))['value']
+        self.assertTrue(p['created']);self.assertEqual([c['action'] for c in p['columns']],['새로']*4)
+        self.assertEqual([c['spec'] for c in p['columns']],['72C','72C','12C','12C'])
+        st={r['row']:r['state'] for r in p['rows']}
+        self.assertEqual(st,{2:'change',3:'change',4:'change',5:'change',6:'error',7:'error',8:'error'})
+        self.assertEqual(p['made'],4);self.assertEqual(p['open_after'],4);self.assertEqual(p['total']['splices'],4)
+        self.assertEqual(len([i for i in p['issues'] if i['kind']=='error']),3)
+        self.assertEqual(list(self.s.nodes()),[],'preview does not write')
+
+    def test_build_join_undo(self):
+        res=self.build('함체A',TABLE_A);self.assertTrue(res['ok'],res)
+        self.assertIn('함체 새로 만듦',res['result']['text']);self.assertIn('확인 필요 3건',res['result']['text'])
+        a=self.node('함체A');self.assertEqual(len(self.s.nodes()),5,'함체 + 끝 미정 4')
+        self.assertEqual(self.cable('100000232939')['size'],72);self.assertEqual(self.cable('54655236')['spec'],'12C')
+        self.assertEqual(self.core('100000232939',1),('11','가가가'));self.assertEqual(self.core('100003360045',9),('11','가가가'))
+        self.assertTrue(self.s.splice_for(a['id'],self.cable('100000232939')['id'],1))
+        self.assertEqual(self.core('100003360045',4),('44','라라라'));self.assertEqual(self.core('54655236',12),('44','라라라'))
+        self.assertEqual(self.core('100003360045',5),('',''),'error row left out')
+        opens=W.work_view_build_open_ends(self.s);self.assertEqual(len(opens),4)
+        st=self.status();self.assertEqual(len(st['open']),4);self.assertEqual(len([i for i in st['issues'] if i['kind']=='error']),3)
+        # same table again -> nothing new
+        with self.assertRaises(ValueError):self.build('함체A',TABLE_A)
+        hole=[o for o in opens if o['cable_id']=='100003360045'][0];spot=self.s.node(hole['open'])
+        res=self.build('함체B',TABLE_B);self.assertTrue(res['ok'],res)
+        b=self.node('함체B');cab=self.cable('100003360045')
+        self.assertEqual({cab['n1id'],cab['n2id']},{a['id'],b['id']},'joined A-B by cable ID')
+        self.assertIsNone(self.s.node(hole['open']),'끝 미정 spot removed')
+        self.assertEqual((b['x'],b['y']),(spot['x'],spot['y']),'B placed where the open end was')
+        self.assertEqual(self.core('NEWCAB',1),('11','가가가'));self.assertTrue(self.s.splice_for(b['id'],cab['id'],9))
+        self.assertEqual(self.core('NEWCAB',2),('',''),'conflict row left out');self.assertEqual(self.core('100003360045',10),('22','나나나'))
+        self.assertEqual(self.core('100003360045',11),('33','다른이름'))
+        st=self.status();kinds=[(i['name'],i['kind']) for i in st['issues']]
+        self.assertIn(('함체B','conflict'),kinds);self.assertIn(('함체B','warn'),kinds);self.assertIn(('함체B','error'),kinds)
+        self.assertEqual(len(st['open']),5,'A has 3 + B has 2 new')
+        logs=st['log'];self.assertEqual([x['name'] for x in logs],['함체B','함체A']);self.assertNotIn('states',logs[0])
+        # moving B is fine for undo; undoing A first is refused (B used its cable)
+        self.app.work_view_edit(dict(op='node_move',view='before',node=b['id'],x=900,y=900))
+        with self.assertRaises(ValueError):self.app.work_view_edit(dict(op='node_build_undo',view='before',id=logs[1]['id']))
+        r=self.app.work_view_edit(dict(op='node_build_undo',view='before',id=logs[0]['id']));self.assertTrue(r['ok'],r)
+        self.assertFalse([n for n in self.s.nodes() if n['name']=='함체B'])
+        self.assertEqual(len(W.work_view_build_open_ends(self.s)),4);self.assertEqual(self.core('100003360045',11),('33','다다다'))
+        r=self.app.work_view_edit(dict(op='node_build_undo',view='before',id=logs[1]['id']));self.assertTrue(r['ok'],r)
+        self.assertEqual(list(self.s.nodes()),[]);self.assertEqual(list(self.s.cables()),[])
+
+    def test_errors(self):
+        rn=self.s.add_node('RN1',0,0,'rn')
+        with self.assertRaises(ValueError):self.build('RN1',TABLE_A)
+        with self.assertRaises(ValueError):self.build('',TABLE_A)
+        with self.assertRaises(ValueError):self.build('끝 미정',TABLE_A)
+        p=self.app.work_view_node_build(dict(name='X',table=[['코어ID','코어명','K-9','K-8/12C','K-8/12C'],['1','a','1','2','']]))['value']
+        self.assertIn('규격',p['columns'][0]['error']);self.assertIn('같은 케이블ID',p['columns'][2]['error'])
+        self.assertEqual(p['rows'][0]['state'],'error')
+        # a cable ID already joining two 함체 -> new cable with a note
+        self.build('A',[['코어ID','코어명','Z/12C'],['1','a','1']]);self.build('B',[['코어ID','코어명','Z/12C'],['1','a','1']])
+        p=self.app.work_view_node_build(dict(name='C',table=[['코어ID','코어명','Z/12C'],['1','a','1']]))['value']
+        self.assertEqual(p['columns'][0]['action'],'새로');self.assertIn('이미 A–B',p['columns'][0]['warn'])
+
+    def test_mirror_to_after(self):
+        shutil.copy(self.folder/'before.sqlite3',self.folder/'after.sqlite3')
+        self.assertTrue(self.build('함체A',TABLE_A)['ok'])
+        after=code['Store'](self.folder/'after.sqlite3')
+        try:
+            names=sorted(n['name'] for n in after.nodes());self.assertIn('함체A',names);self.assertEqual(len(names),5)
+            cab=[c for c in after.cables() if c['cable_id']=='100003360045'][0]
+            self.assertEqual(str(after.core(cab['id'],9)['core_id']),'11')
+        finally:after.close()
+
+    def test_scene_marks_open_end(self):
+        self.build('함체A',TABLE_A)
+        scene=self.app.work_view_live_scene()
+        self.assertEqual(sum(1 for n in scene['nodes'] if n['open']),4)
+
+    def test_page_has_tab(self):
+        html=W.WORK_VIEW_TEMPLATE
+        for mark in ('function buildPanel','표로 만들기','node_build_undo','끝 미정 케이블','도면에 넣기','if(n.open)'):
+            self.assertIn(mark,html)
+
+    def test_browser(self):
+        node=shutil.which('node')
+        if not node:
+            print('SKIP node not installed');return
+        if subprocess.run([node,'-e',"require('playwright')"],capture_output=True,text=True).returncode:
+            print('SKIP playwright (node) not installed');return
+        page=self.app.work_view_text(live='T')
+        empty=self.app.work_view_node_build({})
+        preview=self.app.work_view_node_build(dict(name='함체A',table=TABLE_A))
+        saved=self.build('함체A',TABLE_A)
+        after=self.app.work_view_node_build({})
+        text='\n'.join('\t'.join(r) for r in TABLE_A)
+        with tempfile.TemporaryDirectory() as d:
+            d=Path(d);(d/'page.html').write_text(page,encoding='utf-8')
+            (d/'answers.json').write_text(json.dumps(dict(empty=empty,preview=preview,saved=saved,after=after,text=text),ensure_ascii=False,default=str),encoding='utf-8')
+            js=d/'run.js';js.write_text(BROWSER_JS,encoding='utf-8')
+            r=subprocess.run([node,str(js),str(d)],capture_output=True,text=True,timeout=120,encoding='utf-8')
+            if os.environ.get('BUILD_SHOT'):
+                for name in ('shot1.png','shot2.png','shot3.png'):
+                    if (d/name).exists():shutil.copy(d/name,os.path.join(os.environ['BUILD_SHOT'],name))
+        if 'SKIPBROWSER' in r.stdout:
+            print('SKIP chromium not available');return
+        self.assertEqual(r.returncode,0,(r.stdout+r.stderr)[-1500:])
+        self.assertIn('ALLOK',r.stdout,r.stdout[-1500:])
+        print('PASS browser: name + paste -> preview -> save -> open ends + log')
+
+
+BROWSER_JS=r"""
+const {chromium}=require('playwright');const fs=require('fs'),path=require('path');
+const dir=process.argv[2];const html=fs.readFileSync(path.join(dir,'page.html'),'utf8');
+const A=JSON.parse(fs.readFileSync(path.join(dir,'answers.json'),'utf8'));
+function check(c,m){if(!c){console.log('FAIL '+m);process.exit(1)}}
+(async()=>{
+  let browser;try{browser=await chromium.launch()}catch(e){console.log('SKIPBROWSER');return}
+  const pg=await browser.newPage({viewport:{width:1500,height:900},deviceScaleFactor:Number(process.env.BUILD_SCALE||1)});const errors=[],calls=[];let saved=false;
+  pg.on('pageerror',e=>errors.push(String(e)));
+  await pg.route('**/api/**',async route=>{const req=route.request(),name=req.url().split('/api/')[1].split('?')[0];
+    const b=req.postData()?JSON.parse(req.postData()):null;calls.push([name,b]);let res={ok:true};
+    if(name==='node_build')res=b&&b.table?A.preview:(saved?A.after:A.empty);
+    else if(name==='edit'){res=A.saved;saved=true}
+    await route.fulfill({status:200,contentType:'application/json',body:JSON.stringify(res)})});
+  await pg.route('http://local.test/',r=>r.fulfill({status:200,contentType:'text/html; charset=utf-8',body:html}));
+  pg.on('dialog',d=>d.accept());
+  await pg.goto('http://local.test/');
+  await pg.evaluate(()=>setView('before'));
+  await pg.click('[data-tab="build"]');
+  await pg.waitForSelector('#buildBox textarea',{timeout:5000});
+  await pg.waitForTimeout(200);
+  check(calls.some(c=>c[0]==='node_build'&&!c[1].table),'status loaded on open');
+  // paste without a name -> asks for the name
+  await pg.evaluate(t=>{const ta=document.querySelector('#buildBox textarea');ta.value=t;ta.dispatchEvent(new ClipboardEvent('paste',{bubbles:true}))},A.text);
+  await pg.waitForTimeout(150);
+  check((await pg.innerText('#buildBox')).includes('함체 이름을 먼저'),'name required');
+  await pg.fill('#buildBox [data-k="bdname"]','함체A');
+  await pg.click('[data-act="bdcheck"]');
+  await pg.waitForSelector('.bd-prev',{timeout:5000});
+  const sent=calls.find(c=>c[0]==='node_build'&&c[1].table);check(sent&&sent[1].name==='함체A'&&sent[1].table.length===8&&sent[1].table[0][2]==='100000232939/72C','table sent: '+JSON.stringify(sent&&sent[1]));
+  const box=await pg.innerText('#buildBox');check(box.includes('새 함체')&&box.includes('새 케이블 4')&&box.includes('확인 필요 3건'),'preview summary: '+box);
+  await pg.screenshot({path:path.join(dir,'shot1.png')});
+  await pg.click('[data-act="bdshow"]');await pg.waitForSelector('#bulkModal.open',{timeout:5000});
+  check((await pg.$$('#bulkModal tr.bk-error')).length===3,'three 확인 rows');
+  await pg.screenshot({path:path.join(dir,'shot2.png')});
+  await pg.keyboard.press('Escape');
+  await pg.click('[data-act="bdsave"]');
+  await pg.waitForFunction("document.querySelector('[data-bdu]')",null,{timeout:5000});
+  const e=calls.find(c=>c[0]==='edit');check(e&&e[1].op==='node_build'&&e[1].view==='before'&&e[1].name==='함체A','save call: '+JSON.stringify(e));
+  const done=await pg.innerText('#buildBox');check(done.includes('끝 미정 케이블')&&done.includes('100000232939')&&done.includes('되돌리기'),'after save: '+done);
+  check((await pg.$$('#map circle[stroke-dasharray="5 4"]')).length===4,'4 open-end spots drawn');
+  await pg.screenshot({path:path.join(dir,'shot3.png')});
+  check(errors.length===0,'page errors: '+errors.join(' | '));
+  await browser.close();console.log('ALLOK');
+})().catch(e=>{console.log('FAIL '+e);process.exit(1)});
+"""
+
+
+if __name__=='__main__':
+    unittest.main()

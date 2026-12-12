@@ -531,14 +531,20 @@ def work_view_bulk_column_name(index):
     return name
 
 
-def work_view_bulk_parse(store,node_id,table):
-    """table = rows of cells (row 1 = titles). Returns columns / items / errors."""
-    node=store.node(node_id)
-    if not node:raise ValueError('이 시설은 이 보기의 도면에 없어요.')
+def work_view_bulk_rows(table):
     rows=[[str(c if c is not None else '').strip() for c in (r if isinstance(r,(list,tuple)) else [r])] for r in (table or [])]
     while rows and not any(rows[-1]):rows.pop()
     if len(rows)<2:raise ValueError('1행 제목과 그 아래 선번을 함께 붙여 넣으세요.')
     if len(rows)>BULK_MAX_ROWS+1:raise ValueError(f'한 번에 {BULK_MAX_ROWS}줄까지 넣을 수 있어요.')
+    return rows
+
+
+def work_view_bulk_parse(store,node_id,table,cable_map=None):
+    """table = rows of cells (row 1 = titles). Returns columns / items / errors.
+    cable_map (V240) = {column index: (cable row or None, error)} already found."""
+    node=store.node(node_id)
+    if not node:raise ValueError('이 시설은 이 보기의 도면에 없어요.')
+    rows=work_view_bulk_rows(table)
     heads=rows[0];columns=[];errors=[];seen={}
     for index,title in enumerate(heads):
         col=dict(col=work_view_bulk_column_name(index),title=title,cable='',name='',spec='',size=0,error='',warn='',kind='')
@@ -548,7 +554,7 @@ def work_view_bulk_parse(store,node_id,table):
         if not title:col['kind']='empty';continue
         if title.replace(' ','').casefold() in BULK_INFO_HEADERS:col['kind']='info';continue
         name,spec=work_view_bulk_header(title);col['kind']='cable';col['spec']=spec
-        cable,error=store.resolve_node_cable(node_id,name)
+        cable,error=cable_map.get(index,(None,'케이블을 정하지 못했어요')) if cable_map is not None else store.resolve_node_cable(node_id,name)
         if error:col['error']=error;errors.append(f"1행 {col['col']}열: {error}");continue
         if str(cable['spec'] or '').strip()=='드랍':col['error']='드랍 케이블은 넣을 수 없어요.';errors.append(f"1행 {col['col']}열: 드랍 케이블");continue
         if cable['id'] in seen:
@@ -722,6 +728,319 @@ def work_view_bulk_preview(store,node_id,table):
         rows.append(dict(row=it['row'],core_id=it['core_id'],detail=it['detail'],cells=it['cells'],slots=cells,state=state,message=res['message']))
     counts={k:sum(1 for r in rows if r['state']==k) for k in ('change','same','conflict','error')}
     return dict(columns=parsed['columns'],rows=rows,counts=counts,total=work_view_bulk_summary(states),revision=store.data_revision())
+
+
+# V240 함체 표로 작업전도면 만들기 (HTML 「표로 만들기」 탭): 함체 이름 + 그 함체의
+# 엑셀표 (V238 형식). 함체가 없으면 만들고, 표의 케이블ID가 도면에 없으면 규격대로
+# 만들어 반대쪽은 「끝 미정」 자리로 둔다. 다른 함체 표에 같은 케이블ID가 나오면
+# 끝 미정 자리를 그 함체로 옮겨 두 함체를 잇는다. 그다음 줄마다 V238 규칙으로
+# 코어ID·코어명·연결을 넣는다. 함체를 하나씩 넣으면 작업전도면이 이어진다.
+BUILD_LOG_KEY='work_view_build_log'
+BUILD_LOG_LIMIT=40
+BUILD_OPEN_NAME='끝 미정'
+BUILD_TABLES=('nodes','cables','cores','ports','core_annotations','splices')
+BUILD_OPEN_ANGLES=(0,-45,45,-90,90,-135,135,180,-22,22,-68,68,-112,112,-158,158)
+
+
+def work_view_open_end(row):
+    """A 「끝 미정」 placeholder made by 표로 만들기 (the cable's other end is not known yet)."""
+    try:return bool(json.loads(row['extra_json'] or '{}').get('openEnd'))
+    except (KeyError,IndexError,TypeError,ValueError):return False
+
+
+def _build_key(value):
+    return str(value or '').strip().casefold()
+
+
+def _build_free_point(store,x,y,skip=()):
+    points=[(float(n['x']),float(n['y'])) for n in store.nodes() if n['id'] not in skip]
+    for _ in range(40):
+        if all((x-a)**2+(y-b)**2>=95**2 for a,b in points):break
+        y+=70
+    return round(max(40,x)),round(max(40,y))
+
+
+def _build_new_place(store):
+    rows=[n for n in store.nodes()]
+    if not rows:return 300,300
+    xs=sorted(float(n['x']) for n in rows);ys=sorted(float(n['y']) for n in rows)
+    return _build_free_point(store,xs[-1]+320,ys[len(ys)//2])
+
+
+def _build_away_angle(store,node_id):
+    """Direction (degrees) pointing away from the facilities this one is already
+    joined to, so new 끝 미정 spots spread to the open side. 0 = right."""
+    import math
+    node=store.node(node_id);pts=[]
+    for c in store.node_cables(node_id):
+        other=store.node(c['n2id'] if c['n1id']==node_id else c['n1id'])
+        if other and not work_view_open_end(other):pts.append((float(other['x']),float(other['y'])))
+    if not pts:return 0.0
+    ax=sum(p[0] for p in pts)/len(pts);ay=sum(p[1] for p in pts)/len(pts)
+    if abs(ax-float(node['x']))<1 and abs(ay-float(node['y']))<1:return 0.0
+    return math.degrees(math.atan2(float(node['y'])-ay,float(node['x'])-ax))
+
+
+def _build_open_node(store,node_id,count,base=0.0):
+    node=store.node(node_id);angle=base+BUILD_OPEN_ANGLES[count%len(BUILD_OPEN_ANGLES)]
+    import math
+    radius=250+70*(count//len(BUILD_OPEN_ANGLES))
+    x=float(node['x'])+radius*math.cos(math.radians(angle));y=float(node['y'])+radius*math.sin(math.radians(angle))
+    x,y=_build_free_point(store,x,y)
+    nid=store.add_node(BUILD_OPEN_NAME,x,y,'hamche')
+    store.conn.execute('UPDATE nodes SET extra_json=? WHERE id=?',(json.dumps({'openEnd':True},ensure_ascii=False),nid))
+    return nid
+
+
+def work_view_build_open_ends(store):
+    """Cables whose one end is still 「끝 미정」: [{cable, cable_id, spec, node, name}]."""
+    nodes={str(n['id']):n for n in store.nodes()};out=[]
+    for c in store.cables():
+        a=nodes.get(str(c['n1id']));b=nodes.get(str(c['n2id']))
+        if not a or not b:continue
+        oa=work_view_open_end(a);ob=work_view_open_end(b)
+        if oa==ob:continue
+        real=b if oa else a;hole=a if oa else b
+        out.append(dict(cable=str(c['id']),cable_id=str(c['cable_id'] or '').strip(),spec=str(c['spec'] or ''),node=str(real['id']),name=str(real['name'] or ''),open=str(hole['id'])))
+    return out
+
+
+def work_view_build_run(store,name,table):
+    """Runs inside the caller's store.action (real drawing or a private copy).
+    Returns what happened; rows that error are left unchanged."""
+    name=str(name or '').strip()[:60]
+    if not name:raise ValueError('함체 이름을 먼저 입력하세요.')
+    if name==BUILD_OPEN_NAME:raise ValueError(f'「{BUILD_OPEN_NAME}」은 쓸 수 없는 이름이에요.')
+    rows=work_view_bulk_rows(table);heads=rows[0]
+    found=[n for n in store.nodes() if str(n['name'] or '').strip()==name and not work_view_open_end(n)]
+    if len(found)>1:raise ValueError(f'「{name}」 이름의 시설이 도면에 {len(found)}개 있어요. 이름을 다르게 고친 뒤 넣으세요.')
+    if found and found[0]['type']!='hamche':raise ValueError(f'「{name}」은 함체가 아니라 {"RN" if found[0]["type"]=="rn" else "가입자"}이에요.')
+    columns=[];seen={}
+    for index,title in enumerate(heads):
+        if index<2 or not title or title.replace(' ','').casefold() in BULK_INFO_HEADERS:continue
+        ident,spec=work_view_bulk_header(title)
+        col=dict(index=index,col=work_view_bulk_column_name(index),title=title,ident=ident,spec=spec,action='',cable='',error='',warn='',other='')
+        if _build_key(ident) in seen:col['error']=f'{seen[_build_key(ident)]}열과 같은 케이블ID예요.'
+        else:seen[_build_key(ident)]=col['col']
+        columns.append(col)
+    if not columns:raise ValueError('C열부터 1행에 「케이블ID/규격」 제목이 있어야 해요. (예: 100000232939/72C)')
+    cables=[dict(c) for c in store.cables()];nodes={str(n['id']):n for n in store.nodes()}
+    nid=str(found[0]['id']) if found else ''
+    def same(c,col):return _build_key(c['cable_id'])==_build_key(col['ident'])
+    def is_open(key):return bool(nodes.get(str(key))) and work_view_open_end(nodes[str(key)])
+    # 1) decide every column first (nothing written yet)
+    for col in columns:
+        if col['error']:continue
+        mine=[c for c in cables if same(c,col) and nid and nid in (c['n1id'],c['n2id'])]
+        if len(mine)>1:col['error']=f'이 함체에 케이블ID {col["ident"]}가 {len(mine)}개 있어요.';continue
+        if mine:col.update(action='있음',cable=mine[0]['id']);continue
+        holes=[c for c in cables if same(c,col) and is_open(c['n1id'])!=is_open(c['n2id']) and not any(c['id']==x.get('cable') for x in columns)]
+        if holes:
+            c=holes[0];real=c['n2id'] if is_open(c['n1id']) else c['n1id']
+            col.update(action='이음',cable=c['id'],other=str(nodes[real]['name'] or ''))
+            if len(holes)>1:col['warn']=f'끝 미정인 같은 케이블ID가 {len(holes)}개라 「{col["other"]}」 쪽 것과 이었어요.'
+            continue
+        if not col['spec']:col['error']='도면에 없는 케이블이라 규격이 필요해요. 제목을 「케이블ID/72C」처럼 쓰세요.';continue
+        if col['spec']=='드랍':col['error']='드랍 케이블은 표로 만들 수 없어요.';continue
+        full=[c for c in cables if same(c,col)]
+        if full:
+            ends=lambda c:f"{nodes[str(c['n1id'])]['name']}–{nodes[str(c['n2id'])]['name']}" if str(c['n1id']) in nodes and str(c['n2id']) in nodes else '?'
+            col['warn']=f'같은 케이블ID가 이미 {ends(full[0])} 사이에 있어요. 이 함체 쪽은 새 케이블(끝 미정)로 만들었어요.'
+        col['action']='새로'
+    for col in columns:
+        if col['action'] in ('있음','이음') and col['spec']:
+            c=next(x for x in cables if x['id']==col['cable'])
+            if str(c['spec'] or '')!=col['spec']:col['warn']=(col['warn']+' ' if col['warn'] else '')+f"도면은 {c['spec']}, 표는 {col['spec']}예요."
+    # 2) the 함체
+    created=not nid
+    if created:
+        hole=next((c for c in columns if c['action']=='이음'),None)
+        if hole:
+            c=next(x for x in cables if x['id']==hole['cable']);spot=nodes[str(c['n1id'] if is_open(c['n1id']) else c['n2id'])]
+            x,y=float(spot['x']),float(spot['y'])
+        else:x,y=_build_new_place(store)
+        nid=store.add_node(name,round(x),round(y),'hamche')
+    # 3) cables: join an open end, or make a new one
+    made=0;base=None
+    for col in columns:
+        if col['action']=='이음':
+            c=store.cable(col['cable']);hole=c['n1id'] if is_open(c['n1id']) else c['n2id']
+            store.move_cable_end(c['id'],hole,nid)
+            if not store.conn.execute('SELECT 1 FROM cables WHERE n1id=? OR n2id=? LIMIT 1',(hole,hole)).fetchone():
+                store.conn.execute('DELETE FROM nodes WHERE id=?',(hole,))
+        elif col['action']=='새로':
+            if base is None:
+                base=_build_away_angle(store,nid)
+                made=sum(1 for c in store.node_cables(nid) if work_view_open_end(store.node(c['n2id'] if c['n1id']==nid else c['n1id'])))
+            hole=_build_open_node(store,nid,made,base);made+=1
+            col['cable']=store.add_cable(nid,hole,col['ident'],col['spec'],'기설')
+    cable_map={}
+    for col in columns:
+        cable_map[col['index']]=(store.cable(col['cable']),'') if col['cable'] else (None,col['error'] or '케이블을 정하지 못했어요')
+    parsed=work_view_bulk_parse(store,nid,table,cable_map)
+    before={s:store.core(*s) for it in parsed['items'] for s in it['slots']}
+    before={s:([str(r['core_id'] or '').strip(),str(r['detail'] or '').strip()] if r else ['','']) for s,r in before.items()}
+    results=work_view_bulk_apply(store,nid,parsed['items'])
+    warns=[];by_row={r['row']:r for r in results}
+    for it in parsed['items']:
+        if not by_row[it['row']]['ok'] or not it.get('detail'):continue
+        for s in it['slots']:
+            old=before.get(s,['',''])[1]
+            if old and old!=str(it['detail']).strip():warns.append(dict(row=it['row'],text=f"{store._slot_title(*s)} 코어명 「{old}」→「{str(it['detail']).strip()}」로 바뀜 (다른 함체 표와 다름)"))
+    return dict(node=nid,name=name,created=created,columns=columns,parsed=parsed,results=results,before=before,warns=warns)
+
+
+def work_view_build_rows(store,run):
+    """Preview / result rows (same shape as the V238 bulk preview)."""
+    by_row={r['row']:r for r in run['results']};rows=[]
+    for it in run['parsed']['items']:
+        res=by_row[it['row']];cells=[]
+        for slot in it['slots']:
+            o=run['before'].get(slot,['','']);new=store.core(*slot) if res['ok'] else None
+            n=[str(new['core_id'] or '').strip(),str(new['detail'] or '').strip()] if new else o
+            linked=bool(res['ok'] and len(it['slots'])==2 and res['message']=='연결')
+            cells.append(dict(cable=slot[0],n=slot[1],before=o,after=n,changed=o!=n or linked))
+        state='error' if not res['ok'] else ('change' if any(c['changed'] for c in cells) else 'same')
+        if state=='error' and res['message'].startswith('충돌'):state='conflict'
+        rows.append(dict(row=it['row'],core_id=it['core_id'],detail=it['detail'],cells=it['cells'],slots=cells,state=state,message=res['message']))
+    return rows
+
+
+def work_view_build_issues(run,rows):
+    """오류·확인 목록 of one 표: columns, rows, 내역 다름."""
+    out=[]
+    for col in run['columns']:
+        if col['error']:out.append(dict(kind='error',text=f"{col['col']}열 「{col['title']}」: {col['error']}"))
+        elif col['warn']:out.append(dict(kind='warn',text=f"{col['col']}열 「{col['title']}」: {col['warn']}"))
+    for r in rows:
+        if r['state'] in ('conflict','error'):out.append(dict(kind=r['state'],row=r['row'],text=f"{r['row']}행 {r['core_id'] or ''} {r['detail'] or ''}: {r['message']}".replace('  ',' ')))
+    out.extend(dict(kind='warn',row=w['row'],text=f"{w['row']}행 {w['text']}") for w in run['warns'])
+    return out
+
+
+def work_view_build_columns(store,run):
+    out=[]
+    for col in run['columns']:
+        c=store.cable(col['cable']) if col['cable'] else None
+        out.append(dict(col=col['col'],title=col['title'],kind='cable',cable=col['cable'],name=col['ident'],spec=str(c['spec']) if c else col['spec'],
+                        size=int(c['size'] or 0) if c else 0,action=col['action'],other=col['other'],error=col['error'],warn=col['warn']))
+    return out
+
+
+def work_view_build_preview(store,name,table):
+    """검사만: everything on a private copy; the drawing is not touched."""
+    trial=type(store)(':memory:')
+    try:
+        store.conn.backup(trial.conn);trial.create_schema()
+        with trial.action('표로 도면 만들기'):
+            run=work_view_build_run(trial,name,table)
+            rows=work_view_build_rows(trial,run);states=work_view_bulk_states(trial,None)
+            opens=[x for x in work_view_build_open_ends(trial)]
+            columns=work_view_build_columns(trial,run)
+    finally:trial.close()
+    counts={k:sum(1 for r in rows if r['state']==k) for k in ('change','same','conflict','error')}
+    made=sum(1 for c in columns if c['action']=='새로');joined=sum(1 for c in columns if c['action']=='이음')
+    return dict(name=run['name'],created=run['created'],columns=columns,rows=rows,counts=counts,total=work_view_bulk_summary(states),
+                made=made,joined=joined,issues=work_view_build_issues(run,rows),open_after=len(opens),revision=store.data_revision())
+
+
+def work_view_build_log(store):
+    row=store.conn.execute('SELECT value FROM workflow_state WHERE key=?',(BUILD_LOG_KEY,)).fetchone()
+    try:log=json.loads(row[0]) if row else []
+    except (TypeError,ValueError):log=[]
+    return [x for x in log if isinstance(x,dict)] if isinstance(log,list) else []
+
+
+def _build_log_write(store,log):
+    store.conn.execute('INSERT INTO workflow_state VALUES(?,?) ON CONFLICT(key) DO UPDATE SET value=excluded.value',(BUILD_LOG_KEY,json.dumps(log[-BUILD_LOG_LIMIT:],ensure_ascii=False)))
+
+
+def work_view_build_states(store,group=None):
+    """Every nodes / cables / cores / ports / 접속 row this 표 changed: [{t, old, new}]."""
+    group=group or store._history_group;states={}
+    if not group:return []
+    for e in store.conn.execute('SELECT table_name,old_json,new_json FROM history_events WHERE group_id=? ORDER BY seq',(group,)):
+        if e[0] not in BUILD_TABLES:continue
+        old=json.loads(e[1]) if e[1] else None;new=json.loads(e[2]) if e[2] else None;row=new or old
+        key=(e[0],)+tuple(row[c] for c in _bulk_pk(store,e[0]))
+        if key in states:states[key][1]=new
+        else:states[key]=[old,new]
+    return [dict(t=k[0],old=v[0],new=v[1]) for k,v in states.items() if v[0]!=v[1]]
+
+
+def _build_current(store,table,row):
+    pk=_bulk_pk(store,table)
+    found=store.conn.execute(f'SELECT * FROM {table} WHERE '+' AND '.join(f'{c}=?' for c in pk),tuple(row[c] for c in pk)).fetchone()
+    return dict(found) if found else None
+
+
+def _build_same(table,a,b):
+    if a is None or b is None:return a is None and b is None
+    skip=('x','y') if table=='nodes' else ()
+    return all(str(a.get(k) if a.get(k) is not None else '')==str(b.get(k) if b.get(k) is not None else '') for k in set(a)|set(b) if k not in skip)
+
+
+def work_view_build_replay(store,changes,strict):
+    """Apply [(table, from_row, to_row)]: inserts parents first, then updates,
+    then deletes children first. A row must still be from_row (x, y of a
+    facility may differ); strict -> refuse, else skip that row. Returns count."""
+    order={t:i for i,t in enumerate(BUILD_TABLES)};todo=[]
+    for table,frm,to in changes:
+        cur=_build_current(store,table,frm or to)
+        if _build_same(table,cur,to):continue
+        if not _build_same(table,cur,frm):
+            if strict:
+                row=to or frm;what=str(row.get('name') or '') if table=='nodes' else (store._slot_title(row.get('cable_id') or row.get('cable1_id'),row.get('core_index') or row.get('core1_index') or 0) if table in ('cores','splices') else table)
+                raise ValueError(f'{what}: 그 뒤에 다시 바뀌어서 되돌릴 수 없어요. 나중에 넣은 표부터 되돌리거나 그 칸을 먼저 원래대로 고치세요.')
+            continue
+        todo.append((table,frm,to))
+    done=0
+    for table,frm,to in sorted((x for x in todo if x[1] is None),key=lambda x:order[x[0]]):
+        store._restore_row(table,to);done+=1
+    for table,frm,to in (x for x in todo if x[1] is not None and x[2] is not None):
+        row=dict(to)
+        if table=='nodes' and not strict:
+            cur=_build_current(store,table,frm);row.update(x=cur['x'],y=cur['y'])
+        store._update_row(table,row);done+=1
+    for table,frm,to in sorted((x for x in todo if x[2] is None),key=lambda x:-order[x[0]]):
+        if table=='nodes' and store.conn.execute('SELECT 1 FROM cables WHERE n1id=? OR n2id=? LIMIT 1',(frm['id'],frm['id'])).fetchone():continue
+        store._delete_row(table,frm);done+=1
+    return done
+
+
+def work_view_build_log_add(store,entry):
+    log=work_view_build_log(store);entry=dict(entry);entry.setdefault('time',now())
+    entry.setdefault('id','T'+digest([entry['time'],len(log),entry.get('node'),len(entry.get('states',[]))])[:12])
+    log.append(entry);_build_log_write(store,log);return entry['id']
+
+
+def work_view_build_undo(store,log_id):
+    """되돌리기 one 표: the 함체·케이블·코어·연결 it made or changed go back, only
+    when none of them was changed again afterwards (moving a 함체 is fine)."""
+    log=work_view_build_log(store);entry=next((x for x in log if x.get('id')==log_id),None)
+    if entry is None:raise ValueError('그 기록을 찾지 못했어요. 새로 고친 뒤 다시 누르세요.')
+    if entry.get('undone'):raise ValueError('이미 되돌린 기록이에요.')
+    states=[s for s in entry.get('states',[]) if isinstance(s,dict) and s.get('t') in BUILD_TABLES]
+    work_view_build_replay(store,[(s['t'],s['new'],s['old']) for s in states],True)
+    for x in log:
+        if x.get('id')==log_id:x['undone']=now()
+    _build_log_write(store,log)
+    return entry
+
+
+def work_view_build_status(store):
+    """「표로 만들기」 tab: 기록 (newest first) + 지금 남은 오류 (끝 미정 + each 함체's last 표)."""
+    log=work_view_build_log(store);nodes={str(n['id']):n for n in store.nodes()}
+    last={}
+    for x in log:
+        if not x.get('undone'):last[x.get('node')]=x
+    issues=[]
+    for nid,x in last.items():
+        if nid not in nodes:continue
+        for i in x.get('issues',[]):issues.append(dict(i,node=nid,name=str(nodes[nid]['name'] or '')))
+    opens=work_view_build_open_ends(store)
+    shown=[{k:v for k,v in x.items() if k!='states'} for x in reversed(log)]
+    return dict(log=shown[:30],issues=issues,open=opens)
 
 
 def work_view_linked_mismatch(store):
@@ -1092,6 +1411,11 @@ tbody tr.editing td{background:#e8f0ff}
 .bk-table tr.bk-error td{background:#fff7ed;color:#9a3412}
 .bk-table tr.bk-same td{color:#94a3b8}
 .bk-table td.bk-msg{white-space:normal;min-width:220px}
+.bd-col{font-size:12px;padding:4px 0;border-top:1px solid var(--line-2)}.bd-col small{color:var(--ink-3)}.bd-col.bad b{color:#c62828}
+.bd-issue{font-size:11.5px;padding:3px 6px;margin:2px 0;border-left:3px solid #b45309;background:#fff7ed;color:#9a3412;border-radius:3px}
+.bd-issue.error,.bd-issue.conflict{border-color:#c62828;background:#fdecec;color:#991b1b}
+#buildBox .if-row input{width:100%;box-sizing:border-box}
+.bd-msg{font-size:12px;color:#166534;background:#f0fdf4;border:1px solid #bbf7d0;border-radius:6px;padding:5px 8px;margin:2px 0 6px}.bd-msg.bad{color:#991b1b;background:#fdecec;border-color:#fecaca}
 .sg{display:inline-block;font-size:10px;font-weight:800;border-radius:4px;padding:0 4px;margin-left:4px;color:#fff;vertical-align:1px}
 .ed-row.sig4{grid-template-columns:52px 1fr 1fr 78px}.ed-row.sig4 small{grid-column:2/-1}
 .if-row{display:grid;grid-template-columns:64px 1fr;gap:8px;align-items:center;margin-bottom:7px}
@@ -1460,7 +1784,10 @@ function draw(){
     /* 2026-12-03 「굵은 링 배지형」: same status fill/outline colours, only the finish changes
        (thick status ring on a white halo, soft shadow, name as a white card under the symbol). */
     const rem=view==='during'&&n.role==='철거'?'7 5':null;
-    if(n.type==='sub'&&n.poly){
+    if(n.open){
+      el('circle',{cx:x,cy:y,r:20,fill:'#fff',stroke:'#94a3b8','stroke-width':3,'stroke-dasharray':'5 4'},g);
+      const q=el('text',{x,y,'dominant-baseline':'central','text-anchor':'middle','font-size':18,'font-weight':'bold',fill:'#64748b','font-family':'var(--font)'},g);q.textContent='?';
+    }else if(n.type==='sub'&&n.poly){
       el('polygon',{points:n.poly,fill:'#0e1a2f','fill-opacity':.16,transform:'translate(0 4)'},g);
       el('polygon',{points:n.poly,fill:'#fff',stroke:'#fff','stroke-width':14,'stroke-linejoin':'round'},g);
       el('polygon',{points:n.poly,fill:v.fill,stroke:v.outline,'stroke-width':4.5,'stroke-linejoin':'round','stroke-dasharray':rem},g);
@@ -1470,8 +1797,10 @@ function draw(){
       el('circle',{cx:x,cy:y,r:r+7,fill:'#fff'},g);
       el('circle',{cx:x,cy:y,r,fill:v.fill,stroke:v.outline,'stroke-width':ring,'stroke-dasharray':rem},g);
       if(v.shape==='circle_x')el('circle',{cx:x,cy:y,r:r-ring/2,fill:'url(#nodeGloss)'},g)}
-    if(v.shape==='circle_x')el('path',{d:`M ${x-11} ${y-11} L ${x+11} ${y+11} M ${x-11} ${y+11} L ${x+11} ${y-11}`,fill:'none',stroke:v.outline,'stroke-width':4.5,'stroke-linecap':'round'},g);
-    if(v.symbol_font){const t=el('text',{x,y,'dominant-baseline':'central','text-anchor':'middle','font-family':'Arial','font-size':v.symbol_font,'font-weight':'bold',fill:v.text_fill},g);t.textContent=v.text}
+    if(n.open){}
+    else if(v.shape==='circle_x')el('path',{d:`M ${x-11} ${y-11} L ${x+11} ${y+11} M ${x-11} ${y+11} L ${x+11} ${y-11}`,fill:'none',stroke:v.outline,'stroke-width':4.5,'stroke-linecap':'round'},g);
+    if(n.open){}
+    else if(v.symbol_font){const t=el('text',{x,y,'dominant-baseline':'central','text-anchor':'middle','font-family':'Arial','font-size':v.symbol_font,'font-weight':'bold',fill:v.text_fill},g);t.textContent=v.text}
     else if(v.text){const t=el('text',{x,y:y+6,'text-anchor':'middle','font-size':17,'font-weight':'bold',fill:v.text_fill,'font-family':'var(--font)'},g);t.textContent=v.text}
     const name=n.name||'',lw=Math.max(60,Math.min(230,name.length*13+22)),ny=y+41;
     el('rect',{x:x-lw/2,y:ny+2,width:lw,height:26,rx:7,fill:'#0e1a2f','fill-opacity':.10},g);
@@ -1596,12 +1925,14 @@ function renderSide(){
   const all=[...list,...broken];
   const tabs=[['check','확인 필요',list.length+broken.length],['work','작업 목록',(D.work||[]).length],['trace','코어 추적',null]];
   if(LIVE&&(D.field||{}).source)tabs.splice(1,0,['fix','불일치 정리',fieldTotals().u]);
+  if(LIVE)tabs.push(['build','표로 만들기',bdStatus?(bdStatus.open||[]).length+(bdStatus.issues||[]).length||null:null]);
   const head=`<div class="side-h"><div class="crumb">작업도면 요약 · ${VIEWS.find(x=>x[0]===view)[1]}</div><div class="title-row"><h2>${esc(M.name||'')}</h2></div>
    <div class="meta"><div><span>기설</span><b>${(counts.roles||{})['기설']||0}</b></div><div><span>철거·절단</span><b>${((counts.roles||{})['철거']||0)+((counts.roles||{})['절단']||0)}</b></div><div><span>신설</span><b>${(counts.roles||{})['신설']||0}</b></div></div></div>
    <div class="tabs">${tabs.map(t=>`<button class="tab${sideTab===t[0]?' on':''}" data-tab="${t[0]}">${t[1]}${t[2]!=null?` <span>${t[2]}</span>`:''}</button>`).join('')}</div>`;
   if(sideTab==='work'){$('side').innerHTML=head+matchList()+workPanel();bindTabs();bindWork();bindList($('side'));return}
   if(sideTab==='trace'){$('side').innerHTML=head+tracePanel();bindTabs();bindTrace();return}
   if(sideTab==='fix'){$('side').innerHTML=head+fixPanel();bindTabs();bindFix();return}
+  if(sideTab==='build'&&LIVE){$('side').innerHTML=head+buildPanel();bindTabs();bindBuild();return}
   $('side').innerHTML=head+`
    ${matchList()}${phaseList()}
    <div class="list">
@@ -2173,6 +2504,81 @@ function bindBulk(n){
     if(res&&res.ok){bulkLog=null;if(N[n.id])bulkLoadLog(N[n.id])}});
 }
 document.addEventListener('keydown',e=>{if(e.key==='Escape'){const m=$('bulkModal');if(m&&m.classList.contains('open')){e.stopPropagation();bulkShow(false)}}},true);
+/* V240 표로 작업전도면 만들기: 함체 이름 + 그 함체 엑셀표 → 함체·케이블 자동, 같은 케이블ID로 잇기 */
+let bdName='',bdText='',bdPrev=null,bdStatus=null,bdSeq=0,bdMsg='',bdBad=false;
+const BD_ACT={'새로':['새 케이블','#00a843'],'이음':['이어짐','#1565c0'],'있음':['이미 있음','#64748b']};
+function buildPanel(){
+  const p=bdPrev,c=p&&p.counts||{},t=p&&p.total||{},st=bdStatus||{};
+  if(view!=='before')return `<div class="list"><div class="ed-note" style="margin:6px 2px">표로 만들기는 <b>작업전</b> 보기에서 써요. 숫자키 <b>1</b>을 누르거나 위 「작업전」을 고르세요.</div></div>`;
+  const chips=p?Object.keys(BULK_ST).filter(k=>c[k]).map(k=>`<span class="bk-chip" style="--c:${BULK_ST[k][1]}">${BULK_ST[k][0]} ${c[k]}줄</span>`).join(''):'';
+  const cols=p?p.columns.map(x=>{const a=BD_ACT[x.action];return `<div class="bd-col${x.error?' bad':''}"><b>${esc(x.col)}열</b> ${esc(x.name||x.title)}${x.spec?` <small>${esc(x.spec)}</small>`:''} ${a?`<span class="bk-chip" style="--c:${a[1]}">${a[0]}${x.action==='이음'&&x.other?' ← '+esc(x.other):''}</span>`:''}${x.error?`<div class="bk-warn bad">${esc(x.error)}</div>`:x.warn?`<div class="bk-warn">${esc(x.warn)}</div>`:''}</div>`}).join(''):'';
+  const issue=i=>`<div class="bd-issue ${esc(i.kind)}">${esc(i.text)}</div>`;
+  const pIssues=p?(p.issues||[]).filter(i=>i.kind!=='warn'||!/^[A-Z]+열/.test(i.text)):[];
+  const opens=(st.open||[]).map(o=>`<button data-bdn="${esc(o.node)}"><i style="--c:#94a3b8"></i><span><span class="t">${esc(o.cable_id||'(ID 없음)')} · ${esc(o.spec)}</span><span class="d">${esc(o.name)} → 끝 미정 · 반대쪽 함체 표를 넣으면 이어져요</span></span></button>`).join('');
+  const left=(st.issues||[]).map(i=>`<button data-bdn="${esc(i.node)}"><i style="--c:${i.kind==='warn'?'#b45309':'#c62828'}"></i><span><span class="t">${esc(i.name)}</span><span class="d">${esc(i.text)}</span></span></button>`).join('');
+  const log=(st.log||[]).map(x=>`<div class="bk-log${x.undone?' undone':''}"><span><b>${esc(x.name||'')}</b> ${x.created?'새 함체':'기존 함체'} · ${x.rows}줄 · 새 케이블 ${x.made||0} · 이음 ${x.joined||0}${(x.issues||[]).length?` · 확인 ${(x.issues||[]).length}건`:''}<br><small>${esc(String(x.time||'').replace('T',' '))} · ${esc(x.who||'')}${x.undone?' · 되돌림':''}</small></span>${x.undone?'':`<button class="mini" data-bdu="${esc(x.id)}">되돌리기</button>`}</div>`).join('');
+  return `<div class="list" id="buildBox">
+   <div class="ed-note" style="margin:4px 2px 8px">함체 이름을 쓰고, 그 함체 엑셀표를 <b>1행 제목부터</b> 복사해 Ctrl+V 하세요.<br>A 코어ID · B 코어명 · C부터 1행 「케이블ID/규격」(예 100000232939/72C), 아래 선번<br>함체·케이블이 없으면 새로 만들고, 다른 함체 표에 같은 케이블ID가 나오면 두 함체를 이어요. 함체를 하나씩 넣으면 작업전도면이 쭉 이어집니다.</div>
+   <div class="if-row"><label>함체 이름</label><div><input data-k="bdname" maxlength="60" placeholder="예: 강남1함체" value="${esc(bdName)}"></div></div>
+   <textarea data-k="bdtext" rows="6" placeholder="코어ID[탭]코어명[탭]100000232939/72C[탭]100003360045/72C&#10;11[탭]가가가[탭]1[탭]9" style="width:100%;box-sizing:border-box;border:1px solid var(--line);border-radius:6px;padding:6px 8px;font:12px/1.4 Consolas,monospace;margin:4px 0 6px;resize:vertical;white-space:pre;overflow:auto">${esc(bdText)}</textarea>
+   ${bdMsg?`<div class="bd-msg${bdBad?' bad':''}">${esc(bdMsg)}</div>`:''}
+   <div class="ed-b"><span class="ed-msg" data-msg="bd"></span><button class="mini" data-act="bdclear">지우기</button><button class="mini primary" data-act="bdcheck">미리보기</button></div>
+   ${p?`<div class="bd-prev"><div class="sp-h">미리보기 · 「${esc(p.name)}」 ${p.created?'<span class="bk-chip" style="--c:#00a843">새 함체</span>':'<span class="bk-chip" style="--c:#64748b">기존 함체</span>'}</div>
+     ${cols}<div class="bk-sum">${chips}<span class="bk-tot">새 케이블 ${p.made} · 이음 ${p.joined} · 코어 ${t.cores||0}칸 · 연결 ${t.splices||0}개</span></div>
+     ${pIssues.length?`<div class="sp-h" style="color:#c62828">확인 필요 ${pIssues.length}건 (그 줄은 빼고 저장)</div>${pIssues.slice(0,40).map(issue).join('')}${pIssues.length>40?`<div class="bd-issue">… ${pIssues.length-40}건 더 (표 크게 보기)</div>`:''}`:''}
+     <div class="ed-b"><button class="mini" data-act="bdshow">표 크게 보기</button><button class="mini primary" data-act="bdsave">도면에 넣기</button></div></div>`:''}
+   <h4 style="--c:#64748b">끝 미정 케이블 <span class="cnt">${(st.open||[]).length}</span></h4>
+   ${opens||'<div class="ok">반대쪽이 정해지지 않은 케이블이 없어요.</div>'}
+   <h4 style="--c:#c62828">넣은 표의 오류·확인 <span class="cnt">${(st.issues||[]).length}</span></h4>
+   ${left||'<div class="ok">남은 오류가 없어요.</div>'}
+   ${log?`<div class="sp-h">넣은 표 기록 · 하나씩 되돌리기 (나중 것부터)</div>${log}`:''}
+  </div>`;
+}
+async function buildLoad(){
+  const seq=++bdSeq;try{const r=await api('node_build',{});if(seq!==bdSeq)return;if(r.ok){bdStatus=r.value.status||{};if(sideTab==='build'&&!sel.kind)renderSide()}}catch(e){}
+}
+async function buildCheck(){
+  const rows=bulkCells(bdText);bdPrev=null;
+  if(!bdName.trim()){bdMsg='함체 이름을 먼저 입력하세요';bdBad=true;renderSide();const i=$('side').querySelector('[data-k="bdname"]');if(i)i.focus();return}
+  if(rows.length<2){bdMsg='1행 제목과 그 아래 선번을 함께 붙여 넣으세요';bdBad=true;renderSide();return}
+  bdMsg='검사 중…';bdBad=false;renderSide();const seq=++bdSeq;
+  try{const r=await api('node_build',{name:bdName,table:rows});if(seq!==bdSeq)return;
+    if(!r.ok){bdMsg=r.error||'검사하지 못했어요';bdBad=true;renderSide();return}
+    bdPrev=r.value;bdStatus=r.value.status||bdStatus;bdMsg='';renderSide();
+  }catch(e){bdMsg='프로그램과 연결이 끊겼어요';bdBad=true;renderSide()}
+}
+function buildShow(){
+  const m=$('bulkModal');if(!m||!bdPrev)return;
+  m.innerHTML=`<div class="box bk-box"><h3>표로 만들기 미리보기 · ${esc(bdPrev.name)} · 작업전</h3>
+    <p class="sub"><span class="bk-chg-key">파란 칸</span>은 넣으면 바뀌는 선번, <b style="color:#c62828">빨간 줄</b>은 이미 다른 코어ID가 있어 막은 줄, <b style="color:#b45309">주황 줄</b>은 확인이 필요한 줄이에요 (둘 다 넣지 않음).</p>
+    <div class="bk-wrap">${bulkTable(Object.assign({},bdPrev,{columns:bdPrev.columns.filter(x=>x.cable)}))}</div>
+    <div class="ed-b" style="margin-top:10px"><button class="mini" id="bkClose">닫기 (Esc)</button><button class="mini primary" id="bkSave2">도면에 넣기</button></div></div>`;
+  m.classList.add('open');$('bkClose').onclick=()=>m.classList.remove('open');$('bkSave2').onclick=()=>{m.classList.remove('open');buildSave()};
+}
+async function buildSave(){
+  if(!bdPrev)return;const rows=bulkCells(bdText);
+  const res=await edit('node_build',{name:bdName,table:rows},'표를 넣었어요',null);
+  if(res&&res.ok){const r=res.result||{};toast((r.text||'표를 넣었어요')+' · 작업전 저장');bdPrev=null;bdText='';bdName='';bdMsg=r.text||'';bdBad=false;
+    const n=N[r.node];if(n)focusOn(n.x,n.y);sideTab='build';sel={kind:null,id:null};renderSide();buildLoad()}
+}
+function bindBuild(){
+  const box=$('buildBox');if(!box)return;
+  if(bdStatus===null)buildLoad();
+  const nm=box.querySelector('[data-k="bdname"]'),ta=box.querySelector('[data-k="bdtext"]');
+  nm.addEventListener('input',()=>{bdName=nm.value;if(bdPrev){bdPrev=null;const s=box.querySelector('.bd-prev');if(s)s.style.opacity='.4'}});
+  nm.addEventListener('keydown',e=>{e.stopPropagation();if(e.key==='Enter'){e.preventDefault();ta.focus()}});
+  ta.addEventListener('keydown',e=>e.stopPropagation());
+  ta.addEventListener('input',()=>{bdText=ta.value;if(bdPrev){bdPrev=null;const s=box.querySelector('.bd-prev');if(s)s.style.opacity='.4'}});
+  ta.addEventListener('paste',()=>setTimeout(()=>{bdText=ta.value;buildCheck()},0));
+  box.querySelector('[data-act="bdcheck"]').onclick=()=>{bdText=ta.value;bdName=nm.value;buildCheck()};
+  box.querySelector('[data-act="bdclear"]').onclick=()=>{bdText='';bdName='';bdPrev=null;bdMsg='';bdBad=false;renderSide()};
+  const sh=box.querySelector('[data-act="bdshow"]');if(sh)sh.onclick=buildShow;
+  const sv=box.querySelector('[data-act="bdsave"]');if(sv)sv.onclick=buildSave;
+  box.querySelectorAll('[data-bdn]').forEach(b=>b.onclick=()=>{const n=N[b.dataset.bdn];if(n){focusOn(n.x,n.y);select('node',n.id)}});
+  box.querySelectorAll('[data-bdu]').forEach(b=>b.onclick=async()=>{
+    const res=await edit('node_build_undo',{id:b.dataset.bdu},'표 넣기를 되돌렸어요',null);
+    if(res&&res.ok){sideTab='build';bdStatus=null;renderSide()}else if(res&&res.error){bdMsg=res.error;bdBad=true;renderSide()}});
+}
 function bindSplice(n){
   const box=$('spliceBox');if(!box)return;
   box.addEventListener('toggle',()=>{spliceOpen=box.open});

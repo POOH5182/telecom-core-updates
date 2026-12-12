@@ -1,5 +1,26 @@
 # Telecom Core updater project
 
+- V240 / 261212.03v (user: 함체마다 있는 엑셀표만 넣으면 작업전도면 자동, 함체이름
+  입력, 오류 따로): HTML side tab 「표로 만들기」 (sideTab 'build', LIVE, 작업전 only;
+  buildPanel/bindBuild in planning/work_views.py). Route 'node_build' (App.
+  work_view_node_build): table -> work_view_build_preview on an in-memory copy, always
+  + status (work_view_build_status: log newest first, 끝 미정 list, issues of each
+  node's last 표). Op node_build (view before only): work_view_build_run = find node
+  by exact name (not open end; >1 or RN/가입자 refused) or add_node; per column
+  (header split by work_view_bulk_header): cable with same cable_id at node -> 있음;
+  else a cable with that id whose one end is an open-end node -> 이음 (new node is
+  placed at that spot, move_cable_end, open node deleted when empty); else spec
+  needed -> 새로 = add_cable(node, new open-end node, id, spec, 기설). Open end =
+  hamche named 「끝 미정」 with extra_json openEnd:true (scene node open=True, drawn
+  as dashed ? circle), placed 250 px from the node, angle away from joined nodes.
+  Then rows via work_view_bulk_parse(..., cable_map) + work_view_bulk_apply (V238
+  rules). Issues: column errors/warns, conflict/error rows, 코어명 다름 warn. Log
+  'work_view_build_log' (last 40) keeps states of nodes/cables/cores/ports/
+  core_annotations/splices; node_build_undo = work_view_build_replay(strict:
+  current must equal new, node x/y ignored; inserts parents first, updates, deletes
+  children first; never _restore_row over an existing node/cable = REPLACE would
+  cascade). Mirror to the other file = same replay non-strict. Check:
+  tools/check_node_build.py (+ browser part).
 - V239 / 261212.02v (user: 바탕화면 아이콘 하나로 켜자마자 HTML): the installed
   launcher never self-updates, so the app does it. planning/desktop_shortcut.py:
   on every launcher start (os.name nt, TELECOM_LAUNCHED=1, after the GUI lock in
