@@ -79,8 +79,8 @@ function say(t,bad){const m=$('msg');m.textContent=t||'';m.className='msg'+(bad?
 try{if(window.EventSource)new EventSource('/api/live?t='+encodeURIComponent(M.token))}catch(e){};
 function workPage(){location.href='/?t='+encodeURIComponent(M.token)}
 $('sub').textContent=(M.email?M.email+' · ':'')+(M.version||'');
-if(M.reason){const n=$('note');n.style.display='block';n.innerHTML=esc(M.reason)+(M.gis?'<br><button class="btn primary" id="toBefore">현장반영으로 전환</button><button class="btn" id="stayApp">기존 프로그램에서 계속</button>':'');
-  if(M.gis){$('toBefore').onclick=async()=>{if(!confirm('지금 도면을 현장반영으로 전환할까요?\n확인 창이 나오면 기존 프로그램 창에서 답해 주세요.'))return;const r=await api('switch',{kind:'before'});say(r.ok?'전환을 시작했어요. 끝나면 작업도면이 열려요.':(r.error||'전환하지 못했어요'),!r.ok);if(r.ok){waiting={name:state.current_name,kind:'before'};poll()}};$('stayApp').onclick=()=>$('tabApp').click()}}
+if(M.reason){const n=$('note');n.style.display='block';n.innerHTML=esc(M.reason)+(M.gis?'<br><button class="btn primary" id="toBefore">현장반영으로 전환</button>':'');
+  if(M.gis){$('toBefore').onclick=async()=>{if(!confirm('지금 도면을 현장반영(작업전)으로 전환할까요?\n임시도면 원본은 그대로 보관돼요.'))return;const r=await api('switch',{kind:'before'});say(r.ok?'전환했어요. 작업도면을 열어요…':(r.error||'전환하지 못했어요'),!r.ok);if(r.ok){if(r.started===false){setTimeout(workPage,300);return}waiting={name:state.current_name,kind:'before'};poll()}}}}
 function render(){
   const q=$('q').value.trim().toLowerCase();const list=rows.filter(r=>!q||String(r.name).toLowerCase().includes(q));
   $('count').textContent=rows.length?`${rows.length}개`+(state.loading?' · 서버 목록 확인 중…':''):(state.loading?'서버 목록 확인 중…':'');

@@ -1,5 +1,15 @@
 # Telecom Core updater project
 
+- V242 / 261212.05v (user: 새 도면 만들면 "임시도면 단계라 작업도면으로 볼 수 없어요"로
+  안 열림): an empty drawing has no active_scenario meta and no nodes, so
+  scenario_kind() said 'gis'. work_view_picker_reason now calls
+  App.work_view_empty_to_field first: no nodes (and not busy) -> set_scenario_kind
+  ('before') + save_current_snapshot, so a new drawing opens as 현장반영/작업전.
+  A gis drawing with data keeps its reason (text points to the picker's
+  「현장반영으로 전환」 button; 「기존 프로그램에서 계속」 button removed);
+  work_view_switch gis->before with no before.sqlite3 runs copy_gis_to_field in
+  the request (no show_app, returns started False, page opens work view).
+  Check: tools/check_new_drawing_field.py.
 - V241 / 261212.04v (user: 표로 만들기를 탭 대신 엑셀처럼 칸으로, 오른쪽 칸 왼쪽으로
   당기면 넓어지게): buildPanel input = bdGridHtml() grid of <input data-r data-c>
   (bdGrid rows, min 8x6, row 1 bold = 제목); paste with tab/newline is split by
