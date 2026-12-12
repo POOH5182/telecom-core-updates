@@ -455,8 +455,12 @@ def desktop_powershell(env_values,runner=None):
     script=base64.b64encode(DESKTOP_SHORTCUT_PS.encode('utf-16-le')).decode('ascii')
     run=runner or subprocess.run
     flags=getattr(subprocess,'CREATE_NO_WINDOW',0)
+    # Not the program folder as working folder: a running PowerShell would keep
+    # that folder busy (it could not be moved or deleted meanwhile).
+    home=os.environ.get('SystemRoot') or os.environ.get('WINDIR') or None
+    if home and not os.path.isdir(home):home=None
     done=run(['powershell.exe','-NoProfile','-NonInteractive','-ExecutionPolicy','Bypass','-EncodedCommand',script],
-             env=env,stdin=subprocess.DEVNULL,capture_output=True,timeout=60,creationflags=flags)
+             env=env,cwd=home,stdin=subprocess.DEVNULL,capture_output=True,timeout=60,creationflags=flags)
     out=(done.stdout or b'').decode('ascii','ignore').strip().splitlines()
     if done.returncode!=0 or not out:
         raise RuntimeError('PowerShell '+str(done.returncode)+': '+(done.stderr or b'').decode('utf-8','ignore')[-300:])
@@ -503,11 +507,17 @@ def desktop_shortcut_ensure(root,python,force=False,runner=None,platform=None):
     return {'ok':True,'reason':reason,'written':written,'message':message}
 
 
-def desktop_shortcut_background(root,python,log=None):
-    """Start once per program start; never blocks or breaks the start."""
+DESKTOP_SHORTCUT_DELAY=6
+
+
+def desktop_shortcut_background(root,python,log=None,delay=None):
+    """Start once per program start; never blocks or breaks the start. Waits a
+    few seconds first so the HTML page opens first and a start that fails right
+    away does nothing."""
     import threading,time,traceback
     from pathlib import Path
     def work():
+        time.sleep(DESKTOP_SHORTCUT_DELAY if delay is None else delay)
         try:result=desktop_shortcut_ensure(root,python)
         except Exception:result={'ok':False,'reason':'error','message':traceback.format_exc()[-800:]}
         try:
