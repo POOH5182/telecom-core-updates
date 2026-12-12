@@ -6,8 +6,9 @@
   run_desktop) desktop_shortcut_background(app_dir(), sys.executable) writes
   telecom_start.pyw (runs telecom_updater.Launcher(ROOT, report=log).run(),
   log start_output.log, Tk messagebox on errors) + telecom_core.ico into the
-  program folder and, via PowerShell -EncodedCommand + WScript.Shell (TC_* env
-  in, base64 UTF-8 JSON out, CREATE_NO_WINDOW), desktop 「통신코어도면.lnk」 ->
+  program folder and, via DesktopLinks (IShellLinkW/IPersistFile through
+  ctypes; WScript.Shell failed on Korean paths under a non-Korean code page,
+  PowerShell kept the folder busy), desktop 「통신코어도면.lnk」 ->
   pythonw.exe "<root>\telecom_start.pyw". desktop_shortcut_plan: first time make
   it; a desktop .lnk whose TargetPath is this folder's 실행.bat is rewritten
   instead (one icon); made before + missing = user removed -> leave

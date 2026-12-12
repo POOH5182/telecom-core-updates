@@ -13,7 +13,7 @@ target (so there is still one icon). 실행.bat keeps working as before.
 
 desktop_shortcut_plan(state, own, bat, made, force) decides (pure, tested on
 Linux); desktop_shortcut_ensure(root, python, force) does it on Windows
-(PowerShell + WScript.Shell, no console window).
+(shell link object through ctypes: Unicode-safe, nothing on screen).
 """
 
 DESKTOP_SHORTCUT_NAME='통신코어도면.lnk'
@@ -364,44 +364,120 @@ DESKTOP_ICON_B64=(
     'AABJRU5ErkJggg=='
 )
 
-# Runs with -EncodedCommand; values come in TC_* environment variables and the
-# answer goes out as base64(UTF-8 JSON) so Korean paths survive the console.
-DESKTOP_SHORTCUT_PS=r"""
-$ErrorActionPreference='Stop'
-trap{
-  $e=@{error=($_.Exception.Message); line=$_.InvocationInfo.ScriptLineNumber; at=$_.InvocationInfo.Line}
-  [Convert]::ToBase64String([Text.Encoding]::UTF8.GetBytes((ConvertTo-Json $e -Compress)))
-  exit 3
-}
-$desk=[Environment]::GetFolderPath('Desktop')
-$sh=New-Object -ComObject WScript.Shell
-$r=@{desktop=$desk; own=(Join-Path $desk $env:TC_NAME); exists=$false; target=''; args=''; bats=@(); written=@()}
-if(Test-Path -LiteralPath $r.own){$s=$sh.CreateShortcut($r.own);$r.exists=$true;$r.target=$s.TargetPath;$r.args=$s.Arguments}
-if($env:TC_MODE -eq 'write'){
-  foreach($p in ($env:TC_PATHS -split "`n")){
-    if(-not $p){continue}
-    if(-not [IO.Path]::IsPathRooted($p)){$p=Join-Path $desk $p}
-    $s=$sh.CreateShortcut($p);$s.TargetPath=[string]$env:TC_TARGET
-    if($env:TC_ARGS){$s.Arguments=[string]$env:TC_ARGS}
-    $s.WorkingDirectory=[string]$env:TC_DIR
-    if($env:TC_ICON){$s.IconLocation=[string]$env:TC_ICON+',0'}
-    if($env:TC_DESC){$s.Description=[string]$env:TC_DESC}
-    $s.WindowStyle=1;$s.Save();$r.written+=$p
-  }
-}else{
-  foreach($f in (Get-ChildItem -LiteralPath $desk -Filter *.lnk -ErrorAction SilentlyContinue)){
-    try{$s=$sh.CreateShortcut($f.FullName)}catch{continue}
-    if($s.TargetPath -and ($s.TargetPath -ieq $env:TC_BAT)){$r.bats+=$f.FullName}
-  }
-}
-$j=ConvertTo-Json $r -Compress
-[Convert]::ToBase64String([Text.Encoding]::UTF8.GetBytes($j))
-"""
+# Shortcuts go through the Windows shell link object (IShellLinkW) directly with
+# ctypes: full Unicode (Korean folder names on any Windows language), no
+# PowerShell/script host, nothing shown on screen.
+DESKTOP_CLSID_SHELLLINK='00021401-0000-0000-C000-000000000046'
+DESKTOP_IID_SHELLLINKW='000214F9-0000-0000-C000-000000000046'
+DESKTOP_IID_PERSISTFILE='0000010B-0000-0000-C000-000000000046'
+
+
+class DesktopLinks:
+    """Read/write .lnk files. values = the TC_* dict (see desktop_shortcut_ensure)."""
+
+    def __init__(self):
+        import ctypes
+        self.c=ctypes
+        self.ole=ctypes.OleDLL('ole32')
+        hr=ctypes.windll.ole32.CoInitializeEx(None,2)
+        self.owns=hr in (0,1)
+
+    def close(self):
+        if self.owns:
+            self.c.windll.ole32.CoUninitialize();self.owns=False
+
+    def guid(self,text):
+        import uuid
+        return (self.c.c_ubyte*16).from_buffer_copy(uuid.UUID(text).bytes_le)
+
+    def method(self,obj,index,*argtypes):
+        c=self.c
+        table=c.cast(obj,c.POINTER(c.POINTER(c.c_void_p))).contents
+        return c.WINFUNCTYPE(c.HRESULT,c.c_void_p,*argtypes)(table[index])
+
+    def release(self,obj):
+        c=self.c
+        if obj:
+            table=c.cast(obj,c.POINTER(c.POINTER(c.c_void_p))).contents
+            c.WINFUNCTYPE(c.c_ulong,c.c_void_p)(table[2])(obj)
+
+    def open(self):
+        c=self.c
+        link=c.c_void_p();persist=c.c_void_p()
+        self.ole.CoCreateInstance(c.byref(self.guid(DESKTOP_CLSID_SHELLLINK)),None,1,
+                                  c.byref(self.guid(DESKTOP_IID_SHELLLINKW)),c.byref(link))
+        try:self.method(link,0,c.c_void_p,c.c_void_p)(link,c.byref(self.guid(DESKTOP_IID_PERSISTFILE)),c.byref(persist))
+        except OSError:self.release(link);raise
+        return link,persist
+
+    def desktop(self):
+        c=self.c
+        buf=c.create_unicode_buffer(1024)
+        c.OleDLL('shell32').SHGetFolderPathW(None,0x0010,None,0,buf)  # CSIDL_DESKTOPDIRECTORY
+        return buf.value
+
+    def load(self,path):
+        """(target, arguments) of a .lnk."""
+        c=self.c;link,persist=self.open()
+        try:
+            self.method(persist,5,c.c_wchar_p,c.c_ulong)(persist,str(path),0)
+            target=c.create_unicode_buffer(2048);args=c.create_unicode_buffer(4096)
+            self.method(link,3,c.c_wchar_p,c.c_int,c.c_void_p,c.c_ulong)(link,target,2048,None,0)
+            self.method(link,10,c.c_wchar_p,c.c_int)(link,args,4096)
+            return target.value,args.value
+        finally:self.release(persist);self.release(link)
+
+    def save(self,path,target,args,folder,icon,desc):
+        c=self.c;link,persist=self.open()
+        try:
+            self.method(link,20,c.c_wchar_p)(link,str(target))
+            self.method(link,11,c.c_wchar_p)(link,str(args or ''))
+            self.method(link,9,c.c_wchar_p)(link,str(folder or ''))
+            if desc:self.method(link,7,c.c_wchar_p)(link,str(desc))
+            if icon:self.method(link,17,c.c_wchar_p,c.c_int)(link,str(icon),0)
+            self.method(link,15,c.c_int)(link,1)
+            self.method(persist,6,c.c_wchar_p,c.c_int)(persist,str(path),1)
+        finally:self.release(persist);self.release(link)
+
+    def __call__(self,values):
+        import os
+        desk=self.desktop();own=os.path.join(desk,values['TC_NAME'])
+        r={'desktop':desk,'own':own,'exists':False,'target':'','args':'','bats':[],'written':[]}
+        if os.path.isfile(own):
+            r['exists']=True
+            try:r['target'],r['args']=self.load(own)
+            except OSError:pass
+        if values.get('TC_MODE')=='write':
+            for p in str(values.get('TC_PATHS') or '').split('\n'):
+                if not p:continue
+                if not os.path.isabs(p):p=os.path.join(desk,p)
+                self.save(p,values.get('TC_TARGET'),values.get('TC_ARGS'),values.get('TC_DIR'),values.get('TC_ICON'),values.get('TC_DESC'))
+                r['written'].append(p)
+        else:
+            bat=values.get('TC_BAT') or ''
+            try:names=sorted(os.listdir(desk))
+            except OSError:names=[]
+            for name in names:
+                if not name.lower().endswith('.lnk'):continue
+                p=os.path.join(desk,name)
+                try:target,_=self.load(p)
+                except OSError:continue
+                if target and bat and desktop_same_path(target,bat):r['bats'].append(p)
+        return r
 
 
 def desktop_same_path(a,b):
+    """Same file? Also when one side is a short 8.3 name (C:\\Users\\ABCDEF~1)."""
     import os
-    try:return os.path.normcase(os.path.normpath(str(a).strip().strip('"')))==os.path.normcase(os.path.normpath(str(b).strip().strip('"')))
+    def norm(value):
+        value=str(value or '').strip().strip('"')
+        if not value:return ''
+        try:value=os.path.realpath(value)
+        except (OSError,ValueError):pass
+        return os.path.normcase(os.path.normpath(value))
+    try:
+        x,y=norm(a),norm(b)
+        return bool(x) and x==y
     except Exception:return False
 
 
@@ -457,31 +533,12 @@ def desktop_pythonw(python):
     return candidate if candidate.is_file() else None
 
 
-def desktop_powershell(env_values,runner=None):
-    import base64,json,os,subprocess
-    env=os.environ.copy();env.update({k:str(v) for k,v in env_values.items()})
-    script=base64.b64encode(DESKTOP_SHORTCUT_PS.encode('utf-16-le')).decode('ascii')
-    run=runner or subprocess.run
-    flags=getattr(subprocess,'CREATE_NO_WINDOW',0)
-    # Not the program folder as working folder: a running PowerShell would keep
-    # that folder busy (it could not be moved or deleted meanwhile).
-    home=os.environ.get('SystemRoot') or os.environ.get('WINDIR') or None
-    if home and not os.path.isdir(home):home=None
-    done=run(['powershell.exe','-NoProfile','-NonInteractive','-ExecutionPolicy','Bypass','-EncodedCommand',script],
-             env=env,cwd=home,stdin=subprocess.DEVNULL,capture_output=True,timeout=60,creationflags=flags)
-    out=(done.stdout or b'').decode('ascii','ignore').strip().splitlines()
-    value=None
-    if out:
-        try:value=json.loads(base64.b64decode(out[-1]).decode('utf-8'))
-        except ValueError:value=None
-    if not isinstance(value,dict) or value.get('error') or done.returncode!=0:
-        detail=(value or {}).get('error') if isinstance(value,dict) else ''
-        if isinstance(value,dict) and value.get('at'):detail=str(detail)+' @'+str(value.get('line'))+': '+str(value.get('at')).strip()
-        raise RuntimeError('PowerShell '+str(done.returncode)+': '+str(detail or (done.stderr or b'').decode('utf-8','ignore')[-300:]))
-    for key in ('bats','written'):
-        if isinstance(value.get(key),str):value[key]=[value[key]]
-        value[key]=value.get(key) or []
-    return value
+def desktop_links(values,runner=None):
+    """Run one read/write on the desktop (runner = test double)."""
+    if runner is not None:return runner(dict(values))
+    links=DesktopLinks()
+    try:return links(values)
+    finally:links.close()
 
 
 def desktop_shortcut_ensure(root,python,force=False,runner=None,platform=None):
@@ -503,11 +560,11 @@ def desktop_shortcut_ensure(root,python,force=False,runner=None,platform=None):
     base={'TC_NAME':DESKTOP_SHORTCUT_NAME,'TC_BAT':str(root/'실행.bat'),'TC_TARGET':str(pyw),
           'TC_ARGS':desktop_shortcut_args(start),'TC_DIR':str(root),'TC_ICON':str(icon),
           'TC_DESC':'통신 코어 도면 · HTML 작업도면 바로 열기 (업데이트 확인 포함)'}
-    state=desktop_powershell(dict(base,TC_MODE='read'),runner)
+    state=desktop_links(dict(base,TC_MODE='read'),runner)
     paths,reason=desktop_shortcut_plan(state,start,pyw,made,force)
     written=[]
     if paths:
-        written=desktop_powershell(dict(base,TC_MODE='write',TC_PATHS='\n'.join(paths)),runner).get('written') or []
+        written=desktop_links(dict(base,TC_MODE='write',TC_PATHS='\n'.join(paths)),runner).get('written') or []
         try:
             mark.parent.mkdir(parents=True,exist_ok=True)
             mark.write_text(json.dumps({'made':True,'time':time.strftime('%Y-%m-%d %H:%M:%S'),'written':written},ensure_ascii=False),encoding='utf-8')

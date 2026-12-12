@@ -108,21 +108,18 @@ def ensure_with_fake_shell():
         desk = {'lnk': {}}
         calls = []
 
-        def runner(cmd, env=None, **kw):
-            check(cmd[0] == 'powershell.exe' and '-EncodedCommand' in cmd, 'PowerShell call shape')
-            script = base64.b64decode(cmd[cmd.index('-EncodedCommand') + 1]).decode('utf-16-le')
-            check('WScript.Shell' in script and 'GetFolderPath' in script, 'script uses the real desktop folder')
+        def runner(env):
             calls.append(env['TC_MODE'])
             own = 'D:\\Desk\\' + env['TC_NAME']
             out = {'desktop': 'D:\\Desk', 'own': own, 'exists': own in desk['lnk'], 'target': '', 'args': '', 'bats': [], 'written': []}
             if own in desk['lnk']:
                 out['target'], out['args'] = desk['lnk'][own]
             if env['TC_MODE'] == 'write':
+                check(env['TC_ICON'].endswith('telecom_core.ico') and env['TC_DIR'] == str(home), 'icon/working folder')
                 for p in env['TC_PATHS'].split('\n'):
                     desk['lnk'][p] = (env['TC_TARGET'], env['TC_ARGS'])
                     out['written'].append(p)
-            text = base64.b64encode(json.dumps(out).encode('utf-8'))
-            return SimpleNamespace(returncode=0, stdout=b'noise\r\n' + text + b'\r\n', stderr=b'')
+            return out
 
         r = wf.desktop_shortcut_ensure(home, py / 'python.exe', runner=runner, platform='win32')
         check(r['ok'] and r['reason'] == 'new' and calls == ['read', 'write'], 'first ensure must write: ' + repr(r))
@@ -139,7 +136,7 @@ def ensure_with_fake_shell():
         r = wf.desktop_shortcut_ensure(home, py / 'python.exe')
         if sys.platform != 'win32':
             check(not r['ok'] and r['reason'] == 'platform', 'non-Windows must refuse politely')
-    print('PASS ensure: PowerShell read/write (base64 JSON answer), mark saved, no rewrite when correct, removed respected, button forces')
+    print('PASS ensure: read/write desktop links, mark saved, no rewrite when correct, removed respected, button forces')
 
 
 def app_wiring():
@@ -208,25 +205,25 @@ def windows_real():
             (home / 'update_config.json').write_text(json.dumps(dict(enabled=False, source='')))
             (home / '실행.bat').write_text('@echo off\r\n', encoding='ascii')
             env = dict(TC_NAME=wf.DESKTOP_SHORTCUT_NAME, TC_BAT=str(home / '실행.bat'))
-            state = wf.desktop_powershell(dict(env, TC_MODE='read'))
+            state = wf.desktop_links(dict(env, TC_MODE='read'))
             desktop = Path(state['desktop'])
             own = desktop / wf.DESKTOP_SHORTCUT_NAME
             if own.exists():
                 own.unlink()
             batlink = desktop / '실행.bat - 바로 가기 (test).lnk'
             made += [own, batlink]
-            wf.desktop_powershell(dict(env, TC_MODE='write', TC_PATHS=str(batlink), TC_TARGET=str(home / '실행.bat'),
+            wf.desktop_links(dict(env, TC_MODE='write', TC_PATHS=str(batlink), TC_TARGET=str(home / '실행.bat'),
                                        TC_ARGS='', TC_DIR=str(home), TC_ICON=str(home / '실행.bat'), TC_DESC='test'))
             pyw = Path(sys.executable).with_name('pythonw.exe')
             r = wf.desktop_shortcut_ensure(home, sys.executable)
             check(r['ok'] and r['reason'] == 'bat' and not own.exists(), 'bat shortcut was not converted: ' + repr(r))
-            state = wf.desktop_powershell(dict(env, TC_MODE='read'))
+            state = wf.desktop_links(dict(env, TC_MODE='read'))
             check(not state['bats'], 'bat shortcut still points to the bat')
             batlink.unlink()
             (home / 'data' / wf.DESKTOP_MARK_FILE).unlink()
             r = wf.desktop_shortcut_ensure(home, sys.executable)
             check(r['reason'] == 'new' and own.exists(), 'icon not made: ' + repr(r))
-            state = wf.desktop_powershell(dict(env, TC_MODE='read'))
+            state = wf.desktop_links(dict(env, TC_MODE='read'))
             check(wf.desktop_same_path(state['target'], pyw), 'icon target is not pythonw: ' + repr(state['target']))
             check(wf.desktop_same_path(state['args'], home / 'telecom_start.pyw'), 'icon args: ' + repr(state['args']))
             check(wf.desktop_shortcut_ensure(home, sys.executable)['reason'] == 'ok', 'correct icon rewritten')
