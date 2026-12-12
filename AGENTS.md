@@ -1,5 +1,20 @@
 # Telecom Core updater project
 
+- V245 / 261213.01v (user: 끊긴 코어 보이게 + 업데이트 내용/완료 알림 + 케이블 규격별 색):
+  workflow.work_view_breaks(store) -> issues['before'] items kind '끊김'
+  ({cable,n,id,node,name,text}): (a) same real core ID unjoined on 2+ cables
+  at one enclosure, (b) an arriving unjoined core missing from that node's last
+  node_build log 'slots' (node_build log now stores slots). HTML: node badge
+  「끊김 N」 (click -> goIssue), 「끊긴 코어」 section in 표로 만들기 tab.
+  Cable colors default 'spec' (<=12 red, <=36 blue, <=72 green, <=144 pink,
+  <=288 brown; 신설 thicker), legend toggle back to 'role'. Prefs are saved
+  server-side (route 'prefs', data/work_view_prefs.json: side_width,
+  color_mode, seen_version, update_notes) because the page port changes every
+  start so localStorage is lost. Route 'update' check returns notes (GitHub
+  latest release body, work_view_release_notes); 'notes' action for current
+  label; after an update the page shows 「업데이트 완료」 once (seen_version).
+  Check: tools/check_breaks_colors.py.
+
 - V244 / 261212.07v (user: 05를 켜 둔 채 껐다 켜도 05 그대로, 안에서 업데이트하는 법):
   cause = the page was closed and the icon pressed again within the V234 grace
   (20 s), so the still-running old program's page was reopened (V236 reopen);

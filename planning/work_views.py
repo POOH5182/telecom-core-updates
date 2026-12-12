@@ -132,6 +132,8 @@ def work_view_data(before,after,work=None):
                                ph=_work_view_phases(phase_store,a if (has_after and ac) else b) if (aid or bid) else []))
         cores[cid]=result
     issues=work_view_issues(cables,cores)
+    try:issues['before'].extend(work_view_breaks(before))
+    except Exception:pass
     splices=dict(before=work_view_splices(before),after=work_view_splices(after) if has_after else {})
     return dict(has_after=has_after,nodes=nodes,cables=cables,cores=cores,issues=issues,splices=splices,
                 counts=work_view_counts(cables,cores,work,issues))
@@ -1028,6 +1030,53 @@ def work_view_build_undo(store,log_id):
     return entry
 
 
+def work_view_breaks(store):
+    """V245 끊긴 코어 (작업전): at one 함체, (a) the same real 코어ID arrives on two
+    cables but is not joined there, or (b) a core arrives on a cable but the
+    함체's last 표 (표로 만들기) does not list that 선번 and it is not joined there.
+    [{kind '끊김', cable, n, id, node, name, text}]."""
+    nodes={str(n['id']):n for n in store.nodes()}
+    joined=set()
+    for r in store.conn.execute('SELECT node_id,cable1_id,core1_index,cable2_id,core2_index FROM splices'):
+        joined.add((str(r[0]),str(r[1]),int(r[2])));joined.add((str(r[0]),str(r[3]),int(r[4])))
+    listed={}
+    for x in work_view_build_log(store):
+        if x.get('undone'):continue
+        if isinstance(x.get('slots'),list):listed[str(x.get('node'))]={(str(c),int(n)) for c,n in x['slots']}
+        else:listed.pop(str(x.get('node')),None)
+    ends={}
+    cables={str(c['id']):c for c in store.cables()}
+    for r in store.conn.execute("SELECT cable_id,core_index,core_id FROM cores WHERE COALESCE(core_id,'')<>''"):
+        c=cables.get(str(r[0]))
+        if not c:continue
+        for nid in {str(c['n1id']),str(c['n2id'])}:
+            node=nodes.get(nid)
+            if not node or work_view_open_end(node) or str(node['type'] or 'hamche')!='hamche':continue
+            if (nid,str(r[0]),int(r[1])) in joined:continue
+            ends.setdefault(nid,[]).append((str(r[0]),int(r[1]),str(r[2]).strip()))
+    def title(cid):
+        c=cables[cid];return str(c['cable_id'] or '').strip() or str(c['spec'] or '')
+    out=[]
+    for nid,items in ends.items():
+        name=str(nodes[nid]['name'] or '');by={}
+        for cid,n,core in items:
+            if not core.startswith('임시-'):by.setdefault(work_view_key(core),[]).append((cid,n,core))
+        shown=set()
+        for group in by.values():
+            if len({g[0] for g in group})<2:continue
+            where=' · '.join(f'{title(g[0])} {g[1]}번' for g in group)
+            for cid,n,core in group:
+                shown.add((cid,n));out.append(dict(kind='끊김',cable=cid,n=[n],id=core,node=nid,name=name,
+                    text=f'{name}에서 끊김: 같은 코어ID가 {where}에 있는데 이 함체에서 안 이어져요'))
+        table=listed.get(nid)
+        if table is None:continue
+        for cid,n,core in items:
+            if (cid,n) in shown or (cid,n) in table:continue
+            out.append(dict(kind='끊김',cable=cid,n=[n],id=core,node=nid,name=name,
+                text=f'{name}에서 끊김: {title(cid)} {n}번({core})이 들어오는데 {name} 표에 없어요'))
+    return out
+
+
 def work_view_build_status(store):
     """「표로 만들기」 tab: 기록 (newest first) + 지금 남은 오류 (끝 미정 + each 함체's last 표)."""
     log=work_view_build_log(store);nodes={str(n['id']):n for n in store.nodes()}
@@ -1039,7 +1088,7 @@ def work_view_build_status(store):
         if nid not in nodes:continue
         for i in x.get('issues',[]):issues.append(dict(i,node=nid,name=str(nodes[nid]['name'] or '')))
     opens=work_view_build_open_ends(store)
-    shown=[{k:v for k,v in x.items() if k!='states'} for x in reversed(log)]
+    shown=[{k:v for k,v in x.items() if k not in ('states','slots')} for x in reversed(log)]
     return dict(log=shown[:30],issues=issues,open=opens)
 
 
@@ -1386,6 +1435,7 @@ tbody tr.editing td{background:#e8f0ff}
 .apptab.test:hover{background:#16243d;color:#fff}
 .apptab.test.upd-new{background:#f59e0b;border-color:#f59e0b;color:#1f2937;animation:updPulse 1.6s ease-in-out infinite}
 @keyframes updPulse{0%,100%{box-shadow:0 0 0 0 rgba(245,158,11,.6)}50%{box-shadow:0 0 0 6px rgba(245,158,11,0)}}
+.upd-notes{white-space:pre-wrap;font-size:12.5px;color:#334155;background:#f8fafc;border:1px solid #e2e8f0;border-radius:8px;padding:8px 10px;margin-top:10px;max-height:40vh;overflow:auto}
 .upd-veil{position:fixed;inset:0;background:rgba(14,26,47,.72);z-index:100;display:flex;align-items:center;justify-content:center}.upd-veil div{background:#fff;border-radius:12px;padding:22px 26px;max-width:420px;font-size:14px;line-height:1.6;box-shadow:0 10px 40px rgba(0,0,0,.35)}
 .help ol{margin:4px 0 10px 18px;padding:0;font-size:12.5px;line-height:1.55}.help ol b{color:#0f172a}.help .sub{font-size:12px;color:#64748b;margin:0 0 8px}
 .apptabs .hint{margin-left:auto;align-self:center;font-size:11px;color:#7d90b0;padding-bottom:4px}
@@ -1417,6 +1467,8 @@ tbody tr.editing td{background:#e8f0ff}
 .bk-table tr.bk-error td{background:#fff7ed;color:#9a3412}
 .bk-table tr.bk-same td{color:#94a3b8}
 .bk-table td.bk-msg{white-space:normal;min-width:220px}
+.brk-key{display:inline-block;background:#c62828;color:#fff;border-radius:9px;padding:0 7px;font-size:10.5px;font-weight:700}
+.lg-tog{margin-right:8px;padding:2px 9px;font-size:11px}
 .bd-col{font-size:12px;padding:4px 0;border-top:1px solid var(--line-2)}.bd-col small{color:var(--ink-3)}.bd-col.bad b{color:#c62828}
 .bd-issue{font-size:11.5px;padding:3px 6px;margin:2px 0;border-left:3px solid #b45309;background:#fff7ed;color:#9a3412;border-radius:3px}
 .bd-issue.error,.bd-issue.conflict{border-color:#c62828;background:#fdecec;color:#991b1b}
@@ -1684,7 +1736,16 @@ document.addEventListener('keydown',e=>{
 
 /* drawing */
 const world=$('world');
+/* V245 케이블 규격별 색: 12C 이하 빨강, 36C 이하 파랑, 72C 이하 초록, 144C 이하 분홍, 288C 이하 갈색 */
+const SPEC_C=[[12,'#e53935','12C 이하'],[36,'#1e63d6','36C 이하'],[72,'#2e9d4a','72C 이하'],[144,'#e8559a','144C 이하'],[288,'#8d5a2b','288C 이하']];
+let colorMode='spec';
+function specColor(c){const n=+c.size||parseInt(c.spec,10)||0;const x=SPEC_C.find(t=>n<=t[0]);return x?x[1]:'#64748b'}
 function cableStyle(c){
+  const st=cableStyleRole(c);
+  if(colorMode!=='spec')return st;
+  return Object.assign({},st,{color:specColor(c),w:roleOf(c)==='신설'?7:st.w});
+}
+function cableStyleRole(c){
   const r=roleOf(c);
   if(stage){
     if(r==='철거대기')return {color:'#64748b',dash:'6 6',w:4,op:.8};
@@ -1794,6 +1855,7 @@ function draw(){
     if(b){const bw=b[0].length*7+14;el('rect',{x:x-bw/2,y:y+13,width:bw,height:17,rx:8.5,fill:b[1],stroke:'#fff','stroke-width':1.5},L);const bt=el('text',{x,y:y+21.5,'dominant-baseline':'central','text-anchor':'middle','font-size':10,'font-weight':'bold',fill:'#fff','font-family':'var(--font)'},L);bt.textContent=b[0]}
     L.addEventListener('click',e=>{e.stopPropagation();select('cable',c.id)});
   });
+  const brk={};if(view!=='after')(issues.before||[]).forEach(i=>{if(i.kind==='끊김'&&i.node){(brk[i.node]=brk[i.node]||new Set()).add(i.id)}});
   nodes.filter(nodeShown).forEach(n=>{
     const on=sel.kind==='node'&&sel.id===n.id||msel.has(n.id),v=n.v||{},x=n.x,y=n.y;
     const dim=query&&!hits.has('n:'+n.id)||phaseF&&!phaseNodes.has(n.id);
@@ -1826,6 +1888,11 @@ function draw(){
     el('rect',{x:x-lw/2,y:ny,width:lw,height:26,rx:7,fill:n.name_fill||'#fff',stroke:'#d5dde8','stroke-width':1},g);
     el('rect',{x:x-lw/2,y:ny,width:lw,height:4,rx:2,fill:n.border||'#1565c0'},g);
     const t=el('text',{x,y:ny+14.5,'dominant-baseline':'central','text-anchor':'middle','font-size':12.5,'font-weight':'bold',fill:n.name_ink||'#222','font-family':'var(--font)'},g);t.textContent=name;
+    if(brk[n.id]){const t=`끊김 ${brk[n.id].size}`,bw=t.length*9+16,bx=x+22,by=y-44;
+      const bg=el('g',{class:'brk-badge',style:'cursor:pointer'},g);el('rect',{x:bx,y:by,width:bw,height:20,rx:10,fill:'#c62828',stroke:'#fff','stroke-width':2},bg);
+      const tt=el('text',{x:bx+bw/2,y:by+10,'dominant-baseline':'central','text-anchor':'middle','font-size':11,'font-weight':'bold',fill:'#fff','font-family':'var(--font)'},bg);tt.textContent=t;
+      const ti=document.createElementNS('http://www.w3.org/2000/svg','title');ti.textContent=(issues.before||[]).filter(i=>i.kind==='끊김'&&i.node===n.id).map(i=>i.text).join('\n');bg.appendChild(ti);
+      bg.addEventListener('click',e=>{e.stopPropagation();const i=(issues.before||[]).find(i=>i.kind==='끊김'&&i.node===n.id);if(i)goIssue(i)})}
     if(n.role!=='기설'&&view==='during'){const bw=40;el('rect',{x:x-bw/2,y:y-58,width:bw,height:18,rx:9,fill:ROLE_C[n.role],stroke:'#fff','stroke-width':2},g);const bt=el('text',{x,y:y-49,'dominant-baseline':'central','text-anchor':'middle','font-size':10,'font-weight':'bold',fill:'#fff','font-family':'var(--font)'},g);bt.textContent=n.role}
     g.addEventListener('mousedown',e=>{if(!LIVE||tool!=='select'||e.button!==0||e.shiftKey)return;e.stopPropagation();
       nodeDrag={id:n.id,sx:e.clientX,sy:e.clientY,moved:false,group:msel.has(n.id)&&msel.size>1?[...msel]:[n.id]}});
@@ -1882,8 +1949,9 @@ $('fit').onclick=fit;window.addEventListener('resize',fit);
   g.addEventListener('mousedown',e=>{if(e.button!==0)return;e.preventDefault();e.stopPropagation();on=true;g.classList.add('on');document.body.classList.add('resizing')});
   window.addEventListener('mousemove',e=>{if(!on)return;set(window.innerWidth-e.clientX)});
   window.addEventListener('mouseup',()=>{if(!on)return;on=false;g.classList.remove('on');document.body.classList.remove('resizing');
-    try{localStorage.setItem(KEY,parseFloat(getComputedStyle(root).getPropertyValue('--side-w'))||440)}catch(e){}});
-  g.addEventListener('dblclick',()=>{root.style.removeProperty('--side-w');try{localStorage.removeItem(KEY)}catch(e){}});
+    const w=parseFloat(getComputedStyle(root).getPropertyValue('--side-w'))||440;try{localStorage.setItem(KEY,w)}catch(e){}
+    if(typeof savePrefs==='function')savePrefs({side_width:w})});
+  g.addEventListener('dblclick',()=>{root.style.removeProperty('--side-w');try{localStorage.removeItem(KEY)}catch(e){}if(typeof savePrefs==='function')savePrefs({side_width:0})});
 })();
 
 function select(k,id,rows){
@@ -1941,9 +2009,12 @@ function renderLegend(){
     during:[['#1565c0',null,'기설'],['#424242',null,'철거 ×'],['#d32f2f',null,'절단 ★'],['#f59e0b',null,'신설',6]],
     after:[['#1565c0',null,'기설'],['#f59e0b',null,'신설',6]]}[view];
   if(stage&&!stage.final)items.push(['#64748b','6 6','철거 대기 (마지막에 철거)']);
-  $('legend').innerHTML='<span class="grp">선</span>'+items.map(x=>`<span class="sw">${line(x[0],x[1],x[3])}${x[2]}</span>`).join('')+
+  const tog=`<button class="mini lg-tog" id="lgColor" title="선 색을 규격별 / 상태별로 바꿔요">색: ${colorMode==='spec'?'규격별':'상태별'} ⇄</button>`;
+  const specItems=SPEC_C.map(t=>`<span class="sw">${line(t[1])}${t[2]}</span>`).join('')+`<span class="sw" style="color:var(--ink-3)">· 철거 × · 절단 ★${view==='before'?'':' · 신설 굵게'}</span>`;
+  $('legend').innerHTML=tog+'<span class="grp">선</span>'+(colorMode==='spec'?specItems:items.map(x=>`<span class="sw">${line(x[0],x[1],x[3])}${x[2]}</span>`).join(''))+
    `<span class="grp">· 칸 상태</span>`+['유지','코어절체','신규배정','해제'].map(s=>`<span class="sw"><span class="st" style="--c:${STATE_C[s]}">${STATE_T[s]}</span></span>`).join('')+
-   `<span class="sw" style="color:var(--bad)">■ 빨간 줄 = 이 보기 안의 충돌</span>`;
+   `<span class="sw" style="color:var(--bad)">■ 빨간 줄 = 이 보기 안의 충돌</span>`+(view!=='after'?`<span class="sw"><span class="brk-key">끊김</span> 함체에서 끊긴 코어</span>`:'');
+  const b=$('lgColor');if(b)b.onclick=()=>{colorMode=colorMode==='spec'?'role':'spec';savePrefs({color_mode:colorMode});renderLegend();draw()};
 }
 
 /* side */
@@ -1956,7 +2027,7 @@ function renderSide(){
   const all=[...list,...broken];
   const tabs=[['check','확인 필요',list.length+broken.length],['work','작업 목록',(D.work||[]).length],['trace','코어 추적',null]];
   if(LIVE&&(D.field||{}).source)tabs.splice(1,0,['fix','불일치 정리',fieldTotals().u]);
-  if(LIVE)tabs.push(['build','표로 만들기',bdStatus?(bdStatus.open||[]).length+(bdStatus.issues||[]).length||null:null]);
+  if(LIVE)tabs.push(['build','표로 만들기',bdStatus?(bdStatus.open||[]).length+(bdStatus.issues||[]).length+(issues.before||[]).filter(i=>i.kind==='끊김').length||null:null]);
   const head=`<div class="side-h"><div class="crumb">작업도면 요약 · ${VIEWS.find(x=>x[0]===view)[1]}</div><div class="title-row"><h2>${esc(M.name||'')}</h2></div>
    <div class="meta"><div><span>기설</span><b>${(counts.roles||{})['기설']||0}</b></div><div><span>철거·절단</span><b>${((counts.roles||{})['철거']||0)+((counts.roles||{})['절단']||0)}</b></div><div><span>신설</span><b>${(counts.roles||{})['신설']||0}</b></div></div></div>
    <div class="tabs">${tabs.map(t=>`<button class="tab${sideTab===t[0]?' on':''}" data-tab="${t[0]}">${t[1]}${t[2]!=null?` <span>${t[2]}</span>`:''}</button>`).join('')}</div>`;
@@ -2558,6 +2629,7 @@ function buildPanel(){
   const chips=p?Object.keys(BULK_ST).filter(k=>c[k]).map(k=>`<span class="bk-chip" style="--c:${BULK_ST[k][1]}">${BULK_ST[k][0]} ${c[k]}줄</span>`).join(''):'';
   const cols=p?p.columns.map(x=>{const a=BD_ACT[x.action];return `<div class="bd-col${x.error?' bad':''}"><b>${esc(x.col)}열</b> ${esc(x.name||x.title)}${x.spec?` <small>${esc(x.spec)}</small>`:''} ${a?`<span class="bk-chip" style="--c:${a[1]}">${a[0]}${x.action==='이음'&&x.other?' ← '+esc(x.other):''}</span>`:''}${x.error?`<div class="bk-warn bad">${esc(x.error)}</div>`:x.warn?`<div class="bk-warn">${esc(x.warn)}</div>`:''}</div>`}).join(''):'';
   const issue=i=>`<div class="bd-issue ${esc(i.kind)}">${esc(i.text)}</div>`;
+  const brks=(issues.before||[]).filter(i=>i.kind==='끊김');
   const pIssues=p?(p.issues||[]).filter(i=>i.kind!=='warn'||!/^[A-Z]+열/.test(i.text)):[];
   const opens=(st.open||[]).map(o=>`<button data-bdn="${esc(o.node)}"><i style="--c:#94a3b8"></i><span><span class="t">${esc(o.cable_id||'(ID 없음)')} · ${esc(o.spec)}</span><span class="d">${esc(o.name)} → 끝 미정 · 반대쪽 함체 표를 넣으면 이어져요</span></span></button>`).join('');
   const left=(st.issues||[]).map(i=>`<button data-bdn="${esc(i.node)}"><i style="--c:${i.kind==='warn'?'#b45309':'#c62828'}"></i><span><span class="t">${esc(i.name)}</span><span class="d">${esc(i.text)}</span></span></button>`).join('');
@@ -2573,6 +2645,8 @@ function buildPanel(){
      ${cols}<div class="bk-sum">${chips}<span class="bk-tot">새 케이블 ${p.made} · 이음 ${p.joined} · 코어 ${t.cores||0}칸 · 연결 ${t.splices||0}개</span></div>
      ${pIssues.length?`<div class="sp-h" style="color:#c62828">확인 필요 ${pIssues.length}건 (그 줄은 빼고 저장)</div>${pIssues.slice(0,40).map(issue).join('')}${pIssues.length>40?`<div class="bd-issue">… ${pIssues.length-40}건 더 (표 크게 보기)</div>`:''}`:''}
      <div class="ed-b"><button class="mini" data-act="bdshow">표 크게 보기</button><button class="mini primary" data-act="bdsave">도면에 넣기</button></div></div>`:''}
+   <h4 style="--c:#b71c1c">끊긴 코어 <span class="cnt">${brks.length}</span></h4>
+   ${brks.length?brks.map((i,k)=>`<button data-bdk="${k}"><i style="--c:#b71c1c"></i><span><span class="t">${esc(i.id)} · ${esc(i.name)}</span><span class="d">${esc(i.text)}</span></span></button>`).join(''):'<div class="ok">함체에서 끊긴 코어가 없어요.</div>'}
    <h4 style="--c:#64748b">끝 미정 케이블 <span class="cnt">${(st.open||[]).length}</span></h4>
    ${opens||'<div class="ok">반대쪽이 정해지지 않은 케이블이 없어요.</div>'}
    <h4 style="--c:#c62828">넣은 표의 오류·확인 <span class="cnt">${(st.issues||[]).length}</span></h4>
@@ -2632,6 +2706,8 @@ function bindBuild(){
   box.querySelector('[data-act="bdclear"]').onclick=()=>{bdText='';bdGrid=[];bdName='';bdPrev=null;bdMsg='';bdBad=false;renderSide()};
   const sh=box.querySelector('[data-act="bdshow"]');if(sh)sh.onclick=buildShow;
   const sv=box.querySelector('[data-act="bdsave"]');if(sv)sv.onclick=buildSave;
+  const brks=(issues.before||[]).filter(i=>i.kind==='끊김');
+  box.querySelectorAll('[data-bdk]').forEach(b=>b.onclick=()=>{const i=brks[+b.dataset.bdk];if(i)goIssue(i)});
   box.querySelectorAll('[data-bdn]').forEach(b=>b.onclick=()=>{const n=N[b.dataset.bdn];if(n){focusOn(n.x,n.y);select('node',n.id)}});
   box.querySelectorAll('[data-bdu]').forEach(b=>b.onclick=async()=>{
     const res=await edit('node_build_undo',{id:b.dataset.bdu},'표 넣기를 되돌렸어요',null);
@@ -2805,6 +2881,23 @@ async function makeTestDrawing(){
   for(let i=0;i<60;i++){await new Promise(ok=>setTimeout(ok,1000));
     try{const s=await api('test_drawing',{check:g.name});if(s.ok&&s.open){location.reload();return}}catch(e){}}
   toast('테스트 도면이 아직 열리지 않았어요 · 기존 프로그램 탭에서 확인하세요')}
+/* V245 화면 설정 (프로그램 폴더에 저장: 주소가 켤 때마다 바뀌어 브라우저 저장은 안 남음) */
+let prefs={};
+async function savePrefs(v){Object.assign(prefs,v);if(!LIVE)return;try{await api('prefs',{set:v})}catch(e){}}
+async function loadPrefs(){
+  if(!LIVE)return;let r;try{r=await api('prefs',{})}catch(e){return}if(!r||!r.ok)return;prefs=r.value||{};
+  if(prefs.side_width)document.documentElement.style.setProperty('--side-w',Math.round(Math.max(340,Math.min(+prefs.side_width,window.innerWidth-320)))+'px');
+  if(prefs.color_mode&&prefs.color_mode!==colorMode){colorMode=prefs.color_mode==='role'?'role':'spec';renderLegend();draw()}
+  if(prefs.seen_version&&prefs.seen_version!==M.version){let notes=prefs.update_notes||'';
+    if(!notes){try{const n=await api('update',{action:'notes'});notes=(n&&n.ok&&n.value&&n.value.notes)||''}catch(e){}}
+    showUpdated(prefs.seen_version,M.version,notes)}
+  if(prefs.seen_version!==M.version)savePrefs({seen_version:M.version,update_notes:''});
+}
+function showUpdated(from,to,notes){
+  const v=document.createElement('div');v.className='upd-veil';
+  v.innerHTML=`<div><b>✅ 업데이트 완료</b><br>${esc(from)} → <b>${esc(to)}</b>${notes?`<div class="upd-notes">${esc(notes)}</div>`:''}<div style="text-align:right;margin-top:12px"><button class="mini primary" id="updOk">확인</button></div></div>`;
+  document.body.appendChild(v);$('updOk').onclick=()=>v.remove();v.addEventListener('click',e=>{if(e.target===v)v.remove()});
+}
 /* V244 업데이트 확인 / 지금 업데이트 */
 let updInfo=null;
 async function checkUpdate(quiet){
@@ -2812,12 +2905,13 @@ async function checkUpdate(quiet){
   try{r=await api('update',{action:'check'})}catch(e){if(!quiet)toast('프로그램과 연결이 끊겼어요');return}
   if(!r.ok){if(!quiet)toast(r.error||'확인하지 못했어요');return}
   updInfo=r.value||{};
-  if(updInfo.new){b.classList.add('upd-new');b.textContent='🔔 새 버전 있음 · 지금 업데이트';b.title=`지금 ${updInfo.label} (V${updInfo.current}) → 새 V${updInfo.latest}`}
+  if(updInfo.new){b.classList.add('upd-new');b.textContent='🔔 새 버전 있음 · 지금 업데이트';b.title=`지금 ${updInfo.label} (V${updInfo.current}) → 새 ${updInfo.latest_label||'V'+updInfo.latest}`+(updInfo.notes?'\n\n'+updInfo.notes:'')}
   else{b.classList.remove('upd-new');b.textContent='⟳ 업데이트 확인';if(!quiet)toast(updInfo.error||`최신 버전이에요 · ${updInfo.label}`)}
 }
 async function updateNow(){
   if(!updInfo||!updInfo.new)return checkUpdate(false);
-  if(!window.confirm(`새 버전으로 업데이트할까요?\n도면을 저장하고 프로그램을 껐다가 새 버전으로 다시 켜요 (10~30초).\n새 화면이 자동으로 열리면 이 탭은 닫아도 돼요.`))return;
+  if(!window.confirm(`새 버전으로 업데이트할까요?${updInfo.notes?'\n\n[바뀌는 내용]\n'+updInfo.notes+'\n':''}\n도면을 저장하고 프로그램을 껐다가 새 버전으로 다시 켜요 (10~30초).\n새 화면이 자동으로 열리면 이 탭은 닫아도 돼요.`))return;
+  await savePrefs({update_notes:updInfo.notes||''});
   let r;try{r=await api('update',{action:'now'})}catch(e){toast('프로그램과 연결이 끊겼어요');return}
   if(!r.ok){toast(r.error||'업데이트를 시작하지 못했어요');return}
   if(!r.started){updInfo=r.value;toast('이미 최신 버전이에요');return checkUpdate(true)}
@@ -2832,7 +2926,7 @@ async function quitProgram(){
   try{const r=await api('quit',{});if(!r.ok){toast(r.error||'종료하지 못했어요');return}}catch(e){toast('프로그램과 연결이 끊겼어요');return}
   document.body.innerHTML='<div style="display:grid;place-items:center;height:100vh;font-size:15px;color:#334155;text-align:center;line-height:1.7"><div><b style="font-size:18px">프로그램을 종료하고 있어요</b><br>서버 저장이 끝나면 닫혀요. 이 탭은 닫아도 돼요.<br><small style="color:#64748b">저장이 오래 걸리면 기존 프로그램 창이 나타나 진행 상황을 보여 줘요.</small></div></div>';
 }
-if(LIVE){/* V234: while this tab is open the program stays on; closing it ends the program. */try{if(window.EventSource)new EventSource('/api/live?t='+encodeURIComponent(M.token))}catch(e){};$('reload').onclick=reload;$('appTabs').style.display='';$('showApp').onclick=$('tabApp').onclick=async()=>{try{const r=await api('show_app',{});toast(r.ok?'기존 프로그램 화면을 열었어요 · 이 탭으로 돌아오면 새로 불러와요':(r.error||'열지 못했어요'))}catch(e){toast('프로그램과 연결이 끊겼어요')}};$('tabQuit').onclick=quitProgram;$('tabPick').onclick=()=>{location.href='/?t='+encodeURIComponent(M.token)+'&pick=1'};$('tabTest').onclick=makeTestDrawing;$('tabIcon').onclick=makeDesktopIcon;$('tabUpd').onclick=updateNow;setTimeout(()=>checkUpdate(true),4000);setInterval(()=>checkUpdate(true),30*60*1000);showTestGuide()}
+if(LIVE){/* V234: while this tab is open the program stays on; closing it ends the program. */try{if(window.EventSource)new EventSource('/api/live?t='+encodeURIComponent(M.token))}catch(e){};$('reload').onclick=reload;$('appTabs').style.display='';$('showApp').onclick=$('tabApp').onclick=async()=>{try{const r=await api('show_app',{});toast(r.ok?'기존 프로그램 화면을 열었어요 · 이 탭으로 돌아오면 새로 불러와요':(r.error||'열지 못했어요'))}catch(e){toast('프로그램과 연결이 끊겼어요')}};$('tabQuit').onclick=quitProgram;$('tabPick').onclick=()=>{location.href='/?t='+encodeURIComponent(M.token)+'&pick=1'};$('tabTest').onclick=makeTestDrawing;$('tabIcon').onclick=makeDesktopIcon;$('tabUpd').onclick=updateNow;setTimeout(()=>checkUpdate(true),4000);loadPrefs();setInterval(()=>checkUpdate(true),30*60*1000);showTestGuide()}
 window.addEventListener('focus',()=>{if(LIVE&&!busy&&editN==null&&!newCable&&!document.querySelector('.infoform[open] input:focus'))reload(true)});
 
 /* copy for Excel */
