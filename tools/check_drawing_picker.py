@@ -115,15 +115,19 @@ def ui_checks():
                     app.update(); time.sleep(.02)
                 t.join(1); return box.pop('r')
             page = run(lambda: request(url))[1]
-            assert 'id="list"' in page and "api('drawings'" in page, 'no drawing yet -> picker'
+            # V242: an empty (new) drawing starts as 현장반영 and opens as the 작업도면
+            assert 'id="tabPick"' in page and 'id="appTabs"' in page, 'empty drawing -> work page (V242)'
+            assert 'id="list"' in run(lambda: request(url + '&pick=1'))[1]
             listed = json.loads(run(lambda: request(base + '/api/drawings', token, {}))[1])
-            assert listed['ok'] and listed['value']['can_view'] is False and listed['value']['rows'], listed
+            assert listed['ok'] and listed['value']['can_view'] is True and listed['value']['rows'], listed
             made = json.loads(run(lambda: request(base + '/api/new_drawing', token, {'name': 'HTML new'}))[1])
             assert made['ok'], made
             deadline = time.time() + 5
             while time.time() < deadline and app.store.path.stem != 'HTML new':
                 app.update(); time.sleep(.02)
             assert app.store.path.stem == 'HTML new' and app.state() == 'withdrawn'
+            listed = json.loads(run(lambda: request(base + '/api/drawings', token, {}))[1])['value']
+            assert listed['can_view'] is True and listed['kind'] == 'before', ('new drawing opens as 작업전', listed.get('reason'))
             bad = json.loads(run(lambda: request(base + '/api/new_drawing', token, {'name': 'a/b'}))[1])
             assert bad['ok'] is False
             # a drawing in 현장반영 opens as the 작업도면; pick=1 still shows the list
@@ -145,7 +149,7 @@ def ui_checks():
         finally:
             app.on_close()
     faulthandler.cancel_dump_traceback_later()
-    print('PASS Windows HTML start: no start-up window, picker page, new/open drawing from the page, old window stays hidden')
+    print('PASS Windows HTML start: no start-up window, empty/new drawing opens as work page, new/open drawing from the page, old window stays hidden')
 
 
 if __name__ == '__main__':
