@@ -1238,7 +1238,10 @@ header.top{background:linear-gradient(180deg,#13223d 0%,var(--navy) 100%);box-sh
 .stages small{margin-left:auto;color:#64748b}
 .stages .stg.chk{margin-left:10px;border-color:#b45309;color:#fde68a}.stages .stg.chk .cnt{background:#b91c1c;color:#fff;border-radius:999px;padding:0 6px;margin:0 0 0 4px;font-size:11px}
 .view.on::after{content:"";position:absolute;left:12%;right:12%;bottom:0;height:3px;border-radius:3px 3px 0 0;background:var(--vc)}
-.body{display:grid;grid-template-columns:1fr 440px;min-height:0}
+.body{display:grid;grid-template-columns:1fr var(--side-w,440px);min-height:0}
+.side-grip{position:absolute;top:0;right:0;bottom:0;width:9px;cursor:col-resize;z-index:5;background:transparent}
+.side-grip:hover,.side-grip.on{background:linear-gradient(90deg,transparent 3px,#3b82f6 3px,#3b82f6 6px,transparent 6px)}
+body.resizing{cursor:col-resize;user-select:none}
 .canvas-wrap{position:relative;min-width:0;overflow:hidden;background:radial-gradient(circle at 1px 1px,#d3dbe6 .9px,transparent 1.1px) 0 0/22px 22px,radial-gradient(120% 90% at 50% 40%,#fbfcfe 0%,#f1f4f9 70%,#e8edf4 100%)}
 svg.map text{font-family:var(--font);letter-spacing:-.2px}
 svg.map{position:absolute;inset:0;width:100%;height:100%;cursor:grab;user-select:none}
@@ -1415,6 +1418,18 @@ tbody tr.editing td{background:#e8f0ff}
 .bd-issue{font-size:11.5px;padding:3px 6px;margin:2px 0;border-left:3px solid #b45309;background:#fff7ed;color:#9a3412;border-radius:3px}
 .bd-issue.error,.bd-issue.conflict{border-color:#c62828;background:#fdecec;color:#991b1b}
 #buildBox .if-row input{width:100%;box-sizing:border-box}
+.bd-grid{overflow:auto;max-height:min(46vh,420px);border:1px solid var(--line);border-radius:6px;margin:4px 0 4px;background:#fff}
+.bd-grid table{border-collapse:separate;border-spacing:0;font-size:12px}
+.bd-grid th{position:sticky;top:0;background:#f1f5f9;color:var(--ink-3);font-weight:600;font-size:10.5px;padding:2px 4px;border-right:1px solid #e2e8f0;border-bottom:1px solid #cbd5e1;z-index:2;min-width:84px}
+.bd-grid th.rn{position:sticky;left:0;min-width:26px;width:26px;text-align:right;z-index:1;border-bottom:1px solid #e2e8f0}
+.bd-grid tr:first-child th.rn{z-index:3;border-bottom:1px solid #cbd5e1}
+.bd-grid td{padding:0;border-right:1px solid #e2e8f0;border-bottom:1px solid #e2e8f0}
+.bd-grid td input{width:100%;min-width:60px;box-sizing:border-box;border:0;padding:4px 5px;font:12px/1.3 var(--font);background:transparent;outline:none}
+.bd-grid td input:focus{box-shadow:inset 0 0 0 2px #2563eb;background:#eff6ff}
+.bd-grid tr.hd td{background:#f8fafc}.bd-grid tr.hd td input{font-weight:700}
+.bd-grid th.w{min-width:132px}
+.bd-gtools{display:flex;gap:6px;align-items:center;margin-bottom:6px}.bd-gtools small{color:var(--ink-3);font-size:11px;margin-right:auto}
+.bd-gtools .mini{flex:0 0 auto;width:auto;padding:4px 12px}
 .bd-msg{font-size:12px;color:#166534;background:#f0fdf4;border:1px solid #bbf7d0;border-radius:6px;padding:5px 8px;margin:2px 0 6px}.bd-msg.bad{color:#991b1b;background:#fdecec;border-color:#fecaca}
 .sg{display:inline-block;font-size:10px;font-weight:800;border-radius:4px;padding:0 4px;margin-left:4px;color:#fff;vertical-align:1px}
 .ed-row.sig4{grid-template-columns:52px 1fr 1fr 78px}.ed-row.sig4 small{grid-column:2/-1}
@@ -1496,6 +1511,7 @@ footer .r{margin-left:auto}
       <section class="help" id="help"></section>
       <section class="help" id="bulkModal"></section>
       <section class="float phasebar" id="phasebar" style="display:none"></section>
+      <div class="side-grip" id="sideGrip" title="끌어서 오른쪽 칸 넓이 조절 · 두 번 누르면 원래 넓이"></div>
     </main>
     <aside class="side" id="side"></aside>
   </div>
@@ -1854,6 +1870,18 @@ svg.addEventListener('click',e=>{if(drag&&drag.moved||justBanded||band)return;
 $('zin').onclick=()=>{const r=svg.getBoundingClientRect();zoomAt(1/1.25,r.left+r.width/2,r.top+r.height/2)};
 $('zout').onclick=()=>{const r=svg.getBoundingClientRect();zoomAt(1.25,r.left+r.width/2,r.top+r.height/2)};
 $('fit').onclick=fit;window.addEventListener('resize',fit);
+/* V241: drag the left edge of the right panel to make it wider (saved in this browser) */
+(function(){const g=$('sideGrip'),root=document.documentElement,KEY='workSideWidth';if(!g)return;
+  const clamp=w=>Math.round(Math.max(340,Math.min(w,window.innerWidth-320)));
+  const set=w=>{root.style.setProperty('--side-w',clamp(w)+'px')};
+  try{const w=parseFloat(localStorage.getItem(KEY));if(w)set(w)}catch(e){}
+  let on=false;
+  g.addEventListener('mousedown',e=>{if(e.button!==0)return;e.preventDefault();e.stopPropagation();on=true;g.classList.add('on');document.body.classList.add('resizing')});
+  window.addEventListener('mousemove',e=>{if(!on)return;set(window.innerWidth-e.clientX)});
+  window.addEventListener('mouseup',()=>{if(!on)return;on=false;g.classList.remove('on');document.body.classList.remove('resizing');
+    try{localStorage.setItem(KEY,parseFloat(getComputedStyle(root).getPropertyValue('--side-w'))||440)}catch(e){}});
+  g.addEventListener('dblclick',()=>{root.style.removeProperty('--side-w');try{localStorage.removeItem(KEY)}catch(e){}});
+})();
 
 function select(k,id,rows){
   if(drag&&drag.moved)return;
@@ -2506,6 +2534,19 @@ function bindBulk(n){
 document.addEventListener('keydown',e=>{if(e.key==='Escape'){const m=$('bulkModal');if(m&&m.classList.contains('open')){e.stopPropagation();bulkShow(false)}}},true);
 /* V240 표로 작업전도면 만들기: 함체 이름 + 그 함체 엑셀표 → 함체·케이블 자동, 같은 케이블ID로 잇기 */
 let bdName='',bdText='',bdPrev=null,bdStatus=null,bdSeq=0,bdMsg='',bdBad=false;
+/* V241 엑셀 같은 칸: bdGrid = rows of cells (row 1 = 제목). bdText stays the tab text of it. */
+const BD_MIN_R=8,BD_MIN_C=6;let bdGrid=[];
+function bdFill(){const r=Math.max(BD_MIN_R,bdGrid.length+2),c=Math.max(BD_MIN_C,...bdGrid.map(x=>x.length+1));
+  for(let i=0;i<r;i++){bdGrid[i]=bdGrid[i]||[];for(let j=0;j<c;j++)if(bdGrid[i][j]===undefined)bdGrid[i][j]=''}}
+function bdRows(){const rows=bdGrid.map(r=>r.map(x=>String(x||'').trim()));let w=0;
+  rows.forEach(r=>{for(let j=r.length-1;j>=0;j--)if(r[j]){w=Math.max(w,j+1);break}});
+  const out=rows.map(r=>r.slice(0,w));while(out.length&&!out[out.length-1].some(Boolean))out.pop();return out}
+function bdSyncText(){bdText=bdRows().map(r=>r.join('\t')).join('\n')}
+function bdCol(j){let n='',k=j+1;while(k){const m=(k-1)%26;n=String.fromCharCode(65+m)+n;k=Math.floor((k-1)/26)}return n}
+function bdGridHtml(){bdFill();const c=bdGrid[0].length;
+  const head='<tr><th class="rn"></th>'+Array.from({length:c},(_,j)=>`<th${j>1?' class="w"':''}>${bdCol(j)}</th>`).join('')+'</tr>';
+  const body=bdGrid.map((r,i)=>`<tr${i===0?' class="hd"':''}><th class="rn">${i+1}</th>`+r.map((v,j)=>`<td><input data-r="${i}" data-c="${j}" value="${esc(v)}"${i===0&&j>1?' placeholder="케이블ID/규격"':i===0&&j===0?' placeholder="코어ID"':i===0&&j===1?' placeholder="코어명"':''}></td>`).join('')+'</tr>').join('');
+  return `<div class="bd-grid" id="bdGrid"><table>${head}${body}</table></div>`}
 const BD_ACT={'새로':['새 케이블','#00a843'],'이음':['이어짐','#1565c0'],'있음':['이미 있음','#64748b']};
 function buildPanel(){
   const p=bdPrev,c=p&&p.counts||{},t=p&&p.total||{},st=bdStatus||{};
@@ -2520,7 +2561,8 @@ function buildPanel(){
   return `<div class="list" id="buildBox">
    <div class="ed-note" style="margin:4px 2px 8px">함체 이름을 쓰고, 그 함체 엑셀표를 <b>1행 제목부터</b> 복사해 Ctrl+V 하세요.<br>A 코어ID · B 코어명 · C부터 1행 「케이블ID/규격」(예 100000232939/72C), 아래 선번<br>함체·케이블이 없으면 새로 만들고, 다른 함체 표에 같은 케이블ID가 나오면 두 함체를 이어요. 함체를 하나씩 넣으면 작업전도면이 쭉 이어집니다.</div>
    <div class="if-row"><label>함체 이름</label><div><input data-k="bdname" maxlength="60" placeholder="예: 강남1함체" value="${esc(bdName)}"></div></div>
-   <textarea data-k="bdtext" rows="6" placeholder="코어ID[탭]코어명[탭]100000232939/72C[탭]100003360045/72C&#10;11[탭]가가가[탭]1[탭]9" style="width:100%;box-sizing:border-box;border:1px solid var(--line);border-radius:6px;padding:6px 8px;font:12px/1.4 Consolas,monospace;margin:4px 0 6px;resize:vertical;white-space:pre;overflow:auto">${esc(bdText)}</textarea>
+   ${bdGridHtml()}
+   <div class="bd-gtools"><small>엑셀에서 복사해 아무 칸에 Ctrl+V · 칸을 눌러 바로 고치기 · Enter 아래 칸 · Tab 옆 칸</small><button class="mini" data-act="bdrow">+ 줄</button><button class="mini" data-act="bdcolm">+ 열</button></div>
    ${bdMsg?`<div class="bd-msg${bdBad?' bad':''}">${esc(bdMsg)}</div>`:''}
    <div class="ed-b"><span class="ed-msg" data-msg="bd"></span><button class="mini" data-act="bdclear">지우기</button><button class="mini primary" data-act="bdcheck">미리보기</button></div>
    ${p?`<div class="bd-prev"><div class="sp-h">미리보기 · 「${esc(p.name)}」 ${p.created?'<span class="bk-chip" style="--c:#00a843">새 함체</span>':'<span class="bk-chip" style="--c:#64748b">기존 함체</span>'}</div>
@@ -2538,7 +2580,7 @@ async function buildLoad(){
   const seq=++bdSeq;try{const r=await api('node_build',{});if(seq!==bdSeq)return;if(r.ok){bdStatus=r.value.status||{};if(sideTab==='build'&&!sel.kind)renderSide()}}catch(e){}
 }
 async function buildCheck(){
-  const rows=bulkCells(bdText);bdPrev=null;
+  bdSyncText();const rows=bdRows();bdPrev=null;
   if(!bdName.trim()){bdMsg='함체 이름을 먼저 입력하세요';bdBad=true;renderSide();const i=$('side').querySelector('[data-k="bdname"]');if(i)i.focus();return}
   if(rows.length<2){bdMsg='1행 제목과 그 아래 선번을 함께 붙여 넣으세요';bdBad=true;renderSide();return}
   bdMsg='검사 중…';bdBad=false;renderSide();const seq=++bdSeq;
@@ -2556,22 +2598,34 @@ function buildShow(){
   m.classList.add('open');$('bkClose').onclick=()=>m.classList.remove('open');$('bkSave2').onclick=()=>{m.classList.remove('open');buildSave()};
 }
 async function buildSave(){
-  if(!bdPrev)return;const rows=bulkCells(bdText);
+  if(!bdPrev)return;const rows=bdRows();
   const res=await edit('node_build',{name:bdName,table:rows},'표를 넣었어요',null);
-  if(res&&res.ok){const r=res.result||{};toast((r.text||'표를 넣었어요')+' · 작업전 저장');bdPrev=null;bdText='';bdName='';bdMsg=r.text||'';bdBad=false;
+  if(res&&res.ok){const r=res.result||{};toast((r.text||'표를 넣었어요')+' · 작업전 저장');bdPrev=null;bdText='';bdGrid=[];bdName='';bdMsg=r.text||'';bdBad=false;
     const n=N[r.node];if(n)focusOn(n.x,n.y);sideTab='build';sel={kind:null,id:null};renderSide();buildLoad()}
 }
 function bindBuild(){
   const box=$('buildBox');if(!box)return;
   if(bdStatus===null)buildLoad();
-  const nm=box.querySelector('[data-k="bdname"]'),ta=box.querySelector('[data-k="bdtext"]');
+  const nm=box.querySelector('[data-k="bdname"]'),grid=$('bdGrid');
   nm.addEventListener('input',()=>{bdName=nm.value;if(bdPrev){bdPrev=null;const s=box.querySelector('.bd-prev');if(s)s.style.opacity='.4'}});
-  nm.addEventListener('keydown',e=>{e.stopPropagation();if(e.key==='Enter'){e.preventDefault();ta.focus()}});
-  ta.addEventListener('keydown',e=>e.stopPropagation());
-  ta.addEventListener('input',()=>{bdText=ta.value;if(bdPrev){bdPrev=null;const s=box.querySelector('.bd-prev');if(s)s.style.opacity='.4'}});
-  ta.addEventListener('paste',()=>setTimeout(()=>{bdText=ta.value;buildCheck()},0));
-  box.querySelector('[data-act="bdcheck"]').onclick=()=>{bdText=ta.value;bdName=nm.value;buildCheck()};
-  box.querySelector('[data-act="bdclear"]').onclick=()=>{bdText='';bdName='';bdPrev=null;bdMsg='';bdBad=false;renderSide()};
+  const cell=(r,c)=>grid.querySelector(`input[data-r="${r}"][data-c="${c}"]`);
+  const stale=()=>{if(bdPrev){bdPrev=null;const s=box.querySelector('.bd-prev');if(s)s.style.opacity='.4'}};
+  nm.addEventListener('keydown',e=>{e.stopPropagation();if(e.key==='Enter'){e.preventDefault();const f=cell(0,0);if(f)f.focus()}});
+  grid.addEventListener('keydown',e=>{e.stopPropagation();const t=e.target;if(!t.dataset||t.dataset.r===undefined)return;
+    const r=+t.dataset.r,c=+t.dataset.c;let to=null;
+    if(e.key==='Enter'||e.key==='ArrowDown')to=[r+1,c];else if(e.key==='ArrowUp')to=[r-1,c];
+    else if(e.key==='ArrowRight'&&t.selectionStart===t.value.length)to=[r,c+1];else if(e.key==='ArrowLeft'&&t.selectionStart===0)to=[r,c-1];
+    if(to){const n=cell(to[0],to[1]);if(n){e.preventDefault();n.focus();n.select()}}});
+  grid.addEventListener('input',e=>{const t=e.target;if(t.dataset.r===undefined)return;bdGrid[+t.dataset.r][+t.dataset.c]=t.value;bdSyncText();stale()});
+  grid.addEventListener('paste',e=>{const t=e.target;if(t.dataset.r===undefined)return;
+    const text=(e.clipboardData||window.clipboardData).getData('text');if(!/[\t\n]/.test(String(text).trim()))return;
+    e.preventDefault();const r0=+t.dataset.r,c0=+t.dataset.c,rows=bulkCells(text);
+    rows.forEach((row,i)=>row.forEach((v,j)=>{const R=r0+i,Cc=c0+j;bdGrid[R]=bdGrid[R]||[];for(let k=0;k<Cc;k++)if(bdGrid[R][k]===undefined)bdGrid[R][k]='';bdGrid[R][Cc]=v}));
+    bdSyncText();bdPrev=null;if(r0===0&&c0===0)buildCheck();else renderSide()});
+  box.querySelector('[data-act="bdrow"]').onclick=()=>{bdFill();bdGrid.push(bdGrid[0].map(()=>''));renderSide()};
+  box.querySelector('[data-act="bdcolm"]').onclick=()=>{bdFill();bdGrid.forEach(r=>r.push(''));renderSide()};
+  box.querySelector('[data-act="bdcheck"]').onclick=()=>{bdSyncText();bdName=nm.value;buildCheck()};
+  box.querySelector('[data-act="bdclear"]').onclick=()=>{bdText='';bdGrid=[];bdName='';bdPrev=null;bdMsg='';bdBad=false;renderSide()};
   const sh=box.querySelector('[data-act="bdshow"]');if(sh)sh.onclick=buildShow;
   const sv=box.querySelector('[data-act="bdsave"]');if(sv)sv.onclick=buildSave;
   box.querySelectorAll('[data-bdn]').forEach(b=>b.onclick=()=>{const n=N[b.dataset.bdn];if(n){focusOn(n.x,n.y);select('node',n.id)}});

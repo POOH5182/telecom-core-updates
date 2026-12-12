@@ -1,5 +1,13 @@
 # Telecom Core updater project
 
+- V241 / 261212.04v (user: 표로 만들기를 탭 대신 엑셀처럼 칸으로, 오른쪽 칸 왼쪽으로
+  당기면 넓어지게): buildPanel input = bdGridHtml() grid of <input data-r data-c>
+  (bdGrid rows, min 8x6, row 1 bold = 제목); paste with tab/newline is split by
+  bulkCells from the focused cell (A1 paste auto-previews); bdRows() trims empty
+  edges and is what node_build gets (same table as before). Enter/arrows move.
+  Right panel width = CSS var --side-w on .body grid; #sideGrip (in main, right
+  edge) drag sets it (340 .. innerWidth-320), saved in localStorage
+  'workSideWidth', dblclick resets. Check: check_node_build.py browser part.
 - V240 / 261212.03v (user: 함체마다 있는 엑셀표만 넣으면 작업전도면 자동, 함체이름
   입력, 오류 따로): HTML side tab 「표로 만들기」 (sideTab 'build', LIVE, 작업전 only;
   buildPanel/bindBuild in planning/work_views.py). Route 'node_build' (App.

@@ -1,10 +1,11 @@
-"""V240 표로 작업전도면 만들기 (HTML 작업도면 「표로 만들기」 탭).
+"""V240/V241 표로 작업전도면 만들기 (HTML 작업도면 「표로 만들기」 탭).
 
 함체 이름 + 그 함체 엑셀표 (A 코어ID / B 코어명 / C~ 「케이블ID/규격」 + 선번):
 - 함체가 없으면 만들고, 케이블ID가 없으면 규격대로 만들어 반대쪽은 「끝 미정」
 - 다른 함체 표에 같은 케이블ID가 나오면 끝 미정 자리를 그 함체로 옮겨 잇기
 - 오류(규격 밖, 3개 이상, 다른 코어ID, 규격 없음)는 목록에, 그 줄은 넣지 않음
-- 기록 하나씩 되돌리기 (나중 것부터), 작업후 도면이 있으면 같이 반영"""
+- 기록 하나씩 되돌리기 (나중 것부터), 작업후 도면이 있으면 같이 반영
+- V241: 입력은 엑셀 같은 칸 격자, 오른쪽 칸은 왼쪽 경계를 끌어 넓히기"""
 import json
 import os
 import shutil
@@ -128,7 +129,7 @@ class NodeBuildTests(unittest.TestCase):
 
     def test_page_has_tab(self):
         html=W.WORK_VIEW_TEMPLATE
-        for mark in ('function buildPanel','표로 만들기','node_build_undo','끝 미정 케이블','도면에 넣기','if(n.open)'):
+        for mark in ('function buildPanel','표로 만들기','node_build_undo','끝 미정 케이블','도면에 넣기','if(n.open)','id="sideGrip"','function bdGridHtml','--side-w'):
             self.assertIn(mark,html)
 
     def test_browser(self):
@@ -149,7 +150,7 @@ class NodeBuildTests(unittest.TestCase):
             js=d/'run.js';js.write_text(BROWSER_JS,encoding='utf-8')
             r=subprocess.run([node,str(js),str(d)],capture_output=True,text=True,timeout=120,encoding='utf-8')
             if os.environ.get('BUILD_SHOT'):
-                for name in ('shot1.png','shot2.png','shot3.png'):
+                for name in ('shot1.png','shot2.png','shot3.png','shot4.png'):
                     if (d/name).exists():shutil.copy(d/name,os.path.join(os.environ['BUILD_SHOT'],name))
         if 'SKIPBROWSER' in r.stdout:
             print('SKIP chromium not available');return
@@ -177,13 +178,21 @@ function check(c,m){if(!c){console.log('FAIL '+m);process.exit(1)}}
   await pg.goto('http://local.test/');
   await pg.evaluate(()=>setView('before'));
   await pg.click('[data-tab="build"]');
-  await pg.waitForSelector('#buildBox textarea',{timeout:5000});
+  await pg.waitForSelector('#bdGrid input[data-r="0"][data-c="0"]',{timeout:5000});
   await pg.waitForTimeout(200);
   check(calls.some(c=>c[0]==='node_build'&&!c[1].table),'status loaded on open');
   // paste without a name -> asks for the name
-  await pg.evaluate(t=>{const ta=document.querySelector('#buildBox textarea');ta.value=t;ta.dispatchEvent(new ClipboardEvent('paste',{bubbles:true}))},A.text);
+  await pg.evaluate(t=>{const c=document.querySelector('#bdGrid input[data-r="0"][data-c="0"]');c.focus();const dt=new DataTransfer();dt.setData('text/plain',t);c.dispatchEvent(new ClipboardEvent('paste',{clipboardData:dt,bubbles:true,cancelable:true}))},A.text);
   await pg.waitForTimeout(150);
   check((await pg.innerText('#buildBox')).includes('함체 이름을 먼저'),'name required');
+  // V241: the paste lands in separate cells like Excel
+  check(await pg.inputValue('#bdGrid input[data-r="0"][data-c="2"]')==='100000232939/72C','header cell C1');
+  check(await pg.inputValue('#bdGrid input[data-r="1"][data-c="3"]')==='9','cell D2');
+  check(await pg.inputValue('#bdGrid input[data-r="7"][data-c="5"]')==='51','cell F8');
+  // edit one cell by hand, Enter moves down
+  await pg.click('#bdGrid input[data-r="2"][data-c="1"]');await pg.keyboard.press('Enter');
+  check(await pg.evaluate(()=>document.activeElement.dataset.r)==='3','Enter moves down');
+  await pg.fill('#bdGrid input[data-r="3"][data-c="1"]','다다다');
   await pg.fill('#buildBox [data-k="bdname"]','함체A');
   await pg.click('[data-act="bdcheck"]');
   await pg.waitForSelector('.bd-prev',{timeout:5000});
@@ -200,6 +209,14 @@ function check(c,m){if(!c){console.log('FAIL '+m);process.exit(1)}}
   const done=await pg.innerText('#buildBox');check(done.includes('끝 미정 케이블')&&done.includes('100000232939')&&done.includes('되돌리기'),'after save: '+done);
   check((await pg.$$('#map circle[stroke-dasharray="5 4"]')).length===4,'4 open-end spots drawn');
   await pg.screenshot({path:path.join(dir,'shot3.png')});
+  // V241: drag the right panel's left edge to widen it
+  const w0=(await pg.$eval('#side',e=>e.getBoundingClientRect().width));
+  const g=await pg.$eval('#sideGrip',e=>{const r=e.getBoundingClientRect();return [r.x+r.width/2,r.y+200]});
+  await pg.mouse.move(g[0],g[1]);await pg.mouse.down();await pg.mouse.move(g[0]-300,g[1],{steps:5});await pg.mouse.up();
+  const w1=(await pg.$eval('#side',e=>e.getBoundingClientRect().width));
+  check(w1>w0+250,'panel wider: '+w0+' -> '+w1);
+  check(await pg.evaluate(()=>localStorage.getItem('workSideWidth'))!==null,'width saved');
+  await pg.screenshot({path:path.join(dir,'shot4.png')});
   check(errors.length===0,'page errors: '+errors.join(' | '));
   await browser.close();console.log('ALLOK');
 })().catch(e=>{console.log('FAIL '+e);process.exit(1)});

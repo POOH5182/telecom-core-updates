@@ -119,7 +119,7 @@ jobs:
         run: python tools/check_field_inbox.py
       - name: 함체 엑셀표 일괄 입력(코어ID·코어명·케이블ID/규격 선번, 미리보기 색칠·충돌 차단, 저장·연결, 기록 하나씩 되돌리기) 검증
         run: python tools/check_node_bulk.py
-      - name: 표로 작업전도면 만들기(함체 이름+엑셀표, 함체·케이블 자동 생성, 같은 케이블ID로 잇기, 끝 미정·오류 목록, 하나씩 되돌리기) 검증
+      - name: 표로 작업전도면 만들기(함체 이름+엑셀표, 함체·케이블 자동 생성, 같은 케이블ID로 잇기, 끝 미정·오류 목록, 하나씩 되돌리기, 엑셀 같은 칸 입력, 오른쪽 칸 넓히기) 검증
         run: python tools/check_node_build.py
       - name: HTML 화면 닫으면 프로그램 종료, 바로 다시 켜도 화면 다시 열기·꺼질 때까지 기다리기("이미 실행 중" 없음) 검증
         run: python tools/check_page_close_exit.py
