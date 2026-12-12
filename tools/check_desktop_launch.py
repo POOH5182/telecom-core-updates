@@ -145,7 +145,10 @@ def run_case(mode):
                 second=subprocess.run([sys.executable,str(home/'telecom_updater.py')],cwd=home,env=env,stdout=log,stderr=subprocess.STDOUT,timeout=40,creationflags=subprocess.CREATE_NO_WINDOW)
             second_gui=until(lambda:read(home/'gui.json'))
             assert second.returncode==0,(home/'second.log').read_text(encoding='utf-8',errors='replace')
-            assert second_gui['pid']==pid and alive(pid) and read(home/'busy.json').get('pid') not in (None,pid)
+            if not (second_gui['pid']==pid and alive(pid) and read(home/'busy.json').get('pid') not in (None,pid)):
+                logs={n:(home/n).read_text(encoding='utf-8',errors='replace')[-1500:] for n in ('second.log','desktop_output.log','startup_error.log','busy.json') if (home/n).exists()}
+                files=sorted(str(x.relative_to(home)) for x in home.rglob('*') if x.is_file() and 'program_versions' not in str(x))[:80]
+                raise AssertionError(ascii(dict(second_gui=second_gui,pid=pid,alive=alive(pid),rc=second.returncode,logs=logs,files=files)))
             if mode=='update':
                 assert state['active'].startswith(f'program_versions/v{VERSION}-') and not state.get('pending'),state
                 assert Path(gui['ready']).read_text()==gui['token'] # Never delete updater's commit marker.
