@@ -492,6 +492,238 @@ def work_view_field_undo(store,log_id):
     return entry,texts
 
 
+# V238 함체 엑셀표 일괄 입력 (HTML): A 코어ID / B 코어명 / C부터 1행
+# 「케이블ID/케이블규격」, 그 아래 선번. One row = one core: 1 선번 = 정보만,
+# 2 선번 = 두 코어 연결 + 정보. Rows are applied one by one (an error row
+# changes nothing); a real 코어ID that differs from the input is a conflict.
+BULK_LOG_KEY='work_view_bulk_log'
+BULK_LOG_LIMIT=20
+BULK_MAX_ROWS=2000
+BULK_INFO_HEADERS=('회선번호','회선명','가입자명','중요여부','비고','메모','순번','번호','no','no.')
+BULK_TABLES=('splices','cores','ports','core_annotations')
+
+
+def work_view_bulk_id(value):
+    """임시코어12 / 임시12 / 임시-12 -> 임시-12 (same as the app's input rule)."""
+    import re
+    value=str(value or '').strip()
+    match=re.fullmatch(r'임시\s*(?:코어)?\s*-?\s*(\d+)',value)
+    return f'임시-{int(match.group(1))}' if match else value
+
+
+def work_view_bulk_header(text):
+    """'K-01/48C' -> ('K-01', '48C'); no spec -> (text, '')."""
+    import re
+    raw=str(text or '').strip()
+    if '/' in raw:
+        head,tail=raw.rsplit('/',1);tail=tail.strip().upper().replace(' ','')
+        match=re.fullmatch(r'(\d{1,3})C?',tail)
+        if head.strip() and match:return head.strip(),f'{int(match.group(1))}C'
+        if head.strip() and tail in ('드랍','DROP'):return head.strip(),'드랍'
+    return raw,''
+
+
+def work_view_bulk_column_name(index):
+    name=''
+    index+=1
+    while index:
+        index,rest=divmod(index-1,26);name=chr(65+rest)+name
+    return name
+
+
+def work_view_bulk_parse(store,node_id,table):
+    """table = rows of cells (row 1 = titles). Returns columns / items / errors."""
+    node=store.node(node_id)
+    if not node:raise ValueError('이 시설은 이 보기의 도면에 없어요.')
+    rows=[[str(c if c is not None else '').strip() for c in (r if isinstance(r,(list,tuple)) else [r])] for r in (table or [])]
+    while rows and not any(rows[-1]):rows.pop()
+    if len(rows)<2:raise ValueError('1행 제목과 그 아래 선번을 함께 붙여 넣으세요.')
+    if len(rows)>BULK_MAX_ROWS+1:raise ValueError(f'한 번에 {BULK_MAX_ROWS}줄까지 넣을 수 있어요.')
+    heads=rows[0];columns=[];errors=[];seen={}
+    for index,title in enumerate(heads):
+        col=dict(col=work_view_bulk_column_name(index),title=title,cable='',name='',spec='',size=0,error='',warn='',kind='')
+        columns.append(col)
+        if index==0:col['kind']='id';continue
+        if index==1:col['kind']='detail';continue
+        if not title:col['kind']='empty';continue
+        if title.replace(' ','').casefold() in BULK_INFO_HEADERS:col['kind']='info';continue
+        name,spec=work_view_bulk_header(title);col['kind']='cable';col['spec']=spec
+        cable,error=store.resolve_node_cable(node_id,name)
+        if error:col['error']=error;errors.append(f"1행 {col['col']}열: {error}");continue
+        if str(cable['spec'] or '').strip()=='드랍':col['error']='드랍 케이블은 넣을 수 없어요.';errors.append(f"1행 {col['col']}열: 드랍 케이블");continue
+        if cable['id'] in seen:
+            col['error']=f"{seen[cable['id']]}열과 같은 케이블이에요.";errors.append(f"1행 {col['col']}열: {col['error']}");continue
+        seen[cable['id']]=col['col']
+        col.update(cable=cable['id'],name=str(cable['cable_id'] or '').strip() or store.opposite_name(cable,node_id),size=int(cable['size'] or 0))
+        if spec and spec!=str(cable['spec'] or '').strip():col['warn']=f"도면은 {cable['spec']} (표는 {spec})"
+    items=[];used={}
+    for row_no,cells in enumerate(rows[1:],2):
+        cells=cells+['']*(len(columns)-len(cells))
+        if not any(cells):continue
+        item=dict(row=row_no,core_id=cells[0][:120] if cells else '',detail=(cells[1] if len(cells)>1 else '')[:500],slots=[],cells={},error='')
+        problems=[]
+        for index,col in enumerate(columns):
+            if col['kind']!='cable' or index>=len(cells) or not cells[index]:continue
+            value=cells[index];item['cells'][col['col']]=value
+            if not col['cable']:problems.append(f"{col['col']}열 제목의 케이블을 못 찾았어요");continue
+            try:number=int(float(value))
+            except ValueError:problems.append(f"{col['col']}열 '{value}'은 선번이 아니에요");continue
+            if number<1 or number>col['size']:problems.append(f"{col['col']}열 {number}번은 {col['size']}C 범위 밖이에요");continue
+            slot=(col['cable'],number)
+            if slot in used:problems.append(f"{col['name']} {number}번은 {used[slot]}행에도 있어요");continue
+            used[slot]=row_no;item['slots'].append(slot)
+        if not problems and not item['slots']:problems.append('선번이 없어요')
+        if not problems and len(item['slots'])>2:problems.append(f"선번이 {len(item['slots'])}개예요. 한 줄에 1개(정보만) 또는 2개(연결)만 넣으세요")
+        item['error']=' · '.join(problems);items.append(item)
+    if not items:raise ValueError('넣을 줄이 없어요. 2행부터 선번을 넣으세요.')
+    return dict(columns=columns,items=items,errors=errors)
+
+
+def work_view_bulk_row(store,node_id,item):
+    """One 엑셀 row: conflict check, 코어ID·코어명, then the 연결 (2 선번)."""
+    slots=[(str(c),int(n)) for c,n in item['slots']]
+    titles=[store._slot_title(*s) for s in slots]
+    for slot,title in zip(slots,titles):
+        cable=store.cable(slot[0])
+        if not cable or node_id not in (cable['n1id'],cable['n2id']) or not store.core(*slot):raise ValueError(f'{title}: 이 시설의 케이블·코어가 아니에요')
+    core_id=work_view_bulk_id(item.get('core_id'));detail=str(item.get('detail') or '').strip()[:500]
+    if core_id:
+        for slot,title in zip(slots,titles):
+            old=str(store.core(*slot)['core_id'] or '').strip()
+            if old and not old.startswith('임시-') and old!=core_id:raise ValueError(f'충돌 · {title}에 이미 {old}가 있어요 (표는 {core_id})')
+    def write(slot,new_id,new_detail):
+        row=store.core(*slot);cur=(str(row['core_id'] or '').strip(),str(row['detail'] or '').strip())
+        if (new_id,new_detail)!=cur:store.update_core(slot[0],slot[1],[new_id,new_detail,row['status1'],row['status2'],row['signal']])
+    for slot in slots:
+        row=store.core(*slot);old=str(row['core_id'] or '').strip()
+        if core_id and (not old or old.startswith('임시-')):write(slot,core_id,detail or str(row['detail'] or '').strip())
+    said=''
+    if len(slots)==2:
+        message=store.connect(node_id,slots[0],slots[1],True)
+        said='이미 연결됨' if '이미' in str(message) else '연결'
+    if detail:
+        for slot in slots:
+            row=store.core(*slot);write(slot,str(row['core_id'] or '').strip(),detail)
+    return said or '정보 입력'
+
+
+def work_view_bulk_apply(store,node_id,items):
+    """Inside the caller's store.action: each row in its own savepoint."""
+    import sqlite3
+    results=[]
+    for item in items:
+        if item.get('error'):results.append(dict(row=item['row'],ok=False,message=item['error']));continue
+        try:
+            with store.action('엑셀표 일괄 입력 한 줄'):message=work_view_bulk_row(store,node_id,item)
+        except (ValueError,sqlite3.IntegrityError) as error:results.append(dict(row=item['row'],ok=False,message=str(error)))
+        else:results.append(dict(row=item['row'],ok=True,message=message))
+    return results
+
+
+def _bulk_pk(store,table):
+    cache=store.__dict__.setdefault('_bulk_pk_cache',{})
+    if table not in cache:cache[table]=[r[1] for r in sorted((r for r in store.conn.execute(f'PRAGMA table_info({table})') if r[5]),key=lambda r:r[5])]
+    return cache[table]
+
+
+def work_view_bulk_states(store,group=None):
+    """{(table, pk...): [first old row, last new row]} of the current history group."""
+    group=group or store._history_group;states={}
+    if not group:return []
+    for e in store.conn.execute('SELECT table_name,old_json,new_json FROM history_events WHERE group_id=? ORDER BY seq',(group,)):
+        if e[0] not in BULK_TABLES:continue
+        old=json.loads(e[1]) if e[1] else None;new=json.loads(e[2]) if e[2] else None;row=new or old
+        key=(e[0],)+tuple(row[c] for c in _bulk_pk(store,e[0]))
+        if key in states:states[key][1]=new
+        else:states[key]=[old,new]
+    return [dict(t=k[0],old=v[0],new=v[1]) for k,v in states.items() if v[0]!=v[1]]
+
+
+def work_view_bulk_log(store):
+    row=store.conn.execute('SELECT value FROM workflow_state WHERE key=?',(BULK_LOG_KEY,)).fetchone()
+    try:log=json.loads(row[0]) if row else []
+    except (TypeError,ValueError):log=[]
+    return [x for x in log if isinstance(x,dict)] if isinstance(log,list) else []
+
+
+def _bulk_log_write(store,log):
+    store.conn.execute('INSERT INTO workflow_state VALUES(?,?) ON CONFLICT(key) DO UPDATE SET value=excluded.value',(BULK_LOG_KEY,json.dumps(log[-BULK_LOG_LIMIT:],ensure_ascii=False)))
+
+
+def work_view_bulk_log_add(store,entry):
+    log=work_view_bulk_log(store);entry=dict(entry);entry.setdefault('time',now())
+    entry.setdefault('id','B'+digest([entry['time'],len(log),entry.get('node'),len(entry.get('states',[]))])[:12])
+    log.append(entry);_bulk_log_write(store,log);return entry['id']
+
+
+def work_view_bulk_summary(states):
+    cores=sum(1 for s in states if s['t'] in ('cores','ports'));made=sum(1 for s in states if s['t']=='splices' and s['new'] and not s['old'])
+    gone=sum(1 for s in states if s['t']=='splices' and s['old'] and not s['new'])
+    return dict(cores=cores,splices=made,unspliced=gone)
+
+
+def work_view_bulk_undo(store,log_id):
+    """되돌리기 one 일괄 입력: every core / 접속 it changed goes back, only when
+    none of them was changed again afterwards (else nothing changes)."""
+    log=work_view_bulk_log(store);entry=next((x for x in log if x.get('id')==log_id),None)
+    if entry is None:raise ValueError('그 일괄 입력 기록을 찾지 못했어요. 새로 고친 뒤 다시 누르세요.')
+    if entry.get('undone'):raise ValueError('이미 되돌린 기록이에요.')
+    states=[s for s in entry.get('states',[]) if isinstance(s,dict) and s.get('t') in BULK_TABLES]
+    def current(table,row):
+        pk=_bulk_pk(store,table)
+        found=store.conn.execute(f'SELECT * FROM {table} WHERE '+' AND '.join(f'{c}=?' for c in pk),tuple(row[c] for c in pk)).fetchone()
+        return dict(found) if found else None
+    def same(a,b):
+        if a is None or b is None:return a is None and b is None
+        return all(str(a.get(k) if a.get(k) is not None else '')==str(b.get(k) if b.get(k) is not None else '') for k in set(a)|set(b))
+    for s in states:
+        now_row=current(s['t'],s['new'] or s['old'])
+        if not same(now_row,s['new']):
+            row=s['new'] or s['old']
+            where=store._slot_title(row.get('cable_id') or row.get('cable1_id') or 'PORT:'+str(row.get('node_id','')),row.get('core_index') or row.get('core1_index') or row.get('port_index') or 0) if s['t']!='core_annotations' else str(row.get('core_id',''))
+            raise ValueError(f'{where}: 일괄 입력 뒤에 다시 바뀌어서 되돌릴 수 없어요. 그 칸을 먼저 원래대로 고치세요.')
+    order={'splices':0,'core_annotations':1,'ports':2,'cores':3}
+    for s in sorted(states,key=lambda s:order[s['t']]):
+        if s['old'] is None:store._delete_row(s['t'],s['new'])
+    for s in sorted(states,key=lambda s:-order[s['t']]):
+        if s['old'] is not None:store._restore_row(s['t'],s['old'])
+    texts=[(s['new']['cable_id'],int(s['new']['core_index']),[str(s['new'].get('core_id') or '').strip(),str(s['new'].get('detail') or '').strip()],[str(s['old'].get('core_id') or '').strip(),str(s['old'].get('detail') or '').strip()])
+           for s in states if s['t']=='cores' and s['old'] and s['new']]
+    log=work_view_bulk_log(store)
+    for x in log:
+        if x.get('id')==log_id:x['undone']=now()
+    _bulk_log_write(store,log)
+    return entry,texts
+
+
+def work_view_bulk_preview(store,node_id,table):
+    """검사만: the same rows on a private copy; the drawing is not touched."""
+    parsed=work_view_bulk_parse(store,node_id,table)
+    trial=type(store)(':memory:')
+    try:
+        store.conn.backup(trial.conn);trial.create_schema()
+        with trial.action('엑셀표 일괄 입력'):
+            results=work_view_bulk_apply(trial,node_id,parsed['items'])
+            states=work_view_bulk_states(trial)
+        after={s:trial.core(*s) for it in parsed['items'] for s in it['slots']}
+        after={s:(dict(r) if r else None) for s,r in after.items()}
+    finally:trial.close()
+    by_row={r['row']:r for r in results};rows=[]
+    for it in parsed['items']:
+        res=by_row[it['row']];cells=[]
+        for slot in it['slots']:
+            old=store.core(*slot);new=after.get(slot) if res['ok'] else None
+            o=[str(old['core_id'] or '').strip(),str(old['detail'] or '').strip()] if old else ['','']
+            n=[str(new['core_id'] or '').strip(),str(new['detail'] or '').strip()] if new else o
+            linked=bool(res['ok'] and len(it['slots'])==2 and res['message']=='연결')
+            cells.append(dict(cable=slot[0],n=slot[1],before=o,after=n,changed=o!=n or linked))
+        state='error' if not res['ok'] else ('change' if any(c['changed'] for c in cells) else 'same')
+        if state=='error' and res['message'].startswith('충돌'):state='conflict'
+        rows.append(dict(row=it['row'],core_id=it['core_id'],detail=it['detail'],cells=it['cells'],slots=cells,state=state,message=res['message']))
+    counts={k:sum(1 for r in rows if r['state']==k) for k in ('change','same','conflict','error')}
+    return dict(columns=parsed['columns'],rows=rows,counts=counts,total=work_view_bulk_summary(states),revision=store.data_revision())
+
+
 def work_view_linked_mismatch(store):
     """V226: connected paths whose numbers carry different 코어ID·내역.
     In 현장반영 the user connects both ends as they really are even when the
@@ -840,6 +1072,26 @@ tbody tr.editing td{background:#e8f0ff}
 .help .box{background:#fff;border-radius:14px;padding:18px 22px;min-width:360px;max-width:min(560px,92vw);box-shadow:0 20px 50px rgba(0,0,0,.3)}
 .help h3{margin:0 0 10px;font-size:15px}.help table{border-collapse:collapse;width:100%;font-size:13px}
 .help td{padding:5px 4px;border-bottom:1px solid #eef2f7}.help td:first-child{white-space:nowrap;width:42%}
+/* V238 엑셀표 일괄 입력 */
+#bulkBox textarea{width:100%;box-sizing:border-box;border:1px solid var(--line);border-radius:6px;padding:6px 8px;font:12px/1.4 Consolas,monospace;margin:4px 0 6px;resize:vertical;white-space:pre;overflow:auto}
+.bk-sum{display:flex;flex-wrap:wrap;gap:5px;align-items:center;margin:6px 0}
+.bk-chip{display:inline-block;border:1px solid var(--c);color:var(--c);border-radius:999px;padding:1px 8px;font-size:11px;font-weight:700;white-space:nowrap;background:#fff}
+.bk-tot{font-size:11.5px;color:var(--ink-2);margin-left:auto}
+.bk-warn{font-size:11.5px;color:#b45309;margin:2px 0}.bk-warn.bad{color:#c62828;font-weight:600}
+.bk-log{display:flex;gap:8px;align-items:center;justify-content:space-between;border-top:1px solid var(--line-2);padding:6px 0;font-size:12px}
+.bk-log small{color:var(--ink-3)}.bk-log.undone{opacity:.55}
+.help .box.bk-box{max-width:min(1100px,96vw);width:min(1100px,96vw);max-height:88vh;display:flex;flex-direction:column}
+.bk-wrap{overflow:auto;min-height:0;flex:1;border:1px solid var(--line);border-radius:8px}
+.help table.bk-table{border-collapse:separate;border-spacing:0;font-size:12px;width:100%}
+.bk-table th{position:sticky;top:0;background:#f1f5f9;font-weight:700;text-align:left;padding:6px 8px;border-bottom:1px solid var(--line);white-space:nowrap;z-index:1}
+.help .bk-table td,.help .bk-table td:first-child{padding:5px 8px;border-bottom:1px solid #eef2f7;white-space:nowrap;width:auto}
+.bk-table td small{display:block;color:var(--ink-3);font-size:10.5px}
+.bk-table td.bk-chg,.bk-chg-key{background:#dbeafe;color:#0b3d91;font-weight:700}
+.bk-chg-key{padding:0 4px;border-radius:4px}
+.bk-table tr.bk-conflict td{background:#fdecec;color:#991b1b}
+.bk-table tr.bk-error td{background:#fff7ed;color:#9a3412}
+.bk-table tr.bk-same td{color:#94a3b8}
+.bk-table td.bk-msg{white-space:normal;min-width:220px}
 .sg{display:inline-block;font-size:10px;font-weight:800;border-radius:4px;padding:0 4px;margin-left:4px;color:#fff;vertical-align:1px}
 .ed-row.sig4{grid-template-columns:52px 1fr 1fr 78px}.ed-row.sig4 small{grid-column:2/-1}
 .if-row{display:grid;grid-template-columns:64px 1fr;gap:8px;align-items:center;margin-bottom:7px}
@@ -918,6 +1170,7 @@ footer .r{margin-left:auto}
       <section class="float toast" id="toast"></section>
       <section class="float tools" id="tools" style="display:none"></section>
       <section class="help" id="help"></section>
+      <section class="help" id="bulkModal"></section>
       <section class="float phasebar" id="phasebar" style="display:none"></section>
     </main>
     <aside class="side" id="side"></aside>
@@ -1662,9 +1915,10 @@ function renderNode(n){
    ${infoForm('node',n)}
    ${fieldForm(n)}
    ${spliceForm(n)}
+   ${bulkForm(n)}
    <div class="list"><div class="crumb" style="margin:4px 2px 8px">이 보기에서 연결된 케이블 ${list.length}개</div>
    ${list.map(c=>`<button data-c="${esc(c.id)}"><i style="--c:${ROLE_C[c.role]}"></i><span><span class="t">${esc(cableName(c))}</span><span class="d">${esc(c.role)} · ${esc((N[c.a===n.id?c.b:c.a]||{}).name||'')}</span></span></button>`).join('')}</div>`;
-  bindInfo('node',n);bindField(n);bindSplice(n);bindList($('side'));
+  bindInfo('node',n);bindField(n);bindSplice(n);bindBulk(n);bindList($('side'));
 }
 
 /* V210 drawing tools: move / add facility / add cable / cable and facility info / delete */
@@ -1832,6 +2086,93 @@ function spliceForm(n){
     <div class="ed-b"><span class="ed-msg" data-msg="sp"></span><button class="mini primary" data-act="range">범위 직결</button></div>`}
   </details>`;
 }
+/* V238 함체 엑셀표 일괄 입력: A 코어ID / B 코어명 / C~ 「케이블ID/규격」 + 선번 */
+let bulkOpen=false,bulkNode=null,bulkView=null,bulkText='',bulkPrev=null,bulkLog=null,bulkSeq=0;
+function bulkCells(text){
+  // Excel copies as tab-separated text; a cell with a line break comes in "quotes".
+  const rows=[];let row=[],cell='',q=false,i=0;text=String(text||'').replace(/\r\n?/g,'\n');
+  while(i<text.length){const ch=text[i];
+    if(q){if(ch==='"'){if(text[i+1]==='"'){cell+='"';i+=2;continue}q=false;i++;continue}cell+=ch;i++;continue}
+    if(ch==='"'&&cell===''){q=true;i++;continue}
+    if(ch==='\t'){row.push(cell);cell='';i++;continue}
+    if(ch==='\n'){row.push(cell);rows.push(row);row=[];cell='';i++;continue}
+    cell+=ch;i++}
+  if(cell!==''||row.length){row.push(cell);rows.push(row)}
+  while(rows.length&&!rows[rows.length-1].some(x=>String(x).trim()))rows.pop();
+  return rows.map(r=>r.map(x=>String(x).replace(/\n/g,' ').trim()));
+}
+const BULK_ST={change:['바뀜','#1565c0'],same:['그대로','#64748b'],conflict:['충돌','#c62828'],error:['확인 필요','#b45309']};
+function bulkForm(n){
+  if(!LIVE||!(n.edit||{})[target()])return'';
+  if(bulkNode!==n.id){bulkNode=n.id;bulkText='';bulkPrev=null;bulkLog=null}
+  if(bulkView!==view){bulkView=view;bulkPrev=null;bulkLog=null}
+  const p=bulkPrev,c=p&&p.counts||{},t=p&&p.total||{};
+  const chips=p?Object.keys(BULK_ST).filter(k=>c[k]).map(k=>`<span class="bk-chip" style="--c:${BULK_ST[k][1]}">${BULK_ST[k][0]} ${c[k]}줄</span>`).join(''):'';
+  const warn=p?p.columns.filter(x=>x.kind==='cable'&&(x.error||x.warn)).map(x=>`<div class="bk-warn${x.error?' bad':''}">${esc(x.col)}열 「${esc(x.title)}」 · ${esc(x.error||x.warn)}</div>`).join(''):'';
+  const log=(bulkLog||[]).map(x=>`<div class="bk-log${x.undone?' undone':''}"><span><b>${x.rows}줄</b> · 코어 ${(x.total||{}).cores||0}칸 · 연결 ${(x.total||{}).splices||0}개${x.skipped?` · 건너뜀 ${x.skipped}줄`:''}<br><small>${esc(String(x.time||'').replace('T',' '))} · ${esc(x.view==='before'?'작업전':'작업후')} · ${esc(x.who||'')}${x.undone?' · 되돌림 '+esc(String(x.undone).replace('T',' ')):''}</small></span>${x.undone?'':`<button class="mini" data-bku="${esc(x.id)}">되돌리기</button>`}</div>`).join('');
+  return `<details class="infoform" id="bulkBox"${bulkOpen?' open':''}><summary>엑셀표 일괄 입력 <small>코어ID·코어명·선번 · ${targetName()}</small></summary>
+    <div class="ed-note">엑셀에서 <b>1행 제목부터</b> 통째로 복사해 아래 칸에 Ctrl+V 하세요.<br>A 코어ID · B 코어명 · C부터 1행 「케이블ID/규격」, 그 아래 선번<br>선번 2개 = 두 코어 연결 + 정보 · 1개 = 정보만</div>
+    <textarea data-k="bulk" rows="5" placeholder="코어ID[탭]코어명[탭]K-01/48C[탭]K-02/24C&#10;A123[탭]강남-1[탭]5[탭]7">${esc(bulkText)}</textarea>
+    <div class="ed-b"><span class="ed-msg" data-msg="bk"></span><button class="mini" data-act="bkclear">지우기</button><button class="mini primary" data-act="bkcheck">미리보기</button></div>
+    ${p?`<div class="bk-sum">${chips}<span class="bk-tot">저장하면 코어 ${t.cores||0}칸 · 새 연결 ${t.splices||0}개${t.unspliced?` · 연결 해제 ${t.unspliced}개`:''}</span></div>${warn}
+    <div class="ed-b"><button class="mini" data-act="bkshow">표 크게 보기</button><button class="mini primary" data-act="bksave"${c.change?'':' disabled'}>저장 (바뀜 ${c.change||0}줄${(c.conflict||0)+(c.error||0)?' · 충돌·확인 줄은 빼고':''})</button></div>`:''}
+    ${log?`<div class="sp-h">최근 일괄 입력 · 하나씩 되돌리기</div>${log}`:''}
+  </details>`;
+}
+function bulkTable(p){
+  const cols=p.columns.filter(x=>x.kind==='cable');
+  const head=`<tr><th>행</th><th>상태</th><th>코어ID</th><th>코어명</th>${cols.map(x=>`<th title="${esc(x.title)}">${esc(x.name||x.title)}${x.error?' ⚠':''}</th>`).join('')}<th>내용</th></tr>`;
+  const body=p.rows.map(r=>{const st=BULK_ST[r.state]||['',''];
+    const cell=x=>{const v=(r.cells||{})[x.col];if(v===undefined)return'<td></td>';const s=(r.slots||[]).find(y=>y.cable===x.cable&&String(y.n)===String(parseInt(v,10)));
+      const tip=s?`지금: ${s.before.filter(Boolean).join(' / ')||'빈칸'}\n저장 후: ${s.after.filter(Boolean).join(' / ')||'빈칸'}`:'';
+      return `<td class="${s&&s.changed&&r.state==='change'?'bk-chg':''}" title="${esc(tip)}">${esc(v)}${s&&r.state!=='change'&&s.before[0]?`<small>${esc(s.before[0])}</small>`:''}</td>`};
+    return `<tr class="bk-${r.state}"><td>${r.row}</td><td><span class="bk-chip" style="--c:${st[1]}">${st[0]}</span></td><td>${esc(r.core_id)}</td><td>${esc(r.detail)}</td>${cols.map(cell).join('')}<td class="bk-msg">${esc(r.message)}</td></tr>`}).join('');
+  return `<table class="bk-table"><thead>${head}</thead><tbody>${body}</tbody></table>`;
+}
+function bulkShow(open){
+  const m=$('bulkModal');if(!m)return;if(!open||!bulkPrev){m.classList.remove('open');return}
+  const c=bulkPrev.counts||{};
+  m.innerHTML=`<div class="box bk-box"><h3>엑셀표 일괄 입력 미리보기 · ${esc((N[bulkNode]||{}).name||'')} · ${targetName()}</h3>
+    <p class="sub"><span class="bk-chg-key">파란 칸</span>은 저장하면 바뀌는 선번, <b style="color:#c62828">빨간 줄</b>은 이미 다른 코어ID가 있어 막은 줄, <b style="color:#b45309">주황 줄</b>은 확인이 필요한 줄이에요 (둘 다 저장 안 함). 칸에 마우스를 올리면 지금 값 → 저장 후 값이 보여요.</p>
+    <div class="bk-wrap">${bulkTable(bulkPrev)}</div>
+    <div class="ed-b" style="margin-top:10px"><button class="mini" id="bkClose">닫기 (Esc)</button><button class="mini primary" id="bkSave2"${c.change?'':' disabled'}>저장 (바뀜 ${c.change||0}줄)</button></div></div>`;
+  m.classList.add('open');$('bkClose').onclick=()=>bulkShow(false);$('bkSave2').onclick=()=>{bulkShow(false);bulkSave()};
+}
+async function bulkLoadLog(n){
+  const seq=++bulkSeq;try{const r=await api('node_bulk',{view,node:n.id});if(seq!==bulkSeq||bulkNode!==n.id)return;if(r.ok){bulkLog=r.value.log||[];if(sel.kind==='node'&&sel.id===n.id)renderNode(N[n.id])}}catch(e){}
+}
+async function bulkCheck(){
+  const box=$('bulkBox'),msg=box&&box.querySelector('[data-msg="bk"]');const rows=bulkCells(bulkText);
+  if(rows.length<2){if(msg){msg.textContent='1행 제목과 그 아래 선번을 함께 붙여 넣으세요.';msg.className='ed-msg bad'}return}
+  if(msg){msg.textContent='검사 중…';msg.className='ed-msg'}
+  const id=bulkNode,seq=++bulkSeq;
+  try{const r=await api('node_bulk',{view,node:id,table:rows});if(seq!==bulkSeq||bulkNode!==id)return;
+    if(!r.ok){bulkPrev=null;renderNode(N[id]);const m=$('bulkBox').querySelector('[data-msg="bk"]');m.textContent=r.error||'검사하지 못했어요';m.className='ed-msg bad';return}
+    bulkPrev=r.value;bulkLog=r.value.log||bulkLog;renderNode(N[id]);bulkShow(true);
+  }catch(e){toast('프로그램과 연결이 끊겼어요. 프로그램이 켜져 있는지 확인하세요.')}
+}
+async function bulkSave(){
+  if(!bulkPrev||!(bulkPrev.counts||{}).change)return;const id=bulkNode,rows=bulkCells(bulkText);
+  const res=await edit('node_bulk',{node:id,table:rows},'엑셀표 일괄 입력을 저장했어요',$('bulkBox')&&$('bulkBox').querySelector('[data-msg="bk"]'));
+  if(res&&res.ok){toast(res.result+' · '+res.where+' 저장');bulkPrev=null;bulkText='';bulkLog=null;if(N[id]&&sel.id===id){renderNode(N[id]);bulkLoadLog(N[id])}}
+}
+function bindBulk(n){
+  const box=$('bulkBox');if(!box)return;
+  box.addEventListener('toggle',()=>{bulkOpen=box.open;if(box.open&&bulkLog===null)bulkLoadLog(n)});
+  if(box.open&&bulkLog===null)bulkLoadLog(n);
+  const ta=box.querySelector('[data-k="bulk"]');
+  ta.addEventListener('input',()=>{bulkText=ta.value;if(bulkPrev){bulkPrev=null;const s=box.querySelector('.bk-sum');if(s)s.style.opacity='.4'}});
+  ta.addEventListener('paste',()=>setTimeout(()=>{bulkText=ta.value;bulkCheck()},0));
+  box.querySelector('[data-act="bkcheck"]').onclick=()=>{bulkText=ta.value;bulkCheck()};
+  box.querySelector('[data-act="bkclear"]').onclick=()=>{bulkText='';bulkPrev=null;renderNode(n)};
+  const show=box.querySelector('[data-act="bkshow"]');if(show)show.onclick=()=>bulkShow(true);
+  const save=box.querySelector('[data-act="bksave"]');if(save)save.onclick=bulkSave;
+  box.querySelectorAll('[data-bku]').forEach(b=>b.onclick=async()=>{
+    if(!window.confirm('이 일괄 입력으로 바뀐 코어ID·코어명과 연결을 모두 원래대로 되돌릴까요?'))return;
+    const res=await edit('node_bulk_undo',{id:b.dataset.bku},'일괄 입력을 되돌렸어요',box.querySelector('[data-msg="bk"]'));
+    if(res&&res.ok){bulkLog=null;if(N[n.id])bulkLoadLog(N[n.id])}});
+}
+document.addEventListener('keydown',e=>{if(e.key==='Escape'){const m=$('bulkModal');if(m&&m.classList.contains('open')){e.stopPropagation();bulkShow(false)}}},true);
 function bindSplice(n){
   const box=$('spliceBox');if(!box)return;
   box.addEventListener('toggle',()=>{spliceOpen=box.open});

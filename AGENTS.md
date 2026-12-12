@@ -1,5 +1,23 @@
 # Telecom Core updater project
 
+- V238 / 261212.01v (user: 함체에 코어ID·내역 일괄로, HTML 기준): node side
+  panel 「엑셀표 일괄 입력」 (bulkForm/bindBulk in planning/work_views.py, LIVE
+  + node editable). Table: A 코어ID, B 코어명, C.. header 「케이블ID/규격」
+  (work_view_bulk_header splits spec; resolve_node_cable finds the cable;
+  info headers 회선번호 etc. skipped), rows = 선번. Route 'node_bulk'
+  (App.work_view_node_bulk) = preview on an in-memory copy
+  (work_view_bulk_preview: rows change/same/conflict/error, per-slot
+  before/after, totals) + this node's log; no table = log only. Paste auto
+  previews into #bulkModal (blue changed cells, red conflict rows, orange
+  error rows). Op node_bulk: work_view_bulk_apply, each row in a nested
+  store.action savepoint (error/conflict row unchanged): conflict = slot has a
+  real ID different from input; write ID (empty/임시 slots, update_core
+  propagates), connect(temporary=True) for 2 선번, then 내역. Group states
+  (splices/cores/ports/core_annotations, first old/last new) saved in
+  workflow_state key 'work_view_bulk_log' (last 20). Op node_bulk_undo
+  (work_view_bulk_undo) refuses if any state's current row != new, else
+  restores. Mirror to the other file follows core_paste rule. Check:
+  tools/check_node_bulk.py (+ browser part).
 - V237 / 261211.01v (user picked 제안 1 「불일치 정리함」): page side tab 'fix'
   (LIVE + D.field.source; count = fieldTotals().u). Route 'field_inbox' =
   App.work_view_field_inbox -> workflow.work_view_field_inbox(before, ref,

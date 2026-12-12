@@ -48,6 +48,7 @@ class FakeApp:
     work_view_field_reference=code['App'].work_view_field_reference
     work_view_who=code['App'].work_view_who
     work_view_field_inbox=code['App'].work_view_field_inbox
+    work_view_node_bulk=code['App'].work_view_node_bulk
     work_view_ensure_after=code['App'].work_view_ensure_after
     work_view_side_store=code['App'].work_view_side_store
     work_view_last_group=code['App'].work_view_last_group
