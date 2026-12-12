@@ -381,9 +381,12 @@ if($env:TC_MODE -eq 'write'){
   foreach($p in ($env:TC_PATHS -split "`n")){
     if(-not $p){continue}
     if(-not [IO.Path]::IsPathRooted($p)){$p=Join-Path $desk $p}
-    $s=$sh.CreateShortcut($p);$s.TargetPath=$env:TC_TARGET;$s.Arguments=$env:TC_ARGS
-    $s.WorkingDirectory=$env:TC_DIR;$s.IconLocation=$env:TC_ICON+',0'
-    $s.Description=$env:TC_DESC;$s.WindowStyle=1;$s.Save();$r.written+=$p
+    $s=$sh.CreateShortcut($p);$s.TargetPath=[string]$env:TC_TARGET
+    if($env:TC_ARGS){$s.Arguments=[string]$env:TC_ARGS}
+    $s.WorkingDirectory=[string]$env:TC_DIR
+    if($env:TC_ICON){$s.IconLocation=[string]$env:TC_ICON+',0'}
+    if($env:TC_DESC){$s.Description=[string]$env:TC_DESC}
+    $s.WindowStyle=1;$s.Save();$r.written+=$p
   }
 }else{
   foreach($f in (Get-ChildItem -LiteralPath $desk -Filter *.lnk -ErrorAction SilentlyContinue)){
