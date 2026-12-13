@@ -488,8 +488,10 @@ def work_view_field_undo(store,log_id):
             new=it.get('link_after');old=it.get('link_before');prev=it.get('partner_before')
             store.disconnect(node,*slot)
             def free(s):return s and store.core(s[0],int(s[1])) and not store.splice_for(node,s[0],int(s[1]))
-            if old and free(old):store.connect(node,slot,(old[0],int(old[1])),False)
-            if new and prev and list(prev)!=list(slot) and free(new) and free(prev):store.connect(node,(new[0],int(new[1])),(prev[0],int(prev[1])),False)
+            # V255 현장선번 덮어쓰기: put the old links back without touching 코어ID·내역.
+            link=(lambda x,y:work_view_raw_link(store,node,x,y)) if entry.get('raw') else (lambda x,y:store.connect(node,x,y,False))
+            if old and free(old):link(slot,(old[0],int(old[1])))
+            if new and prev and list(prev)!=list(slot) and free(new) and free(prev):link((new[0],int(new[1])),(prev[0],int(prev[1])))
     value=state(store);root=value.setdefault(FIELD_END_CHECK_KEY,{})
     for it in items:
         marks=it.get('marks_before') or {}
@@ -504,6 +506,57 @@ def work_view_field_undo(store,log_id):
     value[FIELD_LOG_KEY]=log
     write_state(store,value,'불일치 정리 되돌리기')
     return entry,texts
+
+
+# V255 현장선번 덮어쓰기 모드 (HTML 작업전): while the mode is on, connecting
+# a core that is already joined cuts its old link(s) and joins the new pair at
+# once. 코어ID·내역 are never changed (each cable number keeps its own), so the
+# path may show 「연결됨·내역 다름」 until 「경로 내역 맞추기」. Every change is
+# one 변경 기록 entry (how='현장 덮어쓰기', raw=True) with its own 되돌리기.
+OVERWRITE_HOW='현장 덮어쓰기'
+
+
+def work_view_raw_link(store,node,a,b):
+    """Insert one splice as it is (no 코어ID·내역 change, no temp ID)."""
+    a=(str(a[0]),int(a[1]));b=(str(b[0]),int(b[1]))
+    c1,c2=sorted((a,b))
+    store.conn.execute('INSERT INTO splices(node_id,cable1_id,core1_index,cable2_id,core2_index) VALUES(?,?,?,?,?)',(str(node),*c1,*c2))
+    try:store.set_auto_splice_exclusions(str(node),(c1,c2),False)
+    except Exception:pass
+
+
+def work_view_overwrite_links(store,node,pairs,who=''):
+    """Join each (a, b) at node; old links of a or b are cut first.
+    Returns (changed, already_same, entry_id or None)."""
+    node=str(node);items=[];same=0
+    for a,b in pairs:
+        a=(str(a[0]),int(a[1]));b=(str(b[0]),int(b[1]))
+        if a==b or a[0]==b[0]:raise ValueError('서로 다른 두 케이블의 코어를 고르세요.')
+        for slot in (a,b):
+            if not store.core(*slot):raise ValueError(f'{slot[1]}번 코어가 그 케이블에 없습니다.')
+        pa=work_view_field_partner(store,node,a);pb=work_view_field_partner(store,node,b)
+        if pa==[b[0],b[1]]:same+=1;continue
+        if pa:store.disconnect(node,*a)
+        if pb:store.disconnect(node,*b)
+        work_view_raw_link(store,node,a,b)
+        try:name=store._slot_title(*a)
+        except Exception:name=f'{a[1]}번'
+        try:other=store._slot_title(*b)
+        except Exception:other=f'{b[1]}번'
+        items.append(dict(node=node,key=f'ow:{node}:{a[0]}#{a[1]}',cable=a[0],n=a[1],name=f'{name} ↔ {other}',state=OVERWRITE_HOW,
+                          sys={},fld={},core_before=None,core_after=None,link_before=pa,link_after=[b[0],b[1]],partner_before=pb,
+                          marks_before={'l':None,'t':None}))
+    entry=work_view_field_log_add(store,dict(who=who,what='link',how=OVERWRITE_HOW,raw=True,items=items)) if items else None
+    return len(items),same,entry
+
+
+def work_view_overwrite_range(store,node,left,right,start,end):
+    """Same-number pairs left#n <-> right#n for n in start..end (both exist)."""
+    try:start=int(start);end=int(end)
+    except (TypeError,ValueError):raise ValueError('시작·끝 번호를 숫자로 넣으세요.')
+    if start<1 or end<start:raise ValueError('시작·끝 번호를 확인하세요.')
+    if end-start>=2000:raise ValueError('한 번에 2000개까지 할 수 있어요.')
+    return [((left,n),(right,n)) for n in range(start,end+1) if store.core(left,n) and store.core(right,n)]
 
 
 # V238 함체 엑셀표 일괄 입력 (HTML): A 코어ID / B 코어명 / C부터 1행
@@ -1532,6 +1585,8 @@ tbody tr.editing td{background:#e8f0ff}
 .phasebar .chip.on{background:#7c3aed;border-color:#7c3aed;color:#fff}
 .tools{left:50%;transform:translateX(-50%);top:16px;display:flex;gap:4px;align-items:center;padding:5px 6px;border-radius:999px;max-width:calc(100% - 660px);flex-wrap:wrap}
 .tools .hint{font-size:11.5px;color:var(--ink-3);padding:0 8px;white-space:nowrap}
+.tools .coreinfo{flex-basis:100%;font-size:12.5px;padding:2px 10px 3px;display:flex;gap:8px;align-items:center;flex-wrap:wrap}.tools .coreinfo:empty{display:none}.tools .coreinfo b{font-weight:700}.tools .coreinfo .lb{font-size:11px;color:var(--ink-3)}
+.tools .ow-on{background:#b91c1c!important;color:#fff!important;border-color:#b91c1c!important}
 .infoform{margin:8px 12px 0;border:1px solid var(--line);border-radius:10px;background:#fbfcfe;padding:8px 12px}
 .infoform summary{cursor:pointer;font-weight:700;font-size:12.5px;color:var(--ink-2)}
 .fcmp{width:100%;border-collapse:collapse;font-size:12px}
@@ -2164,7 +2219,21 @@ function renderLegend(){
 }
 
 /* side */
+/* V255 코어 줄을 누르면 도구줄 밑에 코어ID·코어명·신호 (사용자 요청). */
+function coreInfo(){
+  const box=$('coreInfo');if(!box)return;
+  const c=sel.kind==='cable'&&C[sel.id];const r=c&&editN?(cores[c.id]||[]).find(x=>x.n===editN):null;
+  if(!r){box.innerHTML='';return}
+  const b=view==='before',d=view==='during';
+  const id=b?r.b:r.a||(d?r.b:''),det=b?r.bd:r.ad||(d?r.bd:''),sig=b?r.sb:d?(r.sa||r.sb):r.sa;
+  const chg=d&&r.b&&r.a&&r.b!==r.a?` <span class="lb">(전 ${esc(r.b)})</span>`:'';
+  box.innerHTML=`<span class="lb">${esc(cableName(c))} ${r.n}번</span><span class="lb">코어ID</span><b>${id?esc(id):'-'}</b>${chg}<span class="lb">코어명</span><span>${det?esc(det):'-'}</span><span class="lb">신호</span>${sigTag(sig)||'<span>-</span>'}`}
+/* V255 현장선번 덮어쓰기 모드: 작업전에서 켜면 연결·범위 직결이 옛 연결을 끊고 새로 이어요. */
+var overwriteOn=false;try{overwriteOn=localStorage.getItem('workview.overwrite')==='1'}catch(e){}
+function toggleOverwrite(){overwriteOn=!overwriteOn;try{localStorage.setItem('workview.overwrite',overwriteOn?'1':'0')}catch(e){}
+  toast(overwriteOn?'현장선번 덮어쓰기를 켰어요. 연결하면 옛 연결은 끊기고 새로 이어져요 (코어ID·내역 그대로).':'현장선번 덮어쓰기를 껐어요.');renderTools();renderSide()}
 function renderSide(){
+  setTimeout(coreInfo,0);
   if(LIVE&&newCable&&!sel.kind)return renderNewCable();
   if(sel.kind==='cable'&&C[sel.id])return renderCable(C[sel.id]);
   if(sel.kind==='node'&&N[sel.id])return renderNode(N[sel.id]);
@@ -2367,7 +2436,7 @@ function renderCable(c){
    <div class="side-f">${view==='during'?'같은 칸의 작업전·작업후 배정이 다르면 <b>코어절체</b>로 표시합니다 (에러 아님).':'충돌은 이 보기 안에서만 검사합니다 · 미완료에 마우스를 올리면 이유가 보입니다'}${LIVE?' · 코어 줄을 누르면 고칠 수 있어요':''}</div>`;
   const oc=$('onlyChg');if(oc)oc.onclick=()=>{onlyChanged=!onlyChanged;renderCable(c)};
   bindInfo('cable',c);bindPaste(c);bindPhaseRow(c);bindRoute(c);
-  if(LIVE){$('side').querySelectorAll('tr[data-row]').forEach(tr=>{tr.style.cursor='pointer';tr.onclick=()=>{editN=+tr.dataset.row;renderCable(c);const f=$('side').querySelector('.editbox input');if(f)f.focus();traceRow(c,editN)}});bindEdit(c);bindRowTrace(c)}
+  if(LIVE){$('side').querySelectorAll('tr[data-row]').forEach(tr=>{tr.style.cursor='pointer';tr.onclick=()=>{editN=+tr.dataset.row;renderCable(c);coreInfo();const f=$('side').querySelector('.editbox input');if(f)f.focus();traceRow(c,editN)}});bindEdit(c);bindRowTrace(c)}
   $('copyOne').onclick=()=>copyRows([c],'이 케이블 표');
   const sg=$('selCoreGo');if(sg)sg.onclick=()=>{const ed=$('side').querySelector('tr.editing');if(ed)ed.scrollIntoView({block:'center'})};
   const so=$('selCoreOff');if(so)so.onclick=()=>{editN=null;clearRowTrace();draw();renderCable(c)};
@@ -2531,6 +2600,8 @@ function renderTools(){
   $('allLock').insertAdjacentHTML('afterend',`<button class="chip btn${gridOn?' on':''}" id="gridBtn" title="놓을 때 20칸 격자에 맞춰요 (G)">격자<kbd>G</kbd></button>${msel.size>1?`<span class="chip on" title="Shift+드래그로 고름 · Esc로 해제">${msel.size}개 선택</span>`:''}`);
   $('gridBtn').onclick=toggleGrid;
   $('allLock').onclick=toggleAllLock;
+  if(view==='before'){$('gridBtn').insertAdjacentHTML('afterend',`<button class="chip btn${overwriteOn?' ow-on':''}" id="owBtn" title="켜면 이미 연결된 코어도 옛 연결을 끊고 새로 이어요. 코어ID·내역은 그대로예요.">${overwriteOn?'✎ 현장선번 덮어쓰기 중 (끄기)':'현장선번 덮어쓰기'}</button>`);$('owBtn').onclick=toggleOverwrite}
+  box.insertAdjacentHTML('beforeend','<div class="coreinfo" id="coreInfo"></div>');coreInfo();
   box.querySelectorAll('button[data-t]').forEach(b=>b.onclick=()=>setTool(b.dataset.t));
 }
 function worldPoint(e){const pt=svg.createSVGPoint();pt.x=e.clientX;pt.y=e.clientY;return pt.matrixTransform(world.getScreenCTM().inverse())}
@@ -2673,6 +2744,7 @@ function spliceForm(n){
   const items=rows.length?rows.map((r,i)=>`<div class="sp-row"><span><b>${esc(nm(r[0]))}</b> ${r[1]}번 <span class="arrow">↔</span> <b>${esc(nm(r[2]))}</b> ${r[3]}번${r[4]?` <span class="cid">· ${esc(r[4])}</span>`:''}</span><button class="mini danger" data-sp="${i}">끊기</button></div>`).join(''):'<div class="ed-note">이 시설 안에 연결된 코어가 없어요.</div>';
   const pick=(k,cur)=>`<select data-k="${k}">${cableOptions(list,cur)}</select>`;
   return `<details class="infoform" id="spliceBox"${spliceOpen?' open':''}><summary>시설 안 접속 (선번 연결) <small>${rows.length}개 · ${targetName()}</small></summary>
+    ${overwriteOn&&view==='before'?'<div class="bd-msg bad" style="margin:4px 0">✎ 현장선번 덮어쓰기 중: 연결하면 그 코어의 옛 연결은 끊고 새로 이어요. 코어ID·내역은 바뀌지 않아요. 「불일치 정리」 탭 변경 기록에서 하나씩 되돌릴 수 있어요 (Ctrl+Z도 돼요).</div>':''}
     <div class="sp-list">${items}</div>
     ${list.length<2?'<div class="ed-note">연결하려면 이 시설에 케이블이 2개 이상 있어야 해요.</div>':`
     <div class="sp-h">코어 하나 연결</div>
@@ -2918,9 +2990,10 @@ function bindSplice(n){
   const msg=box.querySelector('[data-msg="sp"]');
   box.querySelectorAll('[data-sp]').forEach(b=>b.onclick=()=>{const r=rows[+b.dataset.sp];edit('splice_del',{node:n.id,cable:r[0],n:r[1]},`${r[1]}번 연결을 끊었어요`,msg)});
   const add=box.querySelector('[data-act="add"]');
-  if(add)add.onclick=()=>edit('splice_add',{node:n.id,a_cable:val('a_cable'),a_n:val('a_n'),b_cable:val('b_cable'),b_n:val('b_n'),temporary:val('temporary')},'코어를 연결했어요',msg);
+  const ow=overwriteOn&&view==='before';
+  if(add)add.onclick=()=>edit('splice_add',{node:n.id,a_cable:val('a_cable'),a_n:val('a_n'),b_cable:val('b_cable'),b_n:val('b_n'),temporary:val('temporary'),overwrite:ow},ow?'연결을 덮어썼어요 (코어ID·내역 그대로)':'코어를 연결했어요',msg);
   const range=box.querySelector('[data-act="range"]');
-  if(range)range.onclick=()=>edit('splice_range',{node:n.id,left:val('left'),right:val('right'),start:val('start'),end:val('end')},'범위 직결을 했어요',msg);
+  if(range)range.onclick=()=>edit('splice_range',{node:n.id,left:val('left'),right:val('right'),start:val('start'),end:val('end'),overwrite:ow},ow?'범위 연결을 덮어썼어요 (코어ID·내역 그대로)':'범위 직결을 했어요',msg);
 }
 function pasteForm(c){
   if(!LIVE)return'';const sides=editSides(c);if(!sides.length)return'';

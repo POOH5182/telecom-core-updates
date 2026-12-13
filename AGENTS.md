@@ -1,5 +1,14 @@
 # Telecom Core updater project
 
+- V255 / 261213.10v (V254 was never released: its Actions run was cancelled; V255 carries
+  it). User: 「현장선번 덮어쓰기 모드」 (전도면 연결만 다시 덮기, 코어ID·내역 그대로) + 코어 줄
+  누르면 도구줄 밑에 코어ID·코어명·신호. work_view_edit splice_add/splice_range with
+  overwrite=true (view 'before' only) -> work_view_overwrite_links: disconnect old links of
+  both slots, work_view_raw_link (plain INSERT, no ID/temp change), one field log entry
+  how='현장 덮어쓰기' raw=True (items like field 'link' entries: link_before/after,
+  partner_before); work_view_field_undo uses raw links when entry.raw. Page: owBtn in tools
+  (localStorage workview.overwrite, 작업전 only), red note in spliceBox, coreInfo() line
+  (#coreInfo in tools, called from renderSide + row click). check_overwrite_links.py.
 - V254 / 261213.10v (user: 현장선번조사 후 양쪽 코어내역이 달라도 신설코어 연결은 전도면
   접속 그대로, 내역 맞추기는 나중): new_cable_auto.auto_new_runs follows 작업전 splices
   regardless of core ID (slots on 철거·절단 cables with an ID or a splice); a run is ON if any
