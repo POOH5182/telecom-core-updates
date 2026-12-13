@@ -1462,6 +1462,9 @@ svg.map.drag{cursor:grabbing}
 .mini{border:1px solid var(--line);background:#fff;border-radius:7px;padding:3px 9px;font-size:11.5px;color:var(--ink-2);box-shadow:var(--sh-1);transition:border-color .15s,color .15s}
 .mini:hover{border-color:var(--accent);color:var(--accent)}
 .table-wrap{flex:1;overflow:auto;min-height:0;padding:0 8px 8px}
+/* V249 코어 줄을 눌러도 코어 목록이 밀려 사라지지 않게: 오른쪽 칸 전체 스크롤 + 표 최소 높이 + 경로 상자 높이 제한 */
+.side:has(>.cable-h){overflow-y:auto}.side:has(>.cable-h)>.table-wrap{flex:1 0 auto;min-height:min(360px,55vh);max-height:75vh}
+.side:has(>.cable-h) #rowTraceBox{max-height:28vh;overflow:auto}
 table{width:100%;border-collapse:separate;border-spacing:0;font-size:12px}
 thead th{position:sticky;top:0;background:#f4f7fb;letter-spacing:.1px;color:var(--ink-3);font-weight:600;font-size:11px;text-align:left;padding:7px 6px;border-bottom:1px solid var(--line);z-index:1}
 tbody td{padding:6px;border-bottom:1px solid #f0f3f7;vertical-align:top}
@@ -2291,6 +2294,7 @@ function rowsFor(c){
   return rows;
 }
 function renderCable(c){
+  const side0=$('side'),tw0=side0.querySelector('.table-wrap'),mk=side0.querySelector(':scope>.cable-h'),keep=mk&&mk.dataset.cable===c.id&&tw0?{t:tw0.scrollTop,s:side0.scrollTop}:null;
   const all=cores[c.id]||[],rows=rowsFor(c),bad=badSlots();
   const used=all.filter(r=>idOf(r)).length,cnt={};all.forEach(r=>{if(r.s)cnt[r.s]=(cnt[r.s]||0)+1});
   const fiber=n=>{const f=FIBER[(Math.max(1,n)-1)%12];return `<span class="fc"><i style="--c:${f[1]}"></i>${f[0]}</span>`};
@@ -2308,7 +2312,7 @@ function renderCable(c){
       const tag=b?(r.m?`<span class="st" style="--c:${METHOD_C[r.m]}">${esc(r.m)}</span>`:(r.s==='코어절체'?`<span class="st ghost" style="--c:#7c3aed">후: ${esc(r.a||'빈칸')}</span>`:'')):(stateTag(r.s)+(r.s==='코어절체'?`<span class="sub">전: ${esc(r.b)}</span>`:''));
       return `<tr data-row="${r.n}" class="${editN===r.n?'editing':focusRows.has(k)||hitCores.has(k)?'hit':bad.has(k)?'bad':''}"><td class="no">${r.n}</td><td>${fiber(r.n)}</td><td class="cid">${idCell(b?r.b:r.a,b?r.bd:r.ad,b?r.eb:r.ea,b?r.sb:r.sa)}${(r.ph||[]).map(p=>`<span class="ph-tag">${esc(p)}</span>`).join('')}${slotTags(c,r)}</td><td>${tag}</td><td>${b?doneCell(r.db,r.rb):doneCell(r.da,r.ra)}</td></tr>`}).join('');
   }
-  $('side').innerHTML=`<div class="side-h"><div class="crumb">케이블 · ${esc(ends(c))}</div>
+  $('side').innerHTML=`<div class="side-h cable-h" data-cable="${esc(c.id)}"><div class="crumb">케이블 · ${esc(ends(c))}</div>
    <div class="title-row"><h2>${esc(cableName(c))}</h2><span class="pill" style="--c:${ROLE_C[c.role]}">${esc(c.role)}</span>${(c.phases||[]).map(p=>`<span class="pill" style="--c:#7c3aed">${esc(p)}</span>`).join('')}${((D.field||{}).cables||{})[c.id]?`<span class="pill" style="--c:#b91c1c" title="시스템(임시도면)과 비교">${esc(D.field.cables[c.id])}</span>`:''}</div>
    <div class="meta"><div><span>규격</span><b>${esc(c.spec)}</b></div><div><span>LOT</span><b>${esc(c.lot||'-')}</b></div><div><span>사용 코어 (${VIEWS.find(x=>x[0]===view)[1]})</span><b>${used} / ${c.size||all.length}</b></div></div></div>
    <div class="split">${Object.entries(cnt).map(([k,v])=>`<span class="chip"><i style="--c:${STATE_C[k]}"></i>${esc(STATE_T[k]||k)} <b>${v}</b></span>`).join('')}
@@ -2325,7 +2329,10 @@ function renderCable(c){
   bindInfo('cable',c);bindPaste(c);bindPhaseRow(c);bindRoute(c);
   if(LIVE){$('side').querySelectorAll('tr[data-row]').forEach(tr=>{tr.style.cursor='pointer';tr.onclick=()=>{editN=+tr.dataset.row;renderCable(c);const f=$('side').querySelector('.editbox input');if(f)f.focus();traceRow(c,editN)}});bindEdit(c);bindRowTrace(c)}
   $('copyOne').onclick=()=>copyRows([c],'이 케이블 표');
-  const first=$('side').querySelector('tr.hit');if(first)first.scrollIntoView({block:'center'});
+  const side=$('side');
+  if(keep){const tw=side.querySelector('.table-wrap');if(tw)tw.scrollTop=keep.t;side.scrollTop=keep.s;
+    const ed=side.querySelector('tr.editing');if(ed)ed.scrollIntoView({block:'nearest'})}
+  else{const first=side.querySelector('tr.hit');if(first)first.scrollIntoView({block:'center'})}
 }
 /* V225 시스템(임시도면) vs 현장 at a facility's cable ends: equal ends pass,
    different ends stay red/orange until 확인 or 시스템 값으로 */

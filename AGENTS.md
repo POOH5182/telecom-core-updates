@@ -1,5 +1,13 @@
 # Telecom Core updater project
 
+- V249 / 261213.05v (user: 케이블에서 코어 클릭하면 코어 목록이 사라짐): the side panel is a
+  flex column and .table-wrap had flex:1/min-height:0, so the row-click 「코어 경로」 box +
+  edit box squeezed the table to ~0 and renderCable reset its scroll. Now the cable header
+  is `.side-h.cable-h[data-cable]`; CSS `.side:has(>.cable-h)` scrolls the whole panel,
+  table min-height min(360px,55vh) / max 75vh, #rowTraceBox max-height 28vh. renderCable
+  keeps table + panel scrollTop when re-rendering the same cable and scrolls tr.editing
+  into view (nearest). Check: tools/check_core_list_stays.py (playwright).
+
 - V248 / 261213.04v (user: 사 함체 위에 공간이 보이는데 막혀서 안 올라감): node positions
   were clamped to >= 40 (JS endNodeDrag Math.max(40,..), server node_move / nodes_move /
   node_add max(40,..)). Now wvCoord (JS) / workflow.work_view_coord (server) only bound
