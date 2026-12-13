@@ -1467,7 +1467,13 @@ svg.map.drag{cursor:grabbing}
 .dash-h{display:flex;align-items:center;gap:6px;padding:12px 12px 10px 16px;border-bottom:1px solid var(--line-2)}
 .dash-h b{font-size:13.5px}
 .dash-h .tag{margin-left:auto;font-size:11px;font-weight:700;color:#fff;background:var(--vc);border-radius:999px;padding:2px 9px}
-.dash-b{padding:12px 14px 14px}
+.dash-b{padding:12px 14px 14px;max-height:calc(100vh - 330px);overflow:auto}
+.kpi[data-kpi]{cursor:pointer}.kpi[data-kpi]:hover{filter:brightness(.97)}.kpi[data-kpi].on{outline:2px solid var(--c);outline-offset:-2px}
+.kpi-list{margin-top:10px;border:1px solid var(--line-2);border-radius:10px;padding:8px}.kpi-list .kl-h{display:flex;align-items:center;gap:6px;font-size:12.5px}.kpi-list .kl-h .d{color:var(--ink-3);font-size:11.5px}.kpi-list .kl-h button{margin-left:auto}.kpi-list .d{color:var(--ink-3);font-size:11px}
+.wc-box{margin-top:12px;border-top:1px solid var(--line-2);padding-top:8px}.wc-box summary{cursor:pointer;font-size:12.5px}.wc-box summary .d{color:var(--ink-3);font-size:11.5px}
+.wc-list{max-height:30vh;overflow:auto;margin-top:6px;display:flex;flex-direction:column;gap:2px}
+.wc-it{display:flex;align-items:center;gap:6px;padding:4px 6px;border:0;background:transparent;border-radius:6px;cursor:pointer;text-align:left;font:inherit;font-size:12px}.wc-it:hover{background:var(--line-2)}
+.wc-it .t{font-weight:700;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;max-width:110px}.wc-it .d{color:var(--ink-3);font-size:11px;white-space:nowrap}.wc-it .st{margin-left:auto}.wc-it .st+.d{margin-left:0}
 .rate{display:flex;align-items:baseline;gap:6px;flex-wrap:wrap}
 .rate .big{font-size:30px;font-weight:800;letter-spacing:-1.2px;color:var(--navy)}
 .rate .of{color:var(--ink-3);font-size:12px}
@@ -2176,26 +2182,29 @@ function renderDash(){
   const iss=issueList(view).length;
   if(view==='before'){
     body=`<div class="rate"><span class="big">${(ro['철거']||0)+(ro['절단']||0)}</span><span class="of">철거·절단 케이블 · 기설 ${ro['기설']||0}개</span></div>
-     <div class="kpis" style="margin-top:12px"><div class="kpi" style="--c:#d32f2f"><span>절단절체</span><b>${k.cut||0}<small>코어</small></b></div>
-     <div class="kpi" style="--c:#2f5fc4"><span>코어절체</span><b>${k.transfer||0}<small>코어</small></b></div>
-     <div class="kpi" style="--c:#424242"><span>철거 칸</span><b>${st['철거']||0}<small>칸</small></b></div>
-     <div class="kpi" style="--c:#d32f2f"><span>절단 칸</span><b>${st['절단']||0}<small>칸</small></b></div></div>`;
+     <div class="kpis" style="margin-top:12px"><div class="kpi" data-kpi="m:절단절체" style="--c:#d32f2f"><span>절단절체</span><b>${k.cut||0}<small>코어</small></b></div>
+     <div class="kpi" data-kpi="m:코어절체" style="--c:#2f5fc4"><span>코어절체</span><b>${k.transfer||0}<small>코어</small></b></div>
+     <div class="kpi" data-kpi="s:철거" style="--c:#424242"><span>철거 칸</span><b>${st['철거']||0}<small>칸</small></b></div>
+     <div class="kpi" data-kpi="s:절단" style="--c:#d32f2f"><span>절단 칸</span><b>${st['절단']||0}<small>칸</small></b></div></div>`;
   }else if(view==='during'){
     const chg=(st['코어절체']||0)+(st['해제']||0)+(st['신규배정']||0);
     body=`<div class="rate"><span class="big">${chg}</span><span class="of">기설에서 번호가 바뀌는 칸 · 유지 ${st['유지']||0}칸</span></div>
-     <div class="kpis" style="margin-top:12px"><div class="kpi" style="--c:#7c3aed"><span>코어절체 (전→후 다름)</span><b>${st['코어절체']||0}<small>칸</small></b></div>
-     <div class="kpi" style="--c:#0d9488"><span>새로 배정 / 해제</span><b>${st['신규배정']||0}<small>/ ${st['해제']||0}</small></b></div>
-     <div class="kpi" style="--c:#d32f2f"><span>철거·절단 칸</span><b>${(st['철거']||0)+(st['절단']||0)}<small>칸</small></b></div>
-     <div class="kpi" style="--c:#f59e0b"><span>신설 배정</span><b>${st['신설']||0}<small>칸</small></b></div></div>`;
+     <div class="kpis" style="margin-top:12px"><div class="kpi" data-kpi="s:코어절체" style="--c:#7c3aed"><span>코어절체 (전→후 다름)</span><b>${st['코어절체']||0}<small>칸</small></b></div>
+     <div class="kpi" data-kpi="s:신규배정,해제" style="--c:#0d9488"><span>새로 배정 / 해제</span><b>${st['신규배정']||0}<small>/ ${st['해제']||0}</small></b></div>
+     <div class="kpi" data-kpi="s:철거,절단" style="--c:#d32f2f"><span>철거·절단 칸</span><b>${(st['철거']||0)+(st['절단']||0)}<small>칸</small></b></div>
+     <div class="kpi" data-kpi="s:신설" style="--c:#f59e0b"><span>신설 배정</span><b>${st['신설']||0}<small>칸</small></b></div></div>`;
   }else{
     const t=k.after_total||0,d=k.after_done||0;
     body=`<div class="rate"><span class="big">${pct(d,t)}</span><span class="of">작업후 연결 완료 · ${t}개 중 ${d}개</span></div>
      <div class="bar"><i style="width:${t?100*d/t:0}%;background:var(--ok)"></i><i style="width:${t?100*(t-d)/t:0}%;background:var(--need)"></i></div>
-     <div class="kpis"><div class="kpi" style="--c:var(--need)"><span>미완료</span><b>${t-d}<small>코어</small></b></div>
-     <div class="kpi" style="--c:#b71c1c"><span>끊긴 코어</span><b>${k.broken||0}<small>코어</small></b></div>
-     <div class="kpi" style="--c:#f59e0b"><span>신설 케이블</span><b>${ro['신설']||0}<small>개</small></b></div>
-     <div class="kpi" style="--c:#1565c0"><span>기설 유지</span><b>${ro['기설']||0}<small>개</small></b></div></div>`;
+     <div class="kpis"><div class="kpi" data-kpi="undone" style="--c:var(--need)"><span>미완료</span><b>${t-d}<small>코어</small></b></div>
+     <div class="kpi" data-kpi="broken" style="--c:#b71c1c"><span>끊긴 코어</span><b>${k.broken||0}<small>코어</small></b></div>
+     <div class="kpi" data-kpi="r:신설" style="--c:#f59e0b"><span>신설 케이블</span><b>${ro['신설']||0}<small>개</small></b></div>
+     <div class="kpi" data-kpi="r:기설" style="--c:#1565c0"><span>기설 유지</span><b>${ro['기설']||0}<small>개</small></b></div></div>`;
   }
+  if(kpiSel&&!body.includes('data-kpi="'+kpiSel+'"'))kpiSel=null;
+  body+=kpiListBox();
+  body+=workCoresBox();
   const extra=view==='after'?(k.broken||0):0;
   foot=(iss||extra)?`<div class="dash-f badf">확인 필요 ${iss+extra}건<button id="showIss">목록 보기</button></div>`:`<div class="dash-f good">이 보기 안에서 겹치는 코어 없음</div>`;
   const fc=Object.keys((D.field||{}).cables||{}).length+((D.field||{}).missing||[]).length;
@@ -2203,7 +2212,58 @@ function renderDash(){
   $('dash').innerHTML=`<div class="dash-h"><b>${VIEWS.find(x=>x[0]===view)[1]} 현황</b><span class="tag">${D.has_after?'후도면 기준':'후도면 없음'}</span></div><div class="dash-b">${body}</div>${foot}`;
   const sb=$('showIss');if(sb)sb.onclick=()=>select(null,null);
   const sf=$('showField');if(sf)sf.onclick=openFix;
+  $('dash').querySelectorAll('[data-kpi]').forEach(t=>{t.classList.toggle('on',kpiSel===t.dataset.kpi);t.onclick=()=>{kpiSel=kpiSel===t.dataset.kpi?null:t.dataset.kpi;renderDash()}});
+  $('dash').querySelectorAll('[data-kl]').forEach(b=>b.onclick=()=>{const it=kpiItems[+b.dataset.kl];const c=it&&C[it.cable];if(!c)return;
+    if(!shown(c))setView(c.role==='신설'?'after':'before');select('cable',c.id,it.n?[c.id+'#'+it.n]:[]);if(it.n){editN=it.n;renderSide();coreInfo()}if(c.mid)focusOn(c.mid[0],c.mid[1])});
+  const kc=$('kpiClose');if(kc)kc.onclick=()=>{kpiSel=null;renderDash()};
+  const wb=$('wcBox');if(wb){wb.addEventListener('toggle',()=>{wcOpen=wb.open});
+    wb.querySelectorAll('[data-wc]').forEach(b=>b.onclick=()=>{const it=wcList[+b.dataset.wc];if(!it)return;const at=view!=='before'&&it.after?it.after:it.from;const c=C[at.cable];if(!c)return;
+      if(!shown(c))setView(c.role==='신설'?'after':'before');select('cable',c.id,[c.id+'#'+at.n]);editN=at.n;renderSide();coreInfo();if(c.mid)focusOn(c.mid[0],c.mid[1])})}
 }
+/* V257 현황 숫자 칸을 누르면 그 코어 목록이 밑에 나와요 (사용자 요청). */
+var kpiSel=null,kpiItems=[];
+function kpiCollect(key){
+  const out=[];const vis=c=>shown(c);
+  if(key.startsWith('m:')){const m=key.slice(2),seen=new Set();
+    (D.work||[]).filter(r=>r.method===m).forEach(r=>{const id=(r.id||'').trim(),k=id.toLowerCase();if(!id||seen.has(k))return;seen.add(k);let at=null;
+      cables.some(c=>(cores[c.id]||[]).some(x=>{if((x.b||'').trim().toLowerCase()===k&&(c.role==='철거'||c.role==='절단')){at={cable:c.id,n:x.n};return true}return false}));
+      if(!at)cables.some(c=>(cores[c.id]||[]).some(x=>{if(((x.b||x.a)||'').trim().toLowerCase()===k){at={cable:c.id,n:x.n};return true}return false}));
+      out.push({id,cable:at&&at.cable,n:at&&at.n,text:r.result||r.route||''})})}
+  else if(key.startsWith('s:')){const want=new Set(key.slice(2).split(','));
+    cables.forEach(c=>{if(!vis(c))return;(cores[c.id]||[]).forEach(x=>{if(want.has(x.s))out.push({id:x.b&&x.a&&x.b!==x.a?x.b+' → '+x.a:(x.b||x.a||'(빈칸)'),cable:c.id,n:x.n,text:STATE_T[x.s]||x.s})})})}
+  else if(key==='undone'){cables.forEach(c=>{if(c.role!=='기설'&&c.role!=='신설')return;(cores[c.id]||[]).forEach(x=>{if(x.a&&x.da===false)out.push({id:x.a,cable:c.id,n:x.n,text:x.ra||'미완료'})})})}
+  else if(key==='broken'){(issues.broken||[]).forEach(i=>out.push({id:i.id,cable:i.cable,n:(i.n||[])[0],text:i.text||'끊김'}))}
+  else if(key.startsWith('r:')){const r=key.slice(2);cables.forEach(c=>{if(c.role===r&&vis(c))out.push({id:cableName(c),cable:c.id,n:null,text:ends(c)})})}
+  return out}
+function kpiListBox(){
+  if(!kpiSel)return '';kpiItems=kpiCollect(kpiSel);
+  const name=(document.querySelector(`[data-kpi="${kpiSel}"] span`)||{}).textContent||'';
+  const label={'m:절단절체':'절단절체','m:코어절체':'코어절체','s:철거':'철거 칸','s:절단':'절단 칸','s:코어절체':'코어절체 (전→후 다름)','s:신규배정,해제':'새로 배정 / 해제','s:철거,절단':'철거·절단 칸','s:신설':'신설 배정','undone':'미완료','broken':'끊긴 코어','r:신설':'신설 케이블','r:기설':'기설 유지'}[kpiSel]||name;
+  const max=500,list=kpiItems.slice(0,max);
+  return `<div class="kpi-list"><div class="kl-h"><b>${esc(label)}</b> <span class="d">${kpiItems.length}개</span><button class="mini" id="kpiClose">닫기 ✕</button></div>
+    ${list.length?`<div class="wc-list">${list.map((it,i)=>{const cb=C[it.cable]||{};return `<button class="wc-it" data-kl="${i}" title="${esc(it.text||'')}"><span class="t">${esc(it.id)}</span><span class="d">${it.cable?esc(cableName(cb))+(it.n?' '+it.n+'번':''):'도면에 없음'}</span>${it.text?`<span class="d" style="margin-left:auto">${esc(String(it.text).slice(0,24))}</span>`:''}</button>`}).join('')}</div>${kpiItems.length>max?`<div class="d">처음 ${max}개만 보여요</div>`:''}`:'<div class="d" style="padding:6px 2px">해당 코어가 없어요.</div>'}</div>`}
+/* V257 작업코어 목록 (사용자 요청): 철거·절단 케이블의 코어 전부 (작업전 기준).
+   작업전 = 신호 있든 없든 전부, 작업중·작업후 = 신호 있는 코어는 후 경로에 들어갔는지,
+   신호 없는 코어는 「신호없음」. */
+var wcOpen=true,wcList=[];
+function workCoresBox(){
+  const by={};
+  cables.forEach(c=>{if(c.role!=='철거'&&c.role!=='절단')return;(cores[c.id]||[]).forEach(r=>{const id=(r.b||'').trim();if(!id)return;const k=id.toLowerCase();
+    const x=by[k]||(by[k]={id,from:{cable:c.id,n:r.n},on:false,det:r.bd||''});if(r.sb==='on')x.on=true;if(!x.det&&r.bd)x.det=r.bd})});
+  const placed={};
+  cables.forEach(c=>{if(c.role!=='기설'&&c.role!=='신설')return;(cores[c.id]||[]).forEach(r=>{const id=(r.a||'').trim().toLowerCase();if(id&&!placed[id])placed[id]={cable:c.id,n:r.n,role:c.role}})});
+  wcList=Object.keys(by).map(k=>Object.assign(by[k],{after:placed[k]||null})).sort((a,b)=>(b.on-a.on)||a.id.localeCompare(b.id,'ko',{numeric:true}));
+  if(!wcList.length)return '';
+  const on=wcList.filter(x=>x.on).length,off=wcList.length-on,b=view==='before';
+  const inn=wcList.filter(x=>x.on&&x.after).length;
+  const tag=(t,c)=>`<span class="st" style="--c:${c}">${t}</span>`;
+  const row=(x,i)=>{const cb=C[x.from.cable]||{};let st;
+    if(!x.on)st=tag('신호없음','#64748b');
+    else if(b)st=tag('신호 ON','#d00000');
+    else st=x.after?tag('들어감','#15803d')+`<span class="d">${esc(cableName(C[x.after.cable]||{}))} ${x.after.n}번</span>`:tag('아직','#c2410c');
+    return `<button class="wc-it" data-wc="${i}" title="${esc(x.det)}"><span class="t">${esc(x.id)}</span><span class="d">${esc(cableName(cb))} ${x.from.n}번</span>${st}</button>`};
+  return `<details class="wc-box" id="wcBox"${wcOpen?' open':''}><summary>작업코어 <b>${wcList.length}</b> <span class="d">신호 ON ${on} · 신호없음 ${off}${b?'':` · 후에 들어감 ${inn}/${on}`}</span></summary>
+    <div class="wc-list">${wcList.map(row).join('')}</div></details>`}
 
 /* legend */
 function renderLegend(){
@@ -2599,7 +2659,7 @@ function renderTools(){
   const hint=tool==='cable'&&cableStart?`${esc((N[cableStart]||{}).name||'')} 다음 시설을 누르세요`:esc(TOOLS.find(t=>t[0]===tool)[2]);
   const locked=!!(D.locks||{})[target()];
   box.innerHTML=TOOLS.map(t=>`<button class="chip btn${t[0]===tool?' on':''}" data-t="${t[0]}" title="${esc(t[2])} (${t[3]})">${t[1]}<kbd>${t[3]}</kbd></button>`).join('')+`<button class="chip btn${locked?' lock-on':''}" id="allLock" title="${targetName()}의 함체 전체 잠금">${locked?'🔒 전체 잠김':'🔓 전체 잠금'}</button><span class="hint">${hint} · ${tool==='select'&&view==='during'?'작업중 배치로 저장 (도면 파일 위치는 그대로)':targetName()+'에 저장'}</span>`;
-  $('allLock').insertAdjacentHTML('afterend',`<button class="chip btn${gridOn?' on':''}" id="gridBtn" title="놓을 때 20칸 격자에 맞춰요 (G)">격자<kbd>G</kbd></button>${msel.size>1?`<span class="chip on" title="Shift+드래그로 고름 · Esc로 해제">${msel.size}개 선택</span>`:''}`);
+  $('allLock').insertAdjacentHTML('afterend',`<button class="chip btn${gridOn?' on':''}" id="gridBtn" title="함체를 40칸 격자에 맞춰 움직여요 (G로 켜기/끄기)">격자<kbd>G</kbd></button>${msel.size>1?`<span class="chip on" title="Shift+드래그로 고름 · Esc로 해제">${msel.size}개 선택</span>`:''}`);
   $('gridBtn').onclick=toggleGrid;
   $('allLock').onclick=toggleAllLock;
   if(view==='before'){$('gridBtn').insertAdjacentHTML('afterend',`<button class="chip btn${overwriteOn?' ow-on':''}" id="owBtn" title="켜면 이미 연결된 코어도 옛 연결을 끊고 새로 이어요. 코어ID·내역은 그대로예요.">${overwriteOn?'✎ 현장선번 덮어쓰기 중 (끄기)':'현장선번 덮어쓰기'}</button>`);$('owBtn').onclick=toggleOverwrite}
@@ -2646,11 +2706,12 @@ function moveLocal(id,x,y,v){
   cables.forEach(c=>{if(c.a!==id&&c.b!==id)return;c.geo=c.geo||{};['before','during','after'].forEach(k=>{const g=geoFor(c,k);if(g)c.geo[k]=g})});
 }
 /* V219 격자 맞추기 (G): facilities snap to a 20 grid when dropped */
-const GRID=20;let gridOn=(()=>{try{return localStorage.getItem('workview.grid')==='1'}catch(e){return false}})();
+/* V257 (사용자 요청 「칸에 맞춰 딱딱」): 격자 40칸, 처음부터 켜짐 (G로 끌 수 있음). */
+const GRID=40;let gridOn=(()=>{try{return localStorage.getItem('workview.grid40')!=='0'}catch(e){return true}})();
 function snapV(v){return gridOn?Math.round(v/GRID)*GRID:v}
 /* V248: no hidden wall at the top/left (was 40): 함체 can go anywhere the screen shows */
 const WV_COORD=100000;function wvCoord(v){return Math.round(Math.max(-WV_COORD,Math.min(WV_COORD,+v||0)))}
-function toggleGrid(){gridOn=!gridOn;try{localStorage.setItem('workview.grid',gridOn?'1':'0')}catch(e){}renderTools();draw();toast(gridOn?'격자 맞추기 켬 · 놓을 때 20칸 격자에 맞춰요':'격자 맞추기 끔')}
+function toggleGrid(){gridOn=!gridOn;try{localStorage.setItem('workview.grid40',gridOn?'1':'0')}catch(e){}renderTools();draw();toast(gridOn?'격자 맞추기 켬 · 함체가 40칸 격자에 딱딱 맞춰 움직여요':'격자 맞추기 끔 · 자유롭게 움직여요')}
 let moveChain=Promise.resolve(),movesPending=0;
 function sendMove(body,label){
   movesPending++;
@@ -2672,7 +2733,7 @@ async function endNodeDrag(e){
 async function addNodeAt(e){
   const p=worldPoint(e),label={hamche:'함체',rn:'RN',sub:'가입자'}[tool];
   const name=(window.prompt(`새 ${label} 이름 (${targetName()}에 만들어요)`,'')||'').trim();if(!name)return;
-  const res=await edit('node_add',{name,type:tool,x:p.x,y:p.y},`${label} 「${name}」을 만들었어요`);
+  const res=await edit('node_add',{name,type:tool,x:wvCoord(snapV(p.x)),y:wvCoord(snapV(p.y))},`${label} 「${name}」을 만들었어요`);
   if(res&&res.ok){tool='select';svg.style.cursor='';renderTools();select('node',res.result)}
 }
 function pickCableEnd(n){

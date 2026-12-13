@@ -1,5 +1,12 @@
 # Telecom Core updater project
 
+- V257 / 261213.12v (user: 함체가 칸에 맞춰 딱딱 움직이게; 현황 카드에 작업코어 전부, 후에는
+  신호 있는 코어만 들어가면 됨, 신호없는 코어는 「신호없음」). GRID 40, gridOn default true
+  (localStorage workview.grid40 '0' = off); node_add x/y snapped. renderDash appends
+  workCoresBox(): distinct 작업전 IDs (r.b) on 철거·절단 cables, on = any r.sb==='on';
+  after = first r.a match on 기설/신설 cables; details#wcBox (wcOpen), rows data-wc jump to
+  the core row. KPI tiles carry data-kpi (m:method from D.work, s:states, undone, broken,
+  r:role) -> kpiSel + kpiListBox() under the tiles (data-kl jump). check_work_cores.py.
 - V256 / 261213.11v (user: 시설정보/케이블정보 고치기를 패널 오른쪽 위 버튼으로). infoBtn(kind)
   in the side-h title-row (margin-left:auto), toggles var infoOpen + renderSide; infoForm returns
   '' unless infoOpen, else div#infoBox.infoform.if-open with 닫기 (data-infoclose); bindInfo
