@@ -128,6 +128,34 @@ class AutoTests(unittest.TestCase):
         self.assertEqual(rep['placed'],0)
         print('PASS cores waiting for a new cable are listed')
 
+    def test_mixed_ids_follow_splices(self):
+        b=self.before
+        for cable,cid,s in ((self.k1,'SYS5','on'),(self.x,'CUT5','off'),(self.k2,'FLD5','on')):
+            put(b,cable,5,cid);sig(b,cable,5,s)
+        join(b,self.nm,(self.k1,5),(self.x,5));join(b,self.nb,(self.x,5),(self.k2,5))
+        put(b,self.x,6,'');put(b,self.k1,6,'SYS6');sig(b,self.k1,6,'on');join(b,self.nm,(self.k1,6),(self.x,6))
+        b.backup_to(self.folder/'after.sqlite3')
+        a=code['Store'](self.folder/'after.sqlite3');a.conn.execute("INSERT OR REPLACE INTO meta VALUES('active_scenario','after')");a.conn.commit();a.close()
+        new,r=self.new_cable()
+        got=self.ids(new)
+        self.assertEqual(got[5],'SYS5','mixed 내역: placed by the 작업전 splice path')
+        self.assertEqual(got[6],'SYS6','blank cut core joined to an ON core: placed too')
+        self.assertTrue(self.spliced(self.nm,(self.k1,5),(new,5)));self.assertTrue(self.spliced(self.nb,(new,5),(self.k2,5)))
+        self.assertEqual(self.ids(self.k2)[5],'FLD5','each end keeps its own 내역')
+        self.assertEqual(self.ids(self.k1)[5],'SYS5')
+        self.assertEqual(self.ids(self.x)[5],'','moved off the cut cable')
+        rep=r['scene']['auto'];mixed={m['id']:m for m in rep['mixed']}
+        self.assertIn('CUT5',mixed);self.assertEqual(mixed['CUT5']['ids'],['CUT5','SYS5','FLD5'])
+        self.assertNotIn('ON1',mixed)
+        self.assertFalse([p for p in rep['problems'] if p['id'] in ('SYS5','CUT5','FLD5','SYS6')],rep['problems'])
+        a=self.after()
+        try:mm=wf.work_view_linked_mismatch(a)
+        finally:a.close()
+        self.assertIn(f'{new}#5',mm,'path marked 연결됨·내역 다름 for later 경로 내역 맞추기')
+        page=self.app.work_view_text(live='T');self.assertIn('내역 달라도 전도면 연결대로 이은 코어',page)
+        r=self.e(op='auto_new',view='during',what='run');self.assertEqual(self.ids(new)[5],'SYS5','stable on re-run')
+        print('PASS mismatched 내역: placed along the before splices, ends keep their own 내역, marked')
+
     def test_browser_tab(self):
         node=shutil.which('node')
         if not node or subprocess.run([node,'-e',"require('playwright')"],capture_output=True).returncode:

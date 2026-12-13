@@ -1,5 +1,14 @@
 # Telecom Core updater project
 
+- V254 / 261213.10v (user: 현장선번조사 후 양쪽 코어내역이 달라도 신설코어 연결은 전도면
+  접속 그대로, 내역 맞추기는 나중): new_cable_auto.auto_new_runs follows 작업전 splices
+  regardless of core ID (slots on 철거·절단 cables with an ID or a splice); a run is ON if any
+  member/outer end slot is ON or its ID is ON anywhere. run: id = first cut-cable ID (else
+  outer), idkeys = cut-cable IDs (manual/skip test any), ids = all IDs on the path, mixed.
+  Ends sorted with the cable's n1 end first. Plan: an outer end in 후도면 is OK if its ID is
+  its own 작업전 ID or a run ID (not only the run ID). Values written = end1 outer row (as
+  before); ends keep own 내역 -> work_view_linked_mismatch tags 「연결됨·내역 다름」.
+  report['mixed'] -> 자동 배치 tab section (data-aum). Keep manual-wins. check_new_cable_auto.
 - V253 / 261213.09v (user: 작업중 철거케이블 X 표시 안 보임 = 하나뿐인 X가 케이블 정보(이름표)에
   가려짐; 작업중 신설 케이블이 실선 -> 점선으로). work_views draw(): removalMarks(c,rr,line)
   measures the drawn path (getTotalLength/getPointAtLength), keeps the 150-spaced marks that

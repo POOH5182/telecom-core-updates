@@ -21,6 +21,11 @@ What the user did by hand is never overwritten:
 - when the user clears or changes a number this tool placed, the tool forgets
   that core and does not place it again (「다시 자동으로」 undoes that)
 
+V254: a run follows the 작업전 splices (real connection), not the core ID.
+After 현장선번조사 the 코어ID·내역 at the two ends (or on the cut cable) may
+differ; the core is still placed end to end, each end keeps its own 내역 and
+the path shows 「연결됨·내역 다름」 until 「경로 내역 맞추기」.
+
 Everything is written to 작업후 (후도면) inside the edit's own undo step.
 Records live in the 후도면 workflow_state under 'auto_new_cable'.
 """
@@ -107,48 +112,73 @@ def _auto_ends(cables,slot):
     return (str(c['n1id']),str(c['n2id'])) if c else ()
 
 
+def _auto_on(row):
+    return str((row or {}).get('signal') or '').strip().lower()=='on'
+
+
 def auto_new_runs(B,A,roles):
-    """Runs of ON cores on 철거·절단 cables in the 작업전 도면 (with problems)."""
+    """Runs of ON cores on 철거·절단 cables in the 작업전 도면 (with problems).
+
+    V254: a run follows the 작업전 splices (the real connection), not the
+    core ID. After 현장선번조사 the 코어ID·내역 along one connected path may
+    differ (the two ends, or the cut cable itself); the run still goes from
+    end to end and is marked mixed=True. Each end keeps its own 내역."""
     on=set()
     for row in B['slots'].values():
         key=_auto_key(row.get('core_id'))
-        if key and str(row.get('signal') or '').strip().lower()=='on':on.add(key)
+        if key and _auto_on(row):on.add(key)
     removed={}
     for slot,row in B['slots'].items():
         if slot[0].startswith('PORT:') or roles.get(slot[0]) not in WORK_VIEW_REMOVED:continue
         key=_auto_key(row.get('core_id'))
-        if key in on:removed[slot]=key
+        if key or any((nid,slot) in B['links'] for nid in _auto_ends(B['cables'],slot)):removed[slot]=key
     seen=set();runs=[];problems=[]
     for start in sorted(removed,key=lambda s:(B['cables'].get(s[0],{}).get('rn',0),s[1])):
         if start in seen:continue
-        key=removed[start];stack=[start];members=[]
+        stack=[start];members=[]
         while stack:
             s=stack.pop()
             if s in seen:continue
             seen.add(s);members.append(s)
             for nid in _auto_ends(B['cables'],s):
                 p=B['links'].get((nid,s))
-                if p in removed and removed[p]==key and p not in seen:stack.append(p)
+                if p in removed and p not in seen:stack.append(p)
+        members.sort(key=lambda s:(B['cables'].get(s[0],{}).get('rn',0),s[1]))
         ends=[]
         for s in members:
             c=B['cables'][s[0]]
             if str(c['n1id'])==str(c['n2id']):continue
             for nid in _auto_ends(B['cables'],s):
                 p=B['links'].get((nid,s))
-                if p in removed and removed[p]==key:continue
+                if p in removed:continue
                 ends.append((nid,s,p))
-        row=B['slots'][start];name=str(row.get('core_id') or '').strip()
-        base=dict(id=name,idkey=key,cable=start[0],n=start[1])
+        outer=[B['slots'].get(e[2]) or {} for e in ends if e[2] is not None]
+        own=[removed[s] for s in members if removed[s]]
+        far=[_auto_key(r.get('core_id')) for r in outer if _auto_key(r.get('core_id'))]
+        if not (any(k in on for k in own) or any(_auto_on(B['slots'].get(s)) for s in members)
+                or any(k in on for k in far) or any(_auto_on(r) for r in outer)):continue
+        first=next((s for s in members if removed[s]),start)
+        row=B['slots'][first];name=str(row.get('core_id') or '').strip()
+        if not name:name=next((str(r.get('core_id') or '').strip() for r in outer if str(r.get('core_id') or '').strip()),'')
+        key=_auto_key(name)
+        idkeys=sorted(set(own)) or ([key] if key else [])
+        ids=[]
+        for s in members+[e[2] for e in ends if e[2] is not None]:
+            v=str((B['slots'].get(s) or {}).get('core_id') or '').strip()
+            if v and v not in ids:ids.append(v)
+        mixed=len({_auto_key(v) for v in ids})>1
+        base=dict(id=name,idkey=key,cable=first[0],n=first[1])
+        if not key:continue
         if len(ends)!=2:
             problems.append(dict(base,kind='확인',text='철거·절단 구간이 갈라지거나 고리라서 자동 배치하지 않았어요'));continue
-        ends.sort(key=lambda e:(B['cables'].get(e[1][0],{}).get('rn',0),e[1][1],e[0]))
+        ends.sort(key=lambda e:(B['cables'].get(e[1][0],{}).get('rn',0),e[1][1],0 if str(B['cables'].get(e[1][0],{}).get('n1id'))==e[0] else 1,e[0]))
         e1,e2=ends
         if e1[0]==e2[0]:
             problems.append(dict(base,kind='확인',text='철거 구간이 같은 함체로 돌아와서 자동 배치하지 않았어요'));continue
         if any(e[2] is not None and roles.get(e[2][0]) in WORK_VIEW_REMOVED for e in ends):
-            problems.append(dict(base,kind='확인',text='이어지는 코어도 철거·절단 케이블에 있어요 (코어ID가 달라요)'));continue
+            problems.append(dict(base,kind='확인',text='이어지는 코어도 철거·절단 케이블에 있어요'));continue
         rk='|'.join([key]+[f"{e[0]}>{_auto_slot_text(e[2]) if e[2] else '-'}" for e in ends])
-        runs.append(dict(base,key=rk,ends=ends,members=sorted(members),row=row))
+        runs.append(dict(base,key=rk,ends=ends,members=members,row=row,idkeys=idkeys,ids=ids,mixed=mixed))
     return runs,problems
 
 
@@ -193,7 +223,7 @@ def auto_new_plan(before,after):
     skip|=plan_skip
     runs,problems=auto_new_runs(B,A,roles)
     wanted={r['key']:r for r in runs}
-    report=dict(on=not st['off'],placed=0,manual=0,skipped=0,problems=problems,waiting=0,new_cables=len(new),skip=sorted(skip))
+    report=dict(on=not st['off'],placed=0,manual=0,skipped=0,problems=problems,waiting=0,new_cables=len(new),skip=sorted(skip),mixed=[])
     plan=dict(remove=[],forget=[],place=[],keep=[],state=st,changed=False,skip_add=sorted(plan_skip))
     for k,r in records.items():
         if status[k]=='gone':plan['remove'].append(k)
@@ -241,9 +271,12 @@ def auto_new_plan(before,after):
     record_slots=set(freed)
     for run in runs:
         base=dict(id=run['id'],cable=run['cable'],n=run['n'])
-        if run['key'] in plan['keep']:report['placed']+=1;continue
-        if run['idkey'] in skip:report['skipped']+=1;continue
-        if run['idkey'] in manual:report['manual']+=1;continue
+        if run['key'] in plan['keep']:
+            report['placed']+=1
+            if run.get('mixed'):report['mixed'].append(dict(base,ids=run['ids']))
+            continue
+        if any(k in skip for k in run['idkeys']):report['skipped']+=1;continue
+        if any(k in manual for k in run['idkeys']):report['manual']+=1;continue
         bad=None;ends=run['ends']
         for nid,s,p in ends:
             if nid not in A['nodes'] or _auto_node_removed(B,A,nid):
@@ -251,7 +284,10 @@ def auto_new_plan(before,after):
             if p is not None:
                 row=A['slots'].get(p)
                 if row is None:bad=f'{_auto_node_name(B,A,nid)}에서 이어지는 {_auto_cable_name(B,A,p[0])} {p[1]}번이 작업후에 없어요';break
-                if _auto_key(row.get('core_id'))!=run['idkey']:
+                # V254: the end keeps its own 내역 (it may differ from the cut
+                # cable after 현장선번조사); only a core put there later is foreign.
+                was=_auto_key((B['slots'].get(p) or {}).get('core_id'))
+                if _auto_key(row.get('core_id')) not in {was,*run['idkeys']}:
                     bad=f"{_auto_node_name(B,A,nid)}의 {_auto_cable_name(B,A,p[0])} {p[1]}번이 작업후에서 다른 코어({row.get('core_id') or '빈칸'})라서 건너뛰었어요";break
                 partner=A['links'].get((nid,p))
                 if partner is not None and partner!=s and partner not in record_slots:
@@ -275,6 +311,7 @@ def auto_new_plan(before,after):
             path.append((cid,n));busy.add((cid,n));want=n
         plan['place'].append(dict(run=run,steps=steps,path=path))
         report['placed']+=1
+        if run.get('mixed'):report['mixed'].append(dict(base,ids=run['ids']))
     plan['changed']=bool(plan['remove'] or plan['forget'] or plan['place'])
     slots={}
     for k in plan['keep']:
@@ -401,10 +438,10 @@ def auto_new_setting(store,what):
 
 def auto_new_report(before,after):
     """For the page: on/off, placed slots (「자동」 tags), problems."""
-    if after is None:return dict(on=True,placed=0,manual=0,skipped=0,problems=[],waiting=0,new_cables=0,skip=[],slots={},pending=0,no_after=True)
+    if after is None:return dict(on=True,placed=0,manual=0,skipped=0,problems=[],waiting=0,new_cables=0,skip=[],slots={},pending=0,mixed=[],no_after=True)
     try:_,report=auto_new_plan(before,after)
-    except Exception as error:return dict(on=True,placed=0,manual=0,skipped=0,problems=[],waiting=0,new_cables=0,skip=[],slots={},pending=0,error=str(error)[:200])
-    report['problems']=report['problems'][:500]
+    except Exception as error:return dict(on=True,placed=0,manual=0,skipped=0,problems=[],waiting=0,new_cables=0,skip=[],slots={},pending=0,mixed=[],error=str(error)[:200])
+    report['problems']=report['problems'][:500];report['mixed']=report.get('mixed',[])[:500]
     return report
 
 

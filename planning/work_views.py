@@ -2793,7 +2793,7 @@ const BD_ACT={'새로':['새 케이블','#00a843'],'이음':['이어짐','#1565c
    코어 중 철거·절단 케이블에 있는 코어를 새 케이블 빈 번호에 넣고 양끝을 이어요. */
 const AUTO_K={'부족':['코어 모자람','#c62828'],'확인':['확인 필요','#b45309'],'대기':['신설 케이블 기다림','#64748b']};
 function autoPanel(){
-  const a=D.auto||{},probs=a.problems||[],main=probs.filter(p=>p.kind!=='대기'),wait=probs.filter(p=>p.kind==='대기');
+  const a=D.auto||{},mixed=a.mixed||[],probs=a.problems||[],main=probs.filter(p=>p.kind!=='대기'),wait=probs.filter(p=>p.kind==='대기');
   const item=(p,k)=>{const cb=C[p.cable]||{},t=AUTO_K[p.kind]||['확인','#b45309'];return `<button data-au="${k}"><i style="--c:${t[1]}"></i><span><span class="t">${esc(p.id||'(ID 없음)')} · ${esc(cableName(cb))} ${p.n}번 <span class="st ghost" style="--c:${t[1]}">${t[0]}</span></span><span class="d">${esc(p.text)}</span></span></button>`};
   const onoff=a.on===false;
   return `<div class="list" id="autoBox">
@@ -2805,12 +2805,16 @@ function autoPanel(){
    ${(a.skip||[]).length?`<div class="ed-note" style="margin:6px 2px">직접 지우거나 바꾼 코어 ${a.skip.length}개는 자동 배치하지 않아요: ${esc(a.skip.slice(0,12).join(', '))}${a.skip.length>12?' …':''} <button class="mini" data-auw="reset">다시 자동으로</button></div>`:''}
    <h4 style="--c:#c62828">못 넣은 코어 <span class="cnt">${main.length}</span></h4>
    ${main.length?main.map((p,k)=>item(p,k)).join(''):'<div class="ok">넣지 못한 코어가 없어요.</div>'}
+   ${mixed.length?`<h4 style="--c:#9a3412">내역 달라도 전도면 연결대로 이은 코어 <span class="cnt">${mixed.length}</span></h4>
+   <div class="ed-note" style="margin:2px 2px 6px">현장선번조사로 양끝 코어ID·내역이 서로 달라도 작업전 접속 그대로 신설 케이블에 이었어요. 양끝 내역은 그대로 두고, 코어에 <span class="st" style="--c:#9a3412">연결됨·내역 다름</span> 이름표가 붙어요. 내역은 나중에 코어 줄을 눌러 「경로 내역 맞추기」로 맞추세요.</div>
+   <details${mixed.length<=8?' open':''}><summary class="sub" style="cursor:pointer;margin:4px 2px">목록 보기</summary>${mixed.map((p,k)=>{const cb=C[p.cable]||{};return `<button data-aum="${k}"><i style="--c:#9a3412"></i><span><span class="t">${esc(p.id||'(ID 없음)')} · ${esc(cableName(cb))} ${p.n}번 <span class="st ghost" style="--c:#9a3412">내역 다름</span></span><span class="d">경로의 코어ID: ${esc((p.ids||[]).join(' / '))}</span></span></button>`}).join('')}</details>`:''}
    <h4 style="--c:#64748b">신설 케이블을 기다리는 코어 <span class="cnt">${wait.length}</span></h4>
    ${wait.length?`<details${wait.length<=8?' open':''}><summary class="sub" style="cursor:pointer;margin:4px 2px">목록 보기</summary>${wait.map((p,k)=>item(p,main.length+k)).join('')}</details>`:'<div class="ok">철거·절단 케이블의 신호 ON 코어가 모두 새 경로에 있어요.</div>'}
   </div>`;
 }
 function bindAuto(){
   const box=$('autoBox');if(!box)return;const a=D.auto||{},all=[...(a.problems||[]).filter(p=>p.kind!=='대기'),...(a.problems||[]).filter(p=>p.kind==='대기')];
+  box.querySelectorAll('[data-aum]').forEach(b=>b.onclick=()=>{const p=(a.mixed||[])[+b.dataset.aum];const c=p&&C[p.cable];if(!c)return;if(!shown(c))setView('during');select('cable',c.id);if(c.mid)focusOn(c.mid[0],c.mid[1])});
   box.querySelectorAll('[data-au]').forEach(b=>b.onclick=()=>{const p=all[+b.dataset.au];const c=p&&C[p.cable];if(!c)return;if(!shown(c))setView('during');select('cable',c.id);if(c.mid)focusOn(c.mid[0],c.mid[1])});
   const msg=box.querySelector('[data-msg="au"]'),T={on:'자동 배치를 켰어요',off:'자동 배치를 껐어요',run:'다시 배치했어요',reset:'다시 자동으로 배치해요'};
   box.querySelectorAll('[data-auw]').forEach(b=>b.onclick=async()=>{const w=b.dataset.auw;
