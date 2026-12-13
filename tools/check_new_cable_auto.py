@@ -154,7 +154,7 @@ class AutoTests(unittest.TestCase):
         self.assertIn(f'{new}#5',mm,'path marked 연결됨·내역 다름 for later 경로 내역 맞추기')
         page=self.app.work_view_text(live='T');self.assertIn('내역 달라도 전도면 연결대로 이은 코어',page)
         r=self.e(op='auto_new',view='during',what='run');self.assertEqual(self.ids(new)[5],'SYS5','stable on re-run')
-        print('PASS mismatched 내역: placed along the before splices, ends keep their own 내역, marked')
+        print('PASS mismatched IDs: placed along the before splices, ends keep their own IDs, marked')
 
     def test_browser_tab(self):
         node=shutil.which('node')
