@@ -1,5 +1,13 @@
 # Telecom Core updater project
 
+- V258 / 261213.13v (user: 작업중 절단케이블 한쪽을 컨트롤 클릭해서 땡겨 다른 함체에 붙이면
+  연결; 케이블 눌러 끌면 화면 이동 안 되게). svg mousedown on g.cable never pans; Ctrl+drag
+  (작업중, 절단·철거) -> startCopyDrag (nearest end, ghost line, ring on node within 46) ->
+  edit cable_copy_to {cable,end,to} -> work_view_cable_copy_to (after store): add_cable 신설
+  far->to (same spec/lot, auto NEW id), copy core values, move far-end splices to it, join at
+  `to` with cables already copied there (state work_view_cable_copies {orig:{node,copy}}),
+  empty the cut cable's values in 후도면. Auto placement sees the IDs on 신설 = manual.
+  workCoresBox 들어감 = ID on a 신설 cable only. check_cable_copy_drag.py.
 - V257 / 261213.12v (user: 함체가 칸에 맞춰 딱딱 움직이게; 현황 카드에 작업코어 전부, 후에는
   신호 있는 코어만 들어가면 됨, 신호없는 코어는 「신호없음」). GRID 40, gridOn default true
   (localStorage workview.grid40 '0' = off); node_add x/y snapped. renderDash appends

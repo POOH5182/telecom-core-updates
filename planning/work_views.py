@@ -559,6 +559,55 @@ def work_view_overwrite_range(store,node,left,right,start,end):
     return [((left,n),(right,n)) for n in range(start,end+1) if store.core(left,n) and store.core(right,n)]
 
 
+# V258 작업중: 절단·철거 케이블 한쪽 끝을 Ctrl+끌어서 다른 함체에 놓으면 (먼 끝 -> 그 함체)
+# 신설 케이블을 만들고 규격·번호·코어ID·내역·신호를 그대로 복사해요 (후도면에만).
+# 먼 끝의 접속은 새 케이블로 옮기고, 끌어 온 끝에서 이어져 있던 케이블이 이미 같은
+# 함체로 복사돼 있으면 거기서 같은 번호끼리 다시 이어요. 원래 케이블은 절단으로 남고
+# 후도면의 그 번호들은 비워요 (코어가 새 케이블로 옮겨감). Ctrl+Z 한 번으로 되돌려요.
+CABLE_COPY_KEY='work_view_cable_copies'
+
+
+def work_view_cable_copy_to(store,cable_id,end_node,to_node):
+    """Returns (new cable id, splices moved at the far end, joins made at to_node)."""
+    cable_id=str(cable_id);end_node=str(end_node);to_node=str(to_node)
+    c=store.cable(cable_id)
+    if not c:raise ValueError('그 케이블이 작업후 도면에 없어요.')
+    if str(c['status'] or '') not in WORK_VIEW_REMOVED:raise ValueError('절단·철거 케이블만 끌어서 옮길 수 있어요.')
+    n1,n2=str(c['n1id']),str(c['n2id'])
+    if end_node not in (n1,n2):raise ValueError('케이블 끝을 다시 잡아 주세요.')
+    far=n2 if end_node==n1 else n1
+    if not store.node(to_node):raise ValueError('놓은 함체가 작업후 도면에 없어요.')
+    if to_node in (n1,n2):raise ValueError('원래 붙어 있던 함체에는 놓을 수 없어요. 다른 함체에 놓으세요.')
+    try:extra=json.loads(c['extra_json'] or '{}')
+    except Exception:extra={}
+    a,b=(far,to_node) if far==n1 else (to_node,far)
+    new=store.add_cable(a,b,'',c['spec'],'신설',str((extra or {}).get('lotNo') or ''))
+    rows=list(store.conn.execute('SELECT core_index,core_id,detail,status1,status2,signal FROM cores WHERE cable_id=?',(cable_id,)))
+    for r in rows:
+        store.conn.execute('UPDATE cores SET core_id=?,detail=?,status1=?,status2=?,signal=? WHERE cable_id=? AND core_index=?',(r[1],r[2],r[3],r[4],r[5],new,int(r[0])))
+    moved=0
+    for col in ('1','2'):
+        moved+=store.conn.execute(f'UPDATE splices SET cable{col}_id=? WHERE node_id=? AND cable{col}_id=?',(new,far,cable_id)).rowcount
+    data=state(store);copies=data.get(CABLE_COPY_KEY);copies=copies if isinstance(copies,dict) else {}
+    joins=0
+    for sp in list(store.conn.execute('SELECT cable1_id,core1_index,cable2_id,core2_index FROM splices WHERE node_id=? AND (cable1_id=? OR cable2_id=?)',(end_node,cable_id,cable_id))):
+        mine,other=((str(sp[0]),int(sp[1])),(str(sp[2]),int(sp[3]))) if str(sp[0])==cable_id else ((str(sp[2]),int(sp[3])),(str(sp[0]),int(sp[1])))
+        info=copies.get(other[0])
+        if not isinstance(info,dict) or str(info.get('node'))!=to_node:continue
+        twin=str(info.get('copy') or '')
+        if not store.cable(twin) or not store.core(twin,other[1]) or not store.core(new,mine[1]):continue
+        x=(new,mine[1]);y=(twin,other[1])
+        if store.splice_for(to_node,*x) or store.splice_for(to_node,*y):continue
+        c1,c2=sorted((x,y))
+        store.conn.execute('INSERT INTO splices(node_id,cable1_id,core1_index,cable2_id,core2_index) VALUES(?,?,?,?,?)',(to_node,*c1,*c2));joins+=1
+    for r in rows:
+        if str(r[1] or '').strip() or str(r[2] or '').strip():
+            store.conn.execute("UPDATE cores SET core_id='',detail='',status1='',status2='',signal='' WHERE cable_id=? AND core_index=?",(cable_id,int(r[0])))
+    copies[cable_id]=dict(node=to_node,copy=new,time=now())
+    data[CABLE_COPY_KEY]=copies;write_state(store,data,'절단 케이블 끌어서 신설로 복사')
+    return new,moved,joins
+
+
 # V238 함체 엑셀표 일괄 입력 (HTML): A 코어ID / B 코어명 / C부터 1행
 # 「케이블ID/케이블규격」, 그 아래 선번. One row = one core: 1 선번 = 정보만,
 # 2 선번 = 두 코어 연결 + 정보. Rows are applied one by one (an error row
@@ -2130,7 +2179,26 @@ svg.addEventListener('wheel',e=>{e.preventDefault();zoomAt(e.deltaY>0?1.15:1/1.1
 let drag=null;
 svg.addEventListener('mousedown',e=>{
   if(LIVE&&e.shiftKey&&e.button===0&&tool==='select'){const p=worldPoint(e);band={x:p.x,y:p.y,el:el('rect',{x:p.x,y:p.y,width:0,height:0,fill:'#2f5fc4','fill-opacity':.08,stroke:'#2f5fc4','stroke-width':1.5,'stroke-dasharray':'6 4'},world)};return}
+  /* V258: pressing on a cable never pans (only the empty floor does). Ctrl+drag one end of a
+     절단·철거 cable in 작업중 onto another facility copies it as a 신설 cable. */
+  const cg=e.target&&e.target.closest?e.target.closest('g.cable'):null;
+  if(cg){if(LIVE&&e.ctrlKey&&e.button===0&&view==='during'&&tool==='select'&&cg.dataset.id)startCopyDrag(C[cg.dataset.id],e);return}
   drag={x:e.clientX,y:e.clientY,vx:vb.x,vy:vb.y,moved:false};svg.classList.add('drag')});
+let copyDrag=null;
+function nodeAtPoint(p,skip){let best=null,bd=46;nodes.filter(nodeShown).forEach(n=>{if(skip.includes(n.id))return;const d=Math.hypot(n.x-p.x,n.y-p.y);if(d<bd){bd=d;best=n}});return best}
+function startCopyDrag(c,e){
+  if(!c||!(c.role==='절단'||c.role==='철거')){toast('작업중에서 절단·철거 케이블 끝을 Ctrl+끌면 다른 함체로 옮겨 신설로 복사해요');return}
+  e.preventDefault();const p=worldPoint(e),A=N[c.a],Bn=N[c.b];if(!A||!Bn)return;
+  const end=Math.hypot(p.x-A.x,p.y-A.y)<=Math.hypot(p.x-Bn.x,p.y-Bn.y)?c.a:c.b,far=end===c.a?c.b:c.a,F=N[far];
+  const g=el('g',{id:'copyGhost'},world);
+  copyDrag={c,end,far,g,line:el('line',{x1:F.x,y1:F.y,x2:p.x,y2:p.y,stroke:'#f59e0b','stroke-width':5,'stroke-dasharray':'14 8','stroke-linecap':'round'},g),ring:el('circle',{r:40,cx:-99999,cy:-99999,fill:'#f59e0b','fill-opacity':.12,stroke:'#f59e0b','stroke-width':3},g),target:null};
+  toast(`${(N[end]||{}).name||''} 쪽 끝을 잡았어요 · 붙일 함체 위에 놓으세요 (먼 끝 ${(F||{}).name||''}에서 새 신설 케이블)`)}
+window.addEventListener('mousemove',e=>{if(!copyDrag)return;const p=worldPoint(e),d=copyDrag;d.line.setAttribute('x2',p.x);d.line.setAttribute('y2',p.y);
+  d.target=nodeAtPoint(p,[d.c.a,d.c.b]);d.ring.setAttribute('cx',d.target?d.target.x:-99999);d.ring.setAttribute('cy',d.target?d.target.y:-99999)});
+window.addEventListener('mouseup',async e=>{if(!copyDrag)return;const d=copyDrag;copyDrag=null;d.g.remove();justBanded=true;setTimeout(()=>justBanded=false,0);
+  if(!d.target){toast('함체 위에 놓아야 붙어요. 다시 Ctrl+끌어 주세요.');return}
+  const res=await edit('cable_copy_to',{cable:d.c.id,end:d.end,to:d.target.id},`${(N[d.far]||{}).name||''} → ${d.target.name} 신설 케이블을 만들고 코어를 복사했어요`);
+  if(res&&res.ok&&res.new_cable&&C[res.new_cable])select('cable',res.new_cable)});
 /* V219 Shift+drag on empty space: box select facilities (Shift+click adds or removes one) */
 let band=null;const msel=new Set();
 function bandRect(p){return {x:Math.min(band.x,p.x),y:Math.min(band.y,p.y),w:Math.abs(p.x-band.x),h:Math.abs(p.y-band.y)}}
@@ -2250,8 +2318,9 @@ function workCoresBox(){
   const by={};
   cables.forEach(c=>{if(c.role!=='철거'&&c.role!=='절단')return;(cores[c.id]||[]).forEach(r=>{const id=(r.b||'').trim();if(!id)return;const k=id.toLowerCase();
     const x=by[k]||(by[k]={id,from:{cable:c.id,n:r.n},on:false,det:r.bd||''});if(r.sb==='on')x.on=true;if(!x.det&&r.bd)x.det=r.bd})});
+  /* 들어감 = 작업후에 신설 케이블에 그 코어가 있음 (이어지는 기설 케이블은 원래 같은 ID라서 세지 않아요). */
   const placed={};
-  cables.forEach(c=>{if(c.role!=='기설'&&c.role!=='신설')return;(cores[c.id]||[]).forEach(r=>{const id=(r.a||'').trim().toLowerCase();if(id&&!placed[id])placed[id]={cable:c.id,n:r.n,role:c.role}})});
+  cables.forEach(c=>{if(c.role!=='신설')return;(cores[c.id]||[]).forEach(r=>{const id=(r.a||'').trim().toLowerCase();if(id&&!placed[id])placed[id]={cable:c.id,n:r.n,role:c.role}})});
   wcList=Object.keys(by).map(k=>Object.assign(by[k],{after:placed[k]||null})).sort((a,b)=>(b.on-a.on)||a.id.localeCompare(b.id,'ko',{numeric:true}));
   if(!wcList.length)return '';
   const on=wcList.filter(x=>x.on).length,off=wcList.length-on,b=view==='before';
