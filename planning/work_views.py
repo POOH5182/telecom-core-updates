@@ -23,6 +23,18 @@ WORK_VIEW_VISIBLE={'before':('기설','철거','절단'),'during':('기설','철
 WORK_VIEW_CHANGED=('코어절체','해제','신규배정')
 
 
+WORK_VIEW_COORD=100000
+
+
+def work_view_coord(value):
+    """V248: 함체 위치 (HTML). No wall at 40 any more: the page shows space above
+    and left of the drawing, so a 함체 may go there (negative is fine)."""
+    try:value=float(value)
+    except (TypeError,ValueError):raise ValueError('위치 숫자가 올바르지 않습니다.')
+    if value!=value:raise ValueError('위치 숫자가 올바르지 않습니다.')
+    return round(max(-WORK_VIEW_COORD,min(WORK_VIEW_COORD,value)))
+
+
 def work_view_key(value):
     return str(value or '').strip().casefold()
 
@@ -2514,6 +2526,8 @@ function moveLocal(id,x,y,v){
 /* V219 격자 맞추기 (G): facilities snap to a 20 grid when dropped */
 const GRID=20;let gridOn=(()=>{try{return localStorage.getItem('workview.grid')==='1'}catch(e){return false}})();
 function snapV(v){return gridOn?Math.round(v/GRID)*GRID:v}
+/* V248: no hidden wall at the top/left (was 40): 함체 can go anywhere the screen shows */
+const WV_COORD=100000;function wvCoord(v){return Math.round(Math.max(-WV_COORD,Math.min(WV_COORD,+v||0)))}
 function toggleGrid(){gridOn=!gridOn;try{localStorage.setItem('workview.grid',gridOn?'1':'0')}catch(e){}renderTools();draw();toast(gridOn?'격자 맞추기 켬 · 놓을 때 20칸 격자에 맞춰요':'격자 맞추기 끔')}
 let moveChain=Promise.resolve(),movesPending=0;
 function sendMove(body,label){
@@ -2528,7 +2542,7 @@ async function endNodeDrag(e){
   const d=nodeDrag;nodeDrag=null;const g=$('ghost');if(g)g.remove();
   if(!d.moved)return;justDragged=true;setTimeout(()=>justDragged=false,300);
   const p=worldPoint(e),v=view,A=N[d.id],dx=p.x-A.x,dy=p.y-A.y,label=(v==='during'?'작업중 보기에서만':VIEWS.find(k=>k[0]===v)[1]+' 보기에서');
-  const items=d.group.filter(id=>N[id]).map(id=>({node:id,x:Math.max(40,Math.round(snapV(N[id].x+dx))),y:Math.max(40,Math.round(snapV(N[id].y+dy)))}));
+  const items=d.group.filter(id=>N[id]).map(id=>({node:id,x:wvCoord(snapV(N[id].x+dx)),y:wvCoord(snapV(N[id].y+dy))}));
   items.forEach(i=>moveLocal(i.node,i.x,i.y,v));draw();renderSide();
   if(items.length===1)sendMove({op:'node_move',view:v,node:items[0].node,x:items[0].x,y:items[0].y,light:true},label+' 시설을 옮겼어요');
   else sendMove({op:'nodes_move',view:v,items,light:true},label+` 시설 ${items.length}개를 옮겼어요`);

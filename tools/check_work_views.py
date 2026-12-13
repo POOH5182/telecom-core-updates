@@ -194,7 +194,9 @@ class WorkEditTests(WorkViewTests):
         new=self.after.cable(r['result']);self.assertEqual((new['status'],new['size']),('신설',48))
         self.assertTrue(new['cable_id'],'신설 gets an automatic NEW id')
         e(op='node_move',view='after',node=nid,x=720,y=10)
-        self.assertEqual((self.after.node(nid)['x'],self.after.node(nid)['y']),(720,40))
+        self.assertEqual((self.after.node(nid)['x'],self.after.node(nid)['y']),(720,10))
+        e(op='node_move',view='after',node=nid,x=-150,y=-220)  # V248: no wall at 40
+        self.assertEqual((self.after.node(nid)['x'],self.after.node(nid)['y']),(-150,-220))
         e(op='node_info',view='after',node=nid,name='새 함체2',status='기설')
         self.assertEqual((self.after.node(nid)['name'],self.after.node(nid)['status']),('새 함체2','기설'))
         e(op='delete',view='after',kind='node',id=nid)
@@ -355,7 +357,7 @@ class WorkEditTests(WorkViewTests):
         self.assertEqual([(self.after.node(k)['x'],self.after.node(k)['y']) for k in (self.nb,self.nc)],[(400,100),(400,500)])
         r=e(op='nodes_move',view='during',items=[{'node':self.nb,'x':10,'y':700},{'node':self.nc,'x':900,'y':700}])
         pos={n['id']:n['pos'] for n in r['scene']['nodes']}
-        self.assertEqual((pos[self.nb]['during'],pos[self.nc]['during']),([40,700],[900,700]))
+        self.assertEqual((pos[self.nb]['during'],pos[self.nc]['during']),([10,700],[900,700]))
         self.assertEqual(pos[self.nb]['after'],[400,100],'during group move keeps the drawing')
         self.after.set_node_locked(self.nc,True);self.after.conn.commit()
         with self.assertRaises(ValueError):e(op='nodes_move',view='after',items=[{'node':self.nb,'x':1,'y':1},{'node':self.nc,'x':1,'y':1}])

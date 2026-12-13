@@ -1,5 +1,13 @@
 # Telecom Core updater project
 
+- V248 / 261213.04v (user: 사 함체 위에 공간이 보이는데 막혀서 안 올라감): node positions
+  were clamped to >= 40 (JS endNodeDrag Math.max(40,..), server node_move / nodes_move /
+  node_add max(40,..)). Now wvCoord (JS) / workflow.work_view_coord (server) only bound
+  to +-100000, so negative x/y are kept. Tk render_drawing_canvas scrollregion starts at
+  world_x0/world_y0 (min node pos - 200 when < 40, else 0) so the old program still
+  reaches them (navigation.py already used min(0,..)). Check: tools/check_free_move.py
+  (server + playwright drag); check_work_views expects no 40 clamp.
+
 - V247 / 261213.03v (user: 10함체 분기 예시를 테스트 도면 버튼으로 + 중간 통과 케이블):
   planning/test_drawing.py BRANCH_TEST_TABLES (가~차 tables) + build_branch_test_drawing
   (new main + scenarios/<name>/before.sqlite3, meta before, each table through
