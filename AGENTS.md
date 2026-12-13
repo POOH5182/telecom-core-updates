@@ -1,5 +1,12 @@
 # Telecom Core updater project
 
+- V250 / 261213.06v (user picked suggestion 3 + asked where to choose 신호): selCoreBar(c)
+  = `#selCore.selcore` (position:sticky top:0 inside the scrolling cable panel) right above
+  .table-wrap: 번호·색·코어ID·내역·신호 of editN, 「줄로 가기」(#selCoreGo) and ✕ (#selCoreOff:
+  editN=null + clearRowTrace). Edit-box signal <select> already existed (V221) but showed only
+  "확인필요"; options now use SIG_LONG (신호 ON (있음) / 신호 OFF (없음) ...), column 124px.
+  Badges (sigTag) keep the short SIGNALS labels. Check: tools/check_core_list_stays.py.
+
 - V249 / 261213.05v (user: 케이블에서 코어 클릭하면 코어 목록이 사라짐): the side panel is a
   flex column and .table-wrap had flex:1/min-height:0, so the row-click 「코어 경로」 box +
   edit box squeezed the table to ~0 and renderCable reset its scroll. Now the cable header

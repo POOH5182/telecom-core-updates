@@ -1465,6 +1465,10 @@ svg.map.drag{cursor:grabbing}
 /* V249 코어 줄을 눌러도 코어 목록이 밀려 사라지지 않게: 오른쪽 칸 전체 스크롤 + 표 최소 높이 + 경로 상자 높이 제한 */
 .side:has(>.cable-h){overflow-y:auto}.side:has(>.cable-h)>.table-wrap{flex:1 0 auto;min-height:min(360px,55vh);max-height:75vh}
 .side:has(>.cable-h) #rowTraceBox{max-height:28vh;overflow:auto}
+/* V250 선택한 코어 줄: 오른쪽 칸을 굴려도 맨 위에 붙어 있음 */
+.selcore{position:sticky;top:0;z-index:4;margin:8px 8px 0;padding:7px 10px;border:1.5px solid var(--accent);border-radius:10px;background:#eef5ff;display:flex;align-items:center;gap:8px;font-size:12.5px;box-shadow:0 4px 10px -6px rgba(14,26,47,.35)}
+.selcore .sc-l{font-size:11px;color:var(--accent);font-weight:700;white-space:nowrap}.selcore .sc-t{flex:1;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.selcore .sc-t b{color:var(--navy)}.selcore .mini{flex:none}
 table{width:100%;border-collapse:separate;border-spacing:0;font-size:12px}
 thead th{position:sticky;top:0;background:#f4f7fb;letter-spacing:.1px;color:var(--ink-3);font-weight:600;font-size:11px;text-align:left;padding:7px 6px;border-bottom:1px solid var(--line);z-index:1}
 tbody td{padding:6px;border-bottom:1px solid #f0f3f7;vertical-align:top}
@@ -1605,7 +1609,7 @@ tbody tr.editing td{background:#e8f0ff}
 .bd-gtools .mini{flex:0 0 auto;width:auto;padding:4px 12px}
 .bd-msg{font-size:12px;color:#166534;background:#f0fdf4;border:1px solid #bbf7d0;border-radius:6px;padding:5px 8px;margin:2px 0 6px}.bd-msg.bad{color:#991b1b;background:#fdecec;border-color:#fecaca}
 .sg{display:inline-block;font-size:10px;font-weight:800;border-radius:4px;padding:0 4px;margin-left:4px;color:#fff;vertical-align:1px}
-.ed-row.sig4{grid-template-columns:52px 1fr 1fr 78px}.ed-row.sig4 small{grid-column:2/-1}
+.ed-row.sig4{grid-template-columns:52px 1fr 1fr 124px}.ed-row.sig4 small{grid-column:2/-1}
 .if-row{display:grid;grid-template-columns:64px 1fr;gap:8px;align-items:center;margin-bottom:7px}
 .if-row label{font-size:11.5px;color:var(--ink-3)}
 .if-row input,.if-row select{border:1px solid var(--line);border-radius:6px;padding:6px 8px;font-size:12.5px;background:#fff;min-width:0;width:100%}
@@ -2285,13 +2289,18 @@ function slotTags(c,r){const f=D.field||{},t=(f.slots||{})[c.id+'#'+r.n],out=[];
   return out.length?`<span class="sub">${out.join(' ')}</span>`:''}
 function stateTag(s){return s?`<span class="st${s==='유지'?' ghost':''}" style="--c:${STATE_C[s]||'#64748b'}">${esc(STATE_T[s]||s)}</span>`:''}
 /* V221 신호 (ON·OFF·예외·오류), same colours as the program's core table */
-const SIGNALS=[['','확인필요'],['on','ON'],['off','OFF'],['exception','예외'],['error','오류']],SIG_C={on:'#d00000',off:'#111111',exception:'#64748b',error:'#6a1b9a'};
+const SIGNALS=[['','확인필요'],['on','ON'],['off','OFF'],['exception','예외'],['error','오류']],SIG_LONG={'':'신호 확인필요',on:'신호 ON (있음)',off:'신호 OFF (없음)',exception:'신호 예외',error:'신호 오류'},SIG_C={on:'#d00000',off:'#111111',exception:'#64748b',error:'#6a1b9a'};
 function sigTag(v){return v&&SIG_C[v]?`<span class="sg" style="background:${SIG_C[v]}">${esc((SIGNALS.find(x=>x[0]===v)||[,v])[1])}</span>`:''}
 function idCell(id,det,err,sig){return (id?esc(id):'<span style="color:#cbd5e1">-</span>')+sigTag(sig)+(det?`<span class="sub">${esc(det)}</span>`:'')+(err?`<span class="sub badtxt">${esc(err)}</span>`:'')}
 function rowsFor(c){
   let rows=cores[c.id]||[];
   if(view==='during'&&onlyChanged)rows=rows.filter(r=>r.s&&r.s!=='유지');
   return rows;
+}
+function selCoreBar(c){
+  if(!LIVE||editN==null)return'';const r=(cores[c.id]||[]).find(x=>x.n===editN);if(!r)return'';
+  const f=FIBER[(Math.max(1,r.n)-1)%12],b=view==='before',id=view==='during'?(r.a||r.b):(b?r.b:r.a),det=view==='during'?(r.ad||r.bd):(b?r.bd:r.ad),sg=view==='during'?(r.sa||r.sb):(b?r.sb:r.sa);
+  return `<div class="selcore" id="selCore"><span class="sc-l">선택한 코어</span><span class="sc-t"><b>${r.n}번</b> · <span class="fc"><i style="--c:${f[1]}"></i>${f[0]}</span> · <b>${id?esc(id):'빈칸'}</b>${det?' · '+esc(det):''} ${sigTag(sg)}</span><button class="mini" id="selCoreGo" title="목록에서 이 줄로 가기">줄로 가기</button><button class="mini" id="selCoreOff" title="선택 해제">✕</button></div>`;
 }
 function renderCable(c){
   const side0=$('side'),tw0=side0.querySelector('.table-wrap'),mk=side0.querySelector(':scope>.cable-h'),keep=mk&&mk.dataset.cable===c.id&&tw0?{t:tw0.scrollTop,s:side0.scrollTop}:null;
@@ -2323,12 +2332,15 @@ function renderCable(c){
    ${phaseRow(c)}
    ${editBox(c)}
    ${pasteForm(c)}
+   ${selCoreBar(c)}
    <div class="table-wrap"><table><thead><tr>${head}</tr></thead><tbody>${body}</tbody></table>${rows.length?'':'<div class="empty">보여 줄 칸이 없습니다.</div>'}</div>
    <div class="side-f">${view==='during'?'같은 칸의 작업전·작업후 배정이 다르면 <b>코어절체</b>로 표시합니다 (에러 아님).':'충돌은 이 보기 안에서만 검사합니다 · 미완료에 마우스를 올리면 이유가 보입니다'}${LIVE?' · 코어 줄을 누르면 고칠 수 있어요':''}</div>`;
   const oc=$('onlyChg');if(oc)oc.onclick=()=>{onlyChanged=!onlyChanged;renderCable(c)};
   bindInfo('cable',c);bindPaste(c);bindPhaseRow(c);bindRoute(c);
   if(LIVE){$('side').querySelectorAll('tr[data-row]').forEach(tr=>{tr.style.cursor='pointer';tr.onclick=()=>{editN=+tr.dataset.row;renderCable(c);const f=$('side').querySelector('.editbox input');if(f)f.focus();traceRow(c,editN)}});bindEdit(c);bindRowTrace(c)}
   $('copyOne').onclick=()=>copyRows([c],'이 케이블 표');
+  const sg=$('selCoreGo');if(sg)sg.onclick=()=>{const ed=$('side').querySelector('tr.editing');if(ed)ed.scrollIntoView({block:'center'})};
+  const so=$('selCoreOff');if(so)so.onclick=()=>{editN=null;clearRowTrace();draw();renderCable(c)};
   const side=$('side');
   if(keep){const tw=side.querySelector('.table-wrap');if(tw)tw.scrollTop=keep.t;side.scrollTop=keep.s;
     const ed=side.querySelector('tr.editing');if(ed)ed.scrollIntoView({block:'nearest'})}
@@ -2923,7 +2935,7 @@ function editBox(c){
   const body=sides.length?sides.map(s=>`<div class="ed-row sig4"><span class="ed-l" style="--c:${s[0]==='before'?'#1565c0':'#15803d'}">${s[1]}</span>
      <input data-side="${s[0]}" data-f="id" value="${esc(r[s[3]])}" placeholder="코어ID (비우면 배정 해제)">
      <input data-side="${s[0]}" data-f="detail" value="${esc(r[s[4]])}" placeholder="내역">
-     <select data-side="${s[0]}" data-f="signal" title="신호">${SIGNALS.map(x=>`<option value="${x[0]}"${(r[sigKey(s)]||'')===x[0]?' selected':''}>${x[1]}</option>`).join('')}</select><small>${s[2]}</small></div>`).join(''):
+     <select data-side="${s[0]}" data-f="signal" title="이 코어에 신호가 있는지 직접 고르세요 (ON=있음 · OFF=없음)">${SIGNALS.map(x=>`<option value="${x[0]}"${(r[sigKey(s)]||'')===x[0]?' selected':''}>${SIG_LONG[x[0]]}</option>`).join('')}</select><small>${s[2]}</small></div>`).join(''):
      '<div class="ed-note">이 보기에서는 이 케이블을 고칠 수 없어요. 작업전·작업중·작업후 중 이 케이블이 있는 보기로 바꾸세요.</div>';
   const pid=view==='before'?r.b:(r.a||r.b),P=D.phase||{names:[]};
   const phase=pid?`<div class="ed-row"><span class="ed-l" style="--c:#7c3aed">차수</span><select id="edPhase" style="grid-column:2/-1">${phaseOptions((P.core||{})[pid]||'','케이블 차수 따름')}</select><small>코어 ${esc(pid)} · 이 코어가 지나가는 모든 케이블에 표시${P.names.length?'':' · 차수가 없으면 「+ 차수」로 만드세요'}</small></div>`:'';

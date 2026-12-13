@@ -1,4 +1,6 @@
 """V249: 케이블 창에서 코어 줄을 눌러도 코어 목록(표)이 그대로 보인다.
+V250: 목록 위에 「선택한 코어」 줄이 붙어 있고(줄로 가기/✕), 고치기 칸의 신호 선택이
+「신호 ON (있음) / 신호 OFF (없음)」처럼 이름이 보인다.
 
 Before V249 the clicked row opened the edit box and the 「코어 경로」 box above the
 table; the side panel is a flex column with the table as flex:1/min-height:0, so
@@ -33,7 +35,7 @@ class CoreListStaysTests(unittest.TestCase):
 
     def test_page_marks(self):
         page=self.app.work_view_text(live='T')
-        for mark in ('class="side-h cable-h"','.side:has(>.cable-h){overflow-y:auto}','#rowTraceBox{max-height:28vh','keep=mk&&mk.dataset.cable===c.id'):
+        for mark in ('class="side-h cable-h"','.side:has(>.cable-h){overflow-y:auto}','#rowTraceBox{max-height:28vh','keep=mk&&mk.dataset.cable===c.id','function selCoreBar','.selcore{position:sticky;top:0',"on:'신호 ON (있음)',off:'신호 OFF (없음)'"):
             self.assertIn(mark,page)
         print('PASS cable panel keeps the core table (min height, own scroll kept)')
 
@@ -84,6 +86,12 @@ function check(c,m){if(!c){console.log('FAIL '+m);process.exit(1)}}
   check(info.h>=250,'table keeps its height: '+JSON.stringify(info));
   check(info.vis>=6,'several core rows still visible: '+JSON.stringify(info));
   check(info.editing,'clicked row marked');
+  const bar=await pg.innerText('#selCore');check(bar.includes('30번')&&bar.includes('X30'),'selected core bar: '+bar);
+  const opts=await pg.evaluate("[...document.querySelectorAll('.editbox select[data-f=\"signal\"] option')].map(o=>o.textContent).join('|')");
+  check(opts.includes('신호 ON (있음)')&&opts.includes('신호 OFF (없음)'),'signal choices named: '+opts);
+  await pg.evaluate("document.getElementById('side').scrollTop=99999");await pg.waitForTimeout(100);
+  const stuck=await pg.evaluate(()=>{const b=document.getElementById('selCore').getBoundingClientRect(),s=document.getElementById('side').getBoundingClientRect();return b.top>=s.top-1&&b.bottom<=s.bottom});
+  check(stuck,'selected core bar stays in view while the panel scrolls');
   // bring the clicked row into the panel's view by scrolling the side panel: it must be reachable
   await pg.evaluate("document.querySelector('tr.editing').scrollIntoView({block:'nearest'})");
   const ok=await pg.evaluate(()=>{const r=document.querySelector('tr.editing').getBoundingClientRect();return r.top>=0&&r.bottom<=innerHeight});
@@ -92,7 +100,9 @@ function check(c,m){if(!c){console.log('FAIL '+m);process.exit(1)}}
   await pg.click('tr[data-row="31"]');await pg.waitForTimeout(300);
   check(await pg.evaluate("document.querySelector('#side .table-wrap').clientHeight")>=250,'second click keeps the table');
   check(await pg.evaluate("!!document.querySelector('#side .table-wrap tr.editing[data-row=\"31\"]')"),'second row marked');
+  check((await pg.innerText('#selCore')).includes('31번'),'bar follows the new row');
   await pg.screenshot({path:path.join(dir,'shot.png')});
+  await pg.click('#selCoreOff');check(!(await pg.$('#selCore'))&&!(await pg.$('.editbox')),'x clears the selection');
   check(errors.length===0,'page errors: '+errors.join(' | '));
   await browser.close();console.log('ALLOK');
 })().catch(e=>{console.log('FAIL '+e);process.exit(1)});
