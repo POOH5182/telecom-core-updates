@@ -1,0 +1,417 @@
+"""V252: 신설 케이블 선번 자동 배치 (HTML 작업도면 · 작업중).
+
+The user draws a 신설 cable in 작업중 and the program puts the cores that must
+leave 철거·절단 cables onto it by itself. Only cores whose 작업전 신호 is ON
+are placed. When the 작업전 도면 changes (signal, core ID, cable status, a new
+cable), the next edit plans again and follows.
+
+How a core is placed (one 'run' = the stretch of one core ID on 철거·절단
+cables, read from the 작업전 도면):
+- the run starts at 함체 N1 and ends at 함체 N2; at each end the core goes on
+  in a 기설 cable (outer number) or ends there (terminal)
+- the shortest chain of 신설 cables N1 -> N2 with a free number is used; the
+  same number as the cut cable first, else the lowest free number, and the
+  same number again through a middle 함체
+- in 작업후 the cut cable's numbers of that run are emptied (the core moved
+  off), the outer numbers are joined to the new numbers at N1 and N2
+
+What the user did by hand is never overwritten:
+- a core ID already on any 신설 cable (not placed by this tool) is left alone
+- a 기설 outer number already joined to something else at that 함체 is left
+- when the user clears or changes a number this tool placed, the tool forgets
+  that core and does not place it again (「다시 자동으로」 undoes that)
+
+Everything is written to 작업후 (후도면) inside the edit's own undo step.
+Records live in the 후도면 workflow_state under 'auto_new_cable'.
+"""
+
+AUTO_NEW_KEY='auto_new_cable'
+AUTO_NEW_LABEL='신설 선번 자동 배치'
+AUTO_NEW_FIELDS=('core_id','detail','status1','status2','signal')
+
+
+def _auto_key(value):
+    return str(value or '').strip().casefold()
+
+
+def _auto_slot_text(slot):
+    return f'{slot[0]}#{slot[1]}'
+
+
+def _auto_slot(value):
+    try:return (str(value[0]),int(value[1]))
+    except (TypeError,ValueError,IndexError):return None
+
+
+def auto_new_load(store):
+    """Plain dicts of one drawing: cables, nodes, slot rows, splices."""
+    conn=store.conn
+    cables={str(r['id']):dict(r) for r in conn.execute('SELECT rowid AS rn,* FROM cables')}
+    nodes={str(r['id']):dict(r) for r in conn.execute('SELECT * FROM nodes')}
+    slots={}
+    for r in conn.execute('SELECT * FROM cores'):slots[(str(r['cable_id']),int(r['core_index']))]=dict(r)
+    try:
+        for r in conn.execute('SELECT * FROM ports'):slots[('PORT:'+str(r['node_id']),int(r['port_index']))]=dict(r)
+    except Exception:pass
+    links={};splices=[]
+    for r in conn.execute('SELECT node_id,cable1_id,core1_index,cable2_id,core2_index FROM splices'):
+        a=(str(r[1]),int(r[2]));b=(str(r[3]),int(r[4]));node=str(r[0])
+        links[(node,a)]=b;links[(node,b)]=a;splices.append((node,a,b))
+    return dict(cables=cables,nodes=nodes,slots=slots,links=links,splices=splices)
+
+
+def auto_new_state(store):
+    try:value=state(store).get(AUTO_NEW_KEY)
+    except Exception:value=None
+    value=dict(value) if isinstance(value,dict) else {}
+    value['off']=bool(value.get('off'))
+    value['records']=dict(value.get('records') or {}) if isinstance(value.get('records'),dict) else {}
+    value['skip']=sorted({str(x) for x in (value.get('skip') or []) if str(x)})
+    return value
+
+
+def auto_new_save(store,value,label=AUTO_NEW_LABEL):
+    data=state(store);data[AUTO_NEW_KEY]=dict(off=bool(value.get('off')),records=value.get('records') or {},skip=sorted(set(value.get('skip') or [])))
+    write_state(store,data,label)
+
+
+def _auto_roles(B,A):
+    roles={}
+    for cid in list(B['cables'])+[k for k in A['cables'] if k not in B['cables']]:
+        b=B['cables'].get(cid);a=A['cables'].get(cid)
+        roles[cid]=work_view_role(b['status'] if b else None,a['status'] if a else None,True)
+    return roles
+
+
+def _auto_node_removed(B,A,nid):
+    b=B['nodes'].get(nid);a=A['nodes'].get(nid)
+    if a is None:return True
+    return work_view_node_role(b['status'] if b else None,a['status'],True)=='철거'
+
+
+def _auto_node_name(B,A,nid):
+    row=A['nodes'].get(nid) or B['nodes'].get(nid) or {}
+    return str(row.get('name') or nid)
+
+
+def _auto_cable_name(B,A,cid):
+    row=A['cables'].get(cid) or B['cables'].get(cid) or {}
+    name=str(row.get('cable_id') or '').strip()
+    return name or str(row.get('spec') or '케이블')
+
+
+def _auto_ends(cables,slot):
+    """Both end 함체 of one slot's cable (a port slot has its own node)."""
+    if slot[0].startswith('PORT:'):return (slot[0][5:],)
+    c=cables.get(slot[0])
+    return (str(c['n1id']),str(c['n2id'])) if c else ()
+
+
+def auto_new_runs(B,A,roles):
+    """Runs of ON cores on 철거·절단 cables in the 작업전 도면 (with problems)."""
+    on=set()
+    for row in B['slots'].values():
+        key=_auto_key(row.get('core_id'))
+        if key and str(row.get('signal') or '').strip().lower()=='on':on.add(key)
+    removed={}
+    for slot,row in B['slots'].items():
+        if slot[0].startswith('PORT:') or roles.get(slot[0]) not in WORK_VIEW_REMOVED:continue
+        key=_auto_key(row.get('core_id'))
+        if key in on:removed[slot]=key
+    seen=set();runs=[];problems=[]
+    for start in sorted(removed,key=lambda s:(B['cables'].get(s[0],{}).get('rn',0),s[1])):
+        if start in seen:continue
+        key=removed[start];stack=[start];members=[]
+        while stack:
+            s=stack.pop()
+            if s in seen:continue
+            seen.add(s);members.append(s)
+            for nid in _auto_ends(B['cables'],s):
+                p=B['links'].get((nid,s))
+                if p in removed and removed[p]==key and p not in seen:stack.append(p)
+        ends=[]
+        for s in members:
+            c=B['cables'][s[0]]
+            if str(c['n1id'])==str(c['n2id']):continue
+            for nid in _auto_ends(B['cables'],s):
+                p=B['links'].get((nid,s))
+                if p in removed and removed[p]==key:continue
+                ends.append((nid,s,p))
+        row=B['slots'][start];name=str(row.get('core_id') or '').strip()
+        base=dict(id=name,idkey=key,cable=start[0],n=start[1])
+        if len(ends)!=2:
+            problems.append(dict(base,kind='확인',text='철거·절단 구간이 갈라지거나 고리라서 자동 배치하지 않았어요'));continue
+        ends.sort(key=lambda e:(B['cables'].get(e[1][0],{}).get('rn',0),e[1][1],e[0]))
+        e1,e2=ends
+        if e1[0]==e2[0]:
+            problems.append(dict(base,kind='확인',text='철거 구간이 같은 함체로 돌아와서 자동 배치하지 않았어요'));continue
+        if any(e[2] is not None and roles.get(e[2][0]) in WORK_VIEW_REMOVED for e in ends):
+            problems.append(dict(base,kind='확인',text='이어지는 코어도 철거·절단 케이블에 있어요 (코어ID가 달라요)'));continue
+        rk='|'.join([key]+[f"{e[0]}>{_auto_slot_text(e[2]) if e[2] else '-'}" for e in ends])
+        runs.append(dict(base,key=rk,ends=ends,members=sorted(members),row=row))
+    return runs,problems
+
+
+def _auto_record_status(A,roles,rec):
+    """'ok' (still as placed), 'gone' (a new cable was deleted / is not 신설
+    any more) or 'user' (the user changed a placed number)."""
+    path=[_auto_slot(x) for x in rec.get('path') or []]
+    if not path or None in path:return 'gone'
+    for slot in path:
+        if slot[0] not in A['cables'] or roles.get(slot[0])!='신설':return 'gone'
+    keys={_auto_key((A['slots'].get(slot) or {}).get('core_id')) for slot in path}
+    if len(keys)!=1 or '' in keys:return 'user'
+    for sp in rec.get('add') or []:
+        try:node=str(sp[0]);a=(str(sp[1]),int(sp[2]));b=(str(sp[3]),int(sp[4]))
+        except (TypeError,ValueError,IndexError):return 'user'
+        if A['links'].get((node,a))!=b:return 'user'
+    return 'ok'
+
+
+def auto_new_plan(before,after):
+    """Read-only. What the tool would do now + the page's report."""
+    B=auto_new_load(before);A=auto_new_load(after);roles=_auto_roles(B,A)
+    st=auto_new_state(after);records=st['records'];skip=set(st['skip'])
+    status={k:_auto_record_status(A,roles,r) for k,r in records.items()}
+    owned={}
+    for k,r in records.items():
+        if status[k]=='ok':
+            for x in r.get('path') or []:owned[_auto_slot(x)]=k
+    new=[cid for cid,c in sorted(A['cables'].items(),key=lambda kv:kv[1].get('rn',0)) if roles.get(cid)=='신설' and str(c['n1id'])!=str(c['n2id'])]
+    new_set=set(new)
+    manual=set()
+    for slot,row in A['slots'].items():
+        if slot[0] in new_set and slot not in owned:
+            key=_auto_key(row.get('core_id'))
+            if key:manual.add(key)
+    # A number this tool placed and the user cleared: forget the core and do
+    # not place it again (unless the user put it on a 신설 cable themselves).
+    plan_skip=set()
+    for k,r in records.items():
+        key=_auto_key(r.get('id'))
+        if status[k]=='user' and key and key not in manual:plan_skip.add(key)
+    skip|=plan_skip
+    runs,problems=auto_new_runs(B,A,roles)
+    wanted={r['key']:r for r in runs}
+    report=dict(on=not st['off'],placed=0,manual=0,skipped=0,problems=problems,waiting=0,new_cables=len(new),skip=sorted(skip))
+    plan=dict(remove=[],forget=[],place=[],keep=[],state=st,changed=False,skip_add=sorted(plan_skip))
+    for k,r in records.items():
+        if status[k]=='gone':plan['remove'].append(k)
+        elif status[k]=='user':plan['forget'].append(k)
+    if st['off']:
+        report['slots']={_auto_slot_text(s):records[k].get('id','') for s,k in owned.items()}
+        report['placed']=sum(1 for k in records if status[k]=='ok')
+        return plan,report
+    for k in records:
+        if status[k]=='ok':
+            if k in wanted:plan['keep'].append(k)
+            else:plan['remove'].append(k)
+    freed=set()
+    for k in plan['remove']:
+        for x in records[k].get('path') or []:
+            s=_auto_slot(x)
+            if s:freed.add(s)
+    busy=set()
+    for slot,row in A['slots'].items():
+        if slot[0] in new_set and _auto_key(row.get('core_id')) and slot not in freed:busy.add(slot)
+    for node,a,b in A['splices']:
+        for s in (a,b):
+            if s[0] in new_set and s not in freed:busy.add(s)
+    adj={}
+    for cid in new:
+        c=A['cables'][cid];n1=str(c['n1id']);n2=str(c['n2id'])
+        adj.setdefault(n1,[]).append((cid,n2));adj.setdefault(n2,[]).append((cid,n1))
+    def free_numbers(cid):
+        size=int(A['cables'][cid].get('size') or 0)
+        return [n for n in range(1,size+1) if (cid,n) in A['slots'] and (cid,n) not in busy]
+    def route(n1,n2,need_free=True):
+        prev={n1:None};queue=[n1]
+        while queue:
+            cur=queue.pop(0)
+            if cur==n2:break
+            for cid,nxt in adj.get(cur,()):
+                if nxt in prev:continue
+                if need_free and not free_numbers(cid):continue
+                prev[nxt]=(cur,cid);queue.append(nxt)
+        if n2 not in prev:return None
+        steps=[];cur=n2
+        while prev[cur]:
+            back,cid=prev[cur];steps.append((back,cid,cur));cur=back
+        return list(reversed(steps))
+    record_slots=set(freed)
+    for run in runs:
+        base=dict(id=run['id'],cable=run['cable'],n=run['n'])
+        if run['key'] in plan['keep']:report['placed']+=1;continue
+        if run['idkey'] in skip:report['skipped']+=1;continue
+        if run['idkey'] in manual:report['manual']+=1;continue
+        bad=None;ends=run['ends']
+        for nid,s,p in ends:
+            if nid not in A['nodes'] or _auto_node_removed(B,A,nid):
+                bad=f'{_auto_node_name(B,A,nid)} 함체가 작업후에 없어서(철거) 이을 곳이 없어요';break
+            if p is not None:
+                row=A['slots'].get(p)
+                if row is None:bad=f'{_auto_node_name(B,A,nid)}에서 이어지는 {_auto_cable_name(B,A,p[0])} {p[1]}번이 작업후에 없어요';break
+                if _auto_key(row.get('core_id'))!=run['idkey']:
+                    bad=f"{_auto_node_name(B,A,nid)}의 {_auto_cable_name(B,A,p[0])} {p[1]}번이 작업후에서 다른 코어({row.get('core_id') or '빈칸'})라서 건너뛰었어요";break
+                partner=A['links'].get((nid,p))
+                if partner is not None and partner!=s and partner not in record_slots:
+                    bad='manual';break
+            if node_locked(after,nid):bad=f'{_auto_node_name(B,A,nid)} 함체가 잠겨 있어요';break
+        if bad=='manual':report['manual']+=1;continue
+        if bad:problems.append(dict(base,kind='확인',text=bad));continue
+        steps=route(ends[0][0],ends[1][0])
+        if steps is None:
+            names=f'{_auto_node_name(B,A,ends[0][0])} ~ {_auto_node_name(B,A,ends[1][0])}'
+            if route(ends[0][0],ends[1][0],False) is None:
+                report['waiting']+=1
+                problems.append(dict(base,kind='대기',text=f'{names} 사이에 신설 케이블이 아직 없어요'))
+            else:problems.append(dict(base,kind='부족',text=f'{names} 신설 케이블에 빈 코어가 모자라요'))
+            continue
+        if any(node_locked(after,a) for a,_,_ in steps[1:]):
+            problems.append(dict(base,kind='확인',text='지나가는 함체가 잠겨 있어요'));continue
+        path=[];want=ends[0][1][1]
+        for _,cid,_ in steps:
+            nums=free_numbers(cid);n=want if want in nums else nums[0]
+            path.append((cid,n));busy.add((cid,n));want=n
+        plan['place'].append(dict(run=run,steps=steps,path=path))
+        report['placed']+=1
+    plan['changed']=bool(plan['remove'] or plan['forget'] or plan['place'])
+    slots={}
+    for k in plan['keep']:
+        for x in records[k].get('path') or []:
+            s=_auto_slot(x)
+            if s:slots[_auto_slot_text(s)]=records[k].get('id','')
+    for item in plan['place']:
+        for s in item['path']:slots[_auto_slot_text(s)]=item['run']['id']
+    report['slots']=slots;report['pending']=len(plan['place'])+len(plan['remove'])
+    return plan,report
+
+
+def _auto_write(store,slot,values):
+    values=[str(v or '') for v in values]
+    if slot[0].startswith('PORT:'):
+        store.conn.execute('UPDATE ports SET core_id=?,detail=?,status1=?,status2=?,signal=? WHERE node_id=? AND port_index=?',(*values,slot[0][5:],slot[1]))
+    else:store.conn.execute('UPDATE cores SET core_id=?,detail=?,status1=?,status2=?,signal=? WHERE cable_id=? AND core_index=?',(*values,slot[0],slot[1]))
+
+
+def _auto_spliced(store,node,slot):
+    return store.conn.execute('SELECT 1 FROM splices WHERE node_id=? AND ((cable1_id=? AND core1_index=?) OR (cable2_id=? AND core2_index=?)) LIMIT 1',(node,*slot,*slot)).fetchone() is not None
+
+
+def _auto_unsplice(store,node,a,b):
+    store.conn.execute('DELETE FROM splices WHERE node_id=? AND ((cable1_id=? AND core1_index=? AND cable2_id=? AND core2_index=?) OR (cable1_id=? AND core1_index=? AND cable2_id=? AND core2_index=?))',(node,*a,*b,*b,*a))
+
+
+def _auto_undo_record(store,rec,B,restore=True):
+    """Take one placed core back off the 신설 cable; the cut cable gets its
+    작업전 values and joins back (only where nothing else took the place)."""
+    key=_auto_key(rec.get('id'))
+    for sp in rec.get('add') or []:
+        try:_auto_unsplice(store,str(sp[0]),(str(sp[1]),int(sp[2])),(str(sp[3]),int(sp[4])))
+        except (TypeError,ValueError,IndexError):pass
+    for x in rec.get('path') or []:
+        s=_auto_slot(x)
+        if not s:continue
+        row=store.conn.execute('SELECT core_id FROM cores WHERE cable_id=? AND core_index=?',s).fetchone()
+        if row and _auto_key(row[0])==key:_auto_write(store,s,('','','','',''))
+    if not restore:return
+    for x in rec.get('cleared') or []:
+        s=_auto_slot(x)
+        if not s:continue
+        row=store.conn.execute('SELECT core_id,detail FROM cores WHERE cable_id=? AND core_index=?',s).fetchone()
+        if not row or str(row[0] or '').strip() or str(row[1] or '').strip():continue
+        src=B['slots'].get(s)
+        values=[src.get(f) for f in AUTO_NEW_FIELDS] if src else list(x[2:7])
+        _auto_write(store,s,values)
+    for sp in rec.get('removed') or []:
+        try:node=str(sp[0]);a=(str(sp[1]),int(sp[2]));b=(str(sp[3]),int(sp[4]))
+        except (TypeError,ValueError,IndexError):continue
+        if not store.core(*a) or not store.core(*b):continue
+        if _auto_spliced(store,node,a) or _auto_spliced(store,node,b):continue
+        store.conn.execute('INSERT OR IGNORE INTO splices VALUES(?,?,?,?,?)',(node,*a,*b))
+
+
+def _auto_place(store,item,A):
+    run=item['run'];steps=item['steps'];path=item['path'];ends=run['ends']
+    source=None
+    for nid,s,p in ends:
+        if p is not None and A['slots'].get(p):source=A['slots'][p];break
+    source=source or run['row']
+    values=[source.get(f) for f in AUTO_NEW_FIELDS]
+    values[0]=str(values[0] or run['id'])
+    cleared=[];removed=[]
+    for s in run['members']:
+        row=store.conn.execute('SELECT core_id,detail,status1,status2,signal FROM cores WHERE cable_id=? AND core_index=?',s).fetchone()
+        if not row:continue
+        for sp in store.conn.execute('SELECT node_id,cable1_id,core1_index,cable2_id,core2_index FROM splices WHERE (cable1_id=? AND core1_index=?) OR (cable2_id=? AND core2_index=?)',(*s,*s)).fetchall():
+            removed.append([str(sp[0]),str(sp[1]),int(sp[2]),str(sp[3]),int(sp[4])])
+        store.conn.execute('DELETE FROM splices WHERE (cable1_id=? AND core1_index=?) OR (cable2_id=? AND core2_index=?)',(*s,*s))
+        if any(str(v or '').strip() for v in row[:2]):
+            cleared.append([s[0],s[1]]+[str(v or '') for v in row]);_auto_write(store,s,('','','','',''))
+    for s in path:_auto_write(store,s,values)
+    add=[]
+    def join(node,a,b):
+        if _auto_spliced(store,node,a) or _auto_spliced(store,node,b):return
+        store.conn.execute('INSERT INTO splices VALUES(?,?,?,?,?)',(node,*a,*b));add.append([node,a[0],a[1],b[0],b[1]])
+    if ends[0][2] is not None:join(ends[0][0],ends[0][2],path[0])
+    for i in range(len(path)-1):join(steps[i][2],path[i],path[i+1])
+    if ends[1][2] is not None:join(ends[1][0],path[-1],ends[1][2])
+    return dict(id=values[0],run=run['key'],path=[list(s) for s in path],add=add,removed=removed,cleared=cleared,
+                time=datetime.now().isoformat(timespec='seconds'))
+
+
+def auto_new_apply(before,after):
+    """Run inside an open action on the 후도면 store. Returns a summary."""
+    plan,report=auto_new_plan(before,after)
+    st=plan['state'];records=st['records'];skip=set(st['skip'])
+    if not plan['changed']:return dict(placed=0,removed=0,forgot=0,report=report)
+    B=auto_new_load(before);A=auto_new_load(after)
+    for k in plan['forget']:records.pop(k,None)
+    skip.update(plan['skip_add'])
+    for k in plan['remove']:
+        rec=records.pop(k)
+        _auto_undo_record(after,rec,B)
+    if plan['place']:A=auto_new_load(after)
+    for item in plan['place']:
+        rec=_auto_place(after,item,A);records[item['run']['key']]=rec
+    st['records']=records;st['skip']=sorted(skip)
+    auto_new_save(after,st)
+    return dict(placed=len(plan['place']),removed=len(plan['remove']),forgot=len(plan['forget']),report=report)
+
+
+def auto_new_text(summary):
+    if not summary or summary.get('error'):return ('신설 자동 배치 못 함: '+str(summary.get('error'))[:120]) if summary else ''
+    parts=[]
+    if summary.get('placed'):parts.append(f"신설 케이블에 코어 {summary['placed']}개 자동 배치")
+    if summary.get('removed'):parts.append(f"자동 배치 {summary['removed']}개 되돌림(전도면 바뀜)")
+    return ' · '.join(parts)
+
+
+def auto_new_setting(store,what):
+    """「자동 배치」 tab buttons: on / off / reset (다시 자동으로)."""
+    st=auto_new_state(store)
+    if what=='on':st['off']=False
+    elif what=='off':st['off']=True
+    elif what=='reset':st['skip']=[];st['off']=False
+    elif what=='run':pass
+    else:raise ValueError('자동 배치 설정을 다시 고르세요.')
+    if what!='run':auto_new_save(store,st,AUTO_NEW_LABEL+(' 켜기' if what=='on' else ' 끄기' if what=='off' else ' 다시 자동으로'))
+    return what
+
+
+def auto_new_report(before,after):
+    """For the page: on/off, placed slots (「자동」 tags), problems."""
+    if after is None:return dict(on=True,placed=0,manual=0,skipped=0,problems=[],waiting=0,new_cables=0,skip=[],slots={},pending=0,no_after=True)
+    try:_,report=auto_new_plan(before,after)
+    except Exception as error:return dict(on=True,placed=0,manual=0,skipped=0,problems=[],waiting=0,new_cables=0,skip=[],slots={},pending=0,error=str(error)[:200])
+    report['problems']=report['problems'][:500]
+    return report
+
+
+def auto_new_open_copy(store_type,path):
+    """Read-only memory copy of a saved drawing (the other file)."""
+    trial=store_type(':memory:')
+    source=sqlite3.connect(path.resolve().as_uri()+'?mode=ro',uri=True)
+    try:source.backup(trial.conn)
+    finally:source.close()
+    return trial

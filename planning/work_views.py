@@ -2150,6 +2150,7 @@ function renderSide(){
   const all=[...list,...broken];
   const tabs=[['check','확인 필요',list.length+broken.length],['work','작업 목록',(D.work||[]).length],['trace','코어 추적',null]];
   if(LIVE&&(D.field||{}).source)tabs.splice(1,0,['fix','불일치 정리',fieldTotals().u]);
+  if(LIVE){const au=D.auto||{},bad=(au.problems||[]).filter(p=>p.kind!=='대기').length;tabs.push(['auto','자동 배치',au.on===false?'끔':bad||null])}
   if(LIVE)tabs.push(['build','표로 만들기',bdStatus?(bdStatus.open||[]).length+(bdStatus.issues||[]).length+(issues.before||[]).filter(i=>i.kind==='끊김').length||null:null]);
   const head=`<div class="side-h"><div class="crumb">작업도면 요약 · ${VIEWS.find(x=>x[0]===view)[1]}</div><div class="title-row"><h2>${esc(M.name||'')}</h2></div>
    <div class="meta"><div><span>기설</span><b>${(counts.roles||{})['기설']||0}</b></div><div><span>철거·절단</span><b>${((counts.roles||{})['철거']||0)+((counts.roles||{})['절단']||0)}</b></div><div><span>신설</span><b>${(counts.roles||{})['신설']||0}</b></div></div></div>
@@ -2158,6 +2159,7 @@ function renderSide(){
   if(sideTab==='trace'){$('side').innerHTML=head+tracePanel();bindTabs();bindTrace();return}
   if(sideTab==='fix'){$('side').innerHTML=head+fixPanel();bindTabs();bindFix();return}
   if(sideTab==='build'&&LIVE){$('side').innerHTML=head+buildPanel();bindTabs();bindBuild();return}
+  if(sideTab==='auto'&&LIVE){$('side').innerHTML=head+autoPanel();bindTabs();bindAuto();return}
   $('side').innerHTML=head+`
    ${matchList()}${phaseList()}
    <div class="list">
@@ -2286,6 +2288,7 @@ function slotTags(c,r){const f=D.field||{},t=(f.slots||{})[c.id+'#'+r.n],out=[];
   mmSides().forEach(sd=>{if(slotMismatch(c,r,sd))out.push(`<span class="st" style="--c:#9a3412" title="양끝은 연결돼 있지만 경로의 코어ID·내역이 서로 달라요 · 작업중·작업후에서 코어 줄을 눌러 「경로 내역 맞추기」">연결됨·내역 다름${mmSides().length>1?(sd==='before'?' (전)':' (후)'):''}</span>`)});
   if(t&&t.t)out.push(`<span class="st" style="--c:#b91c1c" title="시스템(임시도면)과 현장반영이 다른 말단 · 함체를 눌러 확정하세요">${esc(t.t)}</span>`);
   else if(t&&t.c)out.push(`<span class="st ghost" style="--c:#15803d">${esc(t.c)}</span>`);
+  if(view!=='before'&&((D.auto||{}).slots||{})[c.id+'#'+r.n])out.push(`<span class="st" style="--c:#0e7490" title="신설 케이블 선번 자동 배치로 넣은 코어 · 직접 고치면 그 코어는 자동 배치에서 빠져요">자동 배치</span>`);
   const ids=[...new Set([r.b,r.a].filter(Boolean))];ids.forEach(id=>{const x=(f.temp||{})[id];if(x)out.push(`<span class="st ghost" style="--c:#0d9488" title="${esc(String(x.time||'').replace('T',' '))} 확정">${esc(x.temp)} → ${esc(id)} 확정</span>`)});
   return out.length?`<span class="sub">${out.join(' ')}</span>`:''}
 function stateTag(s){return s?`<span class="st${s==='유지'?' ghost':''}" style="--c:${STATE_C[s]||'#64748b'}">${esc(STATE_T[s]||s)}</span>`:''}
@@ -2763,6 +2766,34 @@ function bdGridHtml(){bdFill();const c=bdGrid[0].length;
   const body=bdGrid.map((r,i)=>`<tr${i===0?' class="hd"':''}><th class="rn">${i+1}</th>`+r.map((v,j)=>`<td><input data-r="${i}" data-c="${j}" value="${esc(v)}"${i===0&&j>1?' placeholder="케이블ID/규격"':i===0&&j===0?' placeholder="코어ID"':i===0&&j===1?' placeholder="코어명"':''}></td>`).join('')+'</tr>').join('');
   return `<div class="bd-grid" id="bdGrid"><table>${head}${body}</table></div>`}
 const BD_ACT={'새로':['새 케이블','#00a843'],'이음':['이어짐','#1565c0'],'있음':['이미 있음','#64748b'],'나눔':['케이블 나눔','#7c3aed']};
+/* V252 신설 케이블 선번 자동 배치: 작업중에서 신설 케이블을 그리면 작업전 신호 ON
+   코어 중 철거·절단 케이블에 있는 코어를 새 케이블 빈 번호에 넣고 양끝을 이어요. */
+const AUTO_K={'부족':['코어 모자람','#c62828'],'확인':['확인 필요','#b45309'],'대기':['신설 케이블 기다림','#64748b']};
+function autoPanel(){
+  const a=D.auto||{},probs=a.problems||[],main=probs.filter(p=>p.kind!=='대기'),wait=probs.filter(p=>p.kind==='대기');
+  const item=(p,k)=>{const cb=C[p.cable]||{},t=AUTO_K[p.kind]||['확인','#b45309'];return `<button data-au="${k}"><i style="--c:${t[1]}"></i><span><span class="t">${esc(p.id||'(ID 없음)')} · ${esc(cableName(cb))} ${p.n}번 <span class="st ghost" style="--c:${t[1]}">${t[0]}</span></span><span class="d">${esc(p.text)}</span></span></button>`};
+  const onoff=a.on===false;
+  return `<div class="list" id="autoBox">
+   <div class="ed-note" style="margin:4px 2px 8px"><b>작업중</b>에서 신설 케이블을 그리면, 작업전 도면에서 <b>신호 ON</b>인 코어 중 철거·절단 케이블에 있는 코어를 새 케이블 빈 번호에 넣고 양끝 함체에서 이어요.<br>같은 번호를 먼저 쓰고, 없으면 가장 낮은 빈 번호를 써요. 직접 넣은 코어는 건드리지 않아요.<br>전도면이 바뀌면 다음 저장 때 다시 맞춰요. 넣은 칸에는 <span class="st" style="--c:#0e7490">자동 배치</span> 이름표가 붙어요. Ctrl+Z로 되돌릴 수 있어요.</div>
+   ${a.no_after?'<div class="ed-note" style="margin:6px 2px">아직 작업후 도면이 없어요. 작업중에서 신설 케이블을 그리면 바로 시작해요.</div>':''}
+   ${a.error?`<div class="bd-msg bad">${esc(a.error)}</div>`:''}
+   <div class="meta" style="margin:6px 0"><div><span>자동 배치</span><b>${onoff?'꺼짐':'켜짐'}</b></div><div><span>넣은 코어</span><b>${a.placed||0}</b></div><div><span>직접 넣음</span><b>${a.manual||0}</b></div><div><span>신설 케이블</span><b>${a.new_cables||0}</b></div></div>
+   <div class="ed-b"><span class="ed-msg" data-msg="au"></span>${onoff?'<button class="mini primary" data-auw="on">자동 배치 켜기</button>':`<button class="mini" data-auw="off">자동 배치 끄기</button><button class="mini primary" data-auw="run" title="지금 도면 기준으로 다시 맞춰요">지금 다시 배치${a.pending?' ('+a.pending+')':''}</button>`}</div>
+   ${(a.skip||[]).length?`<div class="ed-note" style="margin:6px 2px">직접 지우거나 바꾼 코어 ${a.skip.length}개는 자동 배치하지 않아요: ${esc(a.skip.slice(0,12).join(', '))}${a.skip.length>12?' …':''} <button class="mini" data-auw="reset">다시 자동으로</button></div>`:''}
+   <h4 style="--c:#c62828">못 넣은 코어 <span class="cnt">${main.length}</span></h4>
+   ${main.length?main.map((p,k)=>item(p,k)).join(''):'<div class="ok">넣지 못한 코어가 없어요.</div>'}
+   <h4 style="--c:#64748b">신설 케이블을 기다리는 코어 <span class="cnt">${wait.length}</span></h4>
+   ${wait.length?`<details${wait.length<=8?' open':''}><summary class="sub" style="cursor:pointer;margin:4px 2px">목록 보기</summary>${wait.map((p,k)=>item(p,main.length+k)).join('')}</details>`:'<div class="ok">철거·절단 케이블의 신호 ON 코어가 모두 새 경로에 있어요.</div>'}
+  </div>`;
+}
+function bindAuto(){
+  const box=$('autoBox');if(!box)return;const a=D.auto||{},all=[...(a.problems||[]).filter(p=>p.kind!=='대기'),...(a.problems||[]).filter(p=>p.kind==='대기')];
+  box.querySelectorAll('[data-au]').forEach(b=>b.onclick=()=>{const p=all[+b.dataset.au];const c=p&&C[p.cable];if(!c)return;if(!shown(c))setView('during');select('cable',c.id);if(c.mid)focusOn(c.mid[0],c.mid[1])});
+  const msg=box.querySelector('[data-msg="au"]'),T={on:'자동 배치를 켰어요',off:'자동 배치를 껐어요',run:'다시 배치했어요',reset:'다시 자동으로 배치해요'};
+  box.querySelectorAll('[data-auw]').forEach(b=>b.onclick=async()=>{const w=b.dataset.auw;
+    if(w==='off'&&!window.confirm('자동 배치를 끌까요? 이미 넣은 코어는 그대로 남아요.'))return;
+    const res=await edit('auto_new',{what:w},T[w],msg);if(res&&res.ok){sideTab='auto';renderSide()}});
+}
 function buildPanel(){
   const p=bdPrev,c=p&&p.counts||{},t=p&&p.total||{},st=bdStatus||{};
   if(view!=='before')return `<div class="list"><div class="ed-note" style="margin:6px 2px">표로 만들기는 <b>작업전</b> 보기에서 써요. 숫자키 <b>1</b>을 누르거나 위 「작업전」을 고르세요.</div></div>`;

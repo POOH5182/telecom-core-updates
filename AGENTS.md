@@ -1,5 +1,25 @@
 # Telecom Core updater project
 
+- V252 / 261213.08v (user: 작업중에서 신설라인을 그리면 알아서 선번배치, 전도면이 바뀌면
+  다시 업데이트, 전도면 신호 ON 코어만): planning/new_cable_auto.py (bundled >=252).
+  auto_new_runs reads 작업전: ON core IDs (any slot signal 'on') on 철거·절단 cables (role by
+  work_view_role of both files) -> runs joined by 작업전 splices, 2 ends (node, cut slot,
+  outer slot or None). auto_new_plan (read-only): shortest chain of 신설 cables (after file)
+  N1->N2 with a free number (empty ID, no splice), same number as the cut slot first else the
+  lowest; skips IDs already on a 신설 cable by hand (manual), outer slot joined elsewhere,
+  outer ID different, 철거/missing end node, locked 함체; problems kinds 부족/확인/대기.
+  auto_new_apply (inside an action on the 후도면): clears the run's cut slots in 후도면 +
+  their splices (recorded), writes the ID on the new numbers, joins outer<->new at the ends
+  and new<->new in middle 함체. Records in 후도면 state 'auto_new_cable' {off, records{run
+  key: id,path,add,removed,cleared}, skip}. Record 'gone' (cable deleted / not 신설) -> undo
+  + restore cut slot from 작업전 values; 'user' (placed number changed) -> forget + skip ID;
+  stale (no longer wanted) -> undo + restore. work_view_apply runs it after every non-light
+  edit: target after = inside the same action (one Ctrl+Z); target before = in the 후도면
+  action together with the mirror (paired undo). op 'auto_new' what on/off/run/reset.
+  Scene 'auto' (report: on, placed, manual, slots{cid#n:id}, problems, skip, pending).
+  HTML: side tab 「자동 배치」 (autoPanel/bindAuto), slot tag 「자동 배치」 in 작업중·작업후.
+  Check: tools/check_new_cable_auto.py.
+
 - V251 / 261213.07v (user: 코어 목록을 # 색 신호 상태 코어ID 코어내역 순으로): renderCable table
   columns are now # · 색 · 신호 · 상태 · 코어ID · 코어내역 · 연결 in all 3 views (연결 kept last).
   신호 = sigTag (during: sa||sb), 상태 = before 분배 tag / stateTag (+method in during), 코어ID cell
