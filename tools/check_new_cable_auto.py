@@ -74,7 +74,7 @@ class AutoTests(unittest.TestCase):
         rep=r['scene']['auto'];self.assertTrue(rep['on']);self.assertEqual(rep['placed'],3)
         self.assertEqual(rep['slots'].get(f'{new}#1'),'ON1')
         data=r['scene'];self.assertFalse([i for i in data['issues']['broken'] if i['id'] in ('ON1','ON2','ON4')])
-        print('PASS 신설 cable gets the ON cores of the cut cable (same number, both ends joined, OFF left)')
+        print('PASS new cable gets the ON cores of the cut cable (same number, both ends joined, OFF left)')
 
     def test_before_change_replans(self):
         new,_=self.new_cable()
@@ -85,7 +85,7 @@ class AutoTests(unittest.TestCase):
         self.assertIn('되돌림',r['note'])
         sig(self.before,self.x,2,'on')
         r=self.e(op='auto_new',view='during',what='run');self.assertEqual(self.ids(new)[2],'ON2','ON again -> placed again')
-        print('PASS 작업전 changes re-plan the placement (OFF -> back, ON -> placed)')
+        print('PASS before-drawing changes re-plan the placement (OFF -> back, ON -> placed)')
 
     def test_manual_kept_and_skip(self):
         a=self.after();s=a.add_cable(self.nm,self.nb,'S-hand','2C','신설');put(a,s,1,'ON4');put(a,s,2,'HAND2');a.close()
@@ -101,7 +101,7 @@ class AutoTests(unittest.TestCase):
         sig(self.before,self.x,2,'off');self.e(op='auto_new',view='during',what='run')
         self.assertEqual(self.ids(new)[2],'ON2','off: nothing changes')
         self.assertFalse(self.app.work_view_live_scene()['auto']['on'])
-        print('PASS hand-made placements kept, cleared core not re-placed, 다시 자동으로, off switch')
+        print('PASS hand-made placements kept, cleared core not re-placed, reset, off switch')
 
     def test_undo_delete_and_capacity(self):
         new,_=self.new_cable()
@@ -126,7 +126,7 @@ class AutoTests(unittest.TestCase):
         rep=wf.auto_new_report(b,a);a.close()
         self.assertEqual(sorted(p['id'] for p in rep['problems'] if p['kind']=='대기'),['ON1','ON2','ON4'])
         self.assertEqual(rep['placed'],0)
-        print('PASS cores waiting for a 신설 cable are listed')
+        print('PASS cores waiting for a new cable are listed')
 
     def test_browser_tab(self):
         node=shutil.which('node')
@@ -141,7 +141,7 @@ class AutoTests(unittest.TestCase):
                 if os.environ.get('AUTO_SHOT') and (d/name).exists():shutil.copy(d/name,os.environ['AUTO_SHOT']+'-'+name)
         if 'SKIPBROWSER' in r.stdout:print('SKIP chromium not available');return
         self.assertEqual(r.returncode,0,(r.stdout+r.stderr)[-1500:]);self.assertIn('ALLOK',r.stdout,r.stdout[-1500:])
-        print('PASS browser: 자동 배치 tab (placed / too few cores), 자동 배치 tag on the 신설 cable')
+        print('PASS browser: auto tab (placed / too few cores), auto tag on the new cable')
 
 
 BROWSER_JS=r"""
