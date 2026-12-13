@@ -63,7 +63,7 @@ class OverwriteTests(unittest.TestCase):
         with self.assertRaises(ValueError):self.e(op='splice_add',view='after',node=self.nm,a_cable=self.k1,a_n=1,b_cable=self.k2,b_n=2,overwrite=True)
         page=self.app.work_view_text(live='T')
         for name in ('function toggleOverwrite','owBtn','function coreInfo','현장선번 덮어쓰기'):self.assertIn(name,page)
-        print('PASS range overwrite, 작업전 only, page has the mode button and core info')
+        print('PASS range overwrite, before view only, page has the mode button and core info')
 
     def test_browser_core_info(self):
         node=shutil.which('node')
