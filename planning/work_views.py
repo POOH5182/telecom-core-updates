@@ -1868,6 +1868,7 @@ function cableStyle(c){
   if(colorMode!=='spec')return st;
   return Object.assign({},st,{color:specColor(c),w:roleOf(c)==='신설'?7:st.w});
 }
+const NEW_DASH='18 10';
 function cableStyleRole(c){
   const r=roleOf(c);
   if(stage){
@@ -1878,7 +1879,8 @@ function cableStyleRole(c){
   if(view==='during'){
     if(r==='철거')return {color:'#424242',dash:null,w:4,op:1};
     if(r==='절단')return {color:'#d32f2f',dash:null,w:4,op:1};
-    if(r==='신설')return {color:'#f59e0b',dash:null,w:6,op:1};
+    /* V253 (user): 작업중에 그린 신설 케이블 = 점선 (프로그램 도면과 같은 긴 점선) */
+    if(r==='신설')return {color:'#f59e0b',dash:NEW_DASH,cap:'butt',w:6,op:1};
     return {color:'#1565c0',dash:null,w:4,op:1};
   }
   if(r==='철거')return {color:'#424242',dash:null,w:4,op:1};
@@ -1962,8 +1964,8 @@ function draw(){
     if(query&&hits.has('c:'+c.id))el('path',{d:c.d,fill:'none',stroke:'#ffd54f','stroke-width':16,'stroke-opacity':.8},g);
     const rr=roleOf(c);
     el('path',{d:c.d,fill:'none',stroke:'#fff','stroke-width':(on?st.w+2:st.w)+4,'stroke-opacity':view==='during'&&rr==='신설'?1:.85,'stroke-linecap':'round','stroke-linejoin':'round'},g);
-    el('path',{d:c.d,fill:'none',stroke:on?'#00a843':st.color,'stroke-width':on?st.w+2:st.w,'stroke-dasharray':st.dash,'stroke-opacity':st.op,'stroke-linecap':'round','stroke-linejoin':'round'},g);
-    (c.marks||[]).forEach(m=>{
+    const line=el('path',{d:c.d,fill:'none',stroke:on?'#00a843':st.color,'stroke-width':on?st.w+2:st.w,'stroke-dasharray':st.dash,'stroke-opacity':st.op,'stroke-linecap':st.cap||'round','stroke-linejoin':'round'},g);
+    removalMarks(c,rr,line).forEach(m=>{
       if(rr==='철거'||rr==='철거대기')el('path',{d:`M ${m[0]-9} ${m[1]-9} L ${m[0]+9} ${m[1]+9} M ${m[0]-9} ${m[1]+9} L ${m[0]+9} ${m[1]-9}`,fill:'none',stroke:rr==='철거대기'?'#64748b':'#111','stroke-width':3},g);
       else if(rr==='절단')el('polygon',{points:star(m[0],m[1],12,5.5),fill:'#ff1744',stroke:'#111','stroke-width':2},g);
     });
@@ -2026,6 +2028,27 @@ function draw(){
       msel.clear();select('node',n.id)});
   });
   fieldBadges();routeLabels();
+}
+/* V253 철거 X·절단 ★ never hide behind the cable's name pill: a short cable
+   (under 300) had its only mark at the middle, exactly under the label, so 작업중
+   showed no X. Keep the regular 150 spacing, skip marks under the label/badge or
+   the facility symbols, and if none is left put one in each free stretch between
+   a facility and the label (like the program drawing). */
+const MARK_R=13;
+function removalMarks(c,rr,line){
+  if(!(rr==='철거'||rr==='철거대기'||rr==='절단'))return [];
+  let L=0;try{L=line.getTotalLength()}catch(e){L=0}
+  if(!(L>1))return c.marks||[];
+  const at=t=>{const q=line.getPointAtLength(Math.max(0,Math.min(L,t)));return [q.x,q.y]};
+  const [lx,ly]=c.lab||c.mid||at(L/2),lw=Math.max(48,cableName(c).length*7.2+16),bd=cableBadge(c),bw=bd?bd[0].length*7+14:0;
+  const boxes=[[lx-lw/2,ly-11,lx+lw/2,ly+11]];if(bd)boxes.push([lx-bw/2,ly+13,lx+bw/2,ly+30]);
+  const ends=[N[c.a],N[c.b]].filter(Boolean).map(n=>[n.x,n.y]);
+  const free=([x,y])=>boxes.every(b=>x<b[0]-MARK_R||x>b[2]+MARK_R||y<b[1]-MARK_R||y>b[3]+MARK_R)&&ends.every(e=>Math.hypot(x-e[0],y-e[1])>34+MARK_R);
+  const n=Math.max(1,Math.floor(L/150)),even=Array.from({length:n},(_,k)=>at((k+.5)/n*L)).filter(free);
+  if(even.length)return even;
+  const out=[];let run=null;const step=Math.max(2,L/200);
+  for(let t=0;t<=L+step/2;t+=step){const ok=t<=L&&free(at(t));if(ok){if(run===null)run=t}else if(run!==null){out.push(at((run+t-step)/2));run=null}}
+  return out;
 }
 function star(cx,cy,o,i){const p=[];for(let k=0;k<10;k++){const r=k%2?i:o,a=-Math.PI/2+k*Math.PI/5;p.push((cx+Math.cos(a)*r).toFixed(1)+','+(cy+Math.sin(a)*r).toFixed(1))}return p.join(' ')}
 
@@ -2129,11 +2152,11 @@ function renderDash(){
 function renderLegend(){
   const line=(c,dash,w)=>`<svg width="28" height="10"><line x1="1" y1="5" x2="27" y2="5" stroke="${c}" stroke-width="${w||4}" stroke-linecap="round"${dash?` stroke-dasharray="${dash}"`:''}/></svg>`;
   const items={before:[['#1565c0',null,'기설'],['#424242',null,'철거 ×'],['#d32f2f',null,'절단 ★']],
-    during:[['#1565c0',null,'기설'],['#424242',null,'철거 ×'],['#d32f2f',null,'절단 ★'],['#f59e0b',null,'신설',6]],
+    during:[['#1565c0',null,'기설'],['#424242',null,'철거 ×'],['#d32f2f',null,'절단 ★'],['#f59e0b',NEW_DASH,'신설 (점선)',6]],
     after:[['#1565c0',null,'기설'],['#f59e0b',null,'신설',6]]}[view];
   if(stage&&!stage.final)items.push(['#64748b','6 6','철거 대기 (마지막에 철거)']);
   const tog=`<button class="mini lg-tog" id="lgColor" title="선 색을 규격별 / 상태별로 바꿔요">색: ${colorMode==='spec'?'규격별':'상태별'} ⇄</button>`;
-  const specItems=SPEC_C.map(t=>`<span class="sw">${line(t[1])}${t[2]}</span>`).join('')+`<span class="sw" style="color:var(--ink-3)">· 철거 × · 절단 ★${view==='before'?'':' · 신설 굵게'}</span>`;
+  const specItems=SPEC_C.map(t=>`<span class="sw">${line(t[1])}${t[2]}</span>`).join('')+`<span class="sw" style="color:var(--ink-3)">· 철거 × · 절단 ★${view==='before'?'':view==='during'?' · 신설 굵은 점선':' · 신설 굵게'}</span>`;
   $('legend').innerHTML=tog+'<span class="grp">선</span>'+(colorMode==='spec'?specItems:items.map(x=>`<span class="sw">${line(x[0],x[1],x[3])}${x[2]}</span>`).join(''))+
    `<span class="grp">· 칸 상태</span>`+['유지','코어절체','신규배정','해제'].map(s=>`<span class="sw"><span class="st" style="--c:${STATE_C[s]}">${STATE_T[s]}</span></span>`).join('')+
    `<span class="sw" style="color:var(--bad)">■ 빨간 줄 = 이 보기 안의 충돌</span>`+(view!=='after'?`<span class="sw"><span class="brk-key">끊김</span> 함체에서 끊긴 코어</span>`:'');

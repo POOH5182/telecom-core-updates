@@ -1,0 +1,41 @@
+"""V253: 작업중 철거 케이블 X 표시가 이름표에 가려지지 않음.
+
+User: 작업전에서 철거케이블로 바꿨는데 작업중에서 그 케이블에 X 표시가 안 돼 있음.
+A cable shorter than 300 had one X at its middle, exactly under its name pill
+(drawn above the line), so it looked unmarked. Marks now skip the label/badge
+and facility symbols; if none is left, one X goes in each free stretch.
+Also (same version): 신설 cables in 작업중 draw as a long dashed line."""
+import unittest
+
+from check_field_survey import wf
+
+
+def page():
+    return wf.work_view_document(dict(nodes=[],cables=[],cores={},issues={},counts={},bounds=[0,0,100,100]),dict(name='t',version='x'))
+
+
+class RemovalMarks(unittest.TestCase):
+    def test_marks_avoid_label(self):
+        t=page()
+        self.assertIn('function removalMarks(c,rr,line)',t)
+        self.assertIn('removalMarks(c,rr,line).forEach(m=>{',t,'draw uses the label-aware marks')
+        self.assertNotIn('(c.marks||[]).forEach(m=>{',t,'old marks (hidden under label) not drawn directly')
+        body=t[t.index('function removalMarks'):t.index('function star(')]
+        for need in ("rr==='철거'||rr==='철거대기'||rr==='절단'",'getTotalLength','getPointAtLength','cableName(c)','cableBadge(c)','Math.floor(L/150)','.filter(free)'):
+            self.assertIn(need,body,need)
+        self.assertIn("stroke:rr==='철거대기'?'#64748b':'#111'",t,'X colour unchanged (V235)')
+
+    def test_new_cable_dashed_during(self):
+        t=page()
+        self.assertIn("const NEW_DASH='18 10'",t)
+        body=t[t.index('function cableStyleRole(c)'):t.index('function cableBadge')]
+        d=body[body.index("if(view==='during')"):]
+        self.assertIn("if(r==='신설')return {color:'#f59e0b',dash:NEW_DASH,cap:'butt',w:6,op:1}",d[:d.index('}\n')+400])
+        self.assertIn("'stroke-linecap':st.cap||'round'",t)
+        self.assertIn("['#f59e0b',NEW_DASH,'신설 (점선)',6]",t,'legend')
+
+
+if __name__=='__main__':
+    r=unittest.main(exit=False).result
+    print('PASS removal marks' if r.wasSuccessful() else '::error::removal marks')
+    raise SystemExit(0 if r.wasSuccessful() else 1)

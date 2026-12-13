@@ -1,5 +1,12 @@
 # Telecom Core updater project
 
+- V253 / 261213.09v (user: 작업중 철거케이블 X 표시 안 보임 = 하나뿐인 X가 케이블 정보(이름표)에
+  가려짐; 작업중 신설 케이블이 실선 -> 점선으로). work_views draw(): removalMarks(c,rr,line)
+  measures the drawn path (getTotalLength/getPointAtLength), keeps the 150-spaced marks that
+  are clear of the name pill, badge and both facility symbols (34+13), else one mark in each
+  free stretch. geo.marks is only a fallback. cableStyleRole during 신설 = dash NEW_DASH
+  '18 10', cap 'butt' (line uses st.cap||'round'); legend 「신설 (점선)」/「신설 굵은 점선」.
+  check_removal_marks.py.
 - V252 / 261213.08v (user: 작업중에서 신설라인을 그리면 알아서 선번배치, 전도면이 바뀌면
   다시 업데이트, 전도면 신호 ON 코어만): planning/new_cable_auto.py (bundled >=252).
   auto_new_runs reads 작업전: ON core IDs (any slot signal 'on') on 철거·절단 cables (role by
