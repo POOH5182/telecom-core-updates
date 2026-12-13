@@ -1,5 +1,22 @@
 # Telecom Core updater project
 
+- V247 / 261213.03v (user: 10함체 분기 예시를 테스트 도면 버튼으로 + 중간 통과 케이블):
+  planning/test_drawing.py BRANCH_TEST_TABLES (가~차 tables) + build_branch_test_drawing
+  (new main + scenarios/<name>/before.sqlite3, meta before, each table through
+  work_view_build_commit = the same code as op node_build incl. 기록/slots, then fixed
+  spots BRANCH_TEST_PLACES). Route test_drawing payload {kind:'branch'}; HTML
+  #tabTestBranch and picker #testBranch; guide opens the 표로 만들기 tab.
+  중간 통과 rule (work_view_build_run): the same cable ID in exactly 2 columns of one
+  표 = pass_ in/out (3rd = error). in resolves as before (있음/이음/새로); out = the
+  other piece (있음/이음/새로 with in's spec). If the ID already runs A-B elsewhere
+  (both ends real, no open end) -> action 나눔: move B end to this node, new cable
+  this-B with same ID/spec, cores copied, B's splices re-pointed. work_view_build_pass:
+  after the rows, every core with an ID on either piece not used in a 2-선번 row and
+  not joined here -> connect n<->n; on 나눔 the copy of a core cut here is cleared.
+  work_view_breaks matches table slots also by (cable ID, 번호) (split pieces).
+  Single column of an ID that runs elsewhere: warn hints at the two-column form.
+  Check: tools/check_branch_test.py (check_node_build: 2 same columns no longer error).
+
 - V246 / 261213.02v (user on 07v: 업데이트확인창이 없어): pressing 「⟳ 업데이트 확인」
   only changed the button color (and needed a second press + browser confirm).
   Now updateNow -> openUpdateDialog: #updDlg window (지금 버전, 새 버전, 바뀌는

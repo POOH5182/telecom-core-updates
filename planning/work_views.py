@@ -821,33 +821,57 @@ def work_view_build_run(store,name,table):
     for index,title in enumerate(heads):
         if index<2 or not title or title.replace(' ','').casefold() in BULK_INFO_HEADERS:continue
         ident,spec=work_view_bulk_header(title)
-        col=dict(index=index,col=work_view_bulk_column_name(index),title=title,ident=ident,spec=spec,action='',cable='',error='',warn='',other='')
-        if _build_key(ident) in seen:col['error']=f'{seen[_build_key(ident)]}열과 같은 케이블ID예요.'
-        else:seen[_build_key(ident)]=col['col']
+        col=dict(index=index,col=work_view_bulk_column_name(index),title=title,ident=ident,spec=spec,action='',cable='',error='',warn='',other='',pass_='',mate=None,passed=0)
+        first=seen.get(_build_key(ident))
+        if first is not None:
+            # V247 중간 통과: the same cable ID in exactly two columns = the cable
+            # comes in (first column) and goes on (second column) through this 함체.
+            if first['mate'] is not None or first['error']:col['error']=f"{first['col']}열과 같은 케이블ID예요. 중간 통과는 두 칸까지만 써요."
+            else:
+                first.update(pass_='in',mate=col);col.update(pass_='out',mate=first)
+                if not col['spec']:col['spec']=first['spec']
+        else:seen[_build_key(ident)]=col
         columns.append(col)
     if not columns:raise ValueError('C열부터 1행에 「케이블ID/규격」 제목이 있어야 해요. (예: 100000232939/72C)')
     cables=[dict(c) for c in store.cables()];nodes={str(n['id']):n for n in store.nodes()}
     nid=str(found[0]['id']) if found else ''
     def same(c,col):return _build_key(c['cable_id'])==_build_key(col['ident'])
     def is_open(key):return bool(nodes.get(str(key))) and work_view_open_end(nodes[str(key)])
+    def taken(c):return any(c['id']==x.get('cable') for x in columns)
+    order={str(r[0]):i for i,r in enumerate(store.conn.execute('SELECT id FROM cables ORDER BY rowid'))}
     # 1) decide every column first (nothing written yet)
     for col in columns:
         if col['error']:continue
-        mine=[c for c in cables if same(c,col) and nid and nid in (c['n1id'],c['n2id'])]
-        if len(mine)>1:col['error']=f'이 함체에 케이블ID {col["ident"]}가 {len(mine)}개 있어요.';continue
+        if col['pass_']=='out' and col['mate']['error']:col['error']=f"{col['mate']['col']}열(들어오는 쪽)에 오류가 있어요.";continue
+        mine=sorted((c for c in cables if same(c,col) and nid and nid in (c['n1id'],c['n2id']) and not taken(c)),key=lambda c:order.get(str(c['id']),0))
+        if len(mine)>1 and not col['pass_']:col['error']=f'이 함체에 케이블ID {col["ident"]}가 {len(mine)}개 있어요. 중간 통과라면 같은 케이블ID를 두 칸으로 쓰세요.';continue
+        if len(mine)>2:col['error']=f'이 함체에 케이블ID {col["ident"]}가 {len(mine)}개 있어요.';continue
         if mine:col.update(action='있음',cable=mine[0]['id']);continue
-        holes=[c for c in cables if same(c,col) and is_open(c['n1id'])!=is_open(c['n2id']) and not any(c['id']==x.get('cable') for x in columns)]
+        if col['pass_']=='in':
+            # 중간 통과 into a cable that already runs between two other 함체 -> split it here
+            full=[c for c in cables if same(c,col) and not is_open(c['n1id']) and not is_open(c['n2id']) and nid not in (c['n1id'],c['n2id'])]
+            holes=[c for c in cables if same(c,col) and is_open(c['n1id'])!=is_open(c['n2id']) and not taken(c)]
+            if len(full)==1 and not holes:
+                c=full[0];a=nodes.get(str(c['n1id']));b=nodes.get(str(c['n2id']))
+                col.update(action='나눔',cable=c['id'],other=str(a['name'] or '') if a else '')
+                col['mate'].update(action='나눔',other=str(b['name'] or '') if b else '',split=c['id'])
+                continue
+        if col['pass_']=='out' and col['action']=='나눔':continue
+        holes=[c for c in cables if same(c,col) and is_open(c['n1id'])!=is_open(c['n2id']) and not taken(c)]
         if holes:
             c=holes[0];real=c['n2id'] if is_open(c['n1id']) else c['n1id']
             col.update(action='이음',cable=c['id'],other=str(nodes[real]['name'] or ''))
             if len(holes)>1:col['warn']=f'끝 미정인 같은 케이블ID가 {len(holes)}개라 「{col["other"]}」 쪽 것과 이었어요.'
             continue
+        if not col['spec'] and col['pass_']=='out' and col['mate']['cable']:
+            col['spec']=str(next(x for x in cables if x['id']==col['mate']['cable'])['spec'] or '')
         if not col['spec']:col['error']='도면에 없는 케이블이라 규격이 필요해요. 제목을 「케이블ID/72C」처럼 쓰세요.';continue
         if col['spec']=='드랍':col['error']='드랍 케이블은 표로 만들 수 없어요.';continue
         full=[c for c in cables if same(c,col)]
+        if full and col['pass_']=='out':full=[]
         if full:
             ends=lambda c:f"{nodes[str(c['n1id'])]['name']}–{nodes[str(c['n2id'])]['name']}" if str(c['n1id']) in nodes and str(c['n2id']) in nodes else '?'
-            col['warn']=f'같은 케이블ID가 이미 {ends(full[0])} 사이에 있어요. 이 함체 쪽은 새 케이블(끝 미정)로 만들었어요.'
+            col['warn']=f'같은 케이블ID가 이미 {ends(full[0])} 사이에 있어요. 이 함체 쪽은 새 케이블(끝 미정)로 만들었어요.'+('' if col['pass_'] else ' 이 함체를 그냥 지나가는 케이블이면 같은 케이블ID를 두 칸(들어오는 쪽·나가는 쪽)으로 쓰세요.')
         col['action']='새로'
     for col in columns:
         if col['action'] in ('있음','이음') and col['spec']:
@@ -857,15 +881,32 @@ def work_view_build_run(store,name,table):
     created=not nid
     if created:
         hole=next((c for c in columns if c['action']=='이음'),None)
+        split=next((c for c in columns if c['action']=='나눔' and c['pass_']=='in'),None)
         if hole:
             c=next(x for x in cables if x['id']==hole['cable']);spot=nodes[str(c['n1id'] if is_open(c['n1id']) else c['n2id'])]
             x,y=float(spot['x']),float(spot['y'])
+        elif split:
+            c=next(x for x in cables if x['id']==split['cable']);a=nodes[str(c['n1id'])];b=nodes[str(c['n2id'])]
+            x,y=_build_free_point(store,(float(a['x'])+float(b['x']))/2,(float(a['y'])+float(b['y']))/2+60)
         else:x,y=_build_new_place(store)
         nid=store.add_node(name,round(x),round(y),'hamche')
     # 3) cables: join an open end, or make a new one
     made=0;base=None
     for col in columns:
-        if col['action']=='이음':
+        if col['action']=='나눔' and col['pass_']=='in':
+            # A ── B  ->  A ── 이 함체 ── B (same cable ID, cores copied, B's 연결 kept)
+            old=store.cable(col['cable']);far=str(old['n2id']);out=col['mate']
+            kept=[dict(r) for r in store.conn.execute('SELECT * FROM splices WHERE node_id=? AND (cable1_id=? OR cable2_id=?)',(far,old['id'],old['id']))]
+            store.move_cable_end(old['id'],far,nid)
+            new=store.add_cable(nid,far,str(old['cable_id'] or ''),str(old['spec'] or ''),str(old['status'] or '기설'))
+            for r in store.conn.execute('SELECT core_index,core_id,detail,status1,status2,signal FROM cores WHERE cable_id=?',(old['id'],)).fetchall():
+                if any(str(v or '').strip() for v in r[1:]):store._write_core(new,int(r[0]),[r[1] or '',r[2] or '',r[3] or '',r[4] or '',r[5] or ''])
+            for r in kept:
+                a=(new if str(r['cable1_id'])==str(old['id']) else r['cable1_id'],r['core1_index']);b=(new if str(r['cable2_id'])==str(old['id']) else r['cable2_id'],r['core2_index'])
+                p,q=sorted((a,b),key=lambda s:(str(s[0]),int(s[1])))
+                store.conn.execute('INSERT INTO splices(node_id,cable1_id,core1_index,cable2_id,core2_index) VALUES(?,?,?,?,?)',(far,p[0],p[1],q[0],q[1]))
+            out['cable']=new
+        elif col['action']=='이음':
             c=store.cable(col['cable']);hole=c['n1id'] if is_open(c['n1id']) else c['n2id']
             store.move_cable_end(c['id'],hole,nid)
             if not store.conn.execute('SELECT 1 FROM cables WHERE n1id=? OR n2id=? LIMIT 1',(hole,hole)).fetchone():
@@ -883,13 +924,50 @@ def work_view_build_run(store,name,table):
     before={s:store.core(*s) for it in parsed['items'] for s in it['slots']}
     before={s:([str(r['core_id'] or '').strip(),str(r['detail'] or '').strip()] if r else ['','']) for s,r in before.items()}
     results=work_view_bulk_apply(store,nid,parsed['items'])
-    warns=[];by_row={r['row']:r for r in results}
+    warns=work_view_build_pass(store,nid,columns,parsed['items'],results);by_row={r['row']:r for r in results}
     for it in parsed['items']:
         if not by_row[it['row']]['ok'] or not it.get('detail'):continue
         for s in it['slots']:
             old=before.get(s,['',''])[1]
             if old and old!=str(it['detail']).strip():warns.append(dict(row=it['row'],text=f"{store._slot_title(*s)} 코어명 「{old}」→「{str(it['detail']).strip()}」로 바뀜 (다른 함체 표와 다름)"))
     return dict(node=nid,name=name,created=created,columns=columns,parsed=parsed,results=results,before=before,warns=warns)
+
+
+def work_view_build_pass(store,nid,columns,items,results):
+    """V247 중간 통과: for each 들어오는/나가는 pair, every core with a 코어ID on
+    either side that is not joined here (and not used in a 2-선번 row of the 표)
+    goes straight through: n번 ↔ n번 (the ID/코어명 are copied by connect)."""
+    import sqlite3
+    ok={r['row'] for r in results if r['ok']};warns=[]
+    for col in columns:
+        if col['pass_']!='in' or not col['cable'] or not col['mate']['cable'] or col['error'] or col['mate']['error']:continue
+        a=store.cable(col['cable']);b=store.cable(col['mate']['cable'])
+        if not a or not b or a['id']==b['id']:continue
+        cut={(str(c),int(n)) for it in items if it['row'] in ok and len(it['slots'])==2 for c,n in it['slots']}
+        if col['action']=='나눔':
+            # the far piece got a copy of every core; a core cut here (it goes to
+            # another cable in this 표) does not go on, so its copy is taken off again
+            for c,n in sorted(cut):
+                if c!=str(a['id']) or (str(b['id']),n) in cut or n>int(b['size'] or 0):continue
+                rb=store.core(b['id'],n);ra=store.core(a['id'],n)
+                if not rb or str(rb['core_id'] or '').strip()!=str(ra['core_id'] or '').strip():continue
+                if store.conn.execute('SELECT 1 FROM splices WHERE (cable1_id=? AND core1_index=?) OR (cable2_id=? AND core2_index=?) LIMIT 1',(b['id'],n,b['id'],n)).fetchone():continue
+                store._write_core(b['id'],n,['','','','',''])
+        count=0
+        for n in range(1,min(int(a['size'] or 0),int(b['size'] or 0))+1):
+            sa=(a['id'],n);sb=(b['id'],n)
+            if (str(sa[0]),n) in cut or (str(sb[0]),n) in cut:continue
+            if store.splice_for(nid,*sa) or store.splice_for(nid,*sb):continue
+            ra=store.core(*sa);rb=store.core(*sb)
+            ia=str(ra['core_id'] or '').strip() if ra else '';ib=str(rb['core_id'] or '').strip() if rb else ''
+            if not ia and not ib:continue
+            try:
+                with store.action('중간 통과 연결'):store.connect(nid,sa,sb,True)
+            except (ValueError,sqlite3.IntegrityError) as error:
+                warns.append(dict(row=0,text=f"{col['ident']} {n}번은 그냥 지나가지 못했어요 ({error})"))
+            else:count+=1
+        col['passed']=count;col['mate']['passed']=count
+    return warns
 
 
 def work_view_build_rows(store,run):
@@ -916,7 +994,7 @@ def work_view_build_issues(run,rows):
         elif col['warn']:out.append(dict(kind='warn',text=f"{col['col']}열 「{col['title']}」: {col['warn']}"))
     for r in rows:
         if r['state'] in ('conflict','error'):out.append(dict(kind=r['state'],row=r['row'],text=f"{r['row']}행 {r['core_id'] or ''} {r['detail'] or ''}: {r['message']}".replace('  ',' ')))
-    out.extend(dict(kind='warn',row=w['row'],text=f"{w['row']}행 {w['text']}") for w in run['warns'])
+    out.extend(dict(kind='warn',row=w['row'],text=(f"{w['row']}행 " if w['row'] else '')+w['text']) for w in run['warns'])
     return out
 
 
@@ -925,8 +1003,28 @@ def work_view_build_columns(store,run):
     for col in run['columns']:
         c=store.cable(col['cable']) if col['cable'] else None
         out.append(dict(col=col['col'],title=col['title'],kind='cable',cable=col['cable'],name=col['ident'],spec=str(c['spec']) if c else col['spec'],
-                        size=int(c['size'] or 0) if c else 0,action=col['action'],other=col['other'],error=col['error'],warn=col['warn']))
+                        size=int(c['size'] or 0) if c else 0,action=col['action'],other=col['other'],error=col['error'],warn=col['warn'],
+                        pass_=col.get('pass_',''),passed=int(col.get('passed') or 0)))
     return out
+
+
+def work_view_build_commit(store,name,table,who=''):
+    """One 표 into the drawing (inside the caller's store.action) + 기록.
+    Used by the HTML op and the 분기 예시 test drawing. Returns (run, states, text)."""
+    run=work_view_build_run(store,name,table)
+    rows=work_view_build_rows(store,run)
+    states=work_view_build_states(store)
+    if not states:raise ValueError('바뀐 것이 없어요. 이 함체 표는 이미 모두 들어가 있어요.')
+    ok=sum(1 for r in run['results'] if r['ok']);bad=len(run['results'])-ok
+    total=work_view_bulk_summary(states)
+    made=sum(1 for c in run['columns'] if c['action']=='새로');joined=sum(1 for c in run['columns'] if c['action']=='이음')
+    passed=sum(int(c.get('passed') or 0) for c in run['columns'] if c.get('pass_')=='in')
+    issues=work_view_build_issues(run,rows)
+    work_view_build_log_add(store,dict(who=who,node=run['node'],name=run['name'],created=run['created'],
+        rows=ok,skipped=bad,made=made,joined=joined,passed=passed,total=total,issues=issues[:300],states=states,
+        slots=[[c,n] for it in run['parsed']['items'] for c,n in it['slots']]))
+    head=('함체 새로 만듦' if run['created'] else '기존 함체')+f" · 케이블 새로 {made}개 · 이음 {joined}개"+(f" · 그냥 지나감 {passed}코어" if passed else '')
+    return run,states,f"{head} · {ok}줄 저장 · 연결 {total['splices']}개"+(f" · 확인 필요 {len(issues)}건" if issues else '')
 
 
 def work_view_build_preview(store,name,table):
@@ -1070,8 +1168,12 @@ def work_view_breaks(store):
                     text=f'{name}에서 끊김: 같은 코어ID가 {where}에 있는데 이 함체에서 안 이어져요'))
         table=listed.get(nid)
         if table is None:continue
+        # V247: a 중간 통과 split gives one end a new cable row with the same
+        # cable ID, so a 표 선번 also counts by (cable ID, 번호)
+        named={(work_view_key(cables[c]['cable_id']),k) for c,k in table if c in cables and str(cables[c]['cable_id'] or '').strip()}
         for cid,n,core in items:
             if (cid,n) in shown or (cid,n) in table:continue
+            if str(cables[cid]['cable_id'] or '').strip() and (work_view_key(cables[cid]['cable_id']),n) in named:continue
             out.append(dict(kind='끊김',cable=cid,n=[n],id=core,node=nid,name=name,
                 text=f'{name}에서 끊김: {title(cid)} {n}번({core})이 들어오는데 {name} 표에 없어요'))
     return out
@@ -1537,7 +1639,7 @@ footer .r{margin-left:auto}
 <div class="app" id="app">
   <div class="mode-strip" id="strip"></div>
   <header class="top">
-    <nav class="apptabs" id="appTabs" style="display:none"><button class="apptab on" id="tabWork" title="지금 보고 있는 HTML 작업도면">▦ 작업도면 <small>HTML</small></button><button class="apptab" id="tabPick" title="내 도면 목록에서 다른 도면을 고릅니다">📂 도면 목록</button><button class="apptab" id="tabApp" title="기존 프로그램 화면(전체 기능)을 앞으로 가져옵니다">▭ 기존 프로그램</button><button class="apptab test" id="tabTest" title="여러 경우가 담긴 연습용 도면을 새로 만들어 엽니다 (지금 도면은 그대로)">🧪 테스트 도면</button><span class="hint">전체 기능이 필요하면 「기존 프로그램」 탭 · 기존 창은 닫아도 숨겨지기만 해요</span><button class="apptab test" id="tabUpd" title="누르면 업데이트 확인 창이 열려요 · 지금 버전·새 버전·바뀐 내용을 보고 바로 업데이트">⟳ 업데이트 확인</button><button class="apptab test" id="tabIcon" title="바탕화면에 「통신코어도면」 아이콘을 (다시) 만듭니다 · 누르면 검은 창 없이 업데이트 확인 후 이 화면이 바로 열려요">🖥 바탕화면 아이콘</button><button class="apptab quit" id="tabQuit" title="저장하고 프로그램을 끝냅니다 (기존 프로그램 포함)">⏻ 프로그램 종료</button></nav>
+    <nav class="apptabs" id="appTabs" style="display:none"><button class="apptab on" id="tabWork" title="지금 보고 있는 HTML 작업도면">▦ 작업도면 <small>HTML</small></button><button class="apptab" id="tabPick" title="내 도면 목록에서 다른 도면을 고릅니다">📂 도면 목록</button><button class="apptab" id="tabApp" title="기존 프로그램 화면(전체 기능)을 앞으로 가져옵니다">▭ 기존 프로그램</button><button class="apptab test" id="tabTest" title="여러 경우가 담긴 연습용 도면을 새로 만들어 엽니다 (지금 도면은 그대로)">🧪 테스트 도면</button><button class="apptab test" id="tabTestBranch" title="함체 10개 · 3분기·4분기 · 중간 통과 · 고리 · 끊긴 코어 4개가 있는 예시 도면을 「표로 만들기」 규칙으로 새로 만들어 엽니다 (지금 도면은 그대로)">🧪 분기 예시 (10함체)</button><span class="hint">전체 기능이 필요하면 「기존 프로그램」 탭 · 기존 창은 닫아도 숨겨지기만 해요</span><button class="apptab test" id="tabUpd" title="누르면 업데이트 확인 창이 열려요 · 지금 버전·새 버전·바뀐 내용을 보고 바로 업데이트">⟳ 업데이트 확인</button><button class="apptab test" id="tabIcon" title="바탕화면에 「통신코어도면」 아이콘을 (다시) 만듭니다 · 누르면 검은 창 없이 업데이트 확인 후 이 화면이 바로 열려요">🖥 바탕화면 아이콘</button><button class="apptab quit" id="tabQuit" title="저장하고 프로그램을 끝냅니다 (기존 프로그램 포함)">⏻ 프로그램 종료</button></nav>
     <div class="brand">
       <svg width="30" height="30" viewBox="0 0 30 30" fill="none" stroke="#9cc0ff" stroke-width="1.8"><circle cx="7" cy="7" r="4"/><circle cx="23" cy="7" r="4"/><circle cx="7" cy="23" r="4"/><circle cx="23" cy="23" r="4"/><path d="M11 7h8M7 11v8M23 11v8M11 23h8"/></svg>
       <div><b>작업도면 · 전·중·후</b><small id="ver"></small></div>
@@ -2623,12 +2725,12 @@ function bdGridHtml(){bdFill();const c=bdGrid[0].length;
   const head='<tr><th class="rn"></th>'+Array.from({length:c},(_,j)=>`<th${j>1?' class="w"':''}>${bdCol(j)}</th>`).join('')+'</tr>';
   const body=bdGrid.map((r,i)=>`<tr${i===0?' class="hd"':''}><th class="rn">${i+1}</th>`+r.map((v,j)=>`<td><input data-r="${i}" data-c="${j}" value="${esc(v)}"${i===0&&j>1?' placeholder="케이블ID/규격"':i===0&&j===0?' placeholder="코어ID"':i===0&&j===1?' placeholder="코어명"':''}></td>`).join('')+'</tr>').join('');
   return `<div class="bd-grid" id="bdGrid"><table>${head}${body}</table></div>`}
-const BD_ACT={'새로':['새 케이블','#00a843'],'이음':['이어짐','#1565c0'],'있음':['이미 있음','#64748b']};
+const BD_ACT={'새로':['새 케이블','#00a843'],'이음':['이어짐','#1565c0'],'있음':['이미 있음','#64748b'],'나눔':['케이블 나눔','#7c3aed']};
 function buildPanel(){
   const p=bdPrev,c=p&&p.counts||{},t=p&&p.total||{},st=bdStatus||{};
   if(view!=='before')return `<div class="list"><div class="ed-note" style="margin:6px 2px">표로 만들기는 <b>작업전</b> 보기에서 써요. 숫자키 <b>1</b>을 누르거나 위 「작업전」을 고르세요.</div></div>`;
   const chips=p?Object.keys(BULK_ST).filter(k=>c[k]).map(k=>`<span class="bk-chip" style="--c:${BULK_ST[k][1]}">${BULK_ST[k][0]} ${c[k]}줄</span>`).join(''):'';
-  const cols=p?p.columns.map(x=>{const a=BD_ACT[x.action];return `<div class="bd-col${x.error?' bad':''}"><b>${esc(x.col)}열</b> ${esc(x.name||x.title)}${x.spec?` <small>${esc(x.spec)}</small>`:''} ${a?`<span class="bk-chip" style="--c:${a[1]}">${a[0]}${x.action==='이음'&&x.other?' ← '+esc(x.other):''}</span>`:''}${x.error?`<div class="bk-warn bad">${esc(x.error)}</div>`:x.warn?`<div class="bk-warn">${esc(x.warn)}</div>`:''}</div>`}).join(''):'';
+  const cols=p?p.columns.map(x=>{const a=BD_ACT[x.action];return `<div class="bd-col${x.error?' bad':''}"><b>${esc(x.col)}열</b> ${esc(x.name||x.title)}${x.spec?` <small>${esc(x.spec)}</small>`:''} ${a?`<span class="bk-chip" style="--c:${a[1]}">${a[0]}${(x.action==='이음'||x.action==='나눔')&&x.other?(x.pass_==='out'?' → ':' ← ')+esc(x.other):''}</span>`:''}${x.pass_?`<span class="bk-chip" style="--c:#7c3aed">중간 통과 · ${x.pass_==='in'?'들어오는 쪽':'나가는 쪽'}${x.pass_==='in'?' · 그냥 지나감 '+(x.passed||0)+'코어':''}</span>`:''}${x.error?`<div class="bk-warn bad">${esc(x.error)}</div>`:x.warn?`<div class="bk-warn">${esc(x.warn)}</div>`:''}</div>`}).join(''):'';
   const issue=i=>`<div class="bd-issue ${esc(i.kind)}">${esc(i.text)}</div>`;
   const brks=(issues.before||[]).filter(i=>i.kind==='끊김');
   const pIssues=p?(p.issues||[]).filter(i=>i.kind!=='warn'||!/^[A-Z]+열/.test(i.text)):[];
@@ -2636,7 +2738,7 @@ function buildPanel(){
   const left=(st.issues||[]).map(i=>`<button data-bdn="${esc(i.node)}"><i style="--c:${i.kind==='warn'?'#b45309':'#c62828'}"></i><span><span class="t">${esc(i.name)}</span><span class="d">${esc(i.text)}</span></span></button>`).join('');
   const log=(st.log||[]).map(x=>`<div class="bk-log${x.undone?' undone':''}"><span><b>${esc(x.name||'')}</b> ${x.created?'새 함체':'기존 함체'} · ${x.rows}줄 · 새 케이블 ${x.made||0} · 이음 ${x.joined||0}${(x.issues||[]).length?` · 확인 ${(x.issues||[]).length}건`:''}<br><small>${esc(String(x.time||'').replace('T',' '))} · ${esc(x.who||'')}${x.undone?' · 되돌림':''}</small></span>${x.undone?'':`<button class="mini" data-bdu="${esc(x.id)}">되돌리기</button>`}</div>`).join('');
   return `<div class="list" id="buildBox">
-   <div class="ed-note" style="margin:4px 2px 8px">함체 이름을 쓰고, 그 함체 엑셀표를 <b>1행 제목부터</b> 복사해 Ctrl+V 하세요.<br>A 코어ID · B 코어명 · C부터 1행 「케이블ID/규격」(예 100000232939/72C), 아래 선번<br>함체·케이블이 없으면 새로 만들고, 다른 함체 표에 같은 케이블ID가 나오면 두 함체를 이어요. 함체를 하나씩 넣으면 작업전도면이 쭉 이어집니다.</div>
+   <div class="ed-note" style="margin:4px 2px 8px">함체 이름을 쓰고, 그 함체 엑셀표를 <b>1행 제목부터</b> 복사해 Ctrl+V 하세요.<br>A 코어ID · B 코어명 · C부터 1행 「케이블ID/규격」(예 100000232939/72C), 아래 선번<br>함체·케이블이 없으면 새로 만들고, 다른 함체 표에 같은 케이블ID가 나오면 두 함체를 이어요. 함체를 하나씩 넣으면 작업전도면이 쭉 이어집니다.<br><b>중간 통과</b>(케이블이 이 함체를 그냥 지나감)는 같은 케이블ID를 두 칸(들어오는 쪽, 나가는 쪽)으로 쓰세요. 표에서 다른 케이블과 연결한 코어만 여기서 갈라지고, 나머지 코어는 그대로 지나가요.</div>
    <div class="if-row"><label>함체 이름</label><div><input data-k="bdname" maxlength="60" placeholder="예: 강남1함체" value="${esc(bdName)}"></div></div>
    ${bdGridHtml()}
    <div class="bd-gtools"><small>엑셀에서 복사해 아무 칸에 Ctrl+V · 칸을 눌러 바로 고치기 · Enter 아래 칸 · Tab 옆 칸</small><button class="mini" data-act="bdrow">+ 줄</button><button class="mini" data-act="bdcolm">+ 열</button></div>
@@ -2870,14 +2972,16 @@ async function reload(quiet){if(!LIVE||busy||movesPending)return;try{const res=a
 /* V229 테스트 도면: a NEW practice drawing with many cases; the open drawing stays. */
 function showTestGuide(){let g=null;try{g=JSON.parse(localStorage.getItem('workview.testguide')||'null');localStorage.removeItem('workview.testguide')}catch(e){}
   if(!g||!g.name)return;const h=$('help');
-  h.innerHTML=`<div class="box" style="max-width:min(640px,94vw);max-height:86vh;overflow:auto"><h3>🧪 테스트 도면 · ${esc(g.name)}</h3><p class="sub">순서대로 해 보세요. 지금 도면(현장반영)만 만들어져 있고, 작업중·작업후는 1차작업을 할 때 자동으로 생겨요.</p><ol>${(g.steps||[]).map(s=>`<li><b>${esc(s[0])}</b> · ${esc(s[1])}</li>`).join('')}</ol><h3 style="font-size:13px">들어 있는 경우</h3><ol>${(g.cases||[]).map(s=>`<li><b>${esc(s[0])}</b> · ${esc(s[1])}</li>`).join('')}</ol><div style="text-align:right;margin-top:8px"><button class="mini" id="helpClose">닫기 (Esc)</button></div></div>`;
-  h.classList.add('open');$('helpClose').onclick=()=>toggleHelp(false)}
-async function makeTestDrawing(){
+  h.innerHTML=`<div class="box" style="max-width:min(640px,94vw);max-height:86vh;overflow:auto"><h3>🧪 테스트 도면 · ${esc(g.name)}</h3><p class="sub">${g.kind==='branch'?'함체 10개 표를 「표로 만들기」로 하나씩 넣어 만든 작업전 도면이에요. 오른쪽 「표로 만들기」 탭에 끊긴 코어와 넣은 표 기록이 있어요.':'순서대로 해 보세요. 지금 도면(현장반영)만 만들어져 있고, 작업중·작업후는 1차작업을 할 때 자동으로 생겨요.'}</p><ol>${(g.steps||[]).map(s=>`<li><b>${esc(s[0])}</b> · ${esc(s[1])}</li>`).join('')}</ol><h3 style="font-size:13px">들어 있는 경우</h3><ol>${(g.cases||[]).map(s=>`<li><b>${esc(s[0])}</b> · ${esc(s[1])}</li>`).join('')}</ol><div style="text-align:right;margin-top:8px"><button class="mini" id="helpClose">닫기 (Esc)</button></div></div>`;
+  h.classList.add('open');$('helpClose').onclick=()=>toggleHelp(false);
+  if(g.kind==='branch'&&view==='before'){sideTab='build';sel={kind:null,id:null};renderSide();buildLoad()}}
+async function makeTestDrawing(kind){
   if(busy||movesPending){toast('저장 중이에요. 잠시 후 다시 누르세요.');return}
-  if(!window.confirm('연습용 테스트 도면을 새로 만들어 열까요?\n지금 도면은 저장되고 그대로 남아요 (도면 목록에서 다시 열 수 있어요).'))return;
-  let r;try{r=await api('test_drawing',{})}catch(e){toast('프로그램과 연결이 끊겼어요');return}
+  const branch=kind==='branch';
+  if(!window.confirm((branch?'함체 10개 분기 예시 도면(3분기·4분기·중간 통과·고리·끊긴 코어 4개)을 새로 만들어 열까요?':'연습용 테스트 도면을 새로 만들어 열까요?')+'\n지금 도면은 저장되고 그대로 남아요 (도면 목록에서 다시 열 수 있어요).'))return;
+  let r;try{r=await api('test_drawing',branch?{kind:'branch'}:{})}catch(e){toast('프로그램과 연결이 끊겼어요');return}
   if(!r.ok){toast(r.error||'만들지 못했어요');return}
-  const g={name:r.name,cases:r.cases,steps:r.steps};try{localStorage.setItem('workview.testguide',JSON.stringify(g))}catch(e){}
+  const g={name:r.name,kind:r.kind,cases:r.cases,steps:r.steps};try{localStorage.setItem('workview.testguide',JSON.stringify(g))}catch(e){}
   toast('테스트 도면을 여는 중이에요 …');
   for(let i=0;i<60;i++){await new Promise(ok=>setTimeout(ok,1000));
     try{const s=await api('test_drawing',{check:g.name});if(s.ok&&s.open){location.reload();return}}catch(e){}}
@@ -2952,7 +3056,7 @@ async function quitProgram(){
   try{const r=await api('quit',{});if(!r.ok){toast(r.error||'종료하지 못했어요');return}}catch(e){toast('프로그램과 연결이 끊겼어요');return}
   document.body.innerHTML='<div style="display:grid;place-items:center;height:100vh;font-size:15px;color:#334155;text-align:center;line-height:1.7"><div><b style="font-size:18px">프로그램을 종료하고 있어요</b><br>서버 저장이 끝나면 닫혀요. 이 탭은 닫아도 돼요.<br><small style="color:#64748b">저장이 오래 걸리면 기존 프로그램 창이 나타나 진행 상황을 보여 줘요.</small></div></div>';
 }
-if(LIVE){/* V234: while this tab is open the program stays on; closing it ends the program. */try{if(window.EventSource)new EventSource('/api/live?t='+encodeURIComponent(M.token))}catch(e){};$('reload').onclick=reload;$('appTabs').style.display='';$('showApp').onclick=$('tabApp').onclick=async()=>{try{const r=await api('show_app',{});toast(r.ok?'기존 프로그램 화면을 열었어요 · 이 탭으로 돌아오면 새로 불러와요':(r.error||'열지 못했어요'))}catch(e){toast('프로그램과 연결이 끊겼어요')}};$('tabQuit').onclick=quitProgram;$('tabPick').onclick=()=>{location.href='/?t='+encodeURIComponent(M.token)+'&pick=1'};$('tabTest').onclick=makeTestDrawing;$('tabIcon').onclick=makeDesktopIcon;$('tabUpd').onclick=updateNow;setTimeout(()=>checkUpdate(true),4000);loadPrefs();setInterval(()=>checkUpdate(true),30*60*1000);showTestGuide()}
+if(LIVE){/* V234: while this tab is open the program stays on; closing it ends the program. */try{if(window.EventSource)new EventSource('/api/live?t='+encodeURIComponent(M.token))}catch(e){};$('reload').onclick=reload;$('appTabs').style.display='';$('showApp').onclick=$('tabApp').onclick=async()=>{try{const r=await api('show_app',{});toast(r.ok?'기존 프로그램 화면을 열었어요 · 이 탭으로 돌아오면 새로 불러와요':(r.error||'열지 못했어요'))}catch(e){toast('프로그램과 연결이 끊겼어요')}};$('tabQuit').onclick=quitProgram;$('tabPick').onclick=()=>{location.href='/?t='+encodeURIComponent(M.token)+'&pick=1'};$('tabTest').onclick=()=>makeTestDrawing('');$('tabTestBranch').onclick=()=>makeTestDrawing('branch');$('tabIcon').onclick=makeDesktopIcon;$('tabUpd').onclick=updateNow;setTimeout(()=>checkUpdate(true),4000);loadPrefs();setInterval(()=>checkUpdate(true),30*60*1000);showTestGuide()}
 window.addEventListener('focus',()=>{if(LIVE&&!busy&&editN==null&&!newCable&&!document.querySelector('.infoform[open] input:focus'))reload(true)});
 
 /* copy for Excel */

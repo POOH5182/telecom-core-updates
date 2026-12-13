@@ -178,3 +178,93 @@ def test_drawing_guide_text(name=''):
     lines+=[f'{i}. {title}: {where}' for i,(title,where) in enumerate(TEST_DRAWING_CASES,1)]
     lines+=['','테스트 순서']+[f'{i}. {title}: {how}' for i,(title,how) in enumerate(TEST_DRAWING_STEPS,1)]
     return '\n'.join(lines)
+
+
+# V247 분기 예시 (10함체): the same tables the user pastes in 「표로 만들기」, one
+# 함체 at a time, so the drawing is made by the program's own V240 rules.
+# 가 →144C→ 나 (3분기: 다 72C, 라 36C, 마 12C; 144C 중간 통과 → 차),
+# 다 (4분기: 바 36C, 사·아·자 12C), 라 →12C→ 차, 자 →12C→ 차 (고리).
+# 꼬임: 나에서 1~8 → 72C 11~18, 9~12 → 36C 7·8·5·6; 자에서 7 → 12C 5.
+# 끊김 4개: 18 (차 표에 없음), 12 (라), 6 (아), 8 (자).
+BRANCH_TEST_PREFIX='분기예시'
+BRANCH_TEST_C1='100000000001/144C'
+BRANCH_TEST_TABLES=(
+    ('가',['코어ID','코어명',BRANCH_TEST_C1],[(f'9000{n:02d}',f'회선{n:02d}',str(n)) for n in range(1,21)]),
+    ('나',['코어ID','코어명',BRANCH_TEST_C1,'100000000002/72C','100000000003/36C','100000000004/12C',BRANCH_TEST_C1],
+     [(f'9000{n:02d}',f'회선{n:02d}',str(n),str(n+10),'','','') for n in range(1,9)]
+     +[(f'9000{n:02d}',f'회선{n:02d}',str(n),'',str(m),'','') for n,m in ((9,7),(10,8),(11,5),(12,6))]
+     +[(f'9000{n:02d}',f'회선{n:02d}',str(n),'','',str(n-12),'') for n in (13,14,15)]
+     +[(f'9000{n:02d}',f'회선{n:02d}',str(n),'','','','') for n in (16,17,19,20)]),
+    ('다',['코어ID','코어명','100000000002/72C','100000000005/36C','100000000006/12C','100000000007/12C','100000000008/12C'],
+     [('900001','회선01','11','1','','',''),('900002','회선02','12','2','','',''),('900003','회선03','13','','1','',''),
+      ('900004','회선04','14','','2','',''),('900005','회선05','15','','','3',''),('900006','회선06','16','','','4',''),
+      ('900007','회선07','17','','','','1'),('900008','회선08','18','','','','2')]),
+    ('라',['코어ID','코어명','100000000003/36C','100000000009/12C'],
+     [('900009','회선09','7','1'),('900010','회선10','8','2'),('900011','회선11','5','')]),
+    ('마',['코어ID','코어명','100000000004/12C'],[('900013','회선13','1'),('900014','회선14','2'),('900015','회선15','3')]),
+    ('바',['코어ID','코어명','100000000005/36C'],[('900001','회선01','1'),('900002','회선02','2')]),
+    ('사',['코어ID','코어명','100000000006/12C'],[('900003','회선03','1'),('900004','회선04','2')]),
+    ('아',['코어ID','코어명','100000000007/12C'],[('900005','회선05','3')]),
+    ('자',['코어ID','코어명','100000000008/12C','100000000010/12C'],[('900007','회선07','1','5')]),
+    ('차',['코어ID','코어명','100000000009/12C','100000000010/12C',BRANCH_TEST_C1],
+     [('900009','회선09','1','',''),('900010','회선10','2','',''),('900007','회선07','','5','')]
+     +[(f'9000{n:02d}',f'회선{n:02d}','','',str(n)) for n in (16,17,19,20)]),
+)
+# where each 함체 is drawn (살짝 꼬인 모양; the program's own spots are replaced)
+BRANCH_TEST_PLACES={'가':(120,360),'나':(420,360),'다':(720,170),'마':(400,640),'라':(700,560),
+                    '바':(1020,50),'사':(1080,170),'아':(1020,290),'자':(900,390),'차':(1120,600)}
+BRANCH_TEST_CASES=(
+    ('3분기','나: 144C가 들어와 72C(다)·36C(라)·12C(마)로 갈라짐'),
+    ('4분기','다: 72C가 들어와 36C(바)·12C(사·아·자)로 갈라짐'),
+    ('중간 통과','나: 144C(100000000001)가 나를 그냥 지나 차까지 감 · 16·17·18·19·20번은 나에서 자르지 않고 지나감'),
+    ('고리 (꼬임)','라 →12C→ 차, 자 →12C→ 차: 차에 두 길로 들어옴'),
+    ('번호 꼬임','나에서 1~8번 → 72C 11~18번, 9~12번 → 36C 7·8·5·6번 · 자에서 7번 → 12C 5번'),
+    ('끊긴 코어 4개','18번(차 표에 없음) · 12번(라에 없음) · 6번(아에 없음) · 8번(자에 없음)'),
+)
+BRANCH_TEST_STEPS=(
+    ('표로 만들기 탭','오른쪽 「표로 만들기」 → 넣은 표 기록 10개 (가~차)가 있는지'),
+    ('끊긴 코어','「끊긴 코어 4」: 18(차) · 12(라) · 6(아) · 8(자) 눌러서 위치 보기'),
+    ('중간 통과','144C 케이블 두 토막(가–나, 나–차) 누르기 → 16·17·19·20번이 차까지 이어졌는지'),
+    ('꼬인 번호','코어 900011 찾기 → 144C 11번 → 36C 5번 → 라'),
+    ('고리','900007 찾기 → 다 → 자 → 차 (12C 5번)'),
+    ('되돌리기','표 기록에서 맨 위(차) 「되돌리기」 → 다시 넣어 보기'),
+)
+
+
+def branch_test_name(now=None):
+    now=now or datetime.now()
+    return BRANCH_TEST_PREFIX+'_'+now.strftime('%y%m%d_%H%M%S')
+
+
+def branch_test_table(head,rows):
+    return [list(head)]+[list(r) for r in rows]
+
+
+def branch_test_tsv():
+    """The same tables as text (tab-separated), for pasting by hand."""
+    return {name:'\n'.join('\t'.join(r) for r in branch_test_table(head,rows)) for name,head,rows in BRANCH_TEST_TABLES}
+
+
+def build_branch_test_drawing(store_type,folder,name=None):
+    """New 작업전 (현장반영) drawing made from the 10 함체 tables. Never overwrites."""
+    folder=Path(folder);name=name or branch_test_name()
+    main=folder/(name+'.sqlite3');scenario=folder/'scenarios'/name
+    if main.exists() or scenario.exists():raise ValueError('같은 이름의 테스트 도면이 이미 있습니다. 잠시 후 다시 누르세요.')
+    scenario.mkdir(parents=True);folder.mkdir(parents=True,exist_ok=True)
+    s=store_type(main);texts=[]
+    try:
+        s.conn.execute("INSERT OR REPLACE INTO meta VALUES('active_scenario','before')")
+        s.conn.execute("INSERT OR REPLACE INTO meta VALUES('test_drawing','v247-branch')");s.conn.commit()
+        for node,head,rows in BRANCH_TEST_TABLES:
+            with s.action('표로 도면 만들기'):
+                run,states,text=work_view_build_commit(s,node,branch_test_table(head,rows),'테스트 도면')
+            texts.append((node,text))
+        for node in s.nodes():
+            spot=BRANCH_TEST_PLACES.get(str(node['name'] or ''))
+            if spot:s.conn.execute('UPDATE nodes SET x=?,y=? WHERE id=?',(spot[0],spot[1],node['id']))
+        s.conn.commit()
+    finally:s.close()
+    src=sqlite3.connect(main);dst=sqlite3.connect(scenario/'before.sqlite3')
+    try:src.backup(dst)
+    finally:dst.close();src.close()
+    return dict(path=main,scenario=scenario,name=name,texts=texts)

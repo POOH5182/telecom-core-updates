@@ -105,8 +105,10 @@ class NodeBuildTests(unittest.TestCase):
         with self.assertRaises(ValueError):self.build('RN1',TABLE_A)
         with self.assertRaises(ValueError):self.build('',TABLE_A)
         with self.assertRaises(ValueError):self.build('끝 미정',TABLE_A)
-        p=self.app.work_view_node_build(dict(name='X',table=[['코어ID','코어명','K-9','K-8/12C','K-8/12C'],['1','a','1','2','']]))['value']
-        self.assertIn('규격',p['columns'][0]['error']);self.assertIn('같은 케이블ID',p['columns'][2]['error'])
+        # V247: the same cable ID twice = 중간 통과 (no error); a third time is an error
+        p=self.app.work_view_node_build(dict(name='X',table=[['코어ID','코어명','K-9','K-8/12C','K-8/12C','K-8/12C'],['1','a','1','2','','']]))['value']
+        self.assertIn('규격',p['columns'][0]['error']);self.assertEqual(p['columns'][2]['error'],'');self.assertIn('같은 케이블ID',p['columns'][3]['error'])
+        self.assertEqual([c['pass_'] for c in p['columns'][1:3]],['in','out'])
         self.assertEqual(p['rows'][0]['state'],'error')
         # a cable ID already joining two 함체 -> new cable with a note
         self.build('A',[['코어ID','코어명','Z/12C'],['1','a','1']]);self.build('B',[['코어ID','코어명','Z/12C'],['1','a','1']])
