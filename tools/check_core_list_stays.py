@@ -1,6 +1,7 @@
 """V249: 케이블 창에서 코어 줄을 눌러도 코어 목록(표)이 그대로 보인다.
 V250: 목록 위에 「선택한 코어」 줄이 붙어 있고(줄로 가기/✕), 고치기 칸의 신호 선택이
 「신호 ON (있음) / 신호 OFF (없음)」처럼 이름이 보인다.
+V251: 코어 표 칸 순서 = # · 색 · 신호 · 상태 · 코어ID · 코어내역 · 연결 (세 보기 모두).
 
 Before V249 the clicked row opened the edit box and the 「코어 경로」 box above the
 table; the side panel is a flex column with the table as flex:1/min-height:0, so
@@ -86,6 +87,15 @@ function check(c,m){if(!c){console.log('FAIL '+m);process.exit(1)}}
   check(info.h>=250,'table keeps its height: '+JSON.stringify(info));
   check(info.vis>=6,'several core rows still visible: '+JSON.stringify(info));
   check(info.editing,'clicked row marked');
+  for(const v of ['before','during','after']){
+    const hd=await pg.evaluate(([v,k])=>{setView(v);select('cable',k);return [...document.querySelectorAll('#side thead th')].map(t=>t.textContent.trim()).join('|')},[v,K]);
+    check(hd.startsWith('#|색|신호|상태|코어ID|코어내역|연결'),'header order '+v+': '+hd);
+    const cell=await pg.evaluate("[...document.querySelectorAll('#side tbody tr[data-row=\"5\"] td')].map(t=>t.textContent.trim()).join('|')");
+    if(v!=='after')check(cell.includes('X5')&&cell.split('|')[4].includes('X5'),'core ID in 5th column '+v+': '+cell);
+  }
+  await pg.evaluate(k=>{setView('before');select('cable',k)},K);
+  await pg.evaluate("document.querySelector('#side .table-wrap tr[data-row=\"30\"]').scrollIntoView({block:'center'})");
+  await pg.click('tr[data-row="30"]');await pg.waitForSelector('#rowTraceBox .tr-sum',{timeout:5000});
   const bar=await pg.innerText('#selCore');check(bar.includes('30번')&&bar.includes('X30'),'selected core bar: '+bar);
   const opts=await pg.evaluate("[...document.querySelectorAll('.editbox select[data-f=\"signal\"] option')].map(o=>o.textContent).join('|')");
   check(opts.includes('신호 ON (있음)')&&opts.includes('신호 OFF (없음)'),'signal choices named: '+opts);

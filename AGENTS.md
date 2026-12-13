@@ -1,5 +1,11 @@
 # Telecom Core updater project
 
+- V251 / 261213.07v (user: 코어 목록을 # 색 신호 상태 코어ID 코어내역 순으로): renderCable table
+  columns are now # · 색 · 신호 · 상태 · 코어ID · 코어내역 · 연결 in all 3 views (연결 kept last).
+  신호 = sigTag (during: sa||sb), 상태 = before 분배 tag / stateTag (+method in during), 코어ID cell
+  keeps phase tags, slotTags, errors; 코어내역 td.det (during: bd → ad when different). idCell()
+  no longer used by the cable table. Check: tools/check_core_list_stays.py (header order).
+
 - V250 / 261213.06v (user picked suggestion 3 + asked where to choose 신호): selCoreBar(c)
   = `#selCore.selcore` (position:sticky top:0 inside the scrolling cable panel) right above
   .table-wrap: 번호·색·코어ID·내역·신호 of editN, 「줄로 가기」(#selCoreGo) and ✕ (#selCoreOff:
