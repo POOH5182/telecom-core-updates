@@ -133,6 +133,8 @@ jobs:
         run: python tools/check_new_cable_auto.py
       - name: 현장선번 덮어쓰기 모드(옛 연결 끊고 새로 잇기, 코어ID·내역 그대로, 되돌리기) + 코어 줄 누르면 코어ID·코어명·신호 표시 검증
         run: python tools/check_overwrite_links.py
+      - name: 시설·케이블 정보 고치기를 오른쪽 위 버튼으로 열고 닫기 검증
+        run: python tools/check_info_button.py
       - name: 새 도면이 바로 HTML 작업도면(작업전)으로 열림, 임시도면은 HTML 버튼으로 바로 현장반영 전환 검증
         run: python tools/check_new_drawing_field.py
       - name: HTML 업데이트 확인·지금 업데이트, 새 버전 실행 시 남아 있던 예전 버전 닫고 새 버전으로 열기 검증

@@ -1,5 +1,9 @@
 # Telecom Core updater project
 
+- V256 / 261213.11v (user: 시설정보/케이블정보 고치기를 패널 오른쪽 위 버튼으로). infoBtn(kind)
+  in the side-h title-row (margin-left:auto), toggles var infoOpen + renderSide; infoForm returns
+  '' unless infoOpen, else div#infoBox.infoform.if-open with 닫기 (data-infoclose); bindInfo
+  calls bindInfoBtn first and binds #infoBox. check_info_button.py.
 - V255 / 261213.10v (V254 was never released: its Actions run was cancelled; V255 carries
   it). User: 「현장선번 덮어쓰기 모드」 (전도면 연결만 다시 덮기, 코어ID·내역 그대로) + 코어 줄
   누르면 도구줄 밑에 코어ID·코어명·신호. work_view_edit splice_add/splice_range with

@@ -1499,6 +1499,8 @@ svg.map.drag{cursor:grabbing}
 .side-h{padding:14px 16px 12px;border-bottom:1px solid var(--line-2)}
 .crumb{font-size:11px;color:var(--ink-3)}
 .title-row{display:flex;align-items:center;gap:8px;margin-top:6px;flex-wrap:wrap}
+.title-row .info-btn{margin-left:auto;font-weight:600}.title-row .info-btn.on{background:var(--accent,#2f5fc4);color:#fff;border-color:transparent}
+.infoform.if-open .if-hd{display:flex;align-items:center;gap:6px;margin-bottom:8px}.infoform.if-open .if-hd small{color:var(--ink-3)}.infoform.if-open .if-hd button{margin-left:auto}
 .title-row h2{margin:0;font-size:19px;letter-spacing:-.5px;word-break:break-all;color:var(--navy)}
 .pill{font-size:11px;font-weight:700;border-radius:999px;padding:2px 10px;color:#fff;background:var(--c);box-shadow:0 1px 2px rgba(0,0,0,.12),inset 0 1px 0 rgba(255,255,255,.2)}
 .meta{display:grid;grid-template-columns:repeat(3,1fr);margin-top:12px;border:1px solid var(--line-2);border-radius:10px;overflow:hidden;background:linear-gradient(180deg,#fff,#f9fbfd);box-shadow:var(--sh-1)}
@@ -2421,7 +2423,7 @@ function renderCable(c){
       return `<tr data-row="${r.n}" class="${cls(k)}"><td class="no">${r.n}</td><td>${fiber(r.n)}</td><td>${sigCell(b?r.sb:r.sa)}</td><td>${tag||dash}</td><td class="cid">${id?esc(id):dash}${(r.ph||[]).map(p=>`<span class="ph-tag">${esc(p)}</span>`).join('')}${slotTags(c,r)}${err?`<span class="sub badtxt">${esc(err)}</span>`:''}</td><td class="det">${det?esc(det):dash}</td><td>${b?doneCell(r.db,r.rb):doneCell(r.da,r.ra)}</td></tr>`}).join('');
   }
   $('side').innerHTML=`<div class="side-h cable-h" data-cable="${esc(c.id)}"><div class="crumb">케이블 · ${esc(ends(c))}</div>
-   <div class="title-row"><h2>${esc(cableName(c))}</h2><span class="pill" style="--c:${ROLE_C[c.role]}">${esc(c.role)}</span>${(c.phases||[]).map(p=>`<span class="pill" style="--c:#7c3aed">${esc(p)}</span>`).join('')}${((D.field||{}).cables||{})[c.id]?`<span class="pill" style="--c:#b91c1c" title="시스템(임시도면)과 비교">${esc(D.field.cables[c.id])}</span>`:''}</div>
+   <div class="title-row"><h2>${esc(cableName(c))}</h2><span class="pill" style="--c:${ROLE_C[c.role]}">${esc(c.role)}</span>${(c.phases||[]).map(p=>`<span class="pill" style="--c:#7c3aed">${esc(p)}</span>`).join('')}${((D.field||{}).cables||{})[c.id]?`<span class="pill" style="--c:#b91c1c" title="시스템(임시도면)과 비교">${esc(D.field.cables[c.id])}</span>`:''}${infoBtn('cable')}</div>
    <div class="meta"><div><span>규격</span><b>${esc(c.spec)}</b></div><div><span>LOT</span><b>${esc(c.lot||'-')}</b></div><div><span>사용 코어 (${VIEWS.find(x=>x[0]===view)[1]})</span><b>${used} / ${c.size||all.length}</b></div></div></div>
    <div class="split">${Object.entries(cnt).map(([k,v])=>`<span class="chip"><i style="--c:${STATE_C[k]}"></i>${esc(STATE_T[k]||k)} <b>${v}</b></span>`).join('')}
     ${view==='during'?`<span class="chip btn${onlyChanged?' on':''}" id="onlyChg">바뀐 칸만</span>`:''}${LIVE?`<button class="mini r" id="routeBtn" title="이 케이블의 사용 코어가 어디까지 가는지 도면에 표시">${route&&route.cable===c.id?'경로 끄기':'전체 경로'}</button>`:''}<button class="mini${LIVE?'':' r'}" id="copyOne">표 복사</button></div>
@@ -2577,7 +2579,7 @@ function bindFix(){
 function renderNode(n){
   const list=cables.filter(c=>shown(c)&&(c.a===n.id||c.b===n.id));
   $('side').innerHTML=`<div class="side-h"><div class="crumb">${esc(n.type_label||'시설')}</div>
-   <div class="title-row"><h2>${esc(n.name)}</h2><span class="pill" style="--c:${ROLE_C[n.role]||'#1565c0'}">${esc(n.role)}</span></div></div>
+   <div class="title-row"><h2>${esc(n.name)}</h2><span class="pill" style="--c:${ROLE_C[n.role]||'#1565c0'}">${esc(n.role)}</span>${infoBtn('node')}</div></div>
    ${infoForm('node',n)}
    ${fieldForm(n)}
    ${spliceForm(n)}
@@ -2694,7 +2696,7 @@ function renderNewCable(){
     if(res&&res.ok){newCable=null;tool='select';svg.style.cursor='';renderTools();if(C[res.result]&&shown(C[res.result]))select('cable',res.result);else renderSide()}};
 }
 function infoForm(kind,x){
-  if(!LIVE)return'';const v=(x.edit||{})[target()];
+  if(!LIVE||!infoOpen)return'';const v=(x.edit||{})[target()];
   if(!v)return `<div class="infoform"><div class="ed-note">이 ${kind==='cable'?'케이블':'시설'}은 ${targetName()}에 없어요. ${target()==='after'?'작업전':'작업후'} 보기에서 고치세요.</div></div>`;
   const rows=kind==='cable'?`<div class="if-row"><label>상태</label><div class="st-group">${statusButtons(v.status)}</div></div>
      <div class="if-row"><label>규격</label><select data-k="spec">${sizeOptions(v.spec)}</select></div>
@@ -2704,13 +2706,17 @@ function infoForm(kind,x){
      <div class="if-row"><label>상태</label><div class="st-group">${statusButtons(v.status)}</div></div>
      ${view==='during'&&x.moved?`<div class="if-row"><label>배치</label><div><button type="button" class="mini" data-reset="1">작업중 배치 되돌리기 (작업전 위치로)</button></div></div>`:''}
      ${x.type==='hamche'?`<div class="if-row"><label>잠금</label><div><button type="button" class="mini${v.locked?' lock-on':''}" data-lock="1">${v.locked?'🔒 잠김 · 누르면 해제':'🔓 풀림 · 누르면 잠금'}</button></div></div>`:''}`;
-  return `<details class="infoform"${infoOpen?' open':''}><summary>${kind==='cable'?'케이블':'시설'} 정보 고치기 <small>${targetName()}에 저장</small></summary>${rows}
-    <div class="ed-b"><button class="mini danger" data-del="1">${kind==='cable'?'케이블':'시설'} 삭제</button><span class="ed-msg" data-msg="1"></span><button class="mini primary" data-save="1">저장</button></div></details>`;
+  return `<div class="infoform if-open" id="infoBox"><div class="if-hd"><b>${kind==='cable'?'케이블':'시설'} 정보 고치기</b> <small>${targetName()}에 저장</small><button class="mini" data-infoclose="1" title="닫기">닫기 ✕</button></div>${rows}
+    <div class="ed-b"><button class="mini danger" data-del="1">${kind==='cable'?'케이블':'시설'} 삭제</button><span class="ed-msg" data-msg="1"></span><button class="mini primary" data-save="1">저장</button></div></div>`;
 }
-let infoOpen=false;
+var infoOpen=false;
+/* V256 (사용자 요청): 시설·케이블 정보 고치기는 오른쪽 위 「✎ 정보 고치기」 버튼으로 열고 닫아요. */
+function infoBtn(kind){return LIVE?`<button class="mini info-btn${infoOpen?' on':''}" id="infoBtn" title="${kind==='cable'?'케이블':'시설'} 정보 고치기 (${targetName()}에 저장)">✎ ${kind==='cable'?'케이블':'시설'} 정보 고치기</button>`:''}
+function bindInfoBtn(){const b=$('infoBtn');if(b)b.onclick=()=>{infoOpen=!infoOpen;renderSide();if(infoOpen){const f=$('infoBox');if(f)f.scrollIntoView({block:'nearest'})}};
+  const c=$('side').querySelector('[data-infoclose]');if(c)c.onclick=()=>{infoOpen=false;renderSide()}}
 function bindInfo(kind,x){
-  if(!LIVE)return;const box=$('side').querySelector('.infoform');if(!box||!box.querySelector('[data-save]'))return;
-  box.addEventListener('toggle',()=>{infoOpen=box.open});
+  bindInfoBtn();
+  if(!LIVE)return;const box=$('infoBox');if(!box||!box.querySelector('[data-save]'))return;
   const v=x.edit[target()];let status=v.status;
   box.querySelectorAll('.st-btn').forEach(b=>b.onclick=()=>{status=b.dataset.st;box.querySelectorAll('.st-btn').forEach(y=>y.classList.toggle('on',y===b))});
   const val=k=>{const i=box.querySelector(`[data-k="${k}"]`);return i?i.value.trim():''};
