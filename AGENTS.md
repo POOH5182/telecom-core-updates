@@ -1,5 +1,10 @@
 # Telecom Core updater project
 
+- V261 / 261214.03v (user: 코어 누르면 코어경로 탭이 접혀있는 상태가 기본). rowTracePanel
+  details#rowTraceBox opens only when var rowTraceOpen (toggle listener in bindRowTrace).
+  check_work_view_row_trace.py asserts folded first, then opens; check_core_list_stays sets
+  rowTraceOpen=true. Blink keeps its rhythm on redraw: .trace-blink paths get
+  animation-delay -(performance.now()%1000)ms (blinkPhase); row trace check compares progress.
 - V260 / 261214.02v (user: 절단표시해둔걸 작업 전/후에도 표시). JS movedCut(c) (=!stage &&
   c.moved && role 신설) drives cut style, yellow ★, badge, pill and legend in every view;
   shown() also lists moved copies in 작업전. check_cable_copy_drag.py checks all 3 views.

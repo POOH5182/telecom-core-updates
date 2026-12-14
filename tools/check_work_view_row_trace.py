@@ -89,6 +89,10 @@ function check(c,m){if(!c){console.log('FAIL '+m);process.exit(1)}}
   const glow=()=>pg.evaluate("[...document.querySelectorAll('path')].filter(p=>p.getAttribute('stroke')==='#a855f7').length");
   const K=__K__,R=__R__;await pg.evaluate(k=>{setView('during');select('cable',k)},K);
   await pg.click('tr[data-row=\"1\"]');
+  /* V261: the 코어 경로 box starts folded; open it for the rest of this check */
+  await pg.waitForSelector('#rowTraceBox',{state:'attached',timeout:5000});
+  check(await pg.evaluate("!document.getElementById('rowTraceBox').open"),'코어 경로 box folded by default');
+  await pg.click('#rowTraceBox summary');
   try{await pg.waitForSelector('#rowTraceBox .tr-sum',{timeout:5000})}catch(e){console.log('FAIL box: '+await pg.evaluate("(document.getElementById('rowTraceSlot')||{}).innerText")+' calls '+JSON.stringify(calls)+' err '+errors.join('|'));process.exit(1)}
   const box=await pg.innerText('#rowTraceBox');
   check(box.includes('X1'),'box names the core: '+box);
@@ -97,6 +101,11 @@ function check(c,m){if(!c){console.log('FAIL '+m);process.exit(1)}}
   check(await pg.evaluate("[...document.querySelectorAll('path.trace-blink')].every(p=>getComputedStyle(p).animationName==='traceBlink'&&getComputedStyle(p).animationIterationCount==='infinite')&&document.querySelectorAll('path.trace-blink').length>0"),'glow blinks (V233)');
   const ops=[];for(let i=0;i<6;i++){ops.push(await pg.evaluate("getComputedStyle(document.querySelector('path.trace-blink')).strokeOpacity"));await pg.waitForTimeout(170)}
   check(new Set(ops).size>1,'blink opacity changes over time: '+ops.join(','));
+  /* V261: redrawing (e.g. clicking empty floor) keeps the same blink rhythm */
+  const phase=async()=>pg.evaluate("(()=>{const p=document.querySelector('path.trace-blink');const a=p.getAnimations()[0];const t=a&&a.effect.getComputedTiming();return t&&t.progress!=null?t.progress*1000:-1})()");
+  const before=await phase();await pg.evaluate('draw()');const after=await phase();
+  const diff=Math.min(Math.abs(after-before),1000-Math.abs(after-before));
+  check(before>=0&&after>=0&&diff<120,'blink phase kept after redraw: '+before+' -> '+after);
   check(await pg.evaluate("sel.kind+':'+sel.id")==='cable:'+K,'cable panel stays open');
   check(!!(await pg.$('.editbox')),'edit box still opens');
   await pg.screenshot({path:path.join(dir,'shot.png')});

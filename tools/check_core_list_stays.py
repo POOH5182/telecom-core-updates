@@ -75,6 +75,7 @@ function check(c,m){if(!c){console.log('FAIL '+m);process.exit(1)}}
     await route.fulfill({status:200,contentType:'application/json',body:JSON.stringify(res)})});
   await pg.route('http://local.test/',r=>r.fulfill({status:200,contentType:'text/html; charset=utf-8',body:html}));
   await pg.goto('http://local.test/');
+  await pg.evaluate('rowTraceOpen=true');
   const K=__K__;await pg.evaluate(k=>{setView('before');select('cable',k)},K);
   await pg.evaluate("document.querySelector('#side .table-wrap tr[data-row=\"30\"]').scrollIntoView({block:'center'})");
   await pg.click('tr[data-row="30"]');
