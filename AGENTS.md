@@ -1,5 +1,11 @@
 # Telecom Core updater project
 
+- V265 / 261214.07v (user: 코어를 누르면 케이블마다 몇번에 배분됐는지 도면에 표시).
+  work_view_trace_value adds nums {cable_id:[core numbers]} from the path steps. JS traceNums()
+  (called at the end of draw) puts a purple 「N번」 pill (g.trace-num, pointer-events none) right
+  of each traced cable's name label when traceResult.nums has it; row click, blinkCore (현황표),
+  코어 추적 tab and 불일치 정리함 all reuse traceResult. KPI cable-only click resets traceResult.
+  No view/zoom change. check_trace_core_numbers.py (3 views, transform unchanged).
 - V264 / 261214.06v (user: 노란 별 옮긴 절단 케이블은 작업전에 있으면 안 됨, 작업중/후에만).
   JS shown() hides movedCut in before (reverts V260's before part); legend item skipped in
   before. check_cable_copy_drag.py asserts absent in before, yellow stars in during/after.

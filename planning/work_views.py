@@ -242,7 +242,17 @@ def work_view_trace_value(trace):
                      n=step.get('index') if step.get('index')!='' else None,cable_id=str(step.get('cable_id') or ''),status=str(step.get('status') or ''))
                 for step in path] for path in group.get('paths') or ()]
         groups.append(dict(number=group.get('number'),paths=paths,issues=[str(x) for x in group.get('issues') or ()]))
-    return dict(id=str(trace.get('core_id') or ''),groups=groups,issues=[str(x) for x in trace.get('issues') or ()],
+    nums={}
+    for group in groups:
+        for path in group['paths']:
+            for step in path:
+                if step['cable_id'] and step['n'] is not None:
+                    try:number=int(step['n'])
+                    except (TypeError,ValueError):continue
+                    bucket=nums.setdefault(step['cable_id'],[])
+                    if number not in bucket:bucket.append(number)
+    for value in nums.values():value.sort()
+    return dict(id=str(trace.get('core_id') or ''),groups=groups,issues=[str(x) for x in trace.get('issues') or ()],nums=nums,
                 complete=bool(trace.get('complete')),cables=sorted(str(x) for x in trace.get('highlight') or ()),
                 found=bool(trace.get('rows')))
 
@@ -2165,7 +2175,21 @@ function draw(){
       if(e.shiftKey){if(msel.has(n.id))msel.delete(n.id);else{msel.add(n.id);if(sel.kind==='node'&&sel.id&&sel.id!==n.id)msel.add(sel.id)}renderTools();return select(msel.size===1?'node':null,msel.size===1?[...msel][0]:null)}
       msel.clear();select('node',n.id)});
   });
-  fieldBadges();routeLabels();
+  fieldBadges();routeLabels();traceNums();
+}
+/* V265 (user: 코어를 누르면 케이블마다 몇번에 배분됐는지 도면에 표시): every cable on
+   the blinking core path gets a purple 「7번」 pill right of its name label. Numbers come from
+   the trace steps (nums: cable id -> core numbers); drawn on top, view/zoom untouched. */
+function traceNumText(list){const a=list.slice(0,4).join('·');return a+(list.length>4?'…':'')+'번'}
+function traceNums(){
+  const nm=traceResult&&traceResult.nums;if(!nm||!traceSet.size)return;
+  const gT=el('g',{class:'trace-nums','pointer-events':'none'},world);
+  cables.filter(shown).forEach(c=>{const list=traceSet.has(c.id)&&nm[c.id];if(!list||!list.length)return;
+    const [lx,y]=c.lab||c.mid,t=traceNumText(list),w=Math.max(34,t.length*8+18),lw=Math.max(48,cableName(c).length*7.2+16),x=lx+lw/2+10+w/2;
+    const g=el('g',{class:'trace-num','data-cable':c.id},gT);
+    el('rect',{x:x-w/2,y:y-12,width:w,height:24,rx:12,fill:'#7c3aed',stroke:'#fff','stroke-width':2.5},g);
+    el('path',{d:`M ${x-w/2+1} ${y-5} L ${x-w/2-6} ${y} L ${x-w/2+1} ${y+5} Z`,fill:'#7c3aed'},g);
+    const tx=el('text',{x,y,'dominant-baseline':'central','text-anchor':'middle','font-size':13,'font-weight':'bold',fill:'#fff','font-family':'var(--font)'},g);tx.textContent=t});
 }
 /* V253 철거 X·절단 ★ never hide behind the cable's name pill: a short cable
    (under 300) had its only mark at the middle, exactly under the label, so 작업중
@@ -2322,7 +2346,7 @@ function renderDash(){
   $('dash').querySelectorAll('[data-kpi]').forEach(t=>{t.classList.toggle('on',kpiSel===t.dataset.kpi);t.onclick=()=>{kpiSel=kpiSel===t.dataset.kpi?null:t.dataset.kpi;kpiPick=null;renderDash()}});
   $('dash').querySelectorAll('[data-kl]').forEach(b=>b.onclick=()=>{const i=+b.dataset.kl,it=kpiItems[i];if(!it)return;
     $('dash').querySelectorAll('[data-kl].on,[data-wc].on').forEach(x=>x.classList.remove('on'));b.classList.add('on');kpiPick=i;wcPick=null;
-    if(!it.n){const c=C[it.cable];if(c){traceSet=new Set([c.id]);draw()}return}
+    if(!it.n){const c=C[it.cable];if(c){traceSet=new Set([c.id]);traceResult=null;draw()}return}
     const t=it.trace||{id:it.id,view:view==='before'?'before':'after'};blinkCore(t.id,t.view)});
   const kc=$('kpiClose');if(kc)kc.onclick=()=>{kpiSel=null;renderDash()};
   const wb=$('wcBox');if(wb){wb.addEventListener('toggle',()=>{wcOpen=wb.open});
