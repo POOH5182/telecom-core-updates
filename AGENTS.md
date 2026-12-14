@@ -1,5 +1,10 @@
 # Telecom Core updater project
 
+- V263 / 261214.05v (user: 현황표 코어 클릭 시 화면 넘어가지 말고 깜빡임만; 작업중 코어 2배 =
+  중복 없애기; 전/후 섞이면 다른 색, 동일경로도 다른 색). kpiCollect s:/undone group by core
+  ID (slots[], mixed, to, trace basis); kpiNum shows 「N 코어 · M칸」; list tags 같은 경로 N칸
+  (#0e7490) / 전→후 (#7c3aed). data-kl / data-wc clicks -> blinkCore(id,basis) (api trace +
+  traceSet + draw, no select/setView/focus), clicked row .on. check_work_cores.py.
 - V262 / 261214.04v (user: 현황표에서 코어 클릭하면 케이블 경로 깜빡이게). data-kl / data-wc
   handlers call traceRow(c,n) after selecting; .wc-it .t no longer truncated (.d shrinks).
   check_work_cores.py counts /api/trace calls.

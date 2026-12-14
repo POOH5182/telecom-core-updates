@@ -23,8 +23,9 @@ class WorkCoresTests(unittest.TestCase):
         self.temp=tempfile.TemporaryDirectory();self.folder=Path(self.temp.name)
         b=self.b=code['Store'](self.folder/'before.sqlite3')
         b.conn.execute("INSERT OR REPLACE INTO meta VALUES('active_scenario','before')");b.conn.commit()
-        self.na=b.add_node('A',0,0);self.nm=b.add_node('M',300,0);self.nb=b.add_node('B',600,0)
-        self.k1=b.add_cable(self.na,self.nm,'K1','12C','기설');self.x=b.add_cable(self.nm,self.nb,'X','12C','절단')
+        self.na=b.add_node('A',0,0);self.nm=b.add_node('M',300,0);self.nb=b.add_node('B',600,0);self.nc=b.add_node('C',900,0)
+        self.k1=b.add_cable(self.na,self.nm,'K1','12C','기설');self.x=b.add_cable(self.nm,self.nb,'X','12C','절단');self.y=b.add_cable(self.nb,self.nc,'Y','12C','철거')
+        put(b,self.y,1,'ON1');sig(b,self.y,1,'on');b.conn.execute('INSERT INTO splices VALUES(?,?,?,?,?)',(self.nb,self.x,1,self.y,1))
         for n,cid,s in ((1,'ON1','on'),(2,'OFF2','off'),(3,'NOSIG3','')):
             put(b,self.k1,n,cid);put(b,self.x,n,cid);sig(b,self.k1,n,s);sig(b,self.x,n,s)
             b.conn.execute('INSERT INTO splices VALUES(?,?,?,?,?)',(self.nm,self.k1,n,self.x,n))
@@ -33,6 +34,7 @@ class WorkCoresTests(unittest.TestCase):
         self.app=FakeApp(b,'before',self.folder)
         r=self.app.work_view_edit({'op':'cable_add','view':'during','a':self.nm,'b':self.nb,'status':'신설','spec':'12C','cable_id':'NEW','lot':''})
         self.new=r['result']
+        self.app.work_view_edit({'op':'cable_add','view':'during','a':self.nb,'b':self.nc,'status':'신설','spec':'12C','cable_id':'NEW2','lot':''})
     def tearDown(self):
         self.b.close();self.temp.cleanup()
 
@@ -71,20 +73,31 @@ function check(c,m){if(!c){console.log('FAIL '+m);process.exit(1)}}
   check(t.includes('ON1')&&t.includes('OFF2')&&t.includes('NOSIG3')&&t.includes('신호 ON 1')&&t.includes('신호없음 2'),'before list: '+t);
   await pg.click('#dash [data-kpi="s:절단"]');
   t=await pg.innerText('#dash .kpi-list');
-  check(t.includes('절단 칸')&&t.includes('ON1')&&t.includes('OFF2')&&t.includes('3개'),'kpi list: '+t);
+  check(t.includes('절단')&&t.includes('ON1')&&t.includes('OFF2')&&t.includes('3개'),'kpi list: '+t);
   if(process.env.WC_SHOT)await pg.screenshot({path:process.env.WC_SHOT+'-before.png'});
   let traced=0;await pg.unroute('**/api/**');await pg.route('**/api/**',r=>{if(r.request().url().includes('/api/trace'))traced++;r.fulfill({status:200,contentType:'application/json',body:JSON.stringify({ok:true})})});
-  await pg.click('#dash .kpi-list [data-kl="0"]');check(await pg.$('#side tr.editing'),'kpi item selects the core row');
-  await pg.waitForTimeout(150);check(traced>=1,'kpi item traces the core path (blink)');
+  const vb0=await pg.evaluate('JSON.stringify(vb)+view+sel.kind');
+  await pg.click('#dash .kpi-list [data-kl="0"]');await pg.waitForTimeout(150);
+  check(traced>=1,'kpi item traces the core path (blink)');
+  check(await pg.evaluate('JSON.stringify(vb)+view+sel.kind')===vb0,'screen, view and panel stay as they were');
+  check(await pg.$('#dash .kpi-list [data-kl="0"].on'),'clicked row marked');
   await pg.click('#kpiClose');check(await pg.$('#dash .kpi-list')===null,'kpi list closes');
+  await pg.evaluate(()=>{setView('during');renderAll()});
+  await pg.click('#dash [data-kpi="s:철거,절단"]');t=await pg.innerText('#dash .kpi-list');
+  const on1=(await pg.$$eval('#dash .kpi-list .wc-it',els=>els.map(e=>e.innerText))).filter(r=>r.includes('ON1'));
+  check(on1.length===1&&on1[0].includes('같은 경로 2칸'),'one row per core, same path tagged: '+t);
+  check(t.includes('3개'),'3 cores not 4 slots: '+t);
+  const tile=await pg.innerText('#dash [data-kpi="s:철거,절단"]');check(tile.includes('3')&&tile.includes('코어')&&tile.includes('4칸'),'tile counts cores: '+tile);
+  if(process.env.WC_SHOT)await pg.screenshot({path:process.env.WC_SHOT+'-during.png'});
+  await pg.click('#kpiClose');
   await pg.evaluate(()=>{setView('after');renderAll()});
   t=await pg.innerText('#wcBox');
   check(t.includes('들어감')&&t.includes('후에 들어감 1/1'),'after list: '+t);
   const rows=await pg.$$eval('#wcBox .wc-it',els=>els.map(e=>e.innerText));
   check(rows.filter(r=>r.includes('신호없음')).length===2,'no-signal rows: '+rows.join(' | '));
   if(process.env.WC_SHOT)await pg.screenshot({path:process.env.WC_SHOT+'-after.png'});
-  await pg.click('#wcBox .wc-it[data-wc="0"]');
-  check(await pg.$('#side tr.editing'),'click selects the core row');
+  const t0=traced;await pg.click('#wcBox .wc-it[data-wc="0"]');await pg.waitForTimeout(150);
+  check(traced>t0&&await pg.evaluate('view')==='after','work core click blinks without changing the view');
   check(!errors.length,'page errors: '+errors.join(' | '));
   console.log('ALLOK');await browser.close();
 })();
