@@ -1268,6 +1268,108 @@ def work_view_build_undo(store,log_id):
     return entry
 
 
+def work_view_same_id_join(store):
+    """V265 「같은 코어ID 끊김 잇기」 (작업전): every 함체 where one real 코어ID
+    sits on exactly two cables, both not joined there, gets them joined (the
+    program's normal 연결, one undo step with the caller's action). 3+ cables
+    are left for the user to pick. Returns (joined, skipped texts, picks)."""
+    joined=0;skipped=[];picks=0;done=set()
+    for b in work_view_breaks(store):
+        slots=b.get('same')
+        if not slots or (b['node'],b['id']) in done:continue
+        done.add((b['node'],b['id']))
+        if b.get('many'):picks+=1;continue
+        (c1,n1,t1),(c2,n2,t2)=slots[:2]
+        try:
+            with store.action('같은 코어ID 끊김 잇기 한 곳'):store.connect(b['node'],(c1,int(n1)),(c2,int(n2)))
+        except (ValueError,sqlite3.Error) as error:skipped.append(f"{b['name']} {b['id']}: {error}")
+        else:joined+=1
+    return joined,skipped,picks
+
+
+SAME_ID_AUTO_SKIP=('코어 연결 해제','선택 항목 삭제','같은 코어ID 끊김 잇기','같은 코어ID 이을 쪽 고르기',OVERWRITE_HOW)
+
+
+SAME_ID_PICK_KEY='work_view_same_id_picked'
+
+
+def work_view_same_id_picked(store):
+    """{(node, core key)} where the user chose which two cables join (3+ cables)."""
+    try:
+        row=store.conn.execute('SELECT value FROM workflow_state WHERE key=?',(SAME_ID_PICK_KEY,)).fetchone()
+        value=json.loads(row[0]) if row else []
+    except Exception:value=[]
+    return {tuple(x) for x in value if isinstance(x,list) and len(x)==2}
+
+
+def work_view_same_id_pick(store,node,core_id,a,b,who=''):
+    """V265: the user picked a ↔ b at a 함체 where the same 코어ID is on 3+
+    cables. Old links of a/b there are replaced; the leftover cable is then
+    not 끊김 any more (its ID is there for another reason)."""
+    a=(str(a[0]),int(a[1]));b=(str(b[0]),int(b[1]))
+    if work_view_field_partner(store,node,a)==[b[0],b[1]]:said='지금 연결 그대로 둠'
+    else:
+        changed,_,_=work_view_overwrite_links(store,node,[(a,b)],who)
+        said='고른 두 코어 연결' if changed else '지금 연결 그대로 둠'
+    picked=work_view_same_id_picked(store);picked.add((str(node),work_view_key(core_id)))
+    store.conn.execute('INSERT INTO workflow_state VALUES(?,?) ON CONFLICT(key) DO UPDATE SET value=excluded.value',(SAME_ID_PICK_KEY,json.dumps(sorted([list(x) for x in picked]),ensure_ascii=False)))
+    return said
+
+
+def work_view_same_id_auto_pairs(store,node_ids=None,core_keys=None):
+    """V265 (user chose 「입력하면 자동으로 잇기」): 작업전 함체 where one real
+    코어ID is on exactly two cables, both free there -> (node, a, b). 3+
+    cables stay 끊김 for the user to pick. Numbers the user disconnected by
+    hand (autoSameNumberExcluded, not a deletion mark) are never rejoined."""
+    pairs=[];done=set();extras={}
+    for b in work_view_breaks(store):
+        slots=b.get('same');nid=b['node']
+        if not slots or b.get('many') or (nid,b['id']) in done:continue
+        if node_ids is not None and nid not in node_ids:continue
+        if core_keys is not None and work_view_key(b['id']) not in core_keys:continue
+        done.add((nid,b['id']))
+        if nid not in extras:
+            node=store.node(nid)
+            try:extra=json.loads((node['extra_json'] if node else '') or '{}')
+            except (TypeError,ValueError):extra={}
+            extras[nid]=set(extra.get('autoSameNumberExcluded') or ())-set(extra.get('autoSameNumberDeleted') or ())
+        (c1,n1,_),(c2,n2,_)=slots[:2]
+        if {f'{c1}::{int(n1)}',f'{c2}::{int(n2)}'}&extras[nid]:continue
+        pairs.append((nid,(c1,int(n1)),(c2,int(n2))))
+    return pairs
+
+
+def work_view_same_id_auto_apply(store,pairs):
+    joined=0
+    store._same_id_auto_running=True
+    try:
+        for nid,a,b in pairs:
+            try:
+                with store.action('같은 코어ID 자동 연결 한 곳'):store.connect(nid,a,b)
+            except (ValueError,sqlite3.Error):continue
+            joined+=1
+    finally:store._same_id_auto_running=False
+    return joined
+
+
+def work_view_same_id_auto(store):
+    """Run at the end of an HTML 작업전 edit (same transaction and undo group)."""
+    if completion_kind(store)!='before' or getattr(store,'_same_id_auto_running',False):return 0
+    label=str(getattr(store,'_history_label','') or '')
+    # undo steps, 작업정책 and deletes never join by themselves
+    if label in SAME_ID_AUTO_SKIP or label.endswith('되돌리기') or label.startswith('작업정책:') or not getattr(store,'_history_group',None):return 0
+    # only the 코어ID this edit wrote, at the 함체 of the cable it wrote it on
+    nodes=set();keys=set()
+    for e in store.conn.execute("SELECT table_name,old_json,new_json FROM history_events WHERE group_id=? AND table_name='cores'",(store._history_group,)):
+        old=json.loads(e['old_json']) if e['old_json'] else {};new=json.loads(e['new_json']) if e['new_json'] else {}
+        value=str(new.get('core_id') or '').strip()
+        if not value or value==str(old.get('core_id') or '').strip():continue
+        cable=store.cable(new.get('cable_id'))
+        if cable:nodes.update((str(cable['n1id']),str(cable['n2id'])));keys.add(work_view_key(value))
+    if not keys:return 0
+    return work_view_same_id_auto_apply(store,work_view_same_id_auto_pairs(store,nodes,keys))
+
+
 def work_view_breaks(store):
     """V245 끊긴 코어 (작업전): at one 함체, (a) the same real 코어ID arrives on two
     cables but is not joined there, or (b) a core arrives on a cable but the
@@ -1282,7 +1384,7 @@ def work_view_breaks(store):
         if x.get('undone'):continue
         if isinstance(x.get('slots'),list):listed[str(x.get('node'))]={(str(c),int(n)) for c,n in x['slots']}
         else:listed.pop(str(x.get('node')),None)
-    ends={}
+    ends={};alls={};picked=work_view_same_id_picked(store)
     cables={str(c['id']):c for c in store.cables()}
     for r in store.conn.execute("SELECT cable_id,core_index,core_id FROM cores WHERE COALESCE(core_id,'')<>''"):
         c=cables.get(str(r[0]))
@@ -1290,8 +1392,10 @@ def work_view_breaks(store):
         for nid in {str(c['n1id']),str(c['n2id'])}:
             node=nodes.get(nid)
             if not node or work_view_open_end(node) or str(node['type'] or 'hamche')!='hamche':continue
+            core=str(r[2]).strip()
+            if not core.startswith('임시-'):alls.setdefault((nid,work_view_key(core)),[]).append((str(r[0]),int(r[1]),core))
             if (nid,str(r[0]),int(r[1])) in joined:continue
-            ends.setdefault(nid,[]).append((str(r[0]),int(r[1]),str(r[2]).strip()))
+            ends.setdefault(nid,[]).append((str(r[0]),int(r[1]),core))
     def title(cid):
         c=cables[cid];return str(c['cable_id'] or '').strip() or str(c['spec'] or '')
     out=[]
@@ -1300,12 +1404,19 @@ def work_view_breaks(store):
         for cid,n,core in items:
             if not core.startswith('임시-'):by.setdefault(work_view_key(core),[]).append((cid,n,core))
         shown=set()
-        for group in by.values():
-            if len({g[0] for g in group})<2:continue
-            where=' · '.join(f'{title(g[0])} {g[1]}번' for g in group)
+        for key,group in by.items():
+            # V265: every number of this ID at the 함체, joined ones too: 2 cables
+            # = joined by itself; 3+ = the user picks which two (a pick may
+            # replace a link made earlier, e.g. typed one cable at a time)
+            every=alls.get((nid,key),group)
+            many=len({g[0] for g in every})>2
+            if len({g[0] for g in group})<2 and (not many or (nid,key) in picked):continue
+            where=' · '.join(f'{title(g[0])} {g[1]}번' for g in every)
+            slots=[[g[0],g[1],title(g[0])] for g in every]
+            text=(f'{name}에서 끊김: 같은 코어ID가 {len(group)}개 케이블({where})에 있어 어느 쪽으로 이을지 골라 주세요' if many else
+                  f'{name}에서 끊김: 같은 코어ID가 {where}에 있는데 이 함체에서 안 이어져요')
             for cid,n,core in group:
-                shown.add((cid,n));out.append(dict(kind='끊김',cable=cid,n=[n],id=core,node=nid,name=name,
-                    text=f'{name}에서 끊김: 같은 코어ID가 {where}에 있는데 이 함체에서 안 이어져요'))
+                shown.add((cid,n));out.append(dict(kind='끊김',cable=cid,n=[n],id=core,node=nid,name=name,text=text,same=slots,many=many,linked=[[a,b] for a,b,_ in every if (nid,a,b) in joined]))
         table=listed.get(nid)
         if table is None:continue
         # V247: a 중간 통과 split gives one end a new cable row with the same
@@ -2471,13 +2582,36 @@ function renderSide(){
    ${matchList()}${phaseList()}
    <div class="list">
     <h4 style="--c:#c62828">이 보기 안의 충돌 <span class="cnt">${list.length}</span></h4>
-    ${list.length?list.map((i,k)=>item(i,k)).join(''):`<div class="ok">겹치거나 오류인 코어가 없습니다.</div>`}
+    ${sameJoinBar(list)}
+    ${list.length?list.map((i,k)=>item(i,k)+samePick(i)).join(''):`<div class="ok">겹치거나 오류인 코어가 없습니다.</div>`}
     ${view==='before'?'':`<h4 style="--c:#b71c1c">끊긴 코어 (철거됐는데 작업후 경로 없음) <span class="cnt">${broken.length}</span></h4>
     ${broken.length?broken.map((i,k)=>item(i,list.length+k)).join(''):`<div class="ok">철거·절단 코어가 모두 작업후 경로에 있습니다.</div>`}`}
     <div class="empty" style="padding:16px 8px">케이블을 누르면 칸마다 <b>작업전 → 작업후</b> 배정이 나옵니다.<br>숫자키 <b>1·2·3</b>으로 보기를 바꿀 수 있어요.</div>
    </div>`;
   $('side').querySelectorAll('[data-i]').forEach(b=>b.onclick=()=>goIssue(all[+b.dataset.i]));
-  bindTabs();bindList($('side'));bindPhaseList();
+  bindSameJoin();bindTabs();bindList($('side'));bindPhaseList();
+}
+/* V265 같은 코어ID 끊김 (작업전): 케이블 2개 = 「같은 코어ID 끊김 잇기」 한 번에,
+   3개 이상 = 이을 두 케이블을 골라 바로 연결 */
+function sameGroups(list){const g={};(list||[]).forEach(i=>{if(i.kind==='끊김'&&i.same){const k=i.node+'|'+i.id;if(!g[k])g[k]=i}});return Object.values(g)}
+function sameJoinBar(list){
+  if(!LIVE||view!=='before')return '';
+  const gs=sameGroups(list),two=gs.filter(i=>!i.many).length,many=gs.length-two;
+  if(!gs.length)return '';
+  return `<div class="ed-note" id="sameBar" style="display:flex;gap:6px;align-items:center;flex-wrap:wrap">${two?`<button class="mini primary" id="sameJoin">같은 코어ID 끊김 잇기 (${two}곳)</button>`:''}<span>같은 코어ID인데 함체에서 안 이어진 곳${two?` · 케이블 2개인 곳은 버튼 한 번에 이어져요`:''}${many?` · 케이블 3개 이상인 곳 ${many}곳은 아래에서 실제로 이어진 두 케이블을 고르세요`:''}</span></div>`}
+let samePickShown=new Set();
+function samePick(i){
+  if(!LIVE||view!=='before'||i.kind!=='끊김'||!i.many||!i.same)return '';
+  const k=i.node+'|'+i.id;if(samePickShown.has(k))return '';samePickShown.add(k);
+  const sl=i.same,pairs=[];
+  for(let a=0;a<sl.length;a++)for(let b=a+1;b<sl.length;b++)if(sl[a][0]!==sl[b][0]&&pairs.length<6)pairs.push([sl[a],sl[b]]);
+  const lk=new Set((i.linked||[]).map(x=>x[0]+'#'+x[1]));
+  return `<div class="same-pick" style="display:flex;gap:4px;flex-wrap:wrap;margin:2px 0 8px 22px">${pairs.map(p=>{const on=lk.has(p[0][0]+'#'+p[0][1])&&lk.has(p[1][0]+'#'+p[1][1]);
+    return `<button class="mini${on?' primary':''}" data-sp="${esc(JSON.stringify({node:i.node,id:i.id,a_cable:p[0][0],a_n:p[0][1],b_cable:p[1][0],b_n:p[1][1]}))}" title="${esc(i.name||'')} 함체에서 이 두 코어를 잇고 나머지 케이블은 끊김에서 뺌">${esc(p[0][2])} ${p[0][1]}번 ↔ ${esc(p[1][2])} ${p[1][1]}번 ${on?'(지금 연결) 맞음':'잇기'}</button>`}).join('')}</div>`}
+function bindSameJoin(){
+  samePickShown=new Set();
+  const b=$('sameJoin');if(b)b.onclick=()=>edit('same_id_join',{},'같은 코어ID 끊김 이음');
+  $('side').querySelectorAll('[data-sp]').forEach(x=>x.onclick=()=>{let body;try{body=JSON.parse(x.dataset.sp)}catch(e){return}edit('same_id_pick',body,'고른 쪽으로 연결')});
 }
 /* V213 side tabs: 작업 목록 (작업필요코어 진행표) and 코어 추적 */
 let sideTab='check',workFilter='todo',traceId='',traceResult=null,traceSet=new Set(),traceBusy=false;

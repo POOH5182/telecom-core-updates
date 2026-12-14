@@ -42,7 +42,9 @@ def after_auto_groups(net,node_ids=None,store=None,temporary_ids=()):
                 if f'{slot[0]}::{slot[1]}' in excluded and not any(n==nid for n,p in net.links.get(slot,())):continue
                 # An already replaced, wholly detached historical cable is not
                 # a third live endpoint of the accepted replacement splice.
-                if not net.links.get(slot) and (nid,cid) in replacements:continue
+                # V265: only the links at THIS facility count; a cut core that
+                # still joins something at its other end is not live here.
+                if not any(n==nid for n,_ in net.links.get(slot,())) and (nid,cid) in replacements:continue
             if node_ids is None or nid in node_ids:groups[nid][cid].append(slot)
     return groups
 
@@ -58,6 +60,100 @@ def after_auto_conflicts(store,net=None):
             reason=f"{net.nodes[nid]['name']}: 코어ID {cid}가 {len(slots)}개 번호에 중복되어 자동접속할 수 없습니다. ("+' / '.join(net.title(s) for s in sorted(slots))+')'
             result.append(dict(node_id=nid,core_id=cid,slots=tuple(sorted(slots)),reason=reason))
     return result
+
+
+AFTER_CUT_TAKEOVER_POLICY='after_cut_takeover_v265'
+AFTER_RETIRED_STATUSES=('절단','철거','cut','remove')
+
+
+def after_cut_takeover_plan(store,node_ids=None,net=None):
+    """V265: a 함체 where three cables carry the same real 코어ID - the 기설
+    cable, the 절단/철거 cable it was joined to and the 신설 cable that takes
+    over - is no 충돌: in 후도면 the 신설 cable replaces the cut one. Join the
+    two live (기설·신설) numbers and drop the old link to the cut number at
+    this 함체. Only when exactly two live numbers remain, each one free or
+    joined only to a cut number of the same ID here, nothing is locked or
+    hand-disconnected, and no loop or other ID would be joined.
+    [{node_id, core_id, pair:(a,b), remove:[(a,b),...]}]"""
+    if completion_kind(store)!='after' or locked(store):return []
+    if net is None:net=Network(store.conn,resolve_rn_ports=True)
+    def retired(owner):
+        cable=net.cables.get(owner)
+        return bool(cable) and (cable.get('status') in AFTER_RETIRED_STATUSES or any(net.nodes.get(n,{}).get('status') in ('철거','remove') for n in (cable['n1id'],cable['n2id'])))
+    groups=defaultdict(lambda:defaultdict(list))
+    for slot,row in net.slots.items():
+        cid=str(row.get('core_id') or '').strip()
+        if not cid or cid.startswith('임시-') or str(slot[0]).startswith('PORT:'):continue
+        cable=net.cables.get(slot[0])
+        if not cable or str(cable.get('spec') or '').strip()=='드랍':continue
+        for nid in dict.fromkeys((cable['n1id'],cable['n2id'])):
+            if net.nodes.get(nid,{}).get('type')!='hamche':continue
+            if node_ids is not None and nid not in node_ids:continue
+            groups[nid][cid].append(slot)
+    result=[]
+    for nid,identities in sorted(groups.items()):
+        node=net.nodes.get(nid,{});excluded=None
+        for cid,slots in sorted(identities.items()):
+            if len(slots)<3:continue
+            old={s for s in slots if retired(s[0])};live=sorted(s for s in slots if s not in old)
+            if not old or len(live)!=2 or live[0][0]==live[1][0]:continue
+            a,b=live
+            here={s:[peer for n,peer in net.links.get(s,()) if n==nid] for s in live}
+            if b in here[a]:continue
+            if any(peer not in old for s in live for peer in here[s]):continue
+            remove=sorted({tuple(sorted((s,peer))) for s in live for peer in here[s]})
+            if node_locked(store,nid) or any(cable_locked(store,s[0]) for s in live):continue
+            if excluded is None:excluded=after_auto_exclusions(store,nid,node)
+            if any(f'{s[0]}::{s[1]}' in excluded for s in live):continue
+            # the route after the change must not loop or meet another ID
+            parent={}
+            def root(x):
+                parent.setdefault(x,x)
+                while parent[x]!=x:parent[x]=parent[parent[x]];x=parent[x]
+                return x
+            gone={(nid,)+pair for pair in remove}
+            for s,links in net.links.items():
+                for n,peer in links:
+                    if (n,)+tuple(sorted((s,peer))) in gone:continue
+                    ra,rb=root(s),root(peer)
+                    if ra!=rb:parent[rb]=ra
+            if root(a)==root(b):continue
+            component={s for s in net.slots if root(s) in (root(a),root(b))}|{a,b}
+            owners=[s[0] for s in component]
+            if len(owners)!=len(set(owners)):continue
+            ids={str(net.slots.get(s,{}).get('core_id') or '').strip() for s in component}-{''}
+            if any(v!=cid for v in ids):continue
+            result.append(dict(node_id=nid,core_id=cid,pair=(a,b),remove=remove))
+    return result
+
+
+def after_cut_takeover_apply(store,plan):
+    for item in plan:
+        nid=item['node_id']
+        for x,y in item['remove']:
+            store.conn.execute('DELETE FROM splices WHERE node_id=? AND ((cable1_id=? AND core1_index=? AND cable2_id=? AND core2_index=?) OR (cable1_id=? AND core1_index=? AND cable2_id=? AND core2_index=?))',(nid,*x,*y,*y,*x))
+        a,b=item['pair']
+        store.conn.execute('INSERT OR IGNORE INTO splices VALUES(?,?,?,?,?)',(nid,*a,*b))
+    return len(plan)
+
+
+def after_cut_takeover_activate(store):
+    """Once per 후도면: fix the 3-cable 충돌 saved before V265 (backup, one undo
+    step). The marker is written only when something was joined, so an undo
+    of that step is never redone and a clean drawing is never written."""
+    try:
+        if completion_kind(store)!='after' or locked(store):return 0
+        if store.conn.execute('SELECT 1 FROM meta WHERE key=?',(AFTER_CUT_TAKEOVER_POLICY,)).fetchone():return 0
+        plan=after_cut_takeover_plan(store)
+        if not plan:return 0 # nothing written: opening stays read-only
+        if getattr(store,'path',None) and str(store.path)!=':memory:':
+            store.backup_to(store.path.parent/'backup'/('before_cut_takeover_'+datetime.now().strftime('%Y%m%d_%H%M%S_%f')+'.sqlite3'))
+        with store.action('절단 케이블 같은 코어 신설로 잇기'):
+            after_cut_takeover_apply(store,after_cut_takeover_plan(store))
+        store.conn.execute('INSERT OR REPLACE INTO meta VALUES(?,?)',(AFTER_CUT_TAKEOVER_POLICY,'1'));store.conn.commit()
+        return len(plan)
+    except (ValueError,sqlite3.Error,OSError):
+        return 0
 
 
 def after_auto_exclusions(store,nid,node):
@@ -251,7 +347,7 @@ def after_auto_activate(store):
     Matching joins preserve names, signals, annotations and all core numbers.
     """
     if completion_kind(store)!='after' or locked(store):return 0
-    if store.conn.execute('SELECT 1 FROM meta WHERE key=?',(AFTER_AUTO_POLICY,)).fetchone():return 0
+    if store.conn.execute('SELECT 1 FROM meta WHERE key=?',(AFTER_AUTO_POLICY,)).fetchone():return after_cut_takeover_activate(store)
     repairs=after_invalid_repair_plan(store);pairs=after_auto_pairs(store)
     if pairs or repairs:
         store.backup_to(store.path.parent/'backup'/('before_same_id_'+datetime.now().strftime('%Y%m%d_%H%M%S_%f')+'.sqlite3'))
@@ -259,7 +355,7 @@ def after_auto_activate(store):
             after_invalid_repair_apply(store,repairs)
             pairs=after_auto_pairs(store);after_auto_apply(store,pairs)
     store.conn.execute('INSERT OR REPLACE INTO meta VALUES(?,?)',(AFTER_AUTO_POLICY,'1'));store.conn.commit()
-    return len(pairs)
+    return len(pairs)+after_cut_takeover_activate(store)
 
 
 def after_auto_changed(store):
@@ -286,4 +382,5 @@ def after_auto_changed(store):
                 if cable:nodes.update((cable['n1id'],cable['n2id']))
     if nodes:
         after_invalid_repair_apply(store,after_invalid_repair_plan(store,nodes))
+        after_cut_takeover_apply(store,after_cut_takeover_plan(store,nodes))
         after_auto_apply(store,after_auto_pairs(store,nodes))

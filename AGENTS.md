@@ -1,5 +1,19 @@
 # Telecom Core updater project
 
+- V266 / 261214.08v (user: 케이블 3개가 이어진 곳에 같은 코어를 다 입력했는데 안 이어지고 충돌;
+  다 함체 0002/36C/144C 실제는 0002→144C(라)만; user chose 「입력하면 자동으로 잇기」). (V265 slot
+  was taken by the 경로 번호 배지 release.) 작업전: work_view_breaks groups now carry same (all
+  numbers of the ID at the 함체, joined too), many (3+ cables), linked; work_view_same_id_auto
+  runs inside work_view_apply for target before (not light) only - NOT in Store.action (field
+  rules/tests keep same IDs apart elsewhere) - and joins only IDs this edit wrote, 2 free cables,
+  skipping autoSameNumberExcluded (minus deletion marks), undo/작업정책/삭제/덮어쓰기 labels.
+  3+ = pick buttons -> op same_id_pick (work_view_overwrite_links + workflow_state
+  work_view_same_id_picked so the leftover cable is not 끊김). op same_id_join = button for old
+  drawings (no join on open). 후도면: after_cut_takeover_plan - same real ID on 3+ numbers at a
+  hamche with >=1 절단/철거 and exactly 2 live: join live pair, drop their links to the cut ones
+  there; in after_auto_changed + once per drawing (AFTER_CUT_TAKEOVER_POLICY, marker only when
+  joined) via after_auto_activate and App.work_view_after_takeover_once (work_view_scene). Also
+  after_auto_groups replacement skip now counts links at this node only. check_cut_takeover.py.
 - V265 / 261214.07v (user: 코어를 누르면 케이블마다 몇번에 배분됐는지 도면에 표시).
   work_view_trace_value adds nums {cable_id:[core numbers]} from the path steps. JS traceNums()
   (called at the end of draw) puts a purple 「N번」 pill (g.trace-num, pointer-events none) right
