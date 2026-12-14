@@ -53,7 +53,7 @@ class WorkCoresTests(unittest.TestCase):
             r=subprocess.run([node,str(js),str(d)],capture_output=True,text=True,timeout=120,encoding='utf-8')
         if 'SKIPBROWSER' in r.stdout:print('SKIP chromium not available');return
         self.assertEqual(r.returncode,0,(r.stdout+r.stderr)[-1500:]);self.assertIn('ALLOK',r.stdout,r.stdout[-1500:])
-        print('PASS browser: work cores (before all, after ON placed / no signal), kpi tile list, grid on')
+        print('PASS browser: work cores (before all, after ON placed / no signal), kpi tile list, grid on, dash resize')
 
 
 BROWSER_JS=r"""
@@ -98,6 +98,16 @@ function check(c,m){if(!c){console.log('FAIL '+m);process.exit(1)}}
   if(process.env.WC_SHOT)await pg.screenshot({path:process.env.WC_SHOT+'-after.png'});
   const t0=traced;await pg.click('#wcBox .wc-it[data-wc="0"]');await pg.waitForTimeout(150);
   check(traced>t0&&await pg.evaluate('view')==='after','work core click blinks without changing the view');
+  // V264: drag the right edge of the 현황 card to widen it; double click = default
+  const w0=await pg.$eval('#dash',e=>e.getBoundingClientRect().width);
+  const gb=await pg.$eval('#dashGrip',e=>{const r=e.getBoundingClientRect();return {x:r.left+r.width/2,y:r.top+r.height/2}});
+  await pg.mouse.move(gb.x,gb.y);await pg.mouse.down();await pg.mouse.move(gb.x+120,gb.y,{steps:5});await pg.mouse.up();
+  const w1=await pg.$eval('#dash',e=>e.getBoundingClientRect().width);
+  check(w1>w0+100,'dash widened by dragging: '+w0+' -> '+w1);
+  await pg.evaluate(()=>{renderAll()});
+  check(Math.abs(await pg.$eval('#dash',e=>e.getBoundingClientRect().width)-w1)<2,'width kept after redraw');
+  await pg.dblclick('#dashGrip');
+  check(Math.abs(await pg.$eval('#dash',e=>e.getBoundingClientRect().width)-w0)<2,'double click restores width');
   check(!errors.length,'page errors: '+errors.join(' | '));
   console.log('ALLOK');await browser.close();
 })();

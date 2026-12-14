@@ -94,7 +94,7 @@ class CopyDragTests(unittest.TestCase):
             r=subprocess.run([node,str(js),str(d)],capture_output=True,text=True,timeout=120,encoding='utf-8')
         if 'SKIPBROWSER' in r.stdout:print('SKIP chromium not available');return
         self.assertEqual(r.returncode,0,(r.stdout+r.stderr)[-1500:]);self.assertIn('ALLOK',r.stdout,r.stdout[-1500:])
-        print('PASS browser: moved cable drawn as cut (solid red) with yellow stars in before, during and after views')
+        print('PASS browser: moved cable drawn as cut (solid red) with yellow stars in during and after views, hidden in before')
 
     def test_browser(self):
         node=shutil.which('node')
@@ -153,7 +153,9 @@ function check(c,m){if(!c){console.log('FAIL '+m);process.exit(1)}}
   await pg.route('http://local.test/',r=>r.fulfill({status:200,contentType:'text/html; charset=utf-8',body:html}));
   await pg.goto('http://local.test/');
   const K=__K__;
-  for(const v of ['during','before','after']){
+  await pg.evaluate(()=>{setView('before');renderAll()});
+  check(!(await pg.evaluate(k=>!!document.querySelector(`g.cable[data-id="${k}"]`),K)),'moved cable must not be shown in before');
+  for(const v of ['during','after']){
     await pg.evaluate(v=>{setView(v);renderAll()},v);
     const info=await pg.evaluate(k=>{const g=document.querySelector(`g.cable[data-id="${k}"]`);if(!g)return null;const stars=[...g.querySelectorAll('polygon')].map(p=>p.getAttribute('fill'));
       const dashes=[...g.querySelectorAll('path')].map(p=>p.getAttribute('stroke-dasharray')).filter(Boolean);return {stars,dashes}},K);

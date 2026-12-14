@@ -1,5 +1,11 @@
 # Telecom Core updater project
 
+- V264 / 261214.06v (user: 노란 별 옮긴 절단 케이블은 작업전에 있으면 안 됨, 작업중/후에만).
+  JS shown() hides movedCut in before (reverts V260's before part); legend item skipped in
+  before. check_cable_copy_drag.py asserts absent in before, yellow stars in during/after.
+  Also (user: 왼쪽 현황 내역도 당겨서 더 보이게): .dash width var(--dash-w), #dashGrip appended in
+  renderDash (document-level capture listeners), setDashW clamp 260..(screen-side-120), prefs
+  dash_width (app work_view_prefs accepts it). check_work_cores.py drags/dblclicks it.
 - V263 / 261214.05v (user: 현황표 코어 클릭 시 화면 넘어가지 말고 깜빡임만; 작업중 코어 2배 =
   중복 없애기; 전/후 섞이면 다른 색, 동일경로도 다른 색). kpiCollect s:/undone group by core
   ID (slots[], mixed, to, trace basis); kpiNum shows 「N 코어 · M칸」; list tags 같은 경로 N칸

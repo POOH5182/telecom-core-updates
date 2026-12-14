@@ -1528,7 +1528,9 @@ svg.map text{font-family:var(--font);letter-spacing:-.2px}
 svg.map{position:absolute;inset:0;width:100%;height:100%;cursor:grab;user-select:none}
 svg.map.drag{cursor:grabbing}
 .float{position:absolute;background:rgba(255,255,255,.94);-webkit-backdrop-filter:blur(10px);backdrop-filter:blur(10px);border:1px solid rgba(203,213,225,.7);border-radius:14px;box-shadow:var(--sh-2)}
-.dash{left:16px;top:16px;width:300px}
+.dash{left:16px;top:16px;width:var(--dash-w,300px)}
+.dash-grip{position:absolute;top:10px;right:-5px;bottom:10px;width:10px;cursor:col-resize;z-index:6;background:transparent;border-radius:6px}
+.dash-grip:hover,.dash-grip.on{background:linear-gradient(90deg,transparent 3px,#3b82f6 3px,#3b82f6 6px,transparent 6px)}
 .dash-h{display:flex;align-items:center;gap:6px;padding:12px 12px 10px 16px;border-bottom:1px solid var(--line-2)}
 .dash-h b{font-size:13.5px}
 .dash-h .tag{margin-left:auto;font-size:11px;font-weight:700;color:#fff;background:var(--vc);border-radius:999px;padding:2px 9px}
@@ -1855,7 +1857,8 @@ let sel={kind:null,id:null},query='',hits=new Set(),hitCores=new Set(),focusRows
 /* V261 (user): 다시 그려도 깜빡임이 처음부터 시작하지 않게, 모든 경로가 같은 시계(1초)에 맞춰 깜빡여요. */
 const BLINK_MS=1000,blinkPhase=()=>`animation-delay:-${(performance.now()%BLINK_MS)/1000}s`;
 const movedCut=c=>!stage&&!!c.moved&&c.role==='신설';
-const shown=c=>stage?stageRole(c)!==null:VISIBLE[view].includes(c.role)||(view==='before'&&movedCut(c));
+// V264 (user): the moved cut cable exists only in 작업중/작업후, never in 작업전.
+const shown=c=>stage?stageRole(c)!==null:VISIBLE[view].includes(c.role)&&!(view==='before'&&movedCut(c));
 const nodeShown=n=>stage?stageNode(n):view==='during'||(view==='before'?n.role!=='신설':n.role!=='철거');
 /* V224 작업차수 단계 보기: 작업전 → 1차 중 → 1차 후(=2차 전) → … → 철거(최종).
    A cable's 차수 = its own 차수, else the earliest 차수 of its cores; none = the
@@ -2241,6 +2244,18 @@ svg.addEventListener('click',e=>{if(drag&&drag.moved||justBanded||band)return;
 $('zin').onclick=()=>{const r=svg.getBoundingClientRect();zoomAt(1/1.25,r.left+r.width/2,r.top+r.height/2)};
 $('zout').onclick=()=>{const r=svg.getBoundingClientRect();zoomAt(1.25,r.left+r.width/2,r.top+r.height/2)};
 $('fit').onclick=fit;window.addEventListener('resize',fit);
+/* V264 (user): drag the right edge of the left 현황 card to make it wider (saved in prefs) */
+const dashClamp=w=>Math.round(Math.max(260,Math.min(w,window.innerWidth-(parseFloat(getComputedStyle(document.documentElement).getPropertyValue('--side-w'))||440)-120)));
+function setDashW(w){document.documentElement.style.setProperty('--dash-w',dashClamp(w)+'px')}
+(function(){const root=document.documentElement,KEY='workDashWidth';let on=false,g=null;
+  try{const w=parseFloat(localStorage.getItem(KEY));if(w)setDashW(w)}catch(e){}
+  document.addEventListener('mousedown',e=>{const t=e.target.closest&&e.target.closest('.dash-grip');if(!t||e.button!==0)return;e.preventDefault();e.stopPropagation();on=true;g=t;t.classList.add('on');document.body.classList.add('resizing')},true);
+  window.addEventListener('mousemove',e=>{if(!on)return;const d=$('dash').getBoundingClientRect();setDashW(e.clientX-d.left)});
+  window.addEventListener('mouseup',()=>{if(!on)return;on=false;if(g)g.classList.remove('on');document.body.classList.remove('resizing');
+    const w=parseFloat(getComputedStyle(root).getPropertyValue('--dash-w'))||300;try{localStorage.setItem(KEY,w)}catch(e){}
+    if(typeof savePrefs==='function')savePrefs({dash_width:w})});
+  document.addEventListener('dblclick',e=>{if(!(e.target.closest&&e.target.closest('.dash-grip')))return;e.stopPropagation();root.style.removeProperty('--dash-w');try{localStorage.removeItem(KEY)}catch(e){}if(typeof savePrefs==='function')savePrefs({dash_width:0})},true);
+})();
 /* V241: drag the left edge of the right panel to make it wider (saved in this browser) */
 (function(){const g=$('sideGrip'),root=document.documentElement,KEY='workSideWidth';if(!g)return;
   const clamp=w=>Math.round(Math.max(340,Math.min(w,window.innerWidth-320)));
@@ -2301,7 +2316,7 @@ function renderDash(){
   foot=(iss||extra)?`<div class="dash-f badf">확인 필요 ${iss+extra}건<button id="showIss">목록 보기</button></div>`:`<div class="dash-f good">이 보기 안에서 겹치는 코어 없음</div>`;
   const fc=Object.keys((D.field||{}).cables||{}).length+((D.field||{}).missing||[]).length;
   const fu=fieldTotals();if((fu.d||fc)&&view!=='after')foot+=fu.d&&!fu.u?`<div class="dash-f good">✓ 전도면 확정 완료 · 시스템과 다른 말단 ${fu.d}칸 모두 확정${fc?` · 케이블 차이 ${fc}`:''}<button id="showField">정리함</button></div>`:`<div class="dash-f ${fu.u?'badf':'good'}">시스템과 다른 말단 ${fu.d}칸 · 확정 안 함 ${fu.u}칸${fc?` · 케이블 차이 ${fc}`:''}<button id="showField">정리함</button></div>`;
-  $('dash').innerHTML=`<div class="dash-h"><b>${VIEWS.find(x=>x[0]===view)[1]} 현황</b><span class="tag">${D.has_after?'후도면 기준':'후도면 없음'}</span></div><div class="dash-b">${body}</div>${foot}`;
+  $('dash').innerHTML=`<div class="dash-h"><b>${VIEWS.find(x=>x[0]===view)[1]} 현황</b><span class="tag">${D.has_after?'후도면 기준':'후도면 없음'}</span></div><div class="dash-b">${body}</div>${foot}<div class="dash-grip" id="dashGrip" title="끌어서 현황 칸 넓이 조절 · 두 번 누르면 원래 넓이"></div>`;
   const sb=$('showIss');if(sb)sb.onclick=()=>select(null,null);
   const sf=$('showField');if(sf)sf.onclick=openFix;
   $('dash').querySelectorAll('[data-kpi]').forEach(t=>{t.classList.toggle('on',kpiSel===t.dataset.kpi);t.onclick=()=>{kpiSel=kpiSel===t.dataset.kpi?null:t.dataset.kpi;kpiPick=null;renderDash()}});
@@ -2385,7 +2400,7 @@ function renderLegend(){
     during:[['#1565c0',null,'기설'],['#424242',null,'철거 ×'],['#d32f2f',null,'절단 ★'],['#f59e0b',NEW_DASH,'신설 (점선)',6]],
     after:[['#1565c0',null,'기설'],['#f59e0b',null,'신설',6]]}[view];
   if(stage&&!stage.final)items.push(['#64748b','6 6','철거 대기 (마지막에 철거)']);
-  if(cables.some(movedCut))items.push(['#d32f2f',null,'옮긴 절단 노란★']);
+  if(view!=='before'&&cables.some(movedCut))items.push(['#d32f2f',null,'옮긴 절단 노란★']);
   const tog=`<button class="mini lg-tog" id="lgColor" title="선 색을 규격별 / 상태별로 바꿔요">색: ${colorMode==='spec'?'규격별':'상태별'} ⇄</button>`;
   const specItems=SPEC_C.map(t=>`<span class="sw">${line(t[1])}${t[2]}</span>`).join('')+`<span class="sw" style="color:var(--ink-3)">· 철거 × · 절단 ★${view==='before'?'':view==='during'?' · 신설 굵은 점선':' · 신설 굵게'}</span>`;
   $('legend').innerHTML=tog+'<span class="grp">선</span>'+(colorMode==='spec'?specItems:items.map(x=>`<span class="sw">${line(x[0],x[1],x[3])}${x[2]}</span>`).join(''))+
@@ -3344,6 +3359,7 @@ async function savePrefs(v){Object.assign(prefs,v);if(!LIVE)return;try{await api
 async function loadPrefs(){
   if(!LIVE)return;let r;try{r=await api('prefs',{})}catch(e){return}if(!r||!r.ok)return;prefs=r.value||{};
   if(prefs.side_width)document.documentElement.style.setProperty('--side-w',Math.round(Math.max(340,Math.min(+prefs.side_width,window.innerWidth-320)))+'px');
+  if(prefs.dash_width)setDashW(+prefs.dash_width);
   if(prefs.color_mode&&prefs.color_mode!==colorMode){colorMode=prefs.color_mode==='role'?'role':'spec';renderLegend();draw()}
   if(prefs.seen_version&&prefs.seen_version!==M.version){let notes=prefs.update_notes||'';
     if(!notes){try{const n=await api('update',{action:'notes'});notes=(n&&n.ok&&n.value&&n.value.notes)||''}catch(e){}}
