@@ -1,5 +1,7 @@
 # Telecom Core updater project
 
+- V267 / 261214.09v (user: 몇번코어 배지를 케이블ID 밑 중간으로). traceNums pill centred at label x,
+  below the label (below cableBadge when present), arrow points up. check_trace_core_numbers.py.
 - V266 / 261214.08v (user: 케이블 3개가 이어진 곳에 같은 코어를 다 입력했는데 안 이어지고 충돌;
   다 함체 0002/36C/144C 실제는 0002→144C(라)만; user chose 「입력하면 자동으로 잇기」). (V265 slot
   was taken by the 경로 번호 배지 release.) 작업전: work_view_breaks groups now carry same (all

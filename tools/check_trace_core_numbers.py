@@ -99,6 +99,10 @@ function check(c,m){if(!c){console.log('FAIL '+m);process.exit(1)}}
   let b=await badges();
   check(b[K]==='1번'&&b[S]==='5번','during row click badges: '+JSON.stringify(b)+' calls '+JSON.stringify(calls)+' err '+errors.join('|'));
   check(await geo()===g0,'row click keeps the view');
+  /* V267: badge centred under the cable name label */
+  const pos=await pg.evaluate(k=>{const c=cables.find(x=>x.id==k);const [lx,ly]=c.lab||c.mid;const r=document.querySelector(`g.trace-num[data-cable="${k}"] rect`);
+    const x=+r.getAttribute('x')+(+r.getAttribute('width'))/2,y=+r.getAttribute('y');return {lx,ly,x,y}},K);
+  check(Math.abs(pos.x-pos.lx)<1&&pos.y>pos.ly+10,'badge under the name, centred: '+JSON.stringify(pos));
   await pg.screenshot({path:path.join(dir,'shot-during.png')});
   await pg.evaluate("document.getElementById('rowTraceOff').click()");
   check(Object.keys(await badges()).length===0,'off removes badges');

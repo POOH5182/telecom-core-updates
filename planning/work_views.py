@@ -2289,17 +2289,18 @@ function draw(){
   fieldBadges();routeLabels();traceNums();
 }
 /* V265 (user: 코어를 누르면 케이블마다 몇번에 배분됐는지 도면에 표시): every cable on
-   the blinking core path gets a purple 「7번」 pill right of its name label. Numbers come from
+   the blinking core path gets a purple 「7번」 pill under its name label (V267: was right of it). Numbers come from
    the trace steps (nums: cable id -> core numbers); drawn on top, view/zoom untouched. */
 function traceNumText(list){const a=list.slice(0,4).join('·');return a+(list.length>4?'…':'')+'번'}
 function traceNums(){
   const nm=traceResult&&traceResult.nums;if(!nm||!traceSet.size)return;
   const gT=el('g',{class:'trace-nums','pointer-events':'none'},world);
   cables.filter(shown).forEach(c=>{const list=traceSet.has(c.id)&&nm[c.id];if(!list||!list.length)return;
-    const [lx,y]=c.lab||c.mid,t=traceNumText(list),w=Math.max(34,t.length*8+18),lw=Math.max(48,cableName(c).length*7.2+16),x=lx+lw/2+10+w/2;
+    // V267 (user): centred under the cable name (below the badge when there is one)
+    const [x,ly]=c.lab||c.mid,t=traceNumText(list),w=Math.max(34,t.length*8+18),y=ly+(cableBadge(c)?30:11)+7+12;
     const g=el('g',{class:'trace-num','data-cable':c.id},gT);
     el('rect',{x:x-w/2,y:y-12,width:w,height:24,rx:12,fill:'#7c3aed',stroke:'#fff','stroke-width':2.5},g);
-    el('path',{d:`M ${x-w/2+1} ${y-5} L ${x-w/2-6} ${y} L ${x-w/2+1} ${y+5} Z`,fill:'#7c3aed'},g);
+    el('path',{d:`M ${x-5} ${y-11} L ${x} ${y-17} L ${x+5} ${y-11} Z`,fill:'#7c3aed'},g);
     const tx=el('text',{x,y,'dominant-baseline':'central','text-anchor':'middle','font-size':13,'font-weight':'bold',fill:'#fff','font-family':'var(--font)'},g);tx.textContent=t});
 }
 /* V253 철거 X·절단 ★ never hide behind the cable's name pill: a short cable
