@@ -1,5 +1,8 @@
 # Telecom Core updater project
 
+- V262 / 261214.04v (user: 현황표에서 코어 클릭하면 케이블 경로 깜빡이게). data-kl / data-wc
+  handlers call traceRow(c,n) after selecting; .wc-it .t no longer truncated (.d shrinks).
+  check_work_cores.py counts /api/trace calls.
 - V261 / 261214.03v (user: 코어 누르면 코어경로 탭이 접혀있는 상태가 기본). rowTracePanel
   details#rowTraceBox opens only when var rowTraceOpen (toggle listener in bindRowTrace).
   check_work_view_row_trace.py asserts folded first, then opens; check_core_list_stays sets

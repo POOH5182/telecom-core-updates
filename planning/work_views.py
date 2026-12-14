@@ -1538,7 +1538,7 @@ svg.map.drag{cursor:grabbing}
 .wc-box{margin-top:12px;border-top:1px solid var(--line-2);padding-top:8px}.wc-box summary{cursor:pointer;font-size:12.5px}.wc-box summary .d{color:var(--ink-3);font-size:11.5px}
 .wc-list{max-height:30vh;overflow:auto;margin-top:6px;display:flex;flex-direction:column;gap:2px}
 .wc-it{display:flex;align-items:center;gap:6px;padding:4px 6px;border:0;background:transparent;border-radius:6px;cursor:pointer;text-align:left;font:inherit;font-size:12px}.wc-it:hover{background:var(--line-2)}
-.wc-it .t{font-weight:700;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;max-width:110px}.wc-it .d{color:var(--ink-3);font-size:11px;white-space:nowrap}.wc-it .st{margin-left:auto}.wc-it .st+.d{margin-left:0}
+.wc-it .t{font-weight:700;flex:0 0 auto;white-space:nowrap}.wc-it .d{color:var(--ink-3);font-size:11px;white-space:nowrap;min-width:0;overflow:hidden;text-overflow:ellipsis}.wc-it .st{margin-left:auto}.wc-it .st+.d{margin-left:0}
 .rate{display:flex;align-items:baseline;gap:6px;flex-wrap:wrap}
 .rate .big{font-size:30px;font-weight:800;letter-spacing:-1.2px;color:var(--navy)}
 .rate .of{color:var(--ink-3);font-size:12px}
@@ -2306,11 +2306,11 @@ function renderDash(){
   const sf=$('showField');if(sf)sf.onclick=openFix;
   $('dash').querySelectorAll('[data-kpi]').forEach(t=>{t.classList.toggle('on',kpiSel===t.dataset.kpi);t.onclick=()=>{kpiSel=kpiSel===t.dataset.kpi?null:t.dataset.kpi;renderDash()}});
   $('dash').querySelectorAll('[data-kl]').forEach(b=>b.onclick=()=>{const it=kpiItems[+b.dataset.kl];const c=it&&C[it.cable];if(!c)return;
-    if(!shown(c))setView(c.role==='신설'?'after':'before');select('cable',c.id,it.n?[c.id+'#'+it.n]:[]);if(it.n){editN=it.n;renderSide();coreInfo()}if(c.mid)focusOn(c.mid[0],c.mid[1])});
+    if(!shown(c))setView(c.role==='신설'?'after':'before');select('cable',c.id,it.n?[c.id+'#'+it.n]:[]);if(it.n){editN=it.n;renderSide();coreInfo();traceRow(c,it.n)}if(c.mid)focusOn(c.mid[0],c.mid[1])});
   const kc=$('kpiClose');if(kc)kc.onclick=()=>{kpiSel=null;renderDash()};
   const wb=$('wcBox');if(wb){wb.addEventListener('toggle',()=>{wcOpen=wb.open});
     wb.querySelectorAll('[data-wc]').forEach(b=>b.onclick=()=>{const it=wcList[+b.dataset.wc];if(!it)return;const at=view!=='before'&&it.after?it.after:it.from;const c=C[at.cable];if(!c)return;
-      if(!shown(c))setView(c.role==='신설'?'after':'before');select('cable',c.id,[c.id+'#'+at.n]);editN=at.n;renderSide();coreInfo();if(c.mid)focusOn(c.mid[0],c.mid[1])})}
+      if(!shown(c))setView(c.role==='신설'?'after':'before');select('cable',c.id,[c.id+'#'+at.n]);editN=at.n;renderSide();coreInfo();traceRow(c,at.n);if(c.mid)focusOn(c.mid[0],c.mid[1])})}
 }
 /* V257 현황 숫자 칸을 누르면 그 코어 목록이 밑에 나와요 (사용자 요청). */
 var kpiSel=null,kpiItems=[];

@@ -73,7 +73,9 @@ function check(c,m){if(!c){console.log('FAIL '+m);process.exit(1)}}
   t=await pg.innerText('#dash .kpi-list');
   check(t.includes('절단 칸')&&t.includes('ON1')&&t.includes('OFF2')&&t.includes('3개'),'kpi list: '+t);
   if(process.env.WC_SHOT)await pg.screenshot({path:process.env.WC_SHOT+'-before.png'});
+  let traced=0;await pg.unroute('**/api/**');await pg.route('**/api/**',r=>{if(r.request().url().includes('/api/trace'))traced++;r.fulfill({status:200,contentType:'application/json',body:JSON.stringify({ok:true})})});
   await pg.click('#dash .kpi-list [data-kl="0"]');check(await pg.$('#side tr.editing'),'kpi item selects the core row');
+  await pg.waitForTimeout(150);check(traced>=1,'kpi item traces the core path (blink)');
   await pg.click('#kpiClose');check(await pg.$('#dash .kpi-list')===null,'kpi list closes');
   await pg.evaluate(()=>{setView('after');renderAll()});
   t=await pg.innerText('#wcBox');
