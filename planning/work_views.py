@@ -1851,7 +1851,9 @@ const LIVE=!!M.live;let editN=null,busy=false;
 let view=(()=>{try{const v=localStorage.getItem('workview.mode');return VISIBLE[v]?v:'during'}catch(e){return 'during'}})();
 let sel={kind:null,id:null},query='',hits=new Set(),hitCores=new Set(),focusRows=new Set(),onlyChanged=false;
 
-const shown=c=>stage?stageRole(c)!==null:VISIBLE[view].includes(c.role);
+/* V260 (user): 옮긴 절단 케이블 (Ctrl+끌기) = 작업전·작업중·작업후 모두 절단 모양 + 노란 ★ */
+const movedCut=c=>!stage&&!!c.moved&&c.role==='신설';
+const shown=c=>stage?stageRole(c)!==null:VISIBLE[view].includes(c.role)||(view==='before'&&movedCut(c));
 const nodeShown=n=>stage?stageNode(n):view==='during'||(view==='before'?n.role!=='신설':n.role!=='철거');
 /* V224 작업차수 단계 보기: 작업전 → 1차 중 → 1차 후(=2차 전) → … → 철거(최종).
    A cable's 차수 = its own 차수, else the earliest 차수 of its cores; none = the
@@ -1994,11 +1996,12 @@ function specColor(c){const n=+c.size||parseInt(c.spec,10)||0;const x=SPEC_C.fin
 function cableStyle(c){
   const st=cableStyleRole(c);
   if(colorMode!=='spec')return st;
-  return Object.assign({},st,{color:specColor(c),w:roleOf(c)==='신설'&&!(view==='during'&&c.moved)?7:st.w});
+  return Object.assign({},st,{color:specColor(c),w:roleOf(c)==='신설'&&!movedCut(c)?7:st.w});
 }
 const NEW_DASH='18 10';
 function cableStyleRole(c){
   const r=roleOf(c);
+  if(movedCut(c))return {color:'#d32f2f',dash:null,w:4,op:1};
   if(stage){
     if(r==='철거대기')return {color:'#64748b',dash:'6 6',w:4,op:.8};
     if(r==='신설완료')return {color:'#1565c0',dash:null,w:5,op:1};
@@ -2006,7 +2009,6 @@ function cableStyleRole(c){
   /* 2026-12-09 (V235): 작업중 철거·절단 = 작업전과 같은 모양 (점선 X) */
   if(view==='during'){
     /* V259 (user): Ctrl+끌어 옮긴 절단 케이블 = 작업중에서도 절단 모양 (★만 노란색) */
-    if(c.moved&&r==='신설')return {color:'#d32f2f',dash:null,w:4,op:1};
     if(r==='철거')return {color:'#424242',dash:null,w:4,op:1};
     if(r==='절단')return {color:'#d32f2f',dash:null,w:4,op:1};
     /* V253 (user): 작업중에 그린 신설 케이블 = 점선 (프로그램 도면과 같은 긴 점선) */
@@ -2026,7 +2028,7 @@ function cableBadge(c){
     if(r==='철거'||r==='절단')return [(ns[q]||'')+' '+r,ROLE_C[r]];
     if(r==='신설완료')return [(ns[q]||'')+' 신설','#1565c0'];
     const k=rows.filter(x=>x.s==='코어절체'&&pnow(phaseIdx(x.ph)??q)).length;return k?['절체 '+k,'#7c3aed']:null}
-  if(view==='during'&&c.moved&&c.role==='신설'){const k=rows.filter(r=>r.a).length;return ['옮긴 절단 '+k+'코어','#ca8a04']}
+  if(movedCut(c)){const k=rows.filter(r=>r.a).length;return ['옮긴 절단 '+k+'코어','#ca8a04']}
   if(view==='during'&&c.role==='기설'){const k=rows.filter(r=>r.s==='코어절체').length;return k?['절체 '+k,'#7c3aed']:null}
   if(view==='before'&&(c.role==='철거'||c.role==='절단')){const k=rows.filter(r=>r.b).length;return k?[c.role+' '+k+'코어',ROLE_C[c.role]]:null}
   if(view==='after'&&c.role==='신설'){const k=rows.filter(r=>r.a).length;return ['신설 '+k+'코어','#b45309']}
@@ -2093,7 +2095,7 @@ function draw(){
     if(route&&route.colors[c.id])el('path',{d:c.d,fill:'none',stroke:route.colors[c.id],'stroke-width':14,'stroke-opacity':.5},g);
     if(on)el('path',{d:c.d,fill:'none',stroke:'#b9f6ca','stroke-width':16},g);
     if(query&&hits.has('c:'+c.id))el('path',{d:c.d,fill:'none',stroke:'#ffd54f','stroke-width':16,'stroke-opacity':.8},g);
-    const mv=view==='during'&&c.moved&&roleOf(c)==='신설',rr=mv?'절단':roleOf(c);
+    const mv=movedCut(c),rr=mv?'절단':roleOf(c);
     el('path',{d:c.d,fill:'none',stroke:'#fff','stroke-width':(on?st.w+2:st.w)+4,'stroke-opacity':view==='during'&&rr==='신설'?1:.85,'stroke-linecap':'round','stroke-linejoin':'round'},g);
     const line=el('path',{d:c.d,fill:'none',stroke:on?'#00a843':st.color,'stroke-width':on?st.w+2:st.w,'stroke-dasharray':st.dash,'stroke-opacity':st.op,'stroke-linecap':st.cap||'round','stroke-linejoin':'round'},g);
     removalMarks(c,rr,line).forEach(m=>{
@@ -2358,9 +2360,10 @@ function workCoresBox(){
 function renderLegend(){
   const line=(c,dash,w)=>`<svg width="28" height="10"><line x1="1" y1="5" x2="27" y2="5" stroke="${c}" stroke-width="${w||4}" stroke-linecap="round"${dash?` stroke-dasharray="${dash}"`:''}/></svg>`;
   const items={before:[['#1565c0',null,'기설'],['#424242',null,'철거 ×'],['#d32f2f',null,'절단 ★']],
-    during:[['#1565c0',null,'기설'],['#424242',null,'철거 ×'],['#d32f2f',null,'절단 ★'],...(cables.some(c=>c.moved&&c.role==='신설')?[['#d32f2f',null,'옮긴 절단 노란★']]:[]),['#f59e0b',NEW_DASH,'신설 (점선)',6]],
+    during:[['#1565c0',null,'기설'],['#424242',null,'철거 ×'],['#d32f2f',null,'절단 ★'],['#f59e0b',NEW_DASH,'신설 (점선)',6]],
     after:[['#1565c0',null,'기설'],['#f59e0b',null,'신설',6]]}[view];
   if(stage&&!stage.final)items.push(['#64748b','6 6','철거 대기 (마지막에 철거)']);
+  if(cables.some(movedCut))items.push(['#d32f2f',null,'옮긴 절단 노란★']);
   const tog=`<button class="mini lg-tog" id="lgColor" title="선 색을 규격별 / 상태별로 바꿔요">색: ${colorMode==='spec'?'규격별':'상태별'} ⇄</button>`;
   const specItems=SPEC_C.map(t=>`<span class="sw">${line(t[1])}${t[2]}</span>`).join('')+`<span class="sw" style="color:var(--ink-3)">· 철거 × · 절단 ★${view==='before'?'':view==='during'?' · 신설 굵은 점선':' · 신설 굵게'}</span>`;
   $('legend').innerHTML=tog+'<span class="grp">선</span>'+(colorMode==='spec'?specItems:items.map(x=>`<span class="sw">${line(x[0],x[1],x[3])}${x[2]}</span>`).join(''))+
@@ -2572,7 +2575,7 @@ function renderCable(c){
       return `<tr data-row="${r.n}" class="${cls(k)}"><td class="no">${r.n}</td><td>${fiber(r.n)}</td><td>${sigCell(b?r.sb:r.sa)}</td><td>${tag||dash}</td><td class="cid">${id?esc(id):dash}${(r.ph||[]).map(p=>`<span class="ph-tag">${esc(p)}</span>`).join('')}${slotTags(c,r)}${err?`<span class="sub badtxt">${esc(err)}</span>`:''}</td><td class="det">${det?esc(det):dash}</td><td>${b?doneCell(r.db,r.rb):doneCell(r.da,r.ra)}</td></tr>`}).join('');
   }
   $('side').innerHTML=`<div class="side-h cable-h" data-cable="${esc(c.id)}"><div class="crumb">케이블 · ${esc(ends(c))}</div>
-   <div class="title-row"><h2>${esc(cableName(c))}</h2><span class="pill" style="--c:${ROLE_C[c.role]}">${esc(c.role)}</span>${c.moved&&c.role==='신설'?'<span class="pill" style="--c:#ca8a04" title="작업중에서 절단 케이블 끝을 Ctrl+끌어 옮긴 케이블이에요 (작업중에는 절단 모양 + 노란 ★)">옮긴 절단</span>':''}${(c.phases||[]).map(p=>`<span class="pill" style="--c:#7c3aed">${esc(p)}</span>`).join('')}${((D.field||{}).cables||{})[c.id]?`<span class="pill" style="--c:#b91c1c" title="시스템(임시도면)과 비교">${esc(D.field.cables[c.id])}</span>`:''}${infoBtn('cable')}</div>
+   <div class="title-row"><h2>${esc(cableName(c))}</h2><span class="pill" style="--c:${ROLE_C[c.role]}">${esc(c.role)}</span>${movedCut(c)?'<span class="pill" style="--c:#ca8a04" title="작업중에서 절단 케이블 끝을 Ctrl+끌어 옮긴 케이블이에요 (작업중에는 절단 모양 + 노란 ★)">옮긴 절단</span>':''}${(c.phases||[]).map(p=>`<span class="pill" style="--c:#7c3aed">${esc(p)}</span>`).join('')}${((D.field||{}).cables||{})[c.id]?`<span class="pill" style="--c:#b91c1c" title="시스템(임시도면)과 비교">${esc(D.field.cables[c.id])}</span>`:''}${infoBtn('cable')}</div>
    <div class="meta"><div><span>규격</span><b>${esc(c.spec)}</b></div><div><span>LOT</span><b>${esc(c.lot||'-')}</b></div><div><span>사용 코어 (${VIEWS.find(x=>x[0]===view)[1]})</span><b>${used} / ${c.size||all.length}</b></div></div></div>
    <div class="split">${Object.entries(cnt).map(([k,v])=>`<span class="chip"><i style="--c:${STATE_C[k]}"></i>${esc(STATE_T[k]||k)} <b>${v}</b></span>`).join('')}
     ${view==='during'?`<span class="chip btn${onlyChanged?' on':''}" id="onlyChg">바뀐 칸만</span>`:''}${LIVE?`<button class="mini r" id="routeBtn" title="이 케이블의 사용 코어가 어디까지 가는지 도면에 표시">${route&&route.cable===c.id?'경로 끄기':'전체 경로'}</button>`:''}<button class="mini${LIVE?'':' r'}" id="copyOne">표 복사</button></div>

@@ -1,5 +1,8 @@
 # Telecom Core updater project
 
+- V260 / 261214.02v (user: 절단표시해둔걸 작업 전/후에도 표시). JS movedCut(c) (=!stage &&
+  c.moved && role 신설) drives cut style, yellow ★, badge, pill and legend in every view;
+  shown() also lists moved copies in 작업전. check_cable_copy_drag.py checks all 3 views.
 - V259 / 261214.01v (user: 작업중에서 절단케이블을 옮기면 신설이 아니라 절단케이블로 표시, 원래
   절단과 구분하려고 별표 노란색). work_view_data flags cables whose id is a copy in
   state work_view_cable_copies (after-only) as moved -> scene c.moved. During view: style =

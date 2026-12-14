@@ -94,7 +94,7 @@ class CopyDragTests(unittest.TestCase):
             r=subprocess.run([node,str(js),str(d)],capture_output=True,text=True,timeout=120,encoding='utf-8')
         if 'SKIPBROWSER' in r.stdout:print('SKIP chromium not available');return
         self.assertEqual(r.returncode,0,(r.stdout+r.stderr)[-1500:]);self.assertIn('ALLOK',r.stdout,r.stdout[-1500:])
-        print('PASS browser: moved cable drawn as cut (solid red) with yellow stars in during view')
+        print('PASS browser: moved cable drawn as cut (solid red) with yellow stars in before, during and after views')
 
     def test_browser(self):
         node=shutil.which('node')
@@ -152,12 +152,17 @@ function check(c,m){if(!c){console.log('FAIL '+m);process.exit(1)}}
   await pg.route('**/api/**',r=>r.fulfill({status:200,contentType:'application/json',body:JSON.stringify({ok:true})}));
   await pg.route('http://local.test/',r=>r.fulfill({status:200,contentType:'text/html; charset=utf-8',body:html}));
   await pg.goto('http://local.test/');
-  await pg.evaluate(()=>{setView('during');renderAll()});
   const K=__K__;
-  const info=await pg.evaluate(k=>{const g=document.querySelector(`g.cable[data-id="${k}"]`);const stars=[...g.querySelectorAll('polygon')].map(p=>p.getAttribute('fill'));
-    const dashes=[...g.querySelectorAll('path')].map(p=>p.getAttribute('stroke-dasharray')).filter(Boolean);return {stars,dashes}},K);
-  check(info.stars.length&&info.stars.every(f=>f==='#facc15'),'yellow stars: '+JSON.stringify(info));
-  check(!info.dashes.length,'solid like a cut cable: '+JSON.stringify(info));
+  for(const v of ['during','before','after']){
+    await pg.evaluate(v=>{setView(v);renderAll()},v);
+    const info=await pg.evaluate(k=>{const g=document.querySelector(`g.cable[data-id="${k}"]`);if(!g)return null;const stars=[...g.querySelectorAll('polygon')].map(p=>p.getAttribute('fill'));
+      const dashes=[...g.querySelectorAll('path')].map(p=>p.getAttribute('stroke-dasharray')).filter(Boolean);return {stars,dashes}},K);
+    check(info,'moved cable shown in '+v);
+    check(info.stars.length&&info.stars.every(f=>f==='#facc15'),v+' yellow stars: '+JSON.stringify(info));
+    check(!info.dashes.length,v+' solid like a cut cable: '+JSON.stringify(info));
+    if(process.env.COPY_SHOT)await pg.screenshot({path:process.env.COPY_SHOT.replace('.png','-'+v+'.png')});
+  }
+  await pg.evaluate(()=>{setView('during');renderAll()});
   const other=await pg.evaluate(()=>[...document.querySelectorAll('g.cable polygon')].map(p=>p.getAttribute('fill')));
   check(other.includes('#ff1744'),'ordinary cut cable keeps red stars');
   if(process.env.COPY_SHOT)await pg.screenshot({path:process.env.COPY_SHOT});
