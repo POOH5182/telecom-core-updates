@@ -1,6 +1,7 @@
 # Telecom Core updater project
 
-- V268 / 261214.10v (user: 바·사 함체가 끝부분인데 끊김 표시되면 안 됨, 말단은 더 연결 안 해도 됨).
+- V269 / 261214.11v (V268 run failed on a Korean print in check_branch_test under the
+  Windows console, never released; keep check prints ASCII) (user: 바·사 함체가 끝부분인데 끊김 표시되면 안 됨, 말단은 더 연결 안 해도 됨).
   work_view_breaks: real_cables per node (cables whose both ends exist and are not 끝 미정
   placeholders); the 표 rule (b) skips a 함체 with <2 real cables. Same-ID rule (a) needs 2+
   cables anyway. 분기 예시 끊김 now 3 (차 18, 라 12, 자 8; 아 6 = 말단); texts in test_drawing /

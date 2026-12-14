@@ -64,7 +64,7 @@ class BranchTests(unittest.TestCase):
             self.assertEqual(wf.work_view_build_status(s)['issues'],[])
         finally:s.close()
         tsv=wf.branch_test_tsv();self.assertEqual(len(tsv),10);self.assertIn('100000000001/144C\t100000000002/72C',tsv['나'])
-        print('PASS branch example: 10 nodes, 11 cables, 3/4-way branch, midspan pass, ring, 3 breaks (말단 아 not)')
+        print('PASS branch example: 10 nodes, 11 cables, 3/4-way branch, midspan pass, ring, 3 breaks (end node A-ah excluded)')
 
     def test_midspan_any_order_and_undo(self):
         s=self.fresh()
