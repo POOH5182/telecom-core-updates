@@ -26,6 +26,18 @@ After 현장선번조사 the 코어ID·내역 at the two ends (or on the cut cab
 differ; the core is still placed end to end, each end keeps its own 내역 and
 the path shows 「연결됨·내역 다름」 until 「경로 내역 맞추기」.
 
+V270 (user, 2026-12-14): 코어가 최대한 직결, 선번이 틀어지는 함체는 최소.
+- 「메인 케이블」 (user marks it) is placed first; with none marked the
+  biggest capacity counts as main (288 > 144 > 72 > 36 > 12). A core coming
+  from a main / bigger cable claims its number first, the sub side gives way.
+- 기설 함체: the 신설 cable takes the same number as the 기설 cable it joins
+  (no turn there when that number is free).
+- 「여기서 틀기」 함체 (user marks it): when the two ends need different
+  numbers, everything is straight (직결) and the number turns only there.
+  With no such 함체 on the path the turn goes to the sub (smaller) side and
+  is listed in the 자동 배치 tab as 「틀기 함체 정하기」.
+- Marking or unmarking re-places the cores this tool placed (redo).
+
 Everything is written to 작업후 (후도면) inside the edit's own undo step.
 Records live in the 후도면 workflow_state under 'auto_new_cable'.
 """
@@ -72,11 +84,15 @@ def auto_new_state(store):
     value['off']=bool(value.get('off'))
     value['records']=dict(value.get('records') or {}) if isinstance(value.get('records'),dict) else {}
     value['skip']=sorted({str(x) for x in (value.get('skip') or []) if str(x)})
+    value['main']=sorted({str(x) for x in (value.get('main') or []) if str(x)})
+    value['turn']=sorted({str(x) for x in (value.get('turn') or []) if str(x)})
+    value['redo']=bool(value.get('redo'))
     return value
 
 
 def auto_new_save(store,value,label=AUTO_NEW_LABEL):
-    data=state(store);data[AUTO_NEW_KEY]=dict(off=bool(value.get('off')),records=value.get('records') or {},skip=sorted(set(value.get('skip') or [])))
+    data=state(store);data[AUTO_NEW_KEY]=dict(off=bool(value.get('off')),records=value.get('records') or {},skip=sorted(set(value.get('skip') or [])),
+        main=sorted(set(value.get('main') or [])),turn=sorted(set(value.get('turn') or [])),redo=bool(value.get('redo')))
     write_state(store,data,label)
 
 
@@ -198,10 +214,60 @@ def _auto_record_status(A,roles,rec):
     return 'ok'
 
 
+def _auto_size(B,A,cid):
+    row=A['cables'].get(cid) or B['cables'].get(cid) or {}
+    try:return int(row.get('size') or 0)
+    except (TypeError,ValueError):return 0
+
+
+def _auto_prio(B,A,main,cid):
+    """Bigger = placed first / keeps its number: 메인 first, then capacity."""
+    if not cid or str(cid).startswith('PORT:'):return (0,0,0)
+    row=A['cables'].get(cid) or B['cables'].get(cid) or {}
+    return (1 if cid in main else 0,_auto_size(B,A,cid),-int(row.get('rn') or 0))
+
+
+def _auto_run_prio(B,A,main,run):
+    cids=[s[0] for s in run['members']]+[e[2][0] for e in run['ends'] if e[2] is not None]
+    return max((_auto_prio(B,A,main,c) for c in cids),default=(0,0,0))
+
+
+def auto_new_numbers(steps,cands,end1,end2,turn,tie):
+    """Pick one number per 신설 cable of a path (V270).
+
+    steps: [(from_node,cable,to_node)], cands: free numbers per step,
+    end1/end2: (number the 기설 side has at that end or None, soft number
+    for a terminal end or None, tie-break weight), turn: user's 틀기 함체.
+    A number change at a 함체 costs 1 at a 틀기 함체, 100 elsewhere (+ a tiny
+    tie-break so the sub side turns). Returns the numbers."""
+    k=len(steps)
+    def jcost(node,extra):return (1.0 if node in turn else 100.0)+extra
+    def endcost(end,node,n):
+        hard,soft,w=end
+        if hard is not None:return 0.0 if n==hard else jcost(node,w)
+        if soft is not None and n!=soft:return 0.0005
+        return 0.0
+    best={n:endcost(end1,steps[0][0],n)+n*1e-7 for n in cands[0]}
+    back=[]
+    for i in range(1,k):
+        node=steps[i][0];m=min(best,key=lambda n:(best[n],n));mv=best[m]
+        cost=jcost(node,tie[i]);cur={};ptr={}
+        for n in cands[i]:
+            stay=best.get(n);moved=mv+cost
+            if stay is not None and stay<=moved:cur[n]=stay+n*1e-7;ptr[n]=n
+            else:cur[n]=moved+n*1e-7;ptr[n]=m
+        back.append(ptr);best=cur
+    final={n:v+endcost(end2,steps[-1][2],n) for n,v in best.items()}
+    n=min(final,key=lambda x:(final[x],x));out=[n]
+    for ptr in reversed(back):n=ptr[n];out.append(n)
+    return list(reversed(out))
+
+
 def auto_new_plan(before,after):
     """Read-only. What the tool would do now + the page's report."""
     B=auto_new_load(before);A=auto_new_load(after);roles=_auto_roles(B,A)
     st=auto_new_state(after);records=st['records'];skip=set(st['skip'])
+    main=set(st['main']);turn=set(st['turn'])
     status={k:_auto_record_status(A,roles,r) for k,r in records.items()}
     owned={}
     for k,r in records.items():
@@ -223,7 +289,11 @@ def auto_new_plan(before,after):
     skip|=plan_skip
     runs,problems=auto_new_runs(B,A,roles)
     wanted={r['key']:r for r in runs}
-    report=dict(on=not st['off'],placed=0,manual=0,skipped=0,problems=problems,waiting=0,new_cables=len(new),skip=sorted(skip),mixed=[])
+    runs.sort(key=lambda r:_auto_run_prio(B,A,main,r),reverse=True)
+    biggest=max((c for c in set(A['cables']) if roles.get(c) not in WORK_VIEW_REMOVED),key=lambda c:_auto_prio(B,A,main,c),default=None)
+    report=dict(on=not st['off'],placed=0,manual=0,skipped=0,problems=problems,waiting=0,new_cables=len(new),skip=sorted(skip),mixed=[],
+                main=sorted(c for c in main if c in A['cables'] or c in B['cables']),turn=sorted(n for n in turn if n in A['nodes'] or n in B['nodes']),
+                auto_main=None if any(c in A['cables'] or c in B['cables'] for c in main) else biggest,turns=[])
     plan=dict(remove=[],forget=[],place=[],keep=[],state=st,changed=False,skip_add=sorted(plan_skip))
     for k,r in records.items():
         if status[k]=='gone':plan['remove'].append(k)
@@ -234,7 +304,7 @@ def auto_new_plan(before,after):
         return plan,report
     for k in records:
         if status[k]=='ok':
-            if k in wanted:plan['keep'].append(k)
+            if k in wanted and not st['redo']:plan['keep'].append(k)
             else:plan['remove'].append(k)
     freed=set()
     for k in plan['remove']:
@@ -248,7 +318,7 @@ def auto_new_plan(before,after):
         for s in (a,b):
             if s[0] in new_set and s not in freed:busy.add(s)
     adj={}
-    for cid in new:
+    for cid in sorted(new,key=lambda c:_auto_prio(B,A,main,c),reverse=True):
         c=A['cables'][cid];n1=str(c['n1id']);n2=str(c['n2id'])
         adj.setdefault(n1,[]).append((cid,n2));adj.setdefault(n2,[]).append((cid,n1))
     def free_numbers(cid):
@@ -269,6 +339,8 @@ def auto_new_plan(before,after):
             back,cid=prev[cur];steps.append((back,cid,cur));cur=back
         return list(reversed(steps))
     record_slots=set(freed)
+    for k in plan['keep']:
+        for t in records[k].get('turns') or []:report['turns'].append(dict(t))
     for run in runs:
         base=dict(id=run['id'],cable=run['cable'],n=run['n'])
         if run['key'] in plan['keep']:
@@ -305,14 +377,32 @@ def auto_new_plan(before,after):
             continue
         if any(node_locked(after,a) for a,_,_ in steps[1:]):
             problems.append(dict(base,kind='확인',text='지나가는 함체가 잠겨 있어요'));continue
-        path=[];want=ends[0][1][1]
-        for _,cid,_ in steps:
-            nums=free_numbers(cid);n=want if want in nums else nums[0]
-            path.append((cid,n));busy.add((cid,n));want=n
-        plan['place'].append(dict(run=run,steps=steps,path=path))
+        # V270: 직결 first. Each end: the 기설 number it joins (hard), or for a
+        # terminal end the cut cable's number (soft). Turn only where needed,
+        # at the user's 틀기 함체 when one is on the way, else on the sub side.
+        def end_info(e):
+            nid,s,p=e
+            if p is not None and not p[0].startswith('PORT:'):
+                pr=_auto_prio(B,A,main,p[0]);return (p[1],None,0.01*(2*pr[0])+0.00001*pr[1])
+            return (None,s[1],0.0)
+        cands=[free_numbers(cid) for _,cid,_ in steps]
+        tie=[0.0]+[0.015+0.00001*min(_auto_size(B,A,steps[i-1][1]),_auto_size(B,A,steps[i][1])) for i in range(1,len(steps))]
+        e1=end_info(ends[0]);e2=end_info(ends[1])
+        nums=auto_new_numbers(steps,cands,e1,e2,turn,tie)
+        path=[]
+        for (_,cid,_),n in zip(steps,nums):path.append((cid,n));busy.add((cid,n))
+        turns=[]
+        def note(node,a,b):
+            turns.append(dict(id=run['id'],node=node,name=_auto_node_name(B,A,node),a=a,b=b,chosen=node in turn,cable=run['cable'],n=run['n']))
+        if e1[0] is not None and nums[0]!=e1[0]:note(ends[0][0],e1[0],nums[0])
+        for i in range(1,len(nums)):
+            if nums[i]!=nums[i-1]:note(steps[i][0],nums[i-1],nums[i])
+        if e2[0] is not None and nums[-1]!=e2[0]:note(ends[1][0],nums[-1],e2[0])
+        report['turns']+=turns
+        plan['place'].append(dict(run=run,steps=steps,path=path,turns=turns))
         report['placed']+=1
         if run.get('mixed'):report['mixed'].append(dict(base,ids=run['ids']))
-    plan['changed']=bool(plan['remove'] or plan['forget'] or plan['place'])
+    plan['changed']=bool(plan['remove'] or plan['forget'] or plan['place'] or st['redo'])
     slots={}
     for k in plan['keep']:
         for x in records[k].get('path') or []:
@@ -394,7 +484,7 @@ def _auto_place(store,item,A):
     for i in range(len(path)-1):join(steps[i][2],path[i],path[i+1])
     if ends[1][2] is not None:join(ends[1][0],path[-1],ends[1][2])
     return dict(id=values[0],run=run['key'],path=[list(s) for s in path],add=add,removed=removed,cleared=cleared,
-                time=datetime.now().isoformat(timespec='seconds'))
+                turns=[dict(t) for t in item.get('turns') or []],time=datetime.now().isoformat(timespec='seconds'))
 
 
 def auto_new_apply(before,after):
@@ -411,7 +501,7 @@ def auto_new_apply(before,after):
     if plan['place']:A=auto_new_load(after)
     for item in plan['place']:
         rec=_auto_place(after,item,A);records[item['run']['key']]=rec
-    st['records']=records;st['skip']=sorted(skip)
+    st['records']=records;st['skip']=sorted(skip);st['redo']=False
     auto_new_save(after,st)
     return dict(placed=len(plan['place']),removed=len(plan['remove']),forgot=len(plan['forget']),report=report)
 
@@ -424,24 +514,31 @@ def auto_new_text(summary):
     return ' · '.join(parts)
 
 
-def auto_new_setting(store,what):
-    """「자동 배치」 tab buttons: on / off / reset (다시 자동으로)."""
-    st=auto_new_state(store)
+def auto_new_setting(store,what,target=''):
+    """「자동 배치」 tab buttons: on / off / reset (다시 자동으로) / run;
+    V270: main (케이블 메인 표시 켜기/끄기) / turn (함체 「여기서 틀기」)."""
+    st=auto_new_state(store);target=str(target or '').strip()
     if what=='on':st['off']=False
     elif what=='off':st['off']=True
-    elif what=='reset':st['skip']=[];st['off']=False
-    elif what=='run':pass
+    elif what=='reset':st['skip']=[];st['off']=False;st['redo']=True
+    elif what=='run':st['redo']=True
+    elif what in ('main','turn'):
+        if not target:raise ValueError('케이블이나 함체를 먼저 고르세요.')
+        if what=='main' and target not in {str(r[0]) for r in store.conn.execute('SELECT id FROM cables')}:raise ValueError('작업후 도면에 없는 케이블이에요.')
+        if what=='turn' and target not in {str(r[0]) for r in store.conn.execute('SELECT id FROM nodes')}:raise ValueError('작업후 도면에 없는 함체예요.')
+        bag=set(st[what]);bag^={target};st[what]=sorted(bag);st['redo']=True
     else:raise ValueError('자동 배치 설정을 다시 고르세요.')
-    if what!='run':auto_new_save(store,st,AUTO_NEW_LABEL+(' 켜기' if what=='on' else ' 끄기' if what=='off' else ' 다시 자동으로'))
+    labels={'on':' 켜기','off':' 끄기','reset':' 다시 자동으로','run':' 다시 배치','main':' 메인 케이블','turn':' 틀기 함체'}
+    auto_new_save(store,st,AUTO_NEW_LABEL+labels[what])
     return what
 
 
 def auto_new_report(before,after):
     """For the page: on/off, placed slots (「자동」 tags), problems."""
-    if after is None:return dict(on=True,placed=0,manual=0,skipped=0,problems=[],waiting=0,new_cables=0,skip=[],slots={},pending=0,mixed=[],no_after=True)
+    if after is None:return dict(on=True,placed=0,manual=0,skipped=0,problems=[],waiting=0,new_cables=0,skip=[],slots={},pending=0,mixed=[],main=[],turn=[],turns=[],no_after=True)
     try:_,report=auto_new_plan(before,after)
     except Exception as error:return dict(on=True,placed=0,manual=0,skipped=0,problems=[],waiting=0,new_cables=0,skip=[],slots={},pending=0,mixed=[],error=str(error)[:200])
-    report['problems']=report['problems'][:500];report['mixed']=report.get('mixed',[])[:500]
+    report['problems']=report['problems'][:500];report['mixed']=report.get('mixed',[])[:500];report['turns']=report.get('turns',[])[:500]
     return report
 
 

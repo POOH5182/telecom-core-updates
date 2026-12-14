@@ -1,5 +1,15 @@
 # Telecom Core updater project
 
+- V270 / 261214.12v (user: 후작업 코어 자동배분 = 최대한 직결 + 트는 함체 최소; 기설 함체 같은 선번;
+  메인 케이블 지정 먼저, 없으면 용량 큰 순(큰 용량=메인); 양쪽 번호 다르면 사용자가 정한 틀기 함체에서만 틀기).
+  new_cable_auto state gets main[] (cable ids), turn[] (node ids), redo. auto_new_setting(store,what,target):
+  main/turn toggle + redo; run/reset also redo (re-place every ok record). Runs sorted by _auto_run_prio
+  (main flag, size of member/outer cables); 신설 adjacency sorted the same (parallel bigger first).
+  auto_new_numbers = DP over the 신설 path: hard end = outer 기설 number, soft = cut number at a terminal end;
+  a number change costs 1 at a turn node, 100 elsewhere + tie (sub side / smaller outer cable turns).
+  Records + report carry turns [{id,node,a,b,chosen}]; report main, turn, auto_main. HTML: cable 「☆ 메인
+  케이블로」(#mainBtn), hamche 「↻ 여기서 틀기」(#turnBtn), map .main-mark/.turn-mark (during/after only),
+  자동 배치 tab autoRules(). check_main_turn_allocation.py.
 - V269 / 261214.11v (V268 run failed on a Korean print in check_branch_test under the
   Windows console, never released; keep check prints ASCII) (user: 바·사 함체가 끝부분인데 끊김 표시되면 안 됨, 말단은 더 연결 안 해도 됨).
   work_view_breaks: real_cables per node (cables whose both ends exist and are not 끝 미정

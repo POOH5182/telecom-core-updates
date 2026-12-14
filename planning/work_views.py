@@ -2246,6 +2246,7 @@ function draw(){
     const t=el('text',{x,y,'dominant-baseline':'central','text-anchor':'middle','font-size':11.5,'font-weight':'bold',fill:open?lc:'#fff','font-family':'var(--font)'},L);t.textContent=text;
     const b=cableBadge(c);
     if(b){const bw=b[0].length*7+14;el('rect',{x:x-bw/2,y:y+13,width:bw,height:17,rx:8.5,fill:b[1],stroke:'#fff','stroke-width':1.5},L);const bt=el('text',{x,y:y+21.5,'dominant-baseline':'central','text-anchor':'middle','font-size':10,'font-weight':'bold',fill:'#fff','font-family':'var(--font)'},L);bt.textContent=b[0]}
+    if(autoMarksOn()&&isMain(c.id)){const mx=x-w/2-4,mg=el('g',{class:'main-mark'},L);el('rect',{x:mx-38,y:y-10,width:38,height:20,rx:10,fill:AUTO_MAIN_C,stroke:'#fff','stroke-width':2},mg);const mt=el('text',{x:mx-19,y,'dominant-baseline':'central','text-anchor':'middle','font-size':10.5,'font-weight':'bold',fill:'#fff','font-family':'var(--font)'},mg);mt.textContent='★메인'}
     L.addEventListener('click',e=>{e.stopPropagation();select('cable',c.id)});
   });
   const brk={};if(view!=='after')(issues.before||[]).forEach(i=>{if(i.kind==='끊김'&&i.node){(brk[i.node]=brk[i.node]||new Set()).add(i.id)}});
@@ -2286,6 +2287,7 @@ function draw(){
       const tt=el('text',{x:bx+bw/2,y:by+10,'dominant-baseline':'central','text-anchor':'middle','font-size':11,'font-weight':'bold',fill:'#fff','font-family':'var(--font)'},bg);tt.textContent=t;
       const ti=document.createElementNS('http://www.w3.org/2000/svg','title');ti.textContent=(issues.before||[]).filter(i=>i.kind==='끊김'&&i.node===n.id).map(i=>i.text).join('\n');bg.appendChild(ti);
       bg.addEventListener('click',e=>{e.stopPropagation();const i=(issues.before||[]).find(i=>i.kind==='끊김'&&i.node===n.id);if(i)goIssue(i)})}
+    if(autoMarksOn()&&isTurn(n.id)){const t='↻ 틀기',bw=52,bx=x-22-bw,by=y-44,tg=el('g',{class:'turn-mark'},g);el('rect',{x:bx,y:by,width:bw,height:20,rx:10,fill:AUTO_TURN_C,stroke:'#fff','stroke-width':2},tg);const tt=el('text',{x:bx+bw/2,y:by+10,'dominant-baseline':'central','text-anchor':'middle','font-size':11,'font-weight':'bold',fill:'#fff','font-family':'var(--font)'},tg);tt.textContent=t}
     if(n.role!=='기설'&&view==='during'){const bw=40;el('rect',{x:x-bw/2,y:y-58,width:bw,height:18,rx:9,fill:ROLE_C[n.role],stroke:'#fff','stroke-width':2},g);const bt=el('text',{x,y:y-49,'dominant-baseline':'central','text-anchor':'middle','font-size':10,'font-weight':'bold',fill:'#fff','font-family':'var(--font)'},g);bt.textContent=n.role}
     g.addEventListener('mousedown',e=>{if(!LIVE||tool!=='select'||e.button!==0||e.shiftKey)return;e.stopPropagation();
       nodeDrag={id:n.id,sx:e.clientX,sy:e.clientY,moved:false,group:msel.has(n.id)&&msel.size>1?[...msel]:[n.id]}});
@@ -2783,10 +2785,10 @@ function renderCable(c){
       return `<tr data-row="${r.n}" class="${cls(k)}"><td class="no">${r.n}</td><td>${fiber(r.n)}</td><td>${sigCell(b?r.sb:r.sa)}</td><td>${tag||dash}</td><td class="cid">${id?esc(id):dash}${(r.ph||[]).map(p=>`<span class="ph-tag">${esc(p)}</span>`).join('')}${slotTags(c,r)}${err?`<span class="sub badtxt">${esc(err)}</span>`:''}</td><td class="det">${det?esc(det):dash}</td><td>${b?doneCell(r.db,r.rb):doneCell(r.da,r.ra)}</td></tr>`}).join('');
   }
   $('side').innerHTML=`<div class="side-h cable-h" data-cable="${esc(c.id)}"><div class="crumb">케이블 · ${esc(ends(c))}</div>
-   <div class="title-row"><h2>${esc(cableName(c))}</h2><span class="pill" style="--c:${ROLE_C[c.role]}">${esc(c.role)}</span>${movedCut(c)?'<span class="pill" style="--c:#ca8a04" title="작업중에서 절단 케이블 끝을 Ctrl+끌어 옮긴 케이블이에요 (작업중에는 절단 모양 + 노란 ★)">옮긴 절단</span>':''}${(c.phases||[]).map(p=>`<span class="pill" style="--c:#7c3aed">${esc(p)}</span>`).join('')}${((D.field||{}).cables||{})[c.id]?`<span class="pill" style="--c:#b91c1c" title="시스템(임시도면)과 비교">${esc(D.field.cables[c.id])}</span>`:''}${infoBtn('cable')}</div>
+   <div class="title-row"><h2>${esc(cableName(c))}</h2><span class="pill" style="--c:${ROLE_C[c.role]}">${esc(c.role)}</span>${movedCut(c)?'<span class="pill" style="--c:#ca8a04" title="작업중에서 절단 케이블 끝을 Ctrl+끌어 옮긴 케이블이에요 (작업중에는 절단 모양 + 노란 ★)">옮긴 절단</span>':''}${(c.phases||[]).map(p=>`<span class="pill" style="--c:#7c3aed">${esc(p)}</span>`).join('')}${autoMarksOn()&&isMain(c.id)?`<span class="pill" style="--c:${AUTO_MAIN_C}" title="자동 배치 때 이 케이블 코어를 먼저 넣고 번호를 지켜요">★ 메인</span>`:autoMarksOn()&&isAutoMain(c.id)?'<span class="pill" style="--c:#94a3b8" title="메인을 따로 안 정해서 가장 큰 용량 케이블을 메인으로 봐요">자동 메인</span>':''}${((D.field||{}).cables||{})[c.id]?`<span class="pill" style="--c:#b91c1c" title="시스템(임시도면)과 비교">${esc(D.field.cables[c.id])}</span>`:''}${infoBtn('cable')}</div>
    <div class="meta"><div><span>규격</span><b>${esc(c.spec)}</b></div><div><span>LOT</span><b>${esc(c.lot||'-')}</b></div><div><span>사용 코어 (${VIEWS.find(x=>x[0]===view)[1]})</span><b>${used} / ${c.size||all.length}</b></div></div></div>
    <div class="split">${Object.entries(cnt).map(([k,v])=>`<span class="chip"><i style="--c:${STATE_C[k]}"></i>${esc(STATE_T[k]||k)} <b>${v}</b></span>`).join('')}
-    ${view==='during'?`<span class="chip btn${onlyChanged?' on':''}" id="onlyChg">바뀐 칸만</span>`:''}${LIVE?`<button class="mini r" id="routeBtn" title="이 케이블의 사용 코어가 어디까지 가는지 도면에 표시">${route&&route.cable===c.id?'경로 끄기':'전체 경로'}</button>`:''}<button class="mini${LIVE?'':' r'}" id="copyOne">표 복사</button></div>
+    ${view==='during'?`<span class="chip btn${onlyChanged?' on':''}" id="onlyChg">바뀐 칸만</span>`:''}${LIVE?`<button class="mini r" id="routeBtn" title="이 케이블의 사용 코어가 어디까지 가는지 도면에 표시">${route&&route.cable===c.id?'경로 끄기':'전체 경로'}</button>`:''}<button class="mini${LIVE?'':' r'}" id="copyOne">표 복사</button>${autoMarksOn()?`<button class="mini${isMain(c.id)?' primary':''}" id="mainBtn" title="자동 배치 때 메인 케이블 코어를 먼저 넣고, 번호가 겹치면 서브 쪽에서 틀어요">${isMain(c.id)?'★ 메인 풀기':'☆ 메인 케이블로'}</button>`:''}</div>
    ${routePanel(c)}
    <div id="rowTraceSlot">${rowTracePanel(c)}</div>
    ${infoForm('cable',c)}
@@ -2798,6 +2800,7 @@ function renderCable(c){
    <div class="side-f">${view==='during'?'같은 칸의 작업전·작업후 배정이 다르면 <b>코어절체</b>로 표시합니다 (에러 아님).':'충돌은 이 보기 안에서만 검사합니다 · 미완료에 마우스를 올리면 이유가 보입니다'}${LIVE?' · 코어 줄을 누르면 고칠 수 있어요':''}</div>`;
   const oc=$('onlyChg');if(oc)oc.onclick=()=>{onlyChanged=!onlyChanged;renderCable(c)};
   bindInfo('cable',c);bindPaste(c);bindPhaseRow(c);bindRoute(c);
+  const mb=$('mainBtn');if(mb)mb.onclick=()=>edit('auto_new',{what:'main',cable:c.id},isMain(c.id)?'메인 케이블을 풀었어요 · 자동 배치 다시 맞춤':'메인 케이블로 정했어요 · 자동 배치 다시 맞춤');
   if(LIVE){$('side').querySelectorAll('tr[data-row]').forEach(tr=>{tr.style.cursor='pointer';tr.onclick=()=>{editN=+tr.dataset.row;renderCable(c);coreInfo();const f=$('side').querySelector('.editbox input');if(f)f.focus();traceRow(c,editN)}});bindEdit(c);bindRowTrace(c)}
   $('copyOne').onclick=()=>copyRows([c],'이 케이블 표');
   const sg=$('selCoreGo');if(sg)sg.onclick=()=>{const ed=$('side').querySelector('tr.editing');if(ed)ed.scrollIntoView({block:'center'})};
@@ -2939,7 +2942,8 @@ function bindFix(){
 function renderNode(n){
   const list=cables.filter(c=>shown(c)&&(c.a===n.id||c.b===n.id));
   $('side').innerHTML=`<div class="side-h"><div class="crumb">${esc(n.type_label||'시설')}</div>
-   <div class="title-row"><h2>${esc(n.name)}</h2><span class="pill" style="--c:${ROLE_C[n.role]||'#1565c0'}">${esc(n.role)}</span>${infoBtn('node')}</div></div>
+   <div class="title-row"><h2>${esc(n.name)}</h2><span class="pill" style="--c:${ROLE_C[n.role]||'#1565c0'}">${esc(n.role)}</span>${autoMarksOn()&&isTurn(n.id)?`<span class="pill" style="--c:${AUTO_TURN_C}">↻ 틀기 함체</span>`:''}${infoBtn('node')}</div></div>
+   ${autoMarksOn()&&n.type==='hamche'?`<div class="ed-note" style="margin:6px 2px;display:flex;gap:6px;align-items:center;flex-wrap:wrap"><button class="mini${isTurn(n.id)?' primary':''}" id="turnBtn">${isTurn(n.id)?'↻ 틀기 함체 풀기':'↻ 여기서 틀기'}</button><span>양쪽 번호가 다를 때 이 함체에서만 선번을 틀고, 나머지는 직결해요.</span></div>`:''}
    ${infoForm('node',n)}
    ${fieldForm(n)}
    ${spliceForm(n)}
@@ -2947,6 +2951,7 @@ function renderNode(n){
    <div class="list"><div class="crumb" style="margin:4px 2px 8px">이 보기에서 연결된 케이블 ${list.length}개</div>
    ${list.map(c=>`<button data-c="${esc(c.id)}"><i style="--c:${ROLE_C[c.role]}"></i><span><span class="t">${esc(cableName(c))}</span><span class="d">${esc(c.role)} · ${esc((N[c.a===n.id?c.b:c.a]||{}).name||'')}</span></span></button>`).join('')}</div>`;
   bindInfo('node',n);bindField(n);bindSplice(n);bindBulk(n);bindList($('side'));
+  const tb=$('turnBtn');if(tb)tb.onclick=()=>edit('auto_new',{what:'turn',node:n.id},isTurn(n.id)?'틀기 함체를 풀었어요 · 자동 배치 다시 맞춤':'틀기 함체로 정했어요 · 자동 배치 다시 맞춤');
 }
 
 /* V210 drawing tools: move / add facility / add cable / cable and facility info / delete */
@@ -3230,18 +3235,26 @@ function bdGridHtml(){bdFill();const c=bdGrid[0].length;
 const BD_ACT={'새로':['새 케이블','#00a843'],'이음':['이어짐','#1565c0'],'있음':['이미 있음','#64748b'],'나눔':['케이블 나눔','#7c3aed']};
 /* V252 신설 케이블 선번 자동 배치: 작업중에서 신설 케이블을 그리면 작업전 신호 ON
    코어 중 철거·절단 케이블에 있는 코어를 새 케이블 빈 번호에 넣고 양끝을 이어요. */
+/* V270 (user): 메인 케이블 · 틀기 함체. 자동 배치는 메인(없으면 가장 큰 용량) 먼저, 기설 함체는 같은 선번,
+   양쪽 번호가 다르면 「여기서 틀기」 함체에서만 틀고 나머지는 직결. */
+const AUTO_MAIN_C='#b45309',AUTO_TURN_C='#ea580c';
+function isMain(id){return((D.auto||{}).main||[]).includes(id)}
+function isAutoMain(id){return!((D.auto||{}).main||[]).length&&(D.auto||{}).auto_main===id}
+function isTurn(id){return((D.auto||{}).turn||[]).includes(id)}
+function autoMarksOn(){return LIVE&&view!=='before'}
 const AUTO_K={'부족':['코어 모자람','#c62828'],'확인':['확인 필요','#b45309'],'대기':['신설 케이블 기다림','#64748b']};
 function autoPanel(){
   const a=D.auto||{},mixed=a.mixed||[],probs=a.problems||[],main=probs.filter(p=>p.kind!=='대기'),wait=probs.filter(p=>p.kind==='대기');
   const item=(p,k)=>{const cb=C[p.cable]||{},t=AUTO_K[p.kind]||['확인','#b45309'];return `<button data-au="${k}"><i style="--c:${t[1]}"></i><span><span class="t">${esc(p.id||'(ID 없음)')} · ${esc(cableName(cb))} ${p.n}번 <span class="st ghost" style="--c:${t[1]}">${t[0]}</span></span><span class="d">${esc(p.text)}</span></span></button>`};
   const onoff=a.on===false;
   return `<div class="list" id="autoBox">
-   <div class="ed-note" style="margin:4px 2px 8px"><b>작업중</b>에서 신설 케이블을 그리면, 작업전 도면에서 <b>신호 ON</b>인 코어 중 철거·절단 케이블에 있는 코어를 새 케이블 빈 번호에 넣고 양끝 함체에서 이어요.<br>같은 번호를 먼저 쓰고, 없으면 가장 낮은 빈 번호를 써요. 직접 넣은 코어는 건드리지 않아요.<br>전도면이 바뀌면 다음 저장 때 다시 맞춰요. 넣은 칸에는 <span class="st" style="--c:#0e7490">자동 배치</span> 이름표가 붙어요. Ctrl+Z로 되돌릴 수 있어요.</div>
+   <div class="ed-note" style="margin:4px 2px 8px"><b>작업중</b>에서 신설 케이블을 그리면, 작업전 도면에서 <b>신호 ON</b>인 코어 중 철거·절단 케이블에 있는 코어를 새 케이블 빈 번호에 넣고 양끝 함체에서 이어요.<br>코어는 최대한 직결(같은 번호)로 넣고, 번호를 트는 함체는 최소로 해요. 직접 넣은 코어는 건드리지 않아요.<br>전도면이 바뀌면 다음 저장 때 다시 맞춰요. 넣은 칸에는 <span class="st" style="--c:#0e7490">자동 배치</span> 이름표가 붙어요. Ctrl+Z로 되돌릴 수 있어요.</div>
    ${a.no_after?'<div class="ed-note" style="margin:6px 2px">아직 작업후 도면이 없어요. 작업중에서 신설 케이블을 그리면 바로 시작해요.</div>':''}
    ${a.error?`<div class="bd-msg bad">${esc(a.error)}</div>`:''}
    <div class="meta" style="margin:6px 0"><div><span>자동 배치</span><b>${onoff?'꺼짐':'켜짐'}</b></div><div><span>넣은 코어</span><b>${a.placed||0}</b></div><div><span>직접 넣음</span><b>${a.manual||0}</b></div><div><span>신설 케이블</span><b>${a.new_cables||0}</b></div></div>
    <div class="ed-b"><span class="ed-msg" data-msg="au"></span>${onoff?'<button class="mini primary" data-auw="on">자동 배치 켜기</button>':`<button class="mini" data-auw="off">자동 배치 끄기</button><button class="mini primary" data-auw="run" title="지금 도면 기준으로 다시 맞춰요">지금 다시 배치${a.pending?' ('+a.pending+')':''}</button>`}</div>
    ${(a.skip||[]).length?`<div class="ed-note" style="margin:6px 2px">직접 지우거나 바꾼 코어 ${a.skip.length}개는 자동 배치하지 않아요: ${esc(a.skip.slice(0,12).join(', '))}${a.skip.length>12?' …':''} <button class="mini" data-auw="reset">다시 자동으로</button></div>`:''}
+   ${autoRules(a)}
    <h4 style="--c:#c62828">못 넣은 코어 <span class="cnt">${main.length}</span></h4>
    ${main.length?main.map((p,k)=>item(p,k)).join(''):'<div class="ok">넣지 못한 코어가 없어요.</div>'}
    ${mixed.length?`<h4 style="--c:#9a3412">내역 달라도 전도면 연결대로 이은 코어 <span class="cnt">${mixed.length}</span></h4>
@@ -3251,8 +3264,23 @@ function autoPanel(){
    ${wait.length?`<details${wait.length<=8?' open':''}><summary class="sub" style="cursor:pointer;margin:4px 2px">목록 보기</summary>${wait.map((p,k)=>item(p,main.length+k)).join('')}</details>`:'<div class="ok">철거·절단 케이블의 신호 ON 코어가 모두 새 경로에 있어요.</div>'}
   </div>`;
 }
+function autoRules(a){
+  const mains=(a.main||[]).filter(id=>C[id]),turnN=(a.turn||[]).filter(id=>N[id]),turns=a.turns||[],free=turns.filter(t=>!t.chosen);
+  const am=!mains.length&&a.auto_main&&C[a.auto_main];
+  const chip=(t,c,attr)=>`<button class="mini" ${attr} style="border-color:${c};color:${c}">${t}</button>`;
+  return `<h4 style="--c:${AUTO_MAIN_C}">배치 순서 · 메인 케이블 <span class="cnt">${mains.length}</span></h4>
+   <div class="ed-note" style="margin:2px 2px 6px">메인 케이블 코어를 먼저 넣고, 그다음 용량 큰 순(288→144→72→36→12)이에요. 기설 함체에서는 기설 케이블과 같은 번호로 붙여요. 번호가 겹치면 서브 쪽에서 틀어요.<br>케이블을 누르고 <b>☆ 메인 케이블로</b>, 함체를 누르고 <b>↻ 여기서 틀기</b>를 누르면 바로 다시 맞춰요.</div>
+   <div style="display:flex;gap:4px;flex-wrap:wrap;margin:2px 2px 8px">${mains.length?mains.map(id=>chip('★ '+esc(cableName(C[id])),AUTO_MAIN_C,`data-amc="${esc(id)}"`)).join(''):am?`<span class="sub" style="margin:0">메인을 안 정해서 가장 큰 용량 <b>${esc(cableName(am))}</b> (${esc(am.spec||'')})을 메인으로 봐요.</span>`:'<span class="sub" style="margin:0">메인 케이블이 없어요.</span>'}</div>
+   <h4 style="--c:${AUTO_TURN_C}">틀기 함체 <span class="cnt">${turnN.length}</span></h4>
+   <div style="display:flex;gap:4px;flex-wrap:wrap;margin:2px 2px 8px">${turnN.length?turnN.map(id=>chip('↻ '+esc(N[id].name||''),AUTO_TURN_C,`data-atn="${esc(id)}"`)).join(''):'<span class="sub" style="margin:0">정한 틀기 함체가 없어요. 틀어야 하면 서브(작은 용량) 쪽 함체에서 틀어요.</span>'}</div>
+   ${turns.length?`<h4 style="--c:${AUTO_TURN_C}">선번을 튼 코어 <span class="cnt">${turns.length}</span>${free.length?` <span class="cnt" style="background:#c62828">틀기 함체 정하기 ${free.length}</span>`:''}</h4>
+   <details${turns.length<=8?' open':''}><summary class="sub" style="cursor:pointer;margin:4px 2px">목록 보기</summary>${turns.map((t,k)=>`<button data-atk="${k}"><i style="--c:${t.chosen?AUTO_TURN_C:'#c62828'}"></i><span><span class="t">${esc(t.id||'')} · ${esc(t.name||'')} ${t.a}번 → ${t.b}번 ${t.chosen?`<span class="st ghost" style="--c:${AUTO_TURN_C}">틀기 함체</span>`:'<span class="st ghost" style="--c:#c62828">틀기 함체 정하기</span>'}</span><span class="d">${t.chosen?'정한 틀기 함체에서 틀었어요':'정한 틀기 함체가 경로에 없어서 서브 쪽에서 틀었어요 · 함체를 눌러 「↻ 여기서 틀기」로 정할 수 있어요'}</span></span></button>`).join('')}</details>`:''}`;
+}
 function bindAuto(){
-  const box=$('autoBox');if(!box)return;const a=D.auto||{},all=[...(a.problems||[]).filter(p=>p.kind!=='대기'),...(a.problems||[]).filter(p=>p.kind==='대기')];
+  const box=$('autoBox');if(!box)return;
+  box.querySelectorAll('[data-amc]').forEach(b=>b.onclick=()=>{const c=C[b.dataset.amc];if(!c)return;select('cable',c.id);if(c.mid)focusOn(c.mid[0],c.mid[1])});
+  box.querySelectorAll('[data-atn]').forEach(b=>b.onclick=()=>{const n=N[b.dataset.atn];if(!n)return;select('node',n.id);focusOn(n.x,n.y)});
+  box.querySelectorAll('[data-atk]').forEach(b=>b.onclick=()=>{const t=((D.auto||{}).turns||[])[+b.dataset.atk],n=t&&N[t.node];if(!n)return;select('node',n.id);focusOn(n.x,n.y)});const a=D.auto||{},all=[...(a.problems||[]).filter(p=>p.kind!=='대기'),...(a.problems||[]).filter(p=>p.kind==='대기')];
   box.querySelectorAll('[data-aum]').forEach(b=>b.onclick=()=>{const p=(a.mixed||[])[+b.dataset.aum];const c=p&&C[p.cable];if(!c)return;if(!shown(c))setView('during');select('cable',c.id);if(c.mid)focusOn(c.mid[0],c.mid[1])});
   box.querySelectorAll('[data-au]').forEach(b=>b.onclick=()=>{const p=all[+b.dataset.au];const c=p&&C[p.cable];if(!c)return;if(!shown(c))setView('during');select('cable',c.id);if(c.mid)focusOn(c.mid[0],c.mid[1])});
   const msg=box.querySelector('[data-msg="au"]'),T={on:'자동 배치를 켰어요',off:'자동 배치를 껐어요',run:'다시 배치했어요',reset:'다시 자동으로 배치해요'};
