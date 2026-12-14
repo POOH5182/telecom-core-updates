@@ -144,7 +144,7 @@ class TurnTests(Base):
 
     def test_page(self):
         page=self.app.work_view_text(live='T')
-        for name in ('function autoRules','mainBtn','turnBtn','↻ 여기서 틀기','☆ 메인 케이블로','틀기 함체 정하기','turn-mark','main-mark'):self.assertIn(name,page)
+        for name in ('function autoRules','mainBtn','turnBtn','↻ 여기서 틀기','☆ 메인 케이블로','틀기 함체 정하기','turn-mark','main-mark','12코어 유니트 단위'):self.assertIn(name,page)
         node=shutil.which('node')
         if not node or subprocess.run([node,'-e',"require('playwright')"],capture_output=True).returncode:
             print('SKIP playwright (node) not installed');return
@@ -159,6 +159,42 @@ class TurnTests(Base):
         if 'SKIPBROWSER' in r.stdout:print('SKIP chromium not available');return
         self.assertEqual(r.returncode,0,(r.stdout+r.stderr)[-1500:]);self.assertIn('ALLOK',r.stdout,r.stdout[-1500:])
         print('PASS browser: main / turn buttons, map marks, auto tab lists')
+
+
+class UnitTests(Base):
+    """V271: 12코어 유니트 단위. Big 144C path has cores 1~3, small 48C path a
+    full unit 1~12; one 신설 144C cable replaces both cut cables."""
+    def setUp(self):
+        super().setUp();b=self.before
+        self.na=b.add_node('A',0,0);self.nd=b.add_node('D',0,300);self.nm=b.add_node('M',300,0)
+        self.nb=b.add_node('B',600,0);self.nc=b.add_node('C',900,0);self.ne=b.add_node('E',900,300)
+        self.kb1=b.add_cable(self.na,self.nm,'KB1','144C','기설');self.ks1=b.add_cable(self.nd,self.nm,'KS1','48C','기설')
+        self.xb=b.add_cable(self.nm,self.nb,'XB','144C','절단');self.xs=b.add_cable(self.nm,self.nb,'XS','48C','절단')
+        self.kb2=b.add_cable(self.nb,self.nc,'KB2','144C','기설');self.ks2=b.add_cable(self.nb,self.ne,'KS2','48C','기설')
+        for k1,x,k2,cid,ns in ((self.kb1,self.xb,self.kb2,'B',range(1,4)),(self.ks1,self.xs,self.ks2,'S',range(1,13)),(self.ks1,self.xs,self.ks2,'T',range(25,28))):
+            for n in ns:
+                for c in (k1,x,k2):put(b,c,n,f'{cid}{n}');sig(b,c,n,'on')
+                join(b,self.nm,(k1,n),(x,n));join(b,self.nb,(x,n),(k2,n))
+        copy_after(self.folder,b)
+        self.app=FakeApp(b,'before',self.folder);self.app.cable_k=self.kb1
+
+    def test_unit_moves_whole(self):
+        new,r=self.new_cable(self.nm,self.nb)
+        got={v:n for n,v in self.ids(new).items() if v}
+        self.assertEqual([got[f'B{n}'] for n in range(1,4)],[1,2,3],'big cable keeps 1~3')
+        self.assertEqual([got[f'S{n}'] for n in range(1,13)],list(range(13,25)),'whole unit 1~12 moved to 13~24 in order (not split 4~12 + rest)')
+        self.assertEqual([got[f'T{n}'] for n in range(25,28)],[25,26,27],'free unit stays the same (25~36)')
+        self.assertTrue(self.spliced(self.nm,(self.ks1,3),(new,15)),'3 -> 15')
+        units=r['scene']['auto']['units'];self.assertEqual([(u['a'],u['b'],u['count']) for u in units],[('1~12','13~24',12)])
+        print('PASS 12-core unit moves whole to the next free unit, order kept, listed')
+
+    def test_unit_pick_unit(self):
+        c=[list(range(4,49))]
+        self.assertEqual(wf.auto_new_unit_pick(list(range(12)),c,0),1,'9 fit in 1~12, 12 fit in 13~24')
+        self.assertEqual(wf.auto_new_unit_pick([0,1],c,0),1)
+        self.assertEqual(wf.auto_new_unit_pick([5,6],c,0),0,'own unit when its places are free')
+        self.assertEqual(wf.auto_new_numbers([('M','a','B')],[list(range(1,25))],(3,None,0.0),(3,None,0.0),set(),[0],[15]),[15])
+        print('PASS unit picker')
 
 
 BROWSER_JS=r"""

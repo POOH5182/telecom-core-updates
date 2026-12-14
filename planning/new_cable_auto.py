@@ -38,6 +38,12 @@ V270 (user, 2026-12-14): 코어가 최대한 직결, 선번이 틀어지는 함�
   is listed in the 자동 배치 tab as 「틀기 함체 정하기」.
 - Marking or unmarking re-places the cores this tool placed (redo).
 
+V271 (user, 2026-12-14): 12코어 유니트(1~12, 13~24 …) 단위. Cores coming from
+one unit of one cable (same two ends) go together into one unit of the 신설
+path, same place inside the unit (3 -> 15, 7 -> 19). The same unit first
+(1~12 -> 1~12); else the unit where most of them fit on every 신설 cable of
+the path, so a unit is split as little as possible (접속하기 쉬움).
+
 Everything is written to 작업후 (후도면) inside the edit's own undo step.
 Records live in the 후도면 workflow_state under 'auto_new_cable'.
 """
@@ -232,30 +238,66 @@ def _auto_run_prio(B,A,main,run):
     return max((_auto_prio(B,A,main,c) for c in cids),default=(0,0,0))
 
 
-def auto_new_numbers(steps,cands,end1,end2,turn,tie):
+UNIT=12
+
+
+def _auto_unit_src(run):
+    """(source cable, number) of a run at its first end: the 기설 cable it
+    joins, or the cut cable itself at a terminal end."""
+    nid,s,p=run['ends'][0]
+    if p is not None and not p[0].startswith('PORT:'):return p[0],p[1]
+    return s[0],s[1]
+
+
+def _auto_unit_key(run):
+    cid,n=_auto_unit_src(run)
+    return (run['ends'][0][0],run['ends'][1][0],cid,(n-1)//UNIT)
+
+
+def auto_new_unit_pick(positions,cands,src_unit):
+    """V271: the unit (0 = 1~12, 1 = 13~24 …) where the most positions are
+    free on every cable of the path; the source unit wins a tie, then the
+    lowest. cands: free numbers per cable."""
+    free=[set(c) for c in cands]
+    top=max((max(c) for c in cands if c),default=0)
+    best=None
+    for u in range(0,(top-1)//UNIT+1 if top else 0):
+        fit=sum(1 for pos in positions if all(u*UNIT+pos+1 in f for f in free))
+        key=(fit,1 if u==src_unit else 0,-u)
+        if fit and (best is None or key>best[0]):best=(key,u)
+    return best[1] if best else src_unit
+
+
+def auto_new_numbers(steps,cands,end1,end2,turn,tie,pref=None):
     """Pick one number per 신설 cable of a path (V270).
 
     steps: [(from_node,cable,to_node)], cands: free numbers per step,
     end1/end2: (number the 기설 side has at that end or None, soft number
     for a terminal end or None, tie-break weight), turn: user's 틀기 함체.
     A number change at a 함체 costs 1 at a 틀기 함체, 100 elsewhere (+ a tiny
-    tie-break so the sub side turns). Returns the numbers."""
+    tie-break so the sub side turns). pref (V271): the number its 12코어
+    유니트 asks for on each cable; leaving it costs 1000 when it is free.
+    Returns the numbers."""
     k=len(steps)
+    def unary(i,n):
+        p=pref[i] if pref else None
+        return (1000.0 if p is not None and n!=p and p in cset[i] else 0.0)+n*1e-7
+    cset=[set(c) for c in cands]
     def jcost(node,extra):return (1.0 if node in turn else 100.0)+extra
     def endcost(end,node,n):
         hard,soft,w=end
         if hard is not None:return 0.0 if n==hard else jcost(node,w)
         if soft is not None and n!=soft:return 0.0005
         return 0.0
-    best={n:endcost(end1,steps[0][0],n)+n*1e-7 for n in cands[0]}
+    best={n:endcost(end1,steps[0][0],n)+unary(0,n) for n in cands[0]}
     back=[]
     for i in range(1,k):
         node=steps[i][0];m=min(best,key=lambda n:(best[n],n));mv=best[m]
         cost=jcost(node,tie[i]);cur={};ptr={}
         for n in cands[i]:
             stay=best.get(n);moved=mv+cost
-            if stay is not None and stay<=moved:cur[n]=stay+n*1e-7;ptr[n]=n
-            else:cur[n]=moved+n*1e-7;ptr[n]=m
+            if stay is not None and stay<=moved:cur[n]=stay+unary(i,n);ptr[n]=n
+            else:cur[n]=moved+unary(i,n);ptr[n]=m
         back.append(ptr);best=cur
     final={n:v+endcost(end2,steps[-1][2],n) for n,v in best.items()}
     n=min(final,key=lambda x:(final[x],x));out=[n]
@@ -290,10 +332,17 @@ def auto_new_plan(before,after):
     runs,problems=auto_new_runs(B,A,roles)
     wanted={r['key']:r for r in runs}
     runs.sort(key=lambda r:_auto_run_prio(B,A,main,r),reverse=True)
+    # V271: keep the cores of one 12코어 유니트 together (placed one after another)
+    first={}
+    for i,r in enumerate(runs):first.setdefault(_auto_unit_key(r),i)
+    runs.sort(key=lambda r:first[_auto_unit_key(r)])
+    bundles={}
+    for r in runs:bundles.setdefault(_auto_unit_key(r),[]).append((_auto_unit_src(r)[1]-1)%UNIT)
+    unit_pick={}
     biggest=max((c for c in set(A['cables']) if roles.get(c) not in WORK_VIEW_REMOVED),key=lambda c:_auto_prio(B,A,main,c),default=None)
     report=dict(on=not st['off'],placed=0,manual=0,skipped=0,problems=problems,waiting=0,new_cables=len(new),skip=sorted(skip),mixed=[],
                 main=sorted(c for c in main if c in A['cables'] or c in B['cables']),turn=sorted(n for n in turn if n in A['nodes'] or n in B['nodes']),
-                auto_main=None if any(c in A['cables'] or c in B['cables'] for c in main) else biggest,turns=[])
+                auto_main=None if any(c in A['cables'] or c in B['cables'] for c in main) else biggest,turns=[],units=[])
     plan=dict(remove=[],forget=[],place=[],keep=[],state=st,changed=False,skip_add=sorted(plan_skip))
     for k,r in records.items():
         if status[k]=='gone':plan['remove'].append(k)
@@ -341,6 +390,8 @@ def auto_new_plan(before,after):
     record_slots=set(freed)
     for k in plan['keep']:
         for t in records[k].get('turns') or []:report['turns'].append(dict(t))
+        x=records[k].get('unit')
+        if isinstance(x,dict) and all(y.get('key')!=x.get('key') for y in report['units']):report['units'].append(dict(x))
     for run in runs:
         base=dict(id=run['id'],cable=run['cable'],n=run['n'])
         if run['key'] in plan['keep']:
@@ -388,7 +439,19 @@ def auto_new_plan(before,after):
         cands=[free_numbers(cid) for _,cid,_ in steps]
         tie=[0.0]+[0.015+0.00001*min(_auto_size(B,A,steps[i-1][1]),_auto_size(B,A,steps[i][1])) for i in range(1,len(steps))]
         e1=end_info(ends[0]);e2=end_info(ends[1])
-        nums=auto_new_numbers(steps,cands,e1,e2,turn,tie)
+        uk=_auto_unit_key(run);src_n=_auto_unit_src(run)[1];pos=(src_n-1)%UNIT
+        ukey=(uk,tuple(c for _,c,_ in steps))
+        unit=None
+        if ukey not in unit_pick:unit_pick[ukey]=auto_new_unit_pick(bundles.get(uk,[pos]),cands,uk[3])
+        u=unit_pick[ukey]
+        # the unit stays: plain 직결/틀기 함체 rules; the unit moves: every 신설
+        # cable of the path takes the same place in the new unit
+        pref=None
+        if u!=uk[3]:
+            pref=[u*UNIT+pos+1]*len(steps)
+            unit=dict(key='|'.join(map(str,uk))+'>'+str(u),name=_auto_cable_name(B,A,uk[2]),
+                      a=f'{uk[3]*UNIT+1}~{uk[3]*UNIT+UNIT}',b=f'{u*UNIT+1}~{u*UNIT+UNIT}',count=len(bundles.get(uk,[])))
+        nums=auto_new_numbers(steps,cands,e1,e2,turn,tie,pref)
         path=[]
         for (_,cid,_),n in zip(steps,nums):path.append((cid,n));busy.add((cid,n))
         turns=[]
@@ -399,7 +462,8 @@ def auto_new_plan(before,after):
             if nums[i]!=nums[i-1]:note(steps[i][0],nums[i-1],nums[i])
         if e2[0] is not None and nums[-1]!=e2[0]:note(ends[1][0],nums[-1],e2[0])
         report['turns']+=turns
-        plan['place'].append(dict(run=run,steps=steps,path=path,turns=turns))
+        plan['place'].append(dict(run=run,steps=steps,path=path,turns=turns,unit=unit))
+        if unit and all(x.get('key')!=unit['key'] for x in report['units']):report['units'].append(dict(unit))
         report['placed']+=1
         if run.get('mixed'):report['mixed'].append(dict(base,ids=run['ids']))
     plan['changed']=bool(plan['remove'] or plan['forget'] or plan['place'] or st['redo'])
@@ -484,7 +548,7 @@ def _auto_place(store,item,A):
     for i in range(len(path)-1):join(steps[i][2],path[i],path[i+1])
     if ends[1][2] is not None:join(ends[1][0],path[-1],ends[1][2])
     return dict(id=values[0],run=run['key'],path=[list(s) for s in path],add=add,removed=removed,cleared=cleared,
-                turns=[dict(t) for t in item.get('turns') or []],time=datetime.now().isoformat(timespec='seconds'))
+                turns=[dict(t) for t in item.get('turns') or []],unit=dict(item['unit']) if item.get('unit') else None,time=datetime.now().isoformat(timespec='seconds'))
 
 
 def auto_new_apply(before,after):
@@ -535,10 +599,10 @@ def auto_new_setting(store,what,target=''):
 
 def auto_new_report(before,after):
     """For the page: on/off, placed slots (「자동」 tags), problems."""
-    if after is None:return dict(on=True,placed=0,manual=0,skipped=0,problems=[],waiting=0,new_cables=0,skip=[],slots={},pending=0,mixed=[],main=[],turn=[],turns=[],no_after=True)
+    if after is None:return dict(on=True,placed=0,manual=0,skipped=0,problems=[],waiting=0,new_cables=0,skip=[],slots={},pending=0,mixed=[],main=[],turn=[],turns=[],units=[],no_after=True)
     try:_,report=auto_new_plan(before,after)
     except Exception as error:return dict(on=True,placed=0,manual=0,skipped=0,problems=[],waiting=0,new_cables=0,skip=[],slots={},pending=0,mixed=[],error=str(error)[:200])
-    report['problems']=report['problems'][:500];report['mixed']=report.get('mixed',[])[:500];report['turns']=report.get('turns',[])[:500]
+    report['problems']=report['problems'][:500];report['mixed']=report.get('mixed',[])[:500];report['turns']=report.get('turns',[])[:500];report['units']=report.get('units',[])[:500]
     return report
 
 

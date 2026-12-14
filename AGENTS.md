@@ -1,5 +1,11 @@
 # Telecom Core updater project
 
+- V271 / 261215.01v (user: 12개 단위로 1-12는 1-12 우선, 아니면 13-24, 유니트 통째로 = 접속 쉬움).
+  new_cable_auto: runs grouped by _auto_unit_key (end nodes, source cable = outer 기설 or cut at a
+  terminal end, unit index); auto_new_unit_pick = unit with most positions free on every path cable
+  (own unit wins tie). Unit kept -> no pref (V270 straight/turn rules). Unit moved -> pref number
+  u*12+pos on every 신설 cable (unary 1000 in auto_new_numbers). Record/report 'unit'/'units'
+  {key,name,a,b,count}; 자동 배치 tab 「12코어 유니트 단위」. check_main_turn_allocation.UnitTests.
 - V270 / 261214.12v (user: 후작업 코어 자동배분 = 최대한 직결 + 트는 함체 최소; 기설 함체 같은 선번;
   메인 케이블 지정 먼저, 없으면 용량 큰 순(큰 용량=메인); 양쪽 번호 다르면 사용자가 정한 틀기 함체에서만 틀기).
   new_cable_auto state gets main[] (cable ids), turn[] (node ids), redo. auto_new_setting(store,what,target):
