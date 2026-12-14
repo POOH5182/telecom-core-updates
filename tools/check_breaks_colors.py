@@ -43,7 +43,8 @@ class BreakTests(unittest.TestCase):
         got=sorted((i['name'],i['id']) for i in self.app.work_view_live_scene()['issues']['before'] if i['kind']=='끊김')
         # V265 (user chose 「입력하면 자동으로 잇기」): 900008 on two cables at 예시다
         # is joined by itself when the 표 is put in, so only the 표 gaps stay 끊김
-        self.assertEqual(got,[('예시나','900018'),('예시마','900005')])
+        # V268 (user): 예시마 is a 말단 (one cable): 900005 just ends there, no 끊김
+        self.assertEqual(got,[('예시나','900018')])
         texts=' '.join(i['text'] for i in W.work_view_breaks(self.app.store))
         self.assertIn('표에 없어요',texts)
         s=self.app.store;nid=[n['id'] for n in s.nodes() if n['name']=='예시다'][0]
@@ -51,7 +52,7 @@ class BreakTests(unittest.TestCase):
         row=s.splice_for(nid,c2,8);self.assertTrue(row and {row['cable1_id'],row['cable2_id']}=={c2,c3},'900008 joined at 예시다')
         # a hand disconnect brings the 끊김 back and is not rejoined
         self.app.work_view_edit(dict(op='splice_del',view='before',node=nid,cable=c2,n=8))
-        got=sorted(i['id'] for i in W.work_view_breaks(s));self.assertEqual(got,['900005','900008','900008','900018'])
+        got=sorted(i['id'] for i in W.work_view_breaks(s));self.assertEqual(got,['900008','900008','900018'])
 
     def test_page_marks(self):
         html=W.WORK_VIEW_TEMPLATE

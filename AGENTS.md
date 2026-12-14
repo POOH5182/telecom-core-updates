@@ -1,5 +1,11 @@
 # Telecom Core updater project
 
+- V268 / 261214.10v (user: 바·사 함체가 끝부분인데 끊김 표시되면 안 됨, 말단은 더 연결 안 해도 됨).
+  work_view_breaks: real_cables per node (cables whose both ends exist and are not 끝 미정
+  placeholders); the 표 rule (b) skips a 함체 with <2 real cables. Same-ID rule (a) needs 2+
+  cables anyway. 분기 예시 끊김 now 3 (차 18, 라 12, 자 8; 아 6 = 말단); texts in test_drawing /
+  drawing_picker / work_views say 3. check_breaks_colors, check_branch_test,
+  check_cut_takeover.test_end_hamche_is_not_break.
 - V267 / 261214.09v (user: 몇번코어 배지를 케이블ID 밑 중간으로). traceNums pill centred at label x,
   below the label (below cableBadge when present), arrow points up. check_trace_core_numbers.py.
 - V266 / 261214.08v (user: 케이블 3개가 이어진 곳에 같은 코어를 다 입력했는데 안 이어지고 충돌;

@@ -189,6 +189,15 @@ class BeforeSameIdTests(unittest.TestCase):
         self.assertEqual(r.returncode,0,(r.stdout+r.stderr)[-1500:]);self.assertIn('ALLOK',r.stdout,r.stdout[-1500:])
         print('PASS browser: same-ID join button (2 cables) + pick buttons (3 cables)')
 
+    def test_end_hamche_is_not_break(self):
+        # V268 (user: 바·사는 끝 함체라 끊김이면 안 됨): 바 표 lists another core only
+        app=self.app
+        self.assertTrue(app.work_view_edit(dict(op='node_build',view='before',name='바',table=[['코어ID','코어명','200000000005/36C'],['900009','','9']]))['ok'])
+        self.type_all(True)
+        names={n['id']:n['name'] for n in self.b.nodes()}
+        self.assertNotIn('바',[names[x['node']] for x in wf.work_view_breaks(self.b)],'말단 바: core ends there')
+        self.assertNotIn('사',[names[x['node']] for x in wf.work_view_breaks(self.b)])
+
     def test_page_has_buttons(self):
         page=(Path(__file__).resolve().parents[1]/'planning'/'work_views.py').read_text(encoding='utf-8')
         for word in ('id="sameJoin"','data-sp=','function samePick','same_id_join','same_id_pick'):self.assertIn(word,page)

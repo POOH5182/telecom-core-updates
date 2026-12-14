@@ -56,7 +56,7 @@ li .meta{color:var(--ink-3);font-size:11.5px;white-space:nowrap}
 <main>
 <div class="note" id="note"></div>
 <section class="card">
-<h2>내 도면 <small id="count"></small><span class="r"><button class="btn" id="refresh">새로고침</button><button class="btn" id="test" title="여러 경우가 담긴 연습용 새 도면을 만들어 엽니다">🧪 테스트 도면</button><button class="btn" id="testBranch" title="함체 10개 · 3분기·4분기 · 중간 통과 · 고리 · 끊긴 코어 4개 예시 도면을 새로 만들어 엽니다">🧪 분기 예시 (10함체)</button></span></h2>
+<h2>내 도면 <small id="count"></small><span class="r"><button class="btn" id="refresh">새로고침</button><button class="btn" id="test" title="여러 경우가 담긴 연습용 새 도면을 만들어 엽니다">🧪 테스트 도면</button><button class="btn" id="testBranch" title="함체 10개 · 3분기·4분기 · 중간 통과 · 고리 · 끊긴 코어 3개 예시 도면을 새로 만들어 엽니다">🧪 분기 예시 (10함체)</button></span></h2>
 <div class="search"><input id="q" placeholder="도면 이름 찾기"></div>
 <ul id="list"><li class="empty">목록 불러오는 중…</li></ul>
 <div class="new"><input id="newName" maxlength="120" placeholder="새 도면 이름"><button class="btn" id="newBtn">새 도면 만들기</button></div>
@@ -116,7 +116,7 @@ $('newBtn').onclick=async()=>{const name=$('newName').value.trim();if(!name){say
 $('newName').onkeydown=e=>{if(e.key==='Enter')$('newBtn').click()};
 $('test').onclick=async()=>{if(busy)return;if(!confirm('연습용 테스트 도면을 새로 만들어 열까요?\n지금 도면은 저장되고 목록에 그대로 남아요.'))return;busy=true;say('테스트 도면을 만드는 중…');
   try{const r=await api('test_drawing',{});if(!r.ok){say(r.error||'만들지 못했어요',true);busy=false;return}waiting={name:r.name};poll()}catch(e){say('프로그램과 연결이 끊겼어요',true);busy=false}};
-$('testBranch').onclick=async()=>{if(busy)return;if(!confirm('함체 10개 분기 예시 도면(3분기·4분기·중간 통과·고리·끊긴 코어 4개)을 새로 만들어 열까요?\n지금 도면은 저장되고 목록에 그대로 남아요.'))return;busy=true;say('분기 예시 도면을 만드는 중…');
+$('testBranch').onclick=async()=>{if(busy)return;if(!confirm('함체 10개 분기 예시 도면(3분기·4분기·중간 통과·고리·끊긴 코어 3개)을 새로 만들어 열까요?\n지금 도면은 저장되고 목록에 그대로 남아요.'))return;busy=true;say('분기 예시 도면을 만드는 중…');
   try{const r=await api('test_drawing',{kind:'branch'});if(!r.ok){say(r.error||'만들지 못했어요',true);busy=false;return}
     try{localStorage.setItem('workview.testguide',JSON.stringify({name:r.name,kind:r.kind,cases:r.cases,steps:r.steps}))}catch(e){}
     waiting={name:r.name};poll()}catch(e){say('프로그램과 연결이 끊겼어요',true);busy=false}};

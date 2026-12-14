@@ -6,7 +6,7 @@
   through that 함체; cores not joined to another cable in the 표 pass n <-> n.
 - Works in any table order: a cable already running A-B is split at the
   middle 함체 (same cable ID on both pieces, B's 연결 kept, cut cores not copied).
-- 끊긴 코어 4개: 18 (차), 12 (라), 6 (아), 8 (자). 되돌리기 restores."""
+- 끊긴 코어 3개: 18 (차), 12 (라), 8 (자); 6 ends at 말단 아 (V268). 되돌리기 restores."""
 import sys
 import tempfile
 import unittest
@@ -53,7 +53,8 @@ class BranchTests(unittest.TestCase):
             self.assertIn(('100000000001',('가','나')),e);self.assertIn(('100000000001',('나','차')),e)
             branch=[x for x in e if '나' in x[1]];self.assertEqual(len(branch),5,'나 = 144C in/out + 3분기')
             self.assertEqual(len([x for x in e if '다' in x[1]]),5,'다 = 72C + 4분기')
-            self.assertEqual(breaks(s),sorted([('차','900018'),('라','900012'),('아','900006'),('자','900008')]))
+            # V268 (user): 아 is a 말단 (one cable), so 900006 ending there is no 끊김
+            self.assertEqual(breaks(s),sorted([('차','900018'),('라','900012'),('자','900008')]))
             # 중간 통과 at 나: 16,17,18,19,20 joined n<->n and carry the ID to 차
             na=next(n['id'] for n in s.nodes() if n['name']=='나')
             a,b=[c for c in s.cables() if c['cable_id']=='100000000001']
@@ -63,7 +64,7 @@ class BranchTests(unittest.TestCase):
             self.assertEqual(wf.work_view_build_status(s)['issues'],[])
         finally:s.close()
         tsv=wf.branch_test_tsv();self.assertEqual(len(tsv),10);self.assertIn('100000000001/144C\t100000000002/72C',tsv['나'])
-        print('PASS branch example: 10 nodes, 11 cables, 3/4-way branch, midspan pass, ring, 4 breaks')
+        print('PASS branch example: 10 nodes, 11 cables, 3/4-way branch, midspan pass, ring, 3 breaks (말단 아 not)')
 
     def test_midspan_any_order_and_undo(self):
         s=self.fresh()
@@ -74,7 +75,7 @@ class BranchTests(unittest.TestCase):
             self.assertEqual([(c['action'],c['pass_']) for c in p['columns'] if c['pass_']],[('나눔','in'),('나눔','out')])
             run,states,text=self.put(s,'나');self.assertIn('그냥 지나감 5코어',text)
             e=ends(s);self.assertIn(('100000000001',('가','나')),e);self.assertIn(('100000000001',('나','차')),e)
-            self.assertEqual(breaks(s),[('차','900018')])
+            self.assertEqual(breaks(s),[],'V268: 차 has one cable so far = 말단, no 끊김 yet')
             far=[c for c in s.cables() if c['cable_id']=='100000000001' and '차' in [n['name'] for n in s.nodes() if n['id'] in (c['n1id'],c['n2id'])]][0]
             self.assertEqual(s.core(far['id'],1)['core_id'],'','cut core is not copied on')
             self.assertEqual(s.core(far['id'],16)['core_id'],'900016')

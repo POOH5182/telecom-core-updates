@@ -1398,6 +1398,11 @@ def work_view_breaks(store):
             ends.setdefault(nid,[]).append((str(r[0]),int(r[1]),core))
     def title(cid):
         c=cables[cid];return str(c['cable_id'] or '').strip() or str(c['spec'] or '')
+    real_cables={}
+    for cid,c in cables.items():
+        pair=[str(c['n1id']),str(c['n2id'])]
+        if any(not nodes.get(e) or work_view_open_end(nodes[e]) for e in pair):continue
+        for e in pair:real_cables.setdefault(e,set()).add(cid)
     out=[]
     for nid,items in ends.items():
         name=str(nodes[nid]['name'] or '');by={}
@@ -1419,6 +1424,10 @@ def work_view_breaks(store):
                 shown.add((cid,n));out.append(dict(kind='끊김',cable=cid,n=[n],id=core,node=nid,name=name,text=text,same=slots,many=many,linked=[[a,b] for a,b,_ in every if (nid,a,b) in joined]))
         table=listed.get(nid)
         if table is None:continue
+        # V268 (user: 바·사는 끝 함체라 끊김이면 안 됨): a 함체 with only one real
+        # cable is a 말단; a core that arrives there simply ends, so the 표 rule
+        # does not mark it 끊김
+        if len(real_cables.get(nid,()))<2:continue
         # V247: a 중간 통과 split gives one end a new cable row with the same
         # cable ID, so a 표 선번 also counts by (cable ID, 번호)
         named={(work_view_key(cables[c]['cable_id']),k) for c,k in table if c in cables and str(cables[c]['cable_id'] or '').strip()}
@@ -1910,7 +1919,7 @@ footer .r{margin-left:auto}
 <div class="app" id="app">
   <div class="mode-strip" id="strip"></div>
   <header class="top">
-    <nav class="apptabs" id="appTabs" style="display:none"><button class="apptab on" id="tabWork" title="지금 보고 있는 HTML 작업도면">▦ 작업도면 <small>HTML</small></button><button class="apptab" id="tabPick" title="내 도면 목록에서 다른 도면을 고릅니다">📂 도면 목록</button><button class="apptab" id="tabApp" title="기존 프로그램 화면(전체 기능)을 앞으로 가져옵니다">▭ 기존 프로그램</button><button class="apptab test" id="tabTest" title="여러 경우가 담긴 연습용 도면을 새로 만들어 엽니다 (지금 도면은 그대로)">🧪 테스트 도면</button><button class="apptab test" id="tabTestBranch" title="함체 10개 · 3분기·4분기 · 중간 통과 · 고리 · 끊긴 코어 4개가 있는 예시 도면을 「표로 만들기」 규칙으로 새로 만들어 엽니다 (지금 도면은 그대로)">🧪 분기 예시 (10함체)</button><span class="hint">전체 기능이 필요하면 「기존 프로그램」 탭 · 기존 창은 닫아도 숨겨지기만 해요</span><button class="apptab test" id="tabUpd" title="누르면 업데이트 확인 창이 열려요 · 지금 버전·새 버전·바뀐 내용을 보고 바로 업데이트">⟳ 업데이트 확인</button><button class="apptab test" id="tabIcon" title="바탕화면에 「통신코어도면」 아이콘을 (다시) 만듭니다 · 누르면 검은 창 없이 업데이트 확인 후 이 화면이 바로 열려요">🖥 바탕화면 아이콘</button><button class="apptab quit" id="tabQuit" title="저장하고 프로그램을 끝냅니다 (기존 프로그램 포함)">⏻ 프로그램 종료</button></nav>
+    <nav class="apptabs" id="appTabs" style="display:none"><button class="apptab on" id="tabWork" title="지금 보고 있는 HTML 작업도면">▦ 작업도면 <small>HTML</small></button><button class="apptab" id="tabPick" title="내 도면 목록에서 다른 도면을 고릅니다">📂 도면 목록</button><button class="apptab" id="tabApp" title="기존 프로그램 화면(전체 기능)을 앞으로 가져옵니다">▭ 기존 프로그램</button><button class="apptab test" id="tabTest" title="여러 경우가 담긴 연습용 도면을 새로 만들어 엽니다 (지금 도면은 그대로)">🧪 테스트 도면</button><button class="apptab test" id="tabTestBranch" title="함체 10개 · 3분기·4분기 · 중간 통과 · 고리 · 끊긴 코어 3개가 있는 예시 도면을 「표로 만들기」 규칙으로 새로 만들어 엽니다 (지금 도면은 그대로)">🧪 분기 예시 (10함체)</button><span class="hint">전체 기능이 필요하면 「기존 프로그램」 탭 · 기존 창은 닫아도 숨겨지기만 해요</span><button class="apptab test" id="tabUpd" title="누르면 업데이트 확인 창이 열려요 · 지금 버전·새 버전·바뀐 내용을 보고 바로 업데이트">⟳ 업데이트 확인</button><button class="apptab test" id="tabIcon" title="바탕화면에 「통신코어도면」 아이콘을 (다시) 만듭니다 · 누르면 검은 창 없이 업데이트 확인 후 이 화면이 바로 열려요">🖥 바탕화면 아이콘</button><button class="apptab quit" id="tabQuit" title="저장하고 프로그램을 끝냅니다 (기존 프로그램 포함)">⏻ 프로그램 종료</button></nav>
     <div class="brand">
       <svg width="30" height="30" viewBox="0 0 30 30" fill="none" stroke="#9cc0ff" stroke-width="1.8"><circle cx="7" cy="7" r="4"/><circle cx="23" cy="7" r="4"/><circle cx="7" cy="23" r="4"/><circle cx="23" cy="23" r="4"/><path d="M11 7h8M7 11v8M23 11v8M11 23h8"/></svg>
       <div><b>작업도면 · 전·중·후</b><small id="ver"></small></div>
@@ -3504,7 +3513,7 @@ function showTestGuide(){let g=null;try{g=JSON.parse(localStorage.getItem('workv
 async function makeTestDrawing(kind){
   if(busy||movesPending){toast('저장 중이에요. 잠시 후 다시 누르세요.');return}
   const branch=kind==='branch';
-  if(!window.confirm((branch?'함체 10개 분기 예시 도면(3분기·4분기·중간 통과·고리·끊긴 코어 4개)을 새로 만들어 열까요?':'연습용 테스트 도면을 새로 만들어 열까요?')+'\n지금 도면은 저장되고 그대로 남아요 (도면 목록에서 다시 열 수 있어요).'))return;
+  if(!window.confirm((branch?'함체 10개 분기 예시 도면(3분기·4분기·중간 통과·고리·끊긴 코어 3개)을 새로 만들어 열까요?':'연습용 테스트 도면을 새로 만들어 열까요?')+'\n지금 도면은 저장되고 그대로 남아요 (도면 목록에서 다시 열 수 있어요).'))return;
   let r;try{r=await api('test_drawing',branch?{kind:'branch'}:{})}catch(e){toast('프로그램과 연결이 끊겼어요');return}
   if(!r.ok){toast(r.error||'만들지 못했어요');return}
   const g={name:r.name,kind:r.kind,cases:r.cases,steps:r.steps};try{localStorage.setItem('workview.testguide',JSON.stringify(g))}catch(e){}
