@@ -1,5 +1,13 @@
 # Telecom Core updater project
 
+- V259 / 261214.01v (user: 작업중에서 절단케이블을 옮기면 신설이 아니라 절단케이블로 표시, 원래
+  절단과 구분하려고 별표 노란색). work_view_data flags cables whose id is a copy in
+  state work_view_cable_copies (after-only) as moved -> scene c.moved. During view: style =
+  cut (red solid), rr='절단' for marks/label, stars #facc15, badge 「옮긴 절단 N코어」, side
+  pill 「옮긴 절단」, legend item. Data stays 신설 in 후도면 (after paths/auto unaffected).
+  The copy keeps the cut cable's cable_id. Only once: work_view_cable_copy_to refuses when
+  the state entry's copy cable still exists; scene c.copied blocks the drag in the page.
+  check_cable_copy_drag.py.
 - V258 / 261213.13v (user: 작업중 절단케이블 한쪽을 컨트롤 클릭해서 땡겨 다른 함체에 붙이면
   연결; 케이블 눌러 끌면 화면 이동 안 되게). svg mousedown on g.cable never pans; Ctrl+drag
   (작업중, 절단·철거) -> startCopyDrag (nearest end, ghost line, ring on node within 46) ->

@@ -60,17 +60,41 @@ class CopyDragTests(unittest.TestCase):
                 sp=a.splice_for(self.nn,n1,n);self.assertTrue(sp,f'joined at NA-NEW #{n}')
                 self.assertIn(n2,(sp['cable1_id'],sp['cable2_id']))
         finally:a.close()
+        scene=self.app.work_view_live_scene();cs={c['id']:c for c in scene['cables']}
+        self.assertTrue(cs[n1]['moved'] and cs[n2]['moved'],'copies flagged as moved cut cables');self.assertFalse(cs[self.k1]['moved'])
+        self.assertTrue(cs[self.k1]['copied'])
+        with self.assertRaises(ValueError):self.e(op='cable_copy_to',view='during',cable=self.k1,end=self.na,to=self.ma)
+        a=self.a()
+        try:self.assertEqual(sum(1 for c in a.cables() if str(c['status'])=='신설'),2,'second drag of the same cut cable makes no copy')
+        finally:a.close()
+        a=self.a()
+        try:self.assertEqual(a.cable(n1)['cable_id'],'K1','keeps the cut cable ID')
+        finally:a.close()
         self.app.work_view_history({'view':'during'})
         a=self.a()
         try:self.assertIsNone(a.cable(n2),'Ctrl+Z removes the second copy');self.assertIsNotNone(a.cable(n1))
         finally:a.close()
-        print('PASS copy cut cable end to new facility, cores copied, far splices moved, rejoined, undo')
+        r=self.e(op='cable_copy_to',view='during',cable=self.k2,end=self.na,to=self.nn);self.assertTrue(r['new_cable'],'after undo it can be moved again')
+        print('PASS copy cut cable end to new facility, cores copied, far splices moved, rejoined, only once, undo')
 
     def test_guards(self):
         with self.assertRaises(ValueError):self.e(op='cable_copy_to',view='during',cable=self.k0,end=self.ga,to=self.nn)
         with self.assertRaises(ValueError):self.e(op='cable_copy_to',view='during',cable=self.k1,end=self.na,to=self.ga)
         with self.assertRaises(ValueError):self.e(op='cable_copy_to',view='before',cable=self.k1,end=self.na,to=self.nn)
         print('PASS only cut/removed cables, other facility, during view')
+
+    def test_browser_moved_style(self):
+        node=shutil.which('node')
+        if not node or subprocess.run([node,'-e',"require('playwright')"],capture_output=True).returncode:
+            print('SKIP playwright (node) not installed');return
+        n1=self.e(op='cable_copy_to',view='during',cable=self.k1,end=self.na,to=self.nn)['new_cable']
+        with tempfile.TemporaryDirectory() as d:
+            d=Path(d);(d/'page.html').write_text(self.app.work_view_text(live='T'),encoding='utf-8')
+            js=d/'run.js';js.write_text(STYLE_JS.replace('__K__',json.dumps(n1)),encoding='utf-8')
+            r=subprocess.run([node,str(js),str(d)],capture_output=True,text=True,timeout=120,encoding='utf-8')
+        if 'SKIPBROWSER' in r.stdout:print('SKIP chromium not available');return
+        self.assertEqual(r.returncode,0,(r.stdout+r.stderr)[-1500:]);self.assertIn('ALLOK',r.stdout,r.stdout[-1500:])
+        print('PASS browser: moved cable drawn as cut (solid red) with yellow stars in during view')
 
     def test_browser(self):
         node=shutil.which('node')
@@ -112,6 +136,31 @@ function check(c,m){if(!c){console.log('FAIL '+m);process.exit(1)}}
   if(process.env.COPY_SHOT)await pg.screenshot({path:process.env.COPY_SHOT});
   await pg.mouse.up();await pg.keyboard.up('Control');await pg.waitForTimeout(150);
   check(sent&&sent.op==='cable_copy_to'&&sent.cable===K&&sent.end===END&&sent.to===TO&&sent.view==='during','sent: '+JSON.stringify(sent));
+  check(!errors.length,'page errors: '+errors.join(' | '));
+  console.log('ALLOK');await browser.close();
+})();
+"""
+
+STYLE_JS=r"""
+const {chromium}=require('playwright');const fs=require('fs'),path=require('path');
+const dir=process.argv[2];const html=fs.readFileSync(path.join(dir,'page.html'),'utf8');
+function check(c,m){if(!c){console.log('FAIL '+m);process.exit(1)}}
+(async()=>{
+  let browser;try{browser=await chromium.launch()}catch(e){console.log('SKIPBROWSER');return}
+  const pg=await browser.newPage({viewport:{width:1500,height:850}});const errors=[];
+  pg.on('pageerror',e=>errors.push(String(e)));
+  await pg.route('**/api/**',r=>r.fulfill({status:200,contentType:'application/json',body:JSON.stringify({ok:true})}));
+  await pg.route('http://local.test/',r=>r.fulfill({status:200,contentType:'text/html; charset=utf-8',body:html}));
+  await pg.goto('http://local.test/');
+  await pg.evaluate(()=>{setView('during');renderAll()});
+  const K=__K__;
+  const info=await pg.evaluate(k=>{const g=document.querySelector(`g.cable[data-id="${k}"]`);const stars=[...g.querySelectorAll('polygon')].map(p=>p.getAttribute('fill'));
+    const dashes=[...g.querySelectorAll('path')].map(p=>p.getAttribute('stroke-dasharray')).filter(Boolean);return {stars,dashes}},K);
+  check(info.stars.length&&info.stars.every(f=>f==='#facc15'),'yellow stars: '+JSON.stringify(info));
+  check(!info.dashes.length,'solid like a cut cable: '+JSON.stringify(info));
+  const other=await pg.evaluate(()=>[...document.querySelectorAll('g.cable polygon')].map(p=>p.getAttribute('fill')));
+  check(other.includes('#ff1744'),'ordinary cut cable keeps red stars');
+  if(process.env.COPY_SHOT)await pg.screenshot({path:process.env.COPY_SHOT});
   check(!errors.length,'page errors: '+errors.join(' | '));
   console.log('ALLOK');await browser.close();
 })();

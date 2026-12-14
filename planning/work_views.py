@@ -123,10 +123,18 @@ def work_view_data(before,after,work=None):
         role=work_view_node_role(bn['status'] if bn else None,an['status'] if an else None,has_after)
         nodes.append(dict(id=nid,role=role,row=an or bn,rows=dict(before=bn,after=an)))
     cables=[];cores={}
+    # V259: cables made by Ctrl+dragging a 절단 cable (작업중 = 절단 모양 + 노란 ★)
+    moved=set();copied=set()
+    if has_after:
+        try:
+            copies=state(after).get(CABLE_COPY_KEY) or {}
+            moved={str(v.get('copy')) for v in copies.values() if isinstance(v,dict)}
+            copied={str(k) for k,v in copies.items() if isinstance(v,dict) and str(v.get('copy')) in a_cables}
+        except Exception:moved=set();copied=set()
     for cid in list(b_cables)+[k for k in a_cables if k not in b_cables]:
         bc=b_cables.get(cid);ac=a_cables.get(cid)
         role=work_view_role(bc['status'] if bc else None,ac['status'] if ac else None,has_after)
-        row=ac or bc;cables.append(dict(id=cid,role=role,row=row,in_before=bool(bc),in_after=bool(ac),rows=dict(before=bc,after=ac)))
+        row=ac or bc;cables.append(dict(id=cid,role=role,row=row,in_before=bool(bc),in_after=bool(ac),rows=dict(before=bc,after=ac),moved=cid in moved and not bc,copied=cid in copied))
         b_rows=_work_view_rows(before,cid) if bc else {}
         a_rows=(_work_view_rows(after,cid) if ac else {}) if has_after else b_rows
         phase_store=after if (has_after and ac) else before
@@ -578,10 +586,18 @@ def work_view_cable_copy_to(store,cable_id,end_node,to_node):
     far=n2 if end_node==n1 else n1
     if not store.node(to_node):raise ValueError('놓은 함체가 작업후 도면에 없어요.')
     if to_node in (n1,n2):raise ValueError('원래 붙어 있던 함체에는 놓을 수 없어요. 다른 함체에 놓으세요.')
+    # V259 (user): a cut cable is moved only once. A second drag is refused while
+    # its moved copy still exists (Ctrl+Z or deleting the copy allows it again).
+    done=(state(store).get(CABLE_COPY_KEY) or {}).get(cable_id)
+    if isinstance(done,dict) and store.cable(str(done.get('copy') or '')):
+        where=store.node(str(done.get('node') or ''));name=str(where['name'] or '') if where else ''
+        raise ValueError(f'이 케이블은 이미 {name+"(으)로 " if name else ""}옮겼어요. 한 번만 옮길 수 있어요. 다시 옮기려면 Ctrl+Z로 되돌리거나 옮긴 케이블을 지우세요.')
     try:extra=json.loads(c['extra_json'] or '{}')
     except Exception:extra={}
     a,b=(far,to_node) if far==n1 else (to_node,far)
     new=store.add_cable(a,b,'',c['spec'],'신설',str((extra or {}).get('lotNo') or ''))
+    # V259 (user): it is the same cut cable moved, so it keeps the cut cable's ID.
+    if str(c['cable_id'] or '').strip():store.conn.execute('UPDATE cables SET cable_id=? WHERE id=?',(str(c['cable_id']).strip(),new))
     rows=list(store.conn.execute('SELECT core_index,core_id,detail,status1,status2,signal FROM cores WHERE cable_id=?',(cable_id,)))
     for r in rows:
         store.conn.execute('UPDATE cores SET core_id=?,detail=?,status1=?,status2=?,signal=? WHERE cable_id=? AND core_index=?',(r[1],r[2],r[3],r[4],r[5],new,int(r[0])))
@@ -1978,7 +1994,7 @@ function specColor(c){const n=+c.size||parseInt(c.spec,10)||0;const x=SPEC_C.fin
 function cableStyle(c){
   const st=cableStyleRole(c);
   if(colorMode!=='spec')return st;
-  return Object.assign({},st,{color:specColor(c),w:roleOf(c)==='신설'?7:st.w});
+  return Object.assign({},st,{color:specColor(c),w:roleOf(c)==='신설'&&!(view==='during'&&c.moved)?7:st.w});
 }
 const NEW_DASH='18 10';
 function cableStyleRole(c){
@@ -1989,6 +2005,8 @@ function cableStyleRole(c){
   }
   /* 2026-12-09 (V235): 작업중 철거·절단 = 작업전과 같은 모양 (점선 X) */
   if(view==='during'){
+    /* V259 (user): Ctrl+끌어 옮긴 절단 케이블 = 작업중에서도 절단 모양 (★만 노란색) */
+    if(c.moved&&r==='신설')return {color:'#d32f2f',dash:null,w:4,op:1};
     if(r==='철거')return {color:'#424242',dash:null,w:4,op:1};
     if(r==='절단')return {color:'#d32f2f',dash:null,w:4,op:1};
     /* V253 (user): 작업중에 그린 신설 케이블 = 점선 (프로그램 도면과 같은 긴 점선) */
@@ -2008,6 +2026,7 @@ function cableBadge(c){
     if(r==='철거'||r==='절단')return [(ns[q]||'')+' '+r,ROLE_C[r]];
     if(r==='신설완료')return [(ns[q]||'')+' 신설','#1565c0'];
     const k=rows.filter(x=>x.s==='코어절체'&&pnow(phaseIdx(x.ph)??q)).length;return k?['절체 '+k,'#7c3aed']:null}
+  if(view==='during'&&c.moved&&c.role==='신설'){const k=rows.filter(r=>r.a).length;return ['옮긴 절단 '+k+'코어','#ca8a04']}
   if(view==='during'&&c.role==='기설'){const k=rows.filter(r=>r.s==='코어절체').length;return k?['절체 '+k,'#7c3aed']:null}
   if(view==='before'&&(c.role==='철거'||c.role==='절단')){const k=rows.filter(r=>r.b).length;return k?[c.role+' '+k+'코어',ROLE_C[c.role]]:null}
   if(view==='after'&&c.role==='신설'){const k=rows.filter(r=>r.a).length;return ['신설 '+k+'코어','#b45309']}
@@ -2074,12 +2093,12 @@ function draw(){
     if(route&&route.colors[c.id])el('path',{d:c.d,fill:'none',stroke:route.colors[c.id],'stroke-width':14,'stroke-opacity':.5},g);
     if(on)el('path',{d:c.d,fill:'none',stroke:'#b9f6ca','stroke-width':16},g);
     if(query&&hits.has('c:'+c.id))el('path',{d:c.d,fill:'none',stroke:'#ffd54f','stroke-width':16,'stroke-opacity':.8},g);
-    const rr=roleOf(c);
+    const mv=view==='during'&&c.moved&&roleOf(c)==='신설',rr=mv?'절단':roleOf(c);
     el('path',{d:c.d,fill:'none',stroke:'#fff','stroke-width':(on?st.w+2:st.w)+4,'stroke-opacity':view==='during'&&rr==='신설'?1:.85,'stroke-linecap':'round','stroke-linejoin':'round'},g);
     const line=el('path',{d:c.d,fill:'none',stroke:on?'#00a843':st.color,'stroke-width':on?st.w+2:st.w,'stroke-dasharray':st.dash,'stroke-opacity':st.op,'stroke-linecap':st.cap||'round','stroke-linejoin':'round'},g);
     removalMarks(c,rr,line).forEach(m=>{
       if(rr==='철거'||rr==='철거대기')el('path',{d:`M ${m[0]-9} ${m[1]-9} L ${m[0]+9} ${m[1]+9} M ${m[0]-9} ${m[1]+9} L ${m[0]+9} ${m[1]-9}`,fill:'none',stroke:rr==='철거대기'?'#64748b':'#111','stroke-width':3},g);
-      else if(rr==='절단')el('polygon',{points:star(m[0],m[1],12,5.5),fill:'#ff1744',stroke:'#111','stroke-width':2},g);
+      else if(rr==='절단')el('polygon',{points:star(m[0],m[1],12,5.5),fill:mv?'#facc15':'#ff1744',stroke:'#111','stroke-width':2},g);
     });
     el('path',{d:c.d,fill:'none',stroke:'transparent','stroke-width':22},g);
     g.addEventListener('click',e=>{e.stopPropagation();select('cable',c.id)});
@@ -2187,7 +2206,8 @@ svg.addEventListener('mousedown',e=>{
 let copyDrag=null;
 function nodeAtPoint(p,skip){let best=null,bd=46;nodes.filter(nodeShown).forEach(n=>{if(skip.includes(n.id))return;const d=Math.hypot(n.x-p.x,n.y-p.y);if(d<bd){bd=d;best=n}});return best}
 function startCopyDrag(c,e){
-  if(!c||!(c.role==='절단'||c.role==='철거')){toast('작업중에서 절단·철거 케이블 끝을 Ctrl+끌면 다른 함체로 옮겨 신설로 복사해요');return}
+  if(!c||!(c.role==='절단'||c.role==='철거')){toast('작업중에서 절단·철거 케이블 끝을 Ctrl+끌면 다른 함체로 옮겨요');return}
+  if(c.copied){toast('이 케이블은 이미 옮겼어요. 한 번만 옮길 수 있어요 (다시 하려면 Ctrl+Z나 옮긴 케이블 삭제)');return}
   e.preventDefault();const p=worldPoint(e),A=N[c.a],Bn=N[c.b];if(!A||!Bn)return;
   const end=Math.hypot(p.x-A.x,p.y-A.y)<=Math.hypot(p.x-Bn.x,p.y-Bn.y)?c.a:c.b,far=end===c.a?c.b:c.a,F=N[far];
   const g=el('g',{id:'copyGhost'},world);
@@ -2338,7 +2358,7 @@ function workCoresBox(){
 function renderLegend(){
   const line=(c,dash,w)=>`<svg width="28" height="10"><line x1="1" y1="5" x2="27" y2="5" stroke="${c}" stroke-width="${w||4}" stroke-linecap="round"${dash?` stroke-dasharray="${dash}"`:''}/></svg>`;
   const items={before:[['#1565c0',null,'기설'],['#424242',null,'철거 ×'],['#d32f2f',null,'절단 ★']],
-    during:[['#1565c0',null,'기설'],['#424242',null,'철거 ×'],['#d32f2f',null,'절단 ★'],['#f59e0b',NEW_DASH,'신설 (점선)',6]],
+    during:[['#1565c0',null,'기설'],['#424242',null,'철거 ×'],['#d32f2f',null,'절단 ★'],...(cables.some(c=>c.moved&&c.role==='신설')?[['#d32f2f',null,'옮긴 절단 노란★']]:[]),['#f59e0b',NEW_DASH,'신설 (점선)',6]],
     after:[['#1565c0',null,'기설'],['#f59e0b',null,'신설',6]]}[view];
   if(stage&&!stage.final)items.push(['#64748b','6 6','철거 대기 (마지막에 철거)']);
   const tog=`<button class="mini lg-tog" id="lgColor" title="선 색을 규격별 / 상태별로 바꿔요">색: ${colorMode==='spec'?'규격별':'상태별'} ⇄</button>`;
@@ -2552,7 +2572,7 @@ function renderCable(c){
       return `<tr data-row="${r.n}" class="${cls(k)}"><td class="no">${r.n}</td><td>${fiber(r.n)}</td><td>${sigCell(b?r.sb:r.sa)}</td><td>${tag||dash}</td><td class="cid">${id?esc(id):dash}${(r.ph||[]).map(p=>`<span class="ph-tag">${esc(p)}</span>`).join('')}${slotTags(c,r)}${err?`<span class="sub badtxt">${esc(err)}</span>`:''}</td><td class="det">${det?esc(det):dash}</td><td>${b?doneCell(r.db,r.rb):doneCell(r.da,r.ra)}</td></tr>`}).join('');
   }
   $('side').innerHTML=`<div class="side-h cable-h" data-cable="${esc(c.id)}"><div class="crumb">케이블 · ${esc(ends(c))}</div>
-   <div class="title-row"><h2>${esc(cableName(c))}</h2><span class="pill" style="--c:${ROLE_C[c.role]}">${esc(c.role)}</span>${(c.phases||[]).map(p=>`<span class="pill" style="--c:#7c3aed">${esc(p)}</span>`).join('')}${((D.field||{}).cables||{})[c.id]?`<span class="pill" style="--c:#b91c1c" title="시스템(임시도면)과 비교">${esc(D.field.cables[c.id])}</span>`:''}${infoBtn('cable')}</div>
+   <div class="title-row"><h2>${esc(cableName(c))}</h2><span class="pill" style="--c:${ROLE_C[c.role]}">${esc(c.role)}</span>${c.moved&&c.role==='신설'?'<span class="pill" style="--c:#ca8a04" title="작업중에서 절단 케이블 끝을 Ctrl+끌어 옮긴 케이블이에요 (작업중에는 절단 모양 + 노란 ★)">옮긴 절단</span>':''}${(c.phases||[]).map(p=>`<span class="pill" style="--c:#7c3aed">${esc(p)}</span>`).join('')}${((D.field||{}).cables||{})[c.id]?`<span class="pill" style="--c:#b91c1c" title="시스템(임시도면)과 비교">${esc(D.field.cables[c.id])}</span>`:''}${infoBtn('cable')}</div>
    <div class="meta"><div><span>규격</span><b>${esc(c.spec)}</b></div><div><span>LOT</span><b>${esc(c.lot||'-')}</b></div><div><span>사용 코어 (${VIEWS.find(x=>x[0]===view)[1]})</span><b>${used} / ${c.size||all.length}</b></div></div></div>
    <div class="split">${Object.entries(cnt).map(([k,v])=>`<span class="chip"><i style="--c:${STATE_C[k]}"></i>${esc(STATE_T[k]||k)} <b>${v}</b></span>`).join('')}
     ${view==='during'?`<span class="chip btn${onlyChanged?' on':''}" id="onlyChg">바뀐 칸만</span>`:''}${LIVE?`<button class="mini r" id="routeBtn" title="이 케이블의 사용 코어가 어디까지 가는지 도면에 표시">${route&&route.cable===c.id?'경로 끄기':'전체 경로'}</button>`:''}<button class="mini${LIVE?'':' r'}" id="copyOne">표 복사</button></div>
