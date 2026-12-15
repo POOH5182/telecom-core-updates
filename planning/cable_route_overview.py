@@ -105,3 +105,34 @@ def cable_route_overview(store,cable_id):
     stop_list=[dict(node=str(nid),cable=str(cab),nums=sorted({n for n,_ in v})) for (nid,cab),v in sorted(stops.items(),key=lambda kv:(str(kv[0][0]),str(kv[0][1])))]
     bad_list=sorted(int(s[1]) for s in bad_seeds)
     return dict(cable_id=cable_id,seed_count=len(seeds),colors=colors,ends=ends,summary=summary,nums=nums,splices=splices,stops=stop_list,bad=bad_list)
+
+
+def splice_overview(store):
+    """V290 (user: 전체적인 코어경로 네모박스를 볼 수 있게): every splice between two cables in the
+    drawing, per enclosure, in the same shape as cable_route_overview's splices/stops, so the page
+    can show all number boxes at once (and the user can place them; positions are kept per box)."""
+    audit=field_slot_audit(store);net=audit['net']
+    comps={};bad=set()
+    for comp in audit['by_slot'].values():comps[comp['key']]=comp
+    stops=defaultdict(set)
+    for comp in comps.values():
+        for nid,slot in comp['free']:
+            row=audit['rows'].get(slot)
+            if core_connection_exempt(row) and not core_signal_off(row):continue
+            bad.add(comp['key'])
+            if slot[0] in net.cables:
+                try:stops[(nid,slot[0])].add(int(slot[1]))
+                except (TypeError,ValueError):pass
+    joins=defaultdict(dict)
+    for comp in comps.values():
+        flag=1 if comp['key'] in bad else 0
+        for slot in comp['slots']:
+            for nid,other in net.links.get(slot,()):
+                if slot[0] in net.cables and other[0] in net.cables and slot[0]!=other[0]:
+                    x,y=(slot,other) if str(slot[0])<str(other[0]) else (other,slot)
+                    try:joins[(nid,x[0],y[0])][(int(x[1]),int(y[1]))]=flag
+                    except (TypeError,ValueError):pass
+    splices=[dict(node=str(nid),frm=str(x),to=str(y),pairs=[[a,b,f] for (a,b),f in sorted(found.items())])
+             for (nid,x,y),found in sorted(joins.items(),key=lambda kv:(str(kv[0][0]),str(kv[0][1]),str(kv[0][2])))]
+    stop_list=[dict(node=str(nid),cable=str(cab),nums=sorted(v)) for (nid,cab),v in sorted(stops.items(),key=lambda kv:(str(kv[0][0]),str(kv[0][1])))]
+    return dict(splices=splices,stops=stop_list,count=len(splices))

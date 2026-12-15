@@ -56,6 +56,28 @@ class CableRouteNumberTests(unittest.TestCase):
             self.assertIn(mark,page)
         print('PASS route value lists clicked-number -> route-cable-number pairs')
 
+    def test_all_boxes_value(self):
+        res=self.app.work_view_route({'view':'before','all':True})
+        self.assertTrue(res['ok'],res);v=res['value']
+        self.assertTrue(v['all'])
+        keys={(x['node'],x['frm'],x['to']) for x in v['splices']}
+        nb=str(self.nb);k,r,t,u=str(self.k),str(self.r),str(self.t),str(self.u)
+        self.assertIn((nb,k,r) if k<r else (nb,r,k),keys)
+        self.assertIn((str(self.nc),r,u) if r<u else (str(self.nc),u,r),keys)
+        self.assertEqual(len(keys),3,keys)
+        st={(x['node'],x['cable']):x['nums'] for x in v['stops']}
+        self.assertEqual(st.get((nb,k)),[8],st);self.assertEqual(st.get((str(self.nc),r)),[9],st)
+        # prefs keep a dragged box per drawing and can reset it (settings file in a temp folder)
+        fn=code['App'].work_view_prefs;g=fn.__globals__;old=g.get('_CLOUD_ROOT_HOME');g['_CLOUD_ROOT_HOME']=str(self.folder)
+        self.addCleanup(lambda:g.__setitem__('_CLOUD_ROOT_HOME',old) if old is not None else g.pop('_CLOUD_ROOT_HOME',None))
+        self.app.work_view_prefs=lambda payload=None:fn(self.app,payload)
+        self.app.work_view_prefs({'set':{'route_box':{'drawing':'D1','key':'a|b|c','pos':[10,-20]}}})
+        got=self.app.work_view_prefs({})['value']['route_boxes']['D1']
+        self.assertEqual(got,{'a|b|c':[10.0,-20.0]})
+        self.app.work_view_prefs({'set':{'route_box_reset':'D1'}})
+        self.assertNotIn('D1',self.app.work_view_prefs({})['value'].get('route_boxes',{}))
+        print('PASS all-box value + saved box positions')
+
     def test_browser_pills(self):
         node=shutil.which('node')
         if not node:
@@ -66,6 +88,7 @@ class CableRouteNumberTests(unittest.TestCase):
         answers={}
         for v in ('before','during','after'):
             body={'view':v,'cable':self.k};answers[json.dumps(body,sort_keys=True)]=self.app.work_view_route({'view':'before','cable':self.k})
+            body={'all':True,'view':v};answers[json.dumps(body,sort_keys=True)]=self.app.work_view_route({'view':'before','all':True})
         with tempfile.TemporaryDirectory() as d:
             d=Path(d);(d/'page.html').write_text(page_text,encoding='utf-8')
             (d/'answers.json').write_text(json.dumps(answers,ensure_ascii=False),encoding='utf-8')
@@ -150,6 +173,27 @@ function check(c,m){if(!c){console.log('FAIL '+m);process.exit(1)}}
     await pg.keyboard.press('Escape');
     check(Object.keys(await pills()).length===0,v+' Escape clears pills');
   }
+  /* V290: 전체 연결 상자 shows every box; dragging one keeps it there, also when a cable is clicked */
+  await pg.evaluate(()=>{select(null,null);setView('before')});
+  await pg.click('#allBoxes');
+  await pg.waitForFunction("document.querySelectorAll('g.route-box').length>=8",null,{timeout:5000}).catch(()=>{});
+  const allN=await pg.evaluate("document.querySelectorAll('g.route-box').length");
+  check(allN===8,'all boxes: '+allN+' err '+errors.join('|'));
+  await pg.evaluate("fit()");
+  const sel=`g.route-box[data-key="${(await pg.evaluate(k=>[...document.querySelectorAll('g.route-box')].find(g=>g.dataset.cable===k&&!g.classList.contains('route-stop')&&g.textContent.includes('1~4')).dataset.key,K))}"]`;
+  const bb=await pg.$eval(sel+' rect',r=>{const b=r.getBoundingClientRect();return {x:b.x+b.width/2,y:b.y+b.height/2}});
+  await pg.mouse.move(bb.x,bb.y);await pg.mouse.down();await pg.mouse.move(bb.x+40,bb.y-60,{steps:5});await pg.mouse.up();
+  const saved=await pg.evaluate(()=>JSON.stringify(rbSaved()));
+  check(saved.includes(K)&&saved!=='{}','saved position: '+saved);
+  check(await pg.evaluate("route&&route.all"),'all mode stays after the drag');
+  const nb2=await pg.$eval(sel+' rect',r=>{const b=r.getBoundingClientRect();return {x:b.x+b.width/2,y:b.y+b.height/2}});
+  check(Math.abs(nb2.x-bb.x-40)<4&&Math.abs(nb2.y-bb.y+60)<4,'box stays where dropped: '+JSON.stringify([bb,nb2]));
+  await pg.screenshot({path:path.join(dir,'shot-all.png')});
+  await pg.evaluate(k=>{select('cable',k);autoRoute(C[k])},K);
+  await pg.waitForFunction("route&&!route.all&&document.querySelectorAll('g.route-box').length>0",null,{timeout:5000}).catch(()=>{});
+  const nb3=await pg.$eval(sel+' rect',r=>{const b=r.getBoundingClientRect();return {x:b.x+b.width/2,y:b.y+b.height/2}});
+  check(Math.abs(nb3.x-nb2.x)<2&&Math.abs(nb3.y-nb2.y)<2,'cable click uses the saved spot: '+JSON.stringify([nb2,nb3]));
+  await pg.click('#allBoxReset').catch(()=>{});await pg.evaluate("prefs.route_boxes={}");
   /* clicking another cable replaces the route */
   await pg.evaluate(v=>{select(null,null);setView('before')});
   await pg.evaluate(k=>{select('cable',k);autoRoute(C[k])},K);

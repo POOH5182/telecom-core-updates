@@ -1,5 +1,11 @@
 # Telecom Core updater project
 
+- V290 / 261215.20v (user: 작업전 케이블 클릭 때 네모박스를 드래그해서 옮기고 위치 고정 + 전체 코어경로 네모박스 보기,
+  그 기준으로 다른 케이블 클릭 때도 같은 위치). Box key = node|cable|other cable (or 끊김). Drag (mousedown on
+  g.route-box, LIVE) stores offset from the node in work_view_prefs route_boxes[M.name][key] (route_box /
+  route_box_reset setters); routeBoxes places saved boxes first, others search around them. Header 「전체 연결 상자」
+  = api route {all:true} -> splice_overview(store) (every cable-cable splice + stops, bad flag per component);
+  route.all survives non-cable select and view switch (refetch); 「상자 위치 초기화」. check_cable_route_numbers.
 - V289 / 261215.19v (user: 에러코어는 어려워서 「선번조사후 확정필요코어」로; 신호 미확정 -> ON이면 연결 대상, OFF면 신호없음).
   during_status: errcore counts as state 'chk' (err stays 0). Tile d:chk renamed, d:err tile/note removed. SIG_PICK has no
   errcore (stored errcore shown as 확정필요). Issue row actions: 신호 ON / 신호없음(OFF) instead of 에러코어로.
