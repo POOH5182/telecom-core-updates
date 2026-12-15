@@ -56,7 +56,7 @@ class DuringStatus(unittest.TestCase):
 
     def test_page_parts(self):
         page=wf.work_view_document(dict(nodes=[],cables=[],cores={},issues={},counts={},bounds=[0,0,100,100]),dict(name='t',version='x'))
-        for part in ('작업중 진행','data-kpi="d:done"','data-kpi="d:undone"','data-kpi="d:off"','data-kpi="d:r:','function duringBlink','미완료 이유'):
+        for part in ('작업중 진행',"tile('d:done'","tile('d:undone'","tile('d:off'",'data-kpi="d:r:','function duringBlink','미완료 이유'):
             self.assertIn(part,page)
         self.assertEqual([c for c,_,_ in wf.WORK_DURING_REASONS],['mix','wait','brk','dest','node'])
 

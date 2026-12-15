@@ -21,9 +21,9 @@ class ErrCore(unittest.TestCase):
                'NEW':[core(1,'','K-1',s='신설',da=True)]}
         st=wf.work_view_during_status([node('A'),node('B'),node('C')],cables,cores)
         r={x['id']:x for x in st['rows']}
-        self.assertEqual(r['K-2']['state'],'chk');self.assertEqual(r['K-2']['reasons'],[])
-        self.assertEqual(r['K-5']['state'],'chk')
-        self.assertEqual((st['total'],st['done'],st['undone'],st['chk'],st['off']),(4,1,1,2,1))
+        self.assertEqual(r['K-2']['state'],'hold');self.assertEqual(r['K-2']['reasons'],[])
+        self.assertEqual(r['K-5']['state'],'hold')
+        self.assertEqual((st['total'],st['done'],st['undone'],st['hold'],st['off']),(4,1,1,2,1))
         self.assertFalse(st['finished'])
         self.assertEqual(sum(st['by_reason'].values()),1)
 
@@ -32,6 +32,13 @@ class ErrCore(unittest.TestCase):
         cores={'CUT':[core(1,'K-1','K-1','on'),core(2,'K-2','K-2','off')],'NEW':[core(1,'','K-1',s='신설',da=True)]}
         st=wf.work_view_during_status([node('A'),node('B')],cables,cores)
         self.assertTrue(st['finished']);self.assertEqual(st['err'],0)
+
+    def test_hold_and_exception(self):
+        cables=[cable('CUT','절단'),cable('NEW','신설','A','C',False)]
+        cores={'CUT':[core(1,'H-1','H-1','errcore'),core(2,'E-2','E-2','exception'),core(3,'U-3','U-3','on'),core(4,'C-4','C-4','')]}
+        st=wf.work_view_during_status([node('A'),node('B'),node('C')],cables,cores);r={x['id']:x for x in st['rows']}
+        self.assertEqual([r[k]['state'] for k in ('H-1','E-2','U-3','C-4')],['hold','exc','undone','chk'])
+        self.assertEqual((st['total'],st['hold'],st['exc'],st['undone'],st['chk']),(3,1,1,1,1))
 
     def test_system_break_goes_to_check(self):
         """V285: 신호 모름 = 예외(신호확인필요), 시스템상 끊김 표시; OFF = 신호없음; ON = 작업후 연결로 완료/미완료."""
@@ -59,8 +66,8 @@ class ErrCore(unittest.TestCase):
 
     def test_page_parts(self):
         page=wf.work_view_document(dict(nodes=[],cables=[],cores={},issues={},counts={},bounds=[0,0,100,100]),dict(name='t',version='x'))
-        for part in ("['errcore','확정필요']","SIG_PICK=['','on','off','mismatch']",'선번조사후 확정필요코어','function issBox','function bindIssBox',
-                     "data-ia","same_id_pick',{view:'before'",'function errAllOff','목록 닫기','data-kpi="d:chk"',"['sysbrk','시스템상 끊김']"):
+        for part in ("['errcore','보류']","SIG_PICK=['','on','off','mismatch','errcore','exception']","tile('d:hold'","tile('d:exc'",'function klActs','function issBox','function bindIssBox',
+                     "data-ia","same_id_pick',{view:'before'",'function errAllOff','목록 닫기',"tile('d:chk'","['sysbrk','시스템상 끊김']"):
             self.assertIn(part,page)
 
 
@@ -76,9 +83,9 @@ class ErrCoreApp(_wc.WorkCoresTests):
         self.assertTrue(r.get('scene') is not None or r.get('ok',True))
         row=self.b.core(self.x,3);self.assertEqual(row['signal'],'errcore')
         d=self.during();rows={x['id']:x for x in d['rows']}
-        self.assertEqual(rows['NOSIG3']['state'],'chk');self.assertEqual(d['chk'],1);self.assertFalse(d['finished'])
+        self.assertEqual(rows['NOSIG3']['state'],'hold');self.assertEqual(d['hold'],1);self.assertFalse(d['finished'])
         self.app.work_view_edit({'op':'core_signal','view':'before','cable':self.x,'n':3,'signal':'off','confirm':True})
-        d=self.during();self.assertEqual(d['chk'],0)
+        d=self.during();self.assertEqual(d['hold'],0)
         self.assertEqual({x['id']:x for x in d['rows']}['NOSIG3']['state'],'off')
 
     def test_browser_issue_list(self):
@@ -109,16 +116,25 @@ function check(c,m){if(!c){console.log('FAIL '+m);process.exit(1)}}
   const X=__X__,K=__K__;
   await pg.evaluate(()=>{setView('during');renderAll()});
   let t=await pg.innerText('#dash');
-  check(t.includes('선번조사후 확정필요코어')&&!t.includes('에러코어'),'during dash tile: '+t);
-  await pg.click('#dash [data-kpi="d:chk"]');t=await pg.innerText('#dash .kpi-list');
-  check(t.includes('NOSIG3')&&t.includes('확정필요'),'chk list: '+t);
+  for(const w of ['완료','미완료','신호확인필요','신호없음','보류','예외'])check(t.includes(w),'during tile '+w+': '+t);
+  await pg.click('#dash [data-kpi="d:hold"]');t=await pg.innerText('#dash .kpi-list');
+  check(t.includes('NOSIG3')&&t.includes('보류'),'hold list: '+t);
+  await pg.click('#dash .kpi-list [data-kl="0"]');await pg.waitForSelector('#klAct [data-ks="on"]',{timeout:5000});
+  t=await pg.textContent('#klAct');check(t.includes('신호 ON')&&t.includes('신호없음(OFF)')&&!t.includes('보류로'),'hold actions: '+t);
+  await pg.click('#klAct [data-ks="on"]');await pg.waitForTimeout(200);
+  c=calls.find(x=>x[0]==='edit'&&x[1].op==='core_signal');check(c&&c[1].signal==='on'&&c[1].view==='before'&&c[1].cable===X&&c[1].n===3,'hold->on call: '+JSON.stringify(calls));calls.length=0;
+  await pg.evaluate(()=>{setView('before');kpiSel=null;renderAll()});t=await pg.innerText('#dash');
+  for(const w of ['완료','미완료','절단절체','코어절체','신호확인필요','신호없음','보류','예외'])check(t.includes(w),'before tile '+w+': '+t);
+  check(!t.includes('철거 칸'),'old tiles gone');
+  if(process.env.EC_SHOT)await pg.screenshot({path:process.env.EC_SHOT.replace('.png','-before.png')});
+  await pg.evaluate(()=>{setView('during');renderAll()});
   await pg.evaluate(({X,K})=>{issues.before=[{kind:'중복',cable:K,n:[1,2],id:'ON1',text:'같은 코어ID가 한 케이블 2칸에 배정'},
       {kind:'오류',cable:X,n:[1],id:'ON1',text:'테스트 오류'},
       {kind:'끊김',cable:X,n:[1],id:'ON1',node:'N1',name:'M',text:'같은 코어ID 안 이어짐',same:[[X,1,'X'],[K,1,'K1']]}];kpiSel=null;renderAll()},{X,K});
   t=await pg.innerText('#dash');check(t.includes('확인 필요 3건'),'foot count: '+t);
   await pg.click('#showIss');
   t=await pg.innerText('#issBox');
-  check(t.includes('1번만 남기기')&&t.includes('신호 ON')&&t.includes('신호없음(OFF)')&&t.includes('잇기')&&t.includes('보기'),'inline actions: '+t);
+  check(t.includes('1번만 남기기')&&t.includes('신호 ON')&&t.includes('신호없음(OFF)')&&t.includes('보류로')&&t.includes('잇기')&&t.includes('보기'),'inline actions: '+t);
   check((await pg.innerText('#showIss')).includes('목록 닫기'),'toggle label');
   check(t.includes('코어ID')&&t.includes('코어명')&&t.includes('사유'),'three fields: '+t);
   await pg.click('#issBox [data-ia="trace"]');await pg.waitForTimeout(200);

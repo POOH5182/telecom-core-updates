@@ -1,5 +1,10 @@
 # Telecom Core updater project
 
+- V291 / 261215.21v (user: 작업전 현황 = 완료·미완료·절단절체·코어절체·신호확인필요·신호없음·보류·예외). statusBody(sub,before)
+  shared by 작업전/작업중 dash (작업전 adds m:절단절체/m:코어절체; s:철거/s:절단 tiles gone). during_status states:
+  done/undone/chk/hold(signal errcore, label 보류)/exc(signal exception, label 예외)/off; total excludes off+exc.
+  klActs: pick a row in a d:* list -> buttons (chk: on/off/errcore, hold: on/off, undone: exception/off, exc: on) via
+  core_signal before on the cut-cable slot. Issue rows add 보류로. Tk labels errcore=보류. Drop issues for errcore+exception.
 - V290 / 261215.20v (user: 작업전 케이블 클릭 때 네모박스를 드래그해서 옮기고 위치 고정 + 전체 코어경로 네모박스 보기,
   그 기준으로 다른 케이블 클릭 때도 같은 위치). Box key = node|cable|other cable (or 끊김). Drag (mousedown on
   g.route-box, LIVE) stores offset from the node in work_view_prefs route_boxes[M.name][key] (route_box /
