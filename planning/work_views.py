@@ -131,6 +131,9 @@ def work_view_data(before,after,work=None):
             moved={str(v.get('copy')) for v in copies.values() if isinstance(v,dict)}
             copied={str(k) for k,v in copies.items() if isinstance(v,dict) and str(v.get('copy')) in a_cables}
         except Exception:moved=set();copied=set()
+    # V273: 양단신호 안맞음 (자동) per view
+    x_before=work_view_signal_mismatch(before)
+    x_after=work_view_signal_mismatch(after,live_only=True) if has_after else x_before
     for cid in list(b_cables)+[k for k in a_cables if k not in b_cables]:
         bc=b_cables.get(cid);ac=a_cables.get(cid)
         role=work_view_role(bc['status'] if bc else None,ac['status'] if ac else None,has_after)
@@ -147,6 +150,8 @@ def work_view_data(before,after,work=None):
             da,ra=_work_view_done(a_report,slot) if (has_after and ac) else (None,'')
             result.append(dict(n=n,b=bid,bd=str(b.get('detail') or ''),a=aid,ad=str(a.get('detail') or ''),
                                sb=str(b.get('signal') or '') if bc else '',sa=str(a.get('signal') or '') if (has_after and ac) else str(b.get('signal') or ''),
+                               xb=x_before.get(slot,'') if bc else '',xa=x_after.get(slot,'') if (ac or not has_after) else '',
+                               xd=(x_before.get(slot,'') if (role in WORK_VIEW_REMOVED or not (has_after and ac)) else x_after.get(slot,'')),
                                s=work_view_state(role,bid,aid),m=methods.get(slot,''),db=db,rb=rb,da=da,ra=ra,
                                eb=b_errors.get(slot,'') if bc else '',ea=a_errors.get(slot,'') if (has_after and ac) else '',
                                ph=_work_view_phases(phase_store,a if (has_after and ac) else b) if (aid or bid) else []))
@@ -167,6 +172,61 @@ def work_view_splices(store):
                                 "LEFT JOIN cores c ON c.cable_id=s.cable1_id AND c.core_index=s.core1_index ORDER BY s.node_id,s.cable1_id,s.core1_index").fetchall()
     except Exception:return found
     for node,c1,i1,c2,i2,cid in rows:found.setdefault(str(node),[]).append([str(c1),int(i1),str(c2),int(i2),str(cid or '')])
+    return found
+
+
+WORK_VIEW_SIGNAL_GONE=('철거','절단','remove','cut')
+
+
+def work_view_signal_mismatch(store,live_only=False):
+    """V273 양단신호 안맞음 (자동): {(cable id, 번호): 이유} for one drawing. Read-only.
+
+    One core = the numbers joined by splices (MDF/RN ports too) plus the
+    numbers with the same real 코어ID (임시 IDs only by splice). It is
+    양단신호 안맞음 when (a) one side is ON and another side is OFF, or (b) it
+    has ON somewhere but its pieces are not joined end to end (the same 코어ID
+    sits on 2+ separate pieces). 신호확인필요 (blank) is neutral.
+    live_only (작업후): 철거·절단 cables do not count."""
+    found={}
+    if store is None:return found
+    try:
+        gone=set()
+        if live_only:
+            gone={str(r[0]) for r in store.conn.execute('SELECT id,status FROM cables') if str(r[1] or '').strip() in WORK_VIEW_SIGNAL_GONE}
+        slots={}
+        for r in store.conn.execute("SELECT cable_id,core_index,core_id,signal FROM cores"):
+            if str(r[0]) in gone:continue
+            slots[(str(r[0]),int(r[1]))]=(str(r[2] or '').strip(),str(r[3] or '').strip().lower())
+        for r in store.conn.execute("SELECT node_id,port_index,core_id,signal FROM ports"):
+            slots[('PORT:'+str(r[0]),int(r[1]))]=(str(r[2] or '').strip(),str(r[3] or '').strip().lower())
+        links=[((str(r[0]),int(r[1])),(str(r[2]),int(r[3]))) for r in store.conn.execute('SELECT cable1_id,core1_index,cable2_id,core2_index FROM splices')]
+    except Exception:return found
+    parent={}
+    def root(x):
+        parent.setdefault(x,x)
+        while parent[x]!=x:parent[x]=parent[parent[x]];x=parent[x]
+        return x
+    def join(a,b):
+        ra,rb=root(a),root(b)
+        if ra!=rb:parent[ra]=rb
+    for a,b in links:
+        if a in slots and b in slots:join(a,b)
+    piece={slot:root(slot) for slot in slots}
+    by_id={}
+    for slot,(cid,_) in slots.items():
+        if cid and not cid.startswith('임시-'):by_id.setdefault(work_view_key(cid),[]).append(slot)
+    for group in by_id.values():
+        for other in group[1:]:join(group[0],other)
+    groups={}
+    for slot in slots:groups.setdefault(root(slot),[]).append(slot)
+    for members in groups.values():
+        signals={slots[m][1] for m in members}
+        pieces={piece[m] for m in members}
+        if 'on' in signals and 'off' in signals:why='한쪽은 신호 ON, 다른 쪽은 OFF예요'
+        elif 'on' in signals and len(pieces)>1:why='신호 ON인데 양쪽이 끝까지 안 이어져 있어요 (같은 코어ID가 끊긴 채로 있어요)'
+        else:continue
+        for m in members:
+            if not m[0].startswith('PORT:'):found[m]=why
     return found
 
 
@@ -1901,6 +1961,7 @@ tbody tr.editing td{background:#e8f0ff}
 .bd-gtools .mini{flex:0 0 auto;width:auto;padding:4px 12px}
 .bd-msg{font-size:12px;color:#166534;background:#f0fdf4;border:1px solid #bbf7d0;border-radius:6px;padding:5px 8px;margin:2px 0 6px}.bd-msg.bad{color:#991b1b;background:#fdecec;border-color:#fecaca}
 .sg{display:inline-block;font-size:10px;font-weight:800;border-radius:4px;padding:0 4px;margin-left:4px;color:#fff;vertical-align:1px}
+.sg.sg-auto{outline:1.5px dashed #ea580c;outline-offset:1px}
 .ed-row.sig4{grid-template-columns:52px 1fr 1fr 124px}.ed-row.sig4 small{grid-column:2/-1}
 .if-row{display:grid;grid-template-columns:64px 1fr;gap:8px;align-items:center;margin-bottom:7px}
 .if-row label{font-size:11.5px;color:var(--ink-3)}
@@ -2594,9 +2655,9 @@ function coreInfo(){
   const c=sel.kind==='cable'&&C[sel.id];const r=c&&editN?(cores[c.id]||[]).find(x=>x.n===editN):null;
   if(!r){box.innerHTML='';return}
   const b=view==='before',d=view==='during';
-  const id=b?r.b:r.a||(d?r.b:''),det=b?r.bd:r.ad||(d?r.bd:''),sig=b?r.sb:d?(r.sa||r.sb):r.sa;
+  const id=b?r.b:r.a||(d?r.b:''),det=b?r.bd:r.ad||(d?r.bd:''),sig=sigShow(r,b?'b':d?'d':'a');
   const chg=d&&r.b&&r.a&&r.b!==r.a?` <span class="lb">(전 ${esc(r.b)})</span>`:'';
-  box.innerHTML=`<span class="lb">${esc(cableName(c))} ${r.n}번</span><span class="lb">코어ID</span><b>${id?esc(id):'-'}</b>${chg}<span class="lb">코어명</span><span>${det?esc(det):'-'}</span><span class="lb">신호</span>${sigTag(sig)||'<span>-</span>'}`}
+  box.innerHTML=`<span class="lb">${esc(cableName(c))} ${r.n}번</span><span class="lb">코어ID</span><b>${id?esc(id):'-'}</b>${chg}<span class="lb">코어명</span><span>${det?esc(det):'-'}</span><span class="lb">신호</span>${sig||'<span>-</span>'}`}
 /* V255 현장선번 덮어쓰기 모드: 작업전에서 켜면 연결·범위 직결이 옛 연결을 끊고 새로 이어요. */
 var overwriteOn=false;try{overwriteOn=localStorage.getItem('workview.overwrite')==='1'}catch(e){}
 function toggleOverwrite(){overwriteOn=!overwriteOn;try{localStorage.setItem('workview.overwrite',overwriteOn?'1':'0')}catch(e){}
@@ -2780,8 +2841,12 @@ function slotTags(c,r){const f=D.field||{},t=(f.slots||{})[c.id+'#'+r.n],out=[];
   return out.length?`<span class="sub">${out.join(' ')}</span>`:''}
 function stateTag(s){return s?`<span class="st${s==='유지'?' ghost':''}" style="--c:${STATE_C[s]||'#64748b'}">${esc(STATE_T[s]||s)}</span>`:''}
 /* V221 신호 (ON·OFF·예외·오류), same colours as the program's core table */
-const SIGNALS=[['','확인필요'],['on','ON'],['off','OFF'],['exception','예외'],['error','오류']],SIG_LONG={'':'신호 확인필요',on:'신호 ON (있음)',off:'신호 OFF (없음)',exception:'신호 예외',error:'신호 오류'},SIG_C={on:'#d00000',off:'#111111',exception:'#64748b',error:'#6a1b9a'};
-function sigTag(v){return v&&SIG_C[v]?`<span class="sg" style="background:${SIG_C[v]}">${esc((SIGNALS.find(x=>x[0]===v)||[,v])[1])}</span>`:''}
+/* V273 신호 상태 4가지 (사용자): 신호확인필요(기본) · ON · OFF · 양단신호 안맞음. 예외·오류는 예전 자료에만 보여요. */
+const SIGNALS=[['','신호확인필요'],['on','ON'],['off','OFF'],['mismatch','양단 안맞음'],['exception','예외'],['error','오류']],SIG_PICK=['','on','off','mismatch'],SIG_LONG={'':'신호확인필요 (기본)',on:'신호 ON (있음)',off:'신호 OFF (없음)',mismatch:'양단신호 안맞음',exception:'신호 예외 (예전 값)',error:'신호 오류 (예전 값)'},SIG_C={on:'#d00000',off:'#111111',mismatch:'#ea580c',exception:'#64748b',error:'#6a1b9a'};
+function sigTag(v,why){return v&&SIG_C[v]?`<span class="sg${why?' sg-auto':''}" style="background:${SIG_C[v]}" title="${esc(why?'양단신호 안맞음 (자동): '+why:SIG_LONG[v]||v)}">${esc((SIGNALS.find(x=>x[0]===v)||[,v])[1])}</span>`:''}
+/* side b=작업전 a=작업후 d=작업중. 자동 판정(xb/xa/xd)이 있으면 양단 안맞음으로 보여요. */
+function sigOf(r,side){const x=side==='b'?r.xb:side==='a'?r.xa:r.xd;if(x)return ['mismatch',x];return [side==='b'?r.sb:side==='a'?r.sa:(r.sa||r.sb),'']}
+function sigShow(r,side){const s=sigOf(r,side);return sigTag(s[0],s[1])}
 function idCell(id,det,err,sig){return (id?esc(id):'<span style="color:#cbd5e1">-</span>')+sigTag(sig)+(det?`<span class="sub">${esc(det)}</span>`:'')+(err?`<span class="sub badtxt">${esc(err)}</span>`:'')}
 function rowsFor(c){
   let rows=cores[c.id]||[];
@@ -2790,8 +2855,8 @@ function rowsFor(c){
 }
 function selCoreBar(c){
   if(!LIVE||editN==null)return'';const r=(cores[c.id]||[]).find(x=>x.n===editN);if(!r)return'';
-  const f=FIBER[(Math.max(1,r.n)-1)%12],b=view==='before',id=view==='during'?(r.a||r.b):(b?r.b:r.a),det=view==='during'?(r.ad||r.bd):(b?r.bd:r.ad),sg=view==='during'?(r.sa||r.sb):(b?r.sb:r.sa);
-  return `<div class="selcore" id="selCore"><span class="sc-l">선택한 코어</span><span class="sc-t"><b>${r.n}번</b> · <span class="fc"><i style="--c:${f[1]}"></i>${f[0]}</span> · <b>${id?esc(id):'빈칸'}</b>${det?' · '+esc(det):''} ${sigTag(sg)}</span><button class="mini" id="selCoreGo" title="목록에서 이 줄로 가기">줄로 가기</button><button class="mini" id="selCoreOff" title="선택 해제">✕</button></div>`;
+  const f=FIBER[(Math.max(1,r.n)-1)%12],b=view==='before',id=view==='during'?(r.a||r.b):(b?r.b:r.a),det=view==='during'?(r.ad||r.bd):(b?r.bd:r.ad),sg=sigShow(r,view==='during'?'d':b?'b':'a');
+  return `<div class="selcore" id="selCore"><span class="sc-l">선택한 코어</span><span class="sc-t"><b>${r.n}번</b> · <span class="fc"><i style="--c:${f[1]}"></i>${f[0]}</span> · <b>${id?esc(id):'빈칸'}</b>${det?' · '+esc(det):''} ${sg}</span><button class="mini" id="selCoreGo" title="목록에서 이 줄로 가기">줄로 가기</button><button class="mini" id="selCoreOff" title="선택 해제">✕</button></div>`;
 }
 function renderCable(c){
   const side0=$('side'),tw0=side0.querySelector('.table-wrap'),mk=side0.querySelector(':scope>.cable-h'),keep=mk&&mk.dataset.cable===c.id&&tw0?{t:tw0.scrollTop,s:side0.scrollTop}:null;
@@ -2801,19 +2866,19 @@ function renderCable(c){
   let head,body;
   /* V251 칸 순서 (사용자 지시): # · 색 · 신호 · 상태 · 코어ID · 코어내역 · 연결 */
   const dash='<span style="color:#cbd5e1">-</span>',cls=k=>editN===+k.split('#').pop()?'editing':focusRows.has(k)||hitCores.has(k)?'hit':bad.has(k)?'bad':'';
-  const sigCell=v=>sigTag(v)||dash;
+  const sigCell=(r,side)=>sigShow(r,side)||dash;
   head='<th>#</th><th>색</th><th>신호</th><th>상태</th><th>코어ID</th><th>코어내역</th><th>연결'+(view==='during'?'(후)':'')+'</th>';
   if(view==='during'){
     body=rows.map(r=>{const k=c.id+'#'+r.n,same=r.s==='유지';
       const pair=same?esc(r.a):(r.b||r.a)?`${r.b?esc(r.b):'<span style="color:#cbd5e1">빈칸</span>'}<span class="arrow">→</span>${r.a?esc(r.a):(c.role==='철거'||c.role==='절단')?'<s>철거</s>':'<span style="color:#cbd5e1">빈칸</span>'}`:dash;
       const err=[r.eb&&('작업전: '+r.eb),r.ea&&('작업후: '+r.ea)].filter(Boolean).join(' / ');
       const det=(r.bd&&r.ad&&r.bd!==r.ad&&!same)?`${esc(r.bd)}<span class="arrow">→</span>${esc(r.ad)}`:(r.ad||r.bd)?esc(r.ad||r.bd):dash;
-      return `<tr data-row="${r.n}" class="${cls(k)}"><td class="no">${r.n}</td><td>${fiber(r.n)}</td><td>${sigCell(r.sa||r.sb)}</td><td>${stateTag(r.s)}${r.m?`<span class="sub" style="color:${METHOD_C[r.m]}">${esc(r.m)}</span>`:''}</td><td class="cid">${pair}${(r.ph||[]).map(p=>`<span class="ph-tag">${esc(p)}</span>`).join('')}${slotTags(c,r)}${err?`<span class="sub badtxt">${esc(err)}</span>`:''}</td><td class="det">${det}</td><td>${doneCell(r.da,r.ra)}</td></tr>`}).join('');
+      return `<tr data-row="${r.n}" class="${cls(k)}"><td class="no">${r.n}</td><td>${fiber(r.n)}</td><td>${sigCell(r,'d')}</td><td>${stateTag(r.s)}${r.m?`<span class="sub" style="color:${METHOD_C[r.m]}">${esc(r.m)}</span>`:''}</td><td class="cid">${pair}${(r.ph||[]).map(p=>`<span class="ph-tag">${esc(p)}</span>`).join('')}${slotTags(c,r)}${err?`<span class="sub badtxt">${esc(err)}</span>`:''}</td><td class="det">${det}</td><td>${doneCell(r.da,r.ra)}</td></tr>`}).join('');
   }else{
     const b=view==='before';
     body=rows.map(r=>{const k=c.id+'#'+r.n,id=b?r.b:r.a,det=b?r.bd:r.ad,err=b?r.eb:r.ea;
       const tag=b?(r.m?`<span class="st" style="--c:${METHOD_C[r.m]}">${esc(r.m)}</span>`:(r.s==='코어절체'?`<span class="st ghost" style="--c:#7c3aed">후: ${esc(r.a||'빈칸')}</span>`:'')):(stateTag(r.s)+(r.s==='코어절체'?`<span class="sub">전: ${esc(r.b)}</span>`:''));
-      return `<tr data-row="${r.n}" class="${cls(k)}"><td class="no">${r.n}</td><td>${fiber(r.n)}</td><td>${sigCell(b?r.sb:r.sa)}</td><td>${tag||dash}</td><td class="cid">${id?esc(id):dash}${(r.ph||[]).map(p=>`<span class="ph-tag">${esc(p)}</span>`).join('')}${slotTags(c,r)}${err?`<span class="sub badtxt">${esc(err)}</span>`:''}</td><td class="det">${det?esc(det):dash}</td><td>${b?doneCell(r.db,r.rb):doneCell(r.da,r.ra)}</td></tr>`}).join('');
+      return `<tr data-row="${r.n}" class="${cls(k)}"><td class="no">${r.n}</td><td>${fiber(r.n)}</td><td>${sigCell(r,b?'b':'a')}</td><td>${tag||dash}</td><td class="cid">${id?esc(id):dash}${(r.ph||[]).map(p=>`<span class="ph-tag">${esc(p)}</span>`).join('')}${slotTags(c,r)}${err?`<span class="sub badtxt">${esc(err)}</span>`:''}</td><td class="det">${det?esc(det):dash}</td><td>${b?doneCell(r.db,r.rb):doneCell(r.da,r.ra)}</td></tr>`}).join('');
   }
   $('side').innerHTML=`<div class="side-h cable-h" data-cable="${esc(c.id)}"><div class="crumb">케이블 · ${esc(ends(c))}</div>
    <div class="title-row"><h2>${esc(cableName(c))}</h2><span class="pill" style="--c:${ROLE_C[c.role]}">${esc(c.role)}</span>${movedCut(c)?'<span class="pill" style="--c:#ca8a04" title="작업중에서 절단 케이블 끝을 Ctrl+끌어 옮긴 케이블이에요 (작업중에는 절단 모양 + 노란 ★)">옮긴 절단</span>':''}${(c.phases||[]).map(p=>`<span class="pill" style="--c:#7c3aed">${esc(p)}</span>`).join('')}${autoMarksOn()&&isMain(c.id)?`<span class="pill" style="--c:${AUTO_MAIN_C}" title="자동 배치 때 이 케이블 코어를 먼저 넣고 번호를 지켜요">★ 메인</span>`:autoMarksOn()&&isAutoMain(c.id)?'<span class="pill" style="--c:#94a3b8" title="메인을 따로 안 정해서 가장 큰 용량 케이블을 메인으로 봐요">자동 메인</span>':''}${((D.field||{}).cables||{})[c.id]?`<span class="pill" style="--c:#b91c1c" title="시스템(임시도면)과 비교">${esc(D.field.cables[c.id])}</span>`:''}${infoBtn('cable')}</div>
@@ -3499,7 +3564,7 @@ function editBox(c){
   const body=sides.length?sides.map(s=>`<div class="ed-row sig4"><span class="ed-l" style="--c:${s[0]==='before'?'#1565c0':'#15803d'}">${s[1]}</span>
      <input data-side="${s[0]}" data-f="id" value="${esc(r[s[3]])}" placeholder="코어ID (비우면 배정 해제)">
      <input data-side="${s[0]}" data-f="detail" value="${esc(r[s[4]])}" placeholder="내역">
-     <select data-side="${s[0]}" data-f="signal" title="이 코어에 신호가 있는지 직접 고르세요 (ON=있음 · OFF=없음)">${SIGNALS.map(x=>`<option value="${x[0]}"${(r[sigKey(s)]||'')===x[0]?' selected':''}>${SIG_LONG[x[0]]}</option>`).join('')}</select><small>${s[2]}</small></div>`).join(''):
+     <select data-side="${s[0]}" data-f="signal" title="신호확인필요(기본) · ON=있음 · OFF=없음 · 양단신호 안맞음">${SIGNALS.filter(x=>SIG_PICK.includes(x[0])||(r[sigKey(s)]||'')===x[0]).map(x=>`<option value="${x[0]}"${(r[sigKey(s)]||'')===x[0]?' selected':''}>${SIG_LONG[x[0]]}</option>`).join('')}</select><small>${s[2]}</small>${r[s[0]==='before'?'xb':'xa']?`<small class="sig-auto" style="color:#ea580c">⚠ 양단신호 안맞음 (자동): ${esc(r[s[0]==='before'?'xb':'xa'])}</small>`:''}</div>`).join(''):
      '<div class="ed-note">이 보기에서는 이 케이블을 고칠 수 없어요. 작업전·작업중·작업후 중 이 케이블이 있는 보기로 바꾸세요.</div>';
   const pid=view==='before'?r.b:(r.a||r.b),P=D.phase||{names:[]};
   const phase=pid?`<div class="ed-row"><span class="ed-l" style="--c:#7c3aed">차수</span><select id="edPhase" style="grid-column:2/-1">${phaseOptions((P.core||{})[pid]||'','케이블 차수 따름')}</select><small>코어 ${esc(pid)} · 이 코어가 지나가는 모든 케이블에 표시${P.names.length?'':' · 차수가 없으면 「+ 차수」로 만드세요'}</small></div>`:'';

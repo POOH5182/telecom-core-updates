@@ -58,7 +58,7 @@ class SignalMix(unittest.TestCase):
     def test_warning_before_signal_makes_path_mixed(self):
         s=self.open(True,('on','unknown','unknown'));before=self.snapshot()
         text=wf.signal_mix_warning(s,[(self.c[2],1)],'off')
-        self.assertIn('신호 섞임',text);self.assertIn('ON',text);self.assertIn('/A/1번',text)
+        self.assertIn('양단신호 안맞음',text);self.assertIn('ON',text);self.assertIn('/A/1번',text)
         self.assertEqual(wf.signal_mix_warning(s,[(self.c[2],1)],'on'),'')
         self.assertEqual(wf.signal_mix_warning(s,[(self.c[2],1)],'unknown'),'')
         # Changing every ON number together is not a mix.

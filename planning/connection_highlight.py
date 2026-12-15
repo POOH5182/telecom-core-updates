@@ -286,7 +286,7 @@ def signal_mix_warning(store,slots,signal):
     if not others:return ''
     lines=[f'{ROUTE_SIGNAL_SHORT[c]}: '+', '.join(t[:3])+(f' 외 {len(t)-3}곳' if len(t)>3 else '') for c,t in others.items()]
     return ('연결된 다른 구간의 신호가 다릅니다.\n'+'\n'.join(lines)+
-            f'\n\n{ROUTE_SIGNAL_SHORT[code]}(으)로 바꾸면 이 경로가 「신호 섞임」이 됩니다. 그래도 바꿀까요?')
+            f'\n\n{ROUTE_SIGNAL_SHORT[code]}(으)로 바꾸면 이 코어가 「양단신호 안맞음」이 됩니다. 그래도 바꿀까요?')
 
 
 def core_signal_summary_label(store,rows):

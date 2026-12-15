@@ -1,5 +1,13 @@
 # Telecom Core updater project
 
+- V273 / 261215.03v (user: 코어신호상태 = 신호확인필요(기본)·ON·OFF·양단신호 안맞음; 양단 안맞음은 직접 고르거나
+  한쪽 ON 다른쪽 OFF / 양쪽 연결 안 됨이면 자동 분류). New stored signal 'mismatch' (SIGNAL_LABELS, CORE_SIGNAL_NAMES,
+  core_signal_code '양단신호 안맞음'). work_view_signal_mismatch(store,live_only) = read-only {slot: reason}: groups =
+  splice components (ports too) + same real 코어ID (임시 by splice only); ON+OFF -> mismatch; ON and the ID on 2+
+  splice pieces -> mismatch; blank neutral; live_only (후도면) skips 철거·절단 cables. work_view_data rows get
+  xb/xa/xd. JS SIG_PICK (4 options; old exception/error only shown when already stored), sigOf/sigShow (auto wins,
+  dashed .sg-auto, title = reason), edit box ⚠ line. signal_mix_warning text says 양단신호 안맞음.
+  check_signal_states.py.
 - V272 / 261215.02v (user: 옮긴 절단 4로 끝나는 케이블 코어내역 안 따라옴 -> 신호 ON 아니었음; 최종적으론 신호 ON 코어만 옮겨와야 함).
   work_view_cable_copy_to(store,cable,end,to,before): only cores ON in 작업전 (slot ON or same 코어ID ON
   anywhere in 작업전; before None -> 후도면 signal) are copied, emptied on the cut cable, far-end splices moved,

@@ -308,12 +308,12 @@ def completion_rate_text(report):
     return '대상 없음' if report['rate'] is None else f"{report['rate']:.1f}% ({report['done']}/{report['total']})"
 
 
-CORE_SIGNAL_NAMES={'on':'ON','off':'OFF','unknown':'확인필요','exception':'예외','error':'오류'}
+CORE_SIGNAL_NAMES={'on':'ON','off':'OFF','unknown':'확인필요','mismatch':'양단신호 안맞음','exception':'예외','error':'오류'}
 
 
 def core_signal_code(value):
     value=str(value or '').strip().lower()
-    return {'':'unknown','확인필요':'unknown','예외':'exception','오류':'error'}.get(value,value)
+    return {'':'unknown','확인필요':'unknown','신호확인필요':'unknown','양단신호 안맞음':'mismatch','예외':'exception','오류':'error'}.get(value,value)
 
 
 def core_id_overview(store):
