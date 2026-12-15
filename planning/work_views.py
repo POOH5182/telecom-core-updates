@@ -772,6 +772,10 @@ def work_view_cable_copy_to(store,cable_id,end_node,to_node,before=None):
         raise ValueError(f'이 케이블은 이미 {name+"(으)로 " if name else ""}옮겼어요. 한 번만 옮길 수 있어요. 다시 옮기려면 Ctrl+Z로 되돌리거나 옮긴 케이블을 지우세요.')
     try:extra=json.loads(c['extra_json'] or '{}')
     except Exception:extra={}
+    # V276 (user: 절단케이블 옮기니 코어내역이 안 옮겨짐): 신설 자동 배치 may already have
+    # moved this cut cable's cores onto another 신설 cable (its numbers are empty in
+    # 후도면). Take those placements back first, so the cores go with the cable.
+    work_view_copy_take_back(store,before,cable_id)
     a,b=(far,to_node) if far==n1 else (to_node,far)
     new=store.add_cable(a,b,'',c['spec'],'신설',str((extra or {}).get('lotNo') or ''))
     # V259 (user): it is the same cut cable moved, so it keeps the cut cable's ID.
@@ -810,6 +814,19 @@ def work_view_cable_copy_to(store,cable_id,end_node,to_node,before=None):
     copies[cable_id]=dict(node=to_node,copy=new,time=now(),on=len(rows))
     data[CABLE_COPY_KEY]=copies;write_state(store,data,'절단 케이블 끌어서 신설로 복사')
     return new,moved,joins
+
+
+def work_view_copy_take_back(store,before,cable_id):
+    """V276: undo 신설 자동 배치 records that took cores off this cut cable."""
+    try:
+        st=auto_new_state(store);records=st['records']
+        hit=[k for k,r in records.items() if any(isinstance(x,list) and x and str(x[0])==str(cable_id) for x in (r.get('cleared') or []))]
+        if not hit:return 0
+        B=auto_new_load(before if before is not None else store)
+        for k in hit:_auto_undo_record(store,records.pop(k),B)
+        st['records']=records;auto_new_save(store,st)
+        return len(hit)
+    except Exception:return 0
 
 
 def work_view_copy_on(store,before,cable_id,rows):

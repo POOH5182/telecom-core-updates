@@ -149,6 +149,23 @@ class CopyDragTests(unittest.TestCase):
         finally:a.close()
         print('PASS removed-cable drag -> plain new cable, same cores, shared info')
 
+    def test_auto_placed_cores_come_back_and_move(self):
+        # V276 (user): cores 신설 자동 배치 had put on another 신설 cable still go
+        # with the dragged cut cable (내역 and joins), not empty numbers.
+        r=self.e(op='cable_add',view='during',a=self.ga,b=self.ma,status='신설',spec='12C',cable_id='S',lot='')
+        s=r['result']
+        a=self.a()
+        try:self.assertEqual(str(a.core(s,1)['core_id'] or ''),'C1','placed on the new cable first');self.assertEqual(str(a.core(self.k1,1)['core_id'] or ''),'')
+        finally:a.close()
+        n1=self.e(op='cable_copy_to',view='during',cable=self.k1,end=self.na,to=self.nn)['new_cable']
+        a=self.a()
+        try:
+            self.assertEqual([(a.core(n1,n)['core_id'],a.core(n1,n)['detail']) for n in (1,2,3)],[('C1','D1'),('C2','D2'),('C3','D3')])
+            self.assertTrue(a.splice_for(self.ga,n1,1),'far end joined')
+            self.assertEqual(sum(1 for n in range(1,13) if str(a.core(s,n)['core_id'] or '')=='C1'),0,'taken back from the other new cable')
+        finally:a.close()
+        print('PASS auto-placed cores come back and move with the dragged cut cable')
+
     def test_none_on_message(self):
         self.b.conn.execute("UPDATE cores SET signal='off'");self.b.conn.commit()
         a=self.a();a.conn.execute("UPDATE cores SET signal='off'");a.conn.commit();a.close()

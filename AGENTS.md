@@ -1,5 +1,10 @@
 # Telecom Core updater project
 
+- V277 / 261215.07v (user: 절단케이블 옮기니 코어내역 안 옮겨지고 연결도 안 됨; 신호 ON만 보이고 ID 없음).
+  Cause: 신설 자동 배치 had already moved the cut cable's cores to another 신설 cable (후도면 numbers empty), so
+  the copy got empty rows (+ V274 작업전 signal). work_view_cable_copy_to first calls work_view_copy_take_back:
+  undo (_auto_undo_record, restore) every auto record whose 'cleared' holds this cut cable, drop it, save state.
+  check_cable_copy_drag.test_auto_placed_cores_come_back_and_move (fails without the fix).
 - V276 / 261215.06v (user: 작업중에서도 작업후처럼 코어완료 % + 완료·미완료·신호없음, 미완료 이유별 + 이유 누르면 깜빡이기;
   철거 함체에 기설 케이블이 붙어 있으면 오류 = 미완료). work_view_during_status(nodes,cables,cores) -> data/scene
   'during' {total,done,undone,off,by_reason,reasons,rows}. Work cores = IDs on 철거·절단 (작업전) + cores of 기설 cables
