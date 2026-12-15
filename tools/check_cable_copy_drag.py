@@ -126,7 +126,7 @@ class CopyDragTests(unittest.TestCase):
             self.assertTrue(a.splice_for(self.ga,n1,3));sp=a.splice_for(self.nn,n1,3);self.assertTrue(sp and n2 in (sp['cable1_id'],sp['cable2_id']))
             self.assertEqual(sum(1 for n in range(1,13) if str(a.core(n1,n)['core_id'] or '')),3,'nothing re-placed')
         finally:a.close()
-        print('PASS moved copy keeps numbers and shares the cut cable 내역')
+        print('PASS moved copy keeps numbers and shares the cut cable info')
 
     def test_none_on_message(self):
         self.b.conn.execute("UPDATE cores SET signal='off'");self.b.conn.commit()
@@ -149,7 +149,7 @@ class CopyDragTests(unittest.TestCase):
         finally:a.close()
         rows={r['n']:r for r in self.app.work_view_live_scene()['cores'][n2]}
         self.assertEqual(rows[2]['sa'],'on')
-        print('PASS 신호확인필요 cores move too, cut-cable ON shown on the moved copy')
+        print('PASS unknown-signal cores move too, cut-cable ON shown on the moved copy')
 
     def test_guards(self):
         with self.assertRaises(ValueError):self.e(op='cable_copy_to',view='during',cable=self.k0,end=self.ga,to=self.nn)
