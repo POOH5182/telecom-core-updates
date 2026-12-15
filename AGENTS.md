@@ -1,5 +1,8 @@
 # Telecom Core updater project
 
+- V288 / 261215.18v (user: 확인필요 코어에서 코어id 누르면 경로 도면에 표시, 코어id·코어명·사유 세 가지만).
+  issBox row = 코어ID (button data-ia=trace -> blinkCore, before side -> before else during/after) / 코어명 (cores row bd|ad
+  by issSide) / 사유 (kind + text); actions unchanged. issPick marks the row. check_errcore asserts the trace call.
 - V287 / 261215.17v (user screenshot: 함체 창 「엑셀표 일괄 입력」 없애고 「선번조사결과입력」 탭으로, 표로 만들기처럼 함체 이름 + 엑셀 칸).
   Side tab 'survey' (LIVE, all views): svName (+ datalist of 작업전 node names) resolves to one node with edit.before
   (same name twice -> ask to click the 함체); grid = generic gHtml/gFill/gRows/bindGrid (표로 만들기 uses them too);

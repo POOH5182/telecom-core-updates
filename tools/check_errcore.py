@@ -105,7 +105,7 @@ function check(c,m){if(!c){console.log('FAIL '+m);process.exit(1)}}
   await pg.route('**/api/**',r=>{const u=r.request().url();let b={};try{b=JSON.parse(r.request().postData()||'{}')}catch(e){}
     calls.push([u.split('/api/')[1],b]);r.fulfill({status:200,contentType:'application/json',body:JSON.stringify({ok:true,where:'test'})})});
   await pg.route('http://local.test/',r=>r.fulfill({status:200,contentType:'text/html; charset=utf-8',body:html}));
-  await pg.goto('http://local.test/');
+  await pg.goto('http://local.test/');let c;
   const X=__X__,K=__K__;
   await pg.evaluate(()=>{setView('during');renderAll()});
   let t=await pg.innerText('#dash');
@@ -121,9 +121,12 @@ function check(c,m){if(!c){console.log('FAIL '+m);process.exit(1)}}
   t=await pg.innerText('#issBox');
   check(t.includes('1번만 남기기')&&t.includes('에러코어로')&&t.includes('잇기')&&t.includes('보기'),'inline actions: '+t);
   check((await pg.innerText('#showIss')).includes('목록 닫기'),'toggle label');
+  check(t.includes('코어ID')&&t.includes('코어명')&&t.includes('사유'),'three fields: '+t);
+  await pg.click('#issBox [data-ia="trace"]');await pg.waitForTimeout(200);
+  c=calls.find(x=>x[0]==='trace');check(c&&c[1].id==='ON1','trace call: '+JSON.stringify(calls));
   if(process.env.EC_SHOT)await pg.screenshot({path:process.env.EC_SHOT});
   await pg.click('#issBox [data-ia="sig"]');await pg.waitForTimeout(200);
-  let c=calls.find(x=>x[0]==='edit'&&x[1].op==='core_signal');
+  c=calls.find(x=>x[0]==='edit'&&x[1].op==='core_signal');
   check(c&&c[1].signal==='errcore'&&c[1].view==='before'&&c[1].cable===X&&c[1].n===1,'errcore call: '+JSON.stringify(calls));
   await pg.click('#issBox [data-ia="pick"]');await pg.waitForTimeout(200);
   c=calls.find(x=>x[0]==='edit'&&x[1].op==='same_id_pick');

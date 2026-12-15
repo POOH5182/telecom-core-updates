@@ -1959,8 +1959,9 @@ svg.map.drag{cursor:grabbing}
 .err-note{margin-top:8px;padding:6px 9px;border-radius:8px;background:#fdf2f8;color:#9d174d;font-size:11.5px;line-height:1.45}.err-note.ok{background:#f0fdf4;color:var(--ok)}
 .iss-box{max-height:320px;overflow:auto;padding:6px 10px 10px;border-top:1px solid var(--line-2);background:#fffafa;border-radius:0 0 14px 14px}
 .iss-it{padding:7px 2px;border-bottom:1px dashed var(--line-2)}.iss-it:last-child{border-bottom:0}
-.iss-t{display:flex;align-items:center;gap:6px;flex-wrap:wrap;font-size:12px}.iss-t .st{margin-left:0}
-.iss-d{font-size:11px;color:var(--ink-3);margin:2px 0 4px}
+.iss-row{display:grid;grid-template-columns:44px 1fr;gap:6px;font-size:12px;align-items:baseline;margin:1px 0}.iss-l{color:var(--ink-3);font-size:11px}
+.iss-id{border:0;background:none;padding:0;font:inherit;font-weight:800;color:#6d28d9;text-decoration:underline;cursor:pointer;text-align:left}.iss-it.on{background:#f3e8ff;border-radius:8px}.iss-why{font-weight:600}
+.iss-a{margin-top:4px}
 .iss-a{display:flex;gap:4px;flex-wrap:wrap}.iss-a .mini.err{border-color:#be185d;color:#be185d}
 .dr-h{margin:12px 0 6px;font-size:12.5px;font-weight:700}.dr-h .d{font-weight:400;color:var(--ink-3);font-size:11px;margin-left:4px}
 .dr-list{display:flex;flex-wrap:wrap;gap:6px}
@@ -2924,7 +2925,7 @@ function duringBlink(key){
   toast(set.size?`미완료 코어가 있는 케이블 ${set.size}개를 깜빡여요`:'해당 코어가 없어요')}
 /* V283 (user): 「확인 필요 목록 보기」 → 현황 칸 밑에 목록이 펼쳐지고 줄마다 바로 처리.
    끊김(같은 코어ID) = 잇기 · 중복 = 한 칸만 남기기 · 오류/끊김 = 에러코어로 빼기 · 작업후 끊김 = 신호없음(OFF) */
-var issOpen=false,issRows=[];
+var issOpen=false,issRows=[],issPick=null;
 function issSide(i){return i.kind==='끊김'&&i.broken?'before':i.v==='작업후'?'after':i.v==='작업전'?'before':view==='after'?'after':'before'}
 function issBox(){
   issRows=[...issueList(view),...(view==='after'?(issues.broken||[]).map(x=>({...x,broken:true})):[])];
@@ -2940,9 +2941,14 @@ function issBox(){
       if(nums.length&&i.kind!=='중복')acts.push(B('sig',k,'errcore','에러코어로','임시로 확인 필요·미완료에서 빼요 · 마무리 전에 신호없음(OFF)으로 바꾸세요','err'));
       if(nums.length&&i.broken)acts.push(B('sig',k,'off','신호없음(OFF)','이 코어는 신호가 없어서 안 옮겨도 돼요'));
     }
-    const kc=i.kind==='끊김'?'#b71c1c':i.kind==='중복'?'#c62828':'#7b1fa2';
-    return `<div class="iss-it"><div class="iss-t"><span class="st" style="--c:${kc}">${esc(i.broken?'작업후 없음':i.kind||'')}</span>${i.v?`<span class="d">[${esc(i.v)}]</span>`:''}<b>${esc(i.id||'(ID 없음)')}</b><span class="d">${esc(cableName(cb))} ${nums.join(',')}번</span></div>
-      <div class="iss-d">${esc(i.text||'')}</div><div class="iss-a">${acts.join('')}</div></div>`};
+    /* V288 (user): 줄에는 코어ID · 코어명 · 사유 세 가지만, 코어ID를 누르면 도면에 그 코어 경로 */
+    const kc=i.kind==='끊김'?'#b71c1c':i.kind==='중복'?'#c62828':'#7b1fa2',side=issSide(i);
+    const cr=(cores[i.cable]||[]).find(x=>x.n===nums[0])||{},name=(side==='after'?(cr.ad||cr.bd):(cr.bd||cr.ad))||'';
+    const why=(i.broken?'작업후 경로 없음':i.kind||'')+(i.text?' · '+i.text:'');
+    return `<div class="iss-it${issPick===k?' on':''}"><div class="iss-row"><span class="iss-l">코어ID</span>${i.id?`<button class="iss-id" data-ia="trace" data-ik="${k}" title="눌러서 도면에 이 코어 경로 보기 (${esc(cableName(cb))} ${nums.join(',')}번)">${esc(i.id)}</button>`:'<b>(ID 없음)</b>'}</div>
+      <div class="iss-row"><span class="iss-l">코어명</span><span>${name?esc(name):'-'}</span></div>
+      <div class="iss-row"><span class="iss-l">사유</span><span class="iss-why" style="color:${kc}">${esc(why)}</span></div>
+      <div class="iss-a">${acts.join('')}</div></div>`};
   return `<div class="iss-box" id="issBox">${rows.map(row).join('')}${issRows.length>max?`<div class="d">처음 ${max}건만 보여요</div>`:''}${LIVE?'':'<div class="d">프로그램에서 연 화면에서만 바로 처리할 수 있어요.</div>'}</div>`}
 async function quickSignal(cable,n,side,signal,label){
   const body={op:'core_signal',view:side,cable,n,signal};
@@ -2955,6 +2961,8 @@ function bindIssBox(){
   box.querySelectorAll('[data-ia]').forEach(b=>b.onclick=async()=>{
     const i=issRows[+b.dataset.ik];if(!i||busy)return;const act=b.dataset.ia,x=b.dataset.ix;
     if(act==='go')return goIssue(i);
+    if(act==='trace'){issPick=+b.dataset.ik;box.querySelectorAll('.iss-it.on').forEach(x=>x.classList.remove('on'));b.closest('.iss-it').classList.add('on');
+      const side=issSide(i);return blinkCore(i.id,side==='before'?'before':(view==='after'?'after':'during'))}
     if(act==='pick'){const [a,c]=x.split(',').map(Number),sl=i.same;
       return edit('same_id_pick',{view:'before',node:i.node,id:i.id,a_cable:sl[a][0],a_n:sl[a][1],b_cable:sl[c][0],b_n:sl[c][1]},`${i.id} 이었어요`)}
     if(act==='keep'){const keep=+x,others=(i.n||[]).filter(n=>n!==keep),side=issSide(i);
