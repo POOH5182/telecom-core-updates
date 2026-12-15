@@ -1,8 +1,8 @@
-"""V278: 케이블을 누르면 그 코어들이 타고 가는 케이블마다 「1~4번 → 25~28번」 번호 배지.
+"""V278/V279: 케이블을 누르면 경로의 함체마다 케이블별 번호 상자(1~4, 7 / 25~28, 9) + 연결 화살표.
 
 작업전: K(12C) A-B, R(36C) B-C, T(12C) B-D. K 1~4 -> R 25~28, K 7 -> R 9, K 5~6 -> T 5~6.
-Clicking K on the map runs 전체 경로 by itself: route cables blink, R/T get orange pills,
-K itself has none, the view does not move, Escape clears it."""
+Clicking K on the map runs 전체 경로 by itself: each enclosure shows a number box per cable
+and an arrow K box -> R box / T box, the view does not move, Escape clears it."""
 import json
 import os
 import shutil
@@ -36,8 +36,13 @@ class CableRouteNumberTests(unittest.TestCase):
         self.assertEqual(nums.get(str(self.r)),[[1,25],[2,26],[3,27],[4,28],[7,9]],nums)
         self.assertEqual(nums.get(str(self.t)),[[5,5],[6,6]],nums)
         self.assertNotIn(str(self.k),nums)
+        sp={(x['node'],x['frm'],x['to']):x['pairs'] for x in res['value']['splices']}
+        nb=str(self.nb)
+        self.assertEqual(sp.get((nb,str(self.k),str(self.r))),[[1,25],[2,26],[3,27],[4,28],[7,9]],sp)
+        self.assertEqual(sp.get((nb,str(self.k),str(self.t))),[[5,5],[6,6]],sp)
+        self.assertEqual(len(sp),2,sp)
         page=self.app.work_view_text(live='T')
-        for mark in ('function routeNums','routeNums();','function autoRoute',"class:'route-num'"):
+        for mark in ('function routeBoxes','routeBoxes();','function autoRoute',"class:'route-box'"):
             self.assertIn(mark,page)
         print('PASS route value lists clicked-number -> route-cable-number pairs')
 
@@ -62,7 +67,7 @@ class CableRouteNumberTests(unittest.TestCase):
             print('SKIP chromium not available');return
         self.assertEqual(r.returncode,0,(r.stdout+r.stderr)[-1500:])
         self.assertIn('ALLOK',r.stdout,r.stdout[-1500:])
-        print('PASS browser: cable click shows range pills on every route cable')
+        print('PASS browser: cable click shows number boxes + arrows at every enclosure')
 
 
 BROWSER_JS=r"""
@@ -81,23 +86,26 @@ function check(c,m){if(!c){console.log('FAIL '+m);process.exit(1)}}
   await pg.route('http://local.test/',r=>r.fulfill({status:200,contentType:'text/html; charset=utf-8',body:html}));
   await pg.goto('http://local.test/');
   const K=String(__K__),R=String(__R__),T=String(__T__);
-  const pills=()=>pg.evaluate("Object.fromEntries([...document.querySelectorAll('g.route-num')].map(g=>[g.dataset.cable,g.textContent]))");
+  const pills=()=>pg.evaluate("Object.fromEntries([...document.querySelectorAll('g.route-box')].map(g=>[g.dataset.cable+'|'+g.textContent,1]))");
+  const boxes=()=>pg.evaluate("[...document.querySelectorAll('g.route-box')].map(g=>g.dataset.cable+':'+g.textContent).sort()");
   const geo=()=>pg.evaluate("document.getElementById('world').getAttribute('transform')||''");
   /* pure range text */
-  const t=await pg.evaluate("[routeNumText([[1,25],[2,26],[3,27],[4,28],[7,9]]),routeNumText([[5,5]]),routeNumText([[1,1],[3,3],[5,5]])]");
-  check(t[0]==='1~4번 → 25~28번, 7번 → 9번','range text: '+t[0]);
-  check(t[1]==='5번 → 5번','single: '+t[1]);
-  check(t[2]==='1번 → 1번, 3번 → 3번 외 1','more runs: '+t[2]);
+  const t=await pg.evaluate("JSON.stringify(routeBoxText([[1,25],[2,26],[3,27],[4,28],[7,9]]))");
+  check(t==='[["1~4","7"],["25~28","9"]]','box text: '+t);
+  const wr=await pg.evaluate("routeWrap(['1~4','7','9','11~20','33','35','40','41~44','50'],12).join('|')");
+  check(wr.split('|').every(x=>x.length<=13)&&wr.split('|').length>1,'wrap: '+wr);
   for(const v of ['before','during','after']){
     await pg.evaluate(v=>{select(null,null);setView(v)},v);
     if(!(await pg.$(`g.cable[data-id="${K}"]`))){console.log('SKIPVIEW '+v);continue}
     const g0=await geo();
     await pg.evaluate(k=>{document.querySelector(`g.cable[data-id="${k}"]`).dispatchEvent(new MouseEvent('click',{bubbles:true}))},K);
-    await pg.waitForFunction("document.querySelectorAll('g.route-num').length>0",null,{timeout:5000}).catch(()=>{});
-    const p=await pills();
-    check(p[R]==='1~4번 → 25~28번, 7번 → 9번'&&p[T]==='5~6번 → 5~6번'&&!p[K],v+' pills: '+JSON.stringify(p)+' calls '+JSON.stringify(calls)+' err '+errors.join('|'));
-    const blink=await pg.evaluate(r=>!!document.querySelector(`g.cable[data-id="${r}"] path.trace-blink`),R);
-    check(blink,v+' route cable blinks');
+    await pg.waitForFunction("document.querySelectorAll('g.route-box').length>0",null,{timeout:5000}).catch(()=>{});
+    const bx=await boxes(),want=[K+':1~4, 7',K+':5~6',R+':25~28, 9',T+':5~6'].sort();
+    check(JSON.stringify(bx)===JSON.stringify(want),v+' boxes: '+JSON.stringify(bx)+' want '+JSON.stringify(want)+' calls '+JSON.stringify(calls)+' err '+errors.join('|'));
+    const arrows=await pg.evaluate("document.querySelectorAll('g.route-boxes path[marker-end]').length");
+    check(arrows===2,v+' arrows: '+arrows);
+    const overlap=await pg.evaluate("(()=>{const r=[...document.querySelectorAll('g.route-box rect')].map(e=>e.getBoundingClientRect());for(let i=0;i<r.length;i++)for(let j=i+1;j<r.length;j++){const a=r[i],b=r[j];if(a.left<b.right&&b.left<a.right&&a.top<b.bottom&&b.top<a.bottom)return true}return false})()");
+    check(!overlap,v+' boxes do not overlap');
     check(await geo()===g0,v+' click keeps the view');
     await pg.screenshot({path:path.join(dir,'shot-'+v+'.png')});
     await pg.keyboard.press('Escape');
@@ -106,7 +114,7 @@ function check(c,m){if(!c){console.log('FAIL '+m);process.exit(1)}}
   /* clicking another cable replaces the route */
   await pg.evaluate(v=>{select(null,null);setView('before')});
   await pg.evaluate(k=>{select('cable',k);autoRoute(C[k])},K);
-  await pg.waitForFunction("document.querySelectorAll('g.route-num').length>0",null,{timeout:5000}).catch(()=>{});
+  await pg.waitForFunction("document.querySelectorAll('g.route-box').length>0",null,{timeout:5000}).catch(()=>{});
   await pg.evaluate(r=>select('cable',r),R);
   check(Object.keys(await pills()).length===0,'selecting another cable drops the old route');
   check(errors.length===0,'page errors: '+errors.join(' | '));

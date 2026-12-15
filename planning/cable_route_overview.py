@@ -31,6 +31,9 @@ def cable_route_overview(store,cable_id):
     # V278: which number of every route cable each clicked-cable number rides on
     # (other cable id -> sorted [clicked number, that cable's number] pairs).
     pairs=defaultdict(set)
+    # V279 (user drawing): every splice on the route, per enclosure, between two cables
+    # -> (node, cable x, cable y) -> {(x number, y number)}; drawn as number boxes + arrow.
+    joins=defaultdict(set)
     for seed in seeds:
         comp=audit['by_slot'][seed];comps={comp['key']:comp}
         # Same pieces the one-core highlight shows: equal 임시 IDs and real IDs.
@@ -40,6 +43,11 @@ def cable_route_overview(store,cable_id):
         for part in comps.values():
             cables.update(s[0] for s in part['slots'] if s[0] in net.cables)
             for slot in part['slots']:
+                for nid,other in net.links.get(slot,()):
+                    if slot[0] in net.cables and other[0] in net.cables and slot[0]!=other[0]:
+                        x,y=(slot,other) if str(slot[0])<str(other[0]) else (other,slot)
+                        try:joins[(nid,x[0],y[0])].add((int(x[1]),int(y[1])))
+                        except (TypeError,ValueError):pass
                 if slot[0]==cable_id or slot[0] not in net.cables:continue
                 try:pairs[slot[0]].add((int(seed[1]),int(slot[1])))
                 except (TypeError,ValueError):continue
@@ -76,4 +84,16 @@ def cable_route_overview(store,cable_id):
         summary+=' · 케이블 창에서 코어를 고르면 그 코어만 표시'
     else:summary=f'{label} · 사용 중인 코어가 없습니다'
     nums={str(c):[list(x) for x in sorted(v)] for c,v in pairs.items() if c in cables}
-    return dict(cable_id=cable_id,seed_count=len(seeds),colors=colors,ends=ends,summary=summary,nums=nums)
+    # Arrows point away from the clicked cable (cable hops counted over the route joins).
+    hop={cable_id:0};todo=[cable_id];adj=defaultdict(set)
+    for _,x,y in joins:adj[x].add(y);adj[y].add(x)
+    while todo:
+        c=todo.pop(0)
+        for o in adj[c]:
+            if o not in hop:hop[o]=hop[c]+1;todo.append(o)
+    splices=[]
+    for (nid,x,y),found in sorted(joins.items(),key=lambda kv:(str(kv[0][0]),str(kv[0][1]),str(kv[0][2]))):
+        found=sorted(found)
+        if hop.get(y,99)<hop.get(x,99):x,y=y,x;found=sorted((b,a) for a,b in found)
+        splices.append(dict(node=str(nid),frm=str(x),to=str(y),pairs=[list(v) for v in found]))
+    return dict(cable_id=cable_id,seed_count=len(seeds),colors=colors,ends=ends,summary=summary,nums=nums,splices=splices)

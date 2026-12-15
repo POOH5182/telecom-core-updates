@@ -119,7 +119,7 @@ jobs:
         run: python tools/check_work_view_row_trace.py
       - name: 코어 누르면 경로의 케이블마다 몇 번인지 보라색 N번 배지(작업전·중·후, 화면 그대로) 검증
         run: python tools/check_trace_core_numbers.py
-      - name: 케이블 누르면 경로 케이블마다 「1~4번 → 25~28번」 번호 배지 + 깜빡임(작업전·중·후) 검증
+      - name: 케이블 누르면 경로 함체마다 케이블별 번호 상자 + 연결 화살표(작업전·중·후) 검증
         run: python tools/check_cable_route_numbers.py
       - name: 불일치 정리함(시스템과 다른 말단 모아보기, 확정, 전도면 확정 완료, 변경 기록·하나씩 되돌리기) 검증
         run: python tools/check_field_inbox.py

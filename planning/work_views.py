@@ -2426,16 +2426,48 @@ function routeNumText(pairs){
   const t=runs.slice(0,2).map(r=>`${rg(r[0],r[1])}번 → ${rg(r[2],r[3])}번`).join(', ');
   return t+(runs.length>2?` 외 ${runs.length-2}`:'');
 }
-function routeNums(){
-  const nm=route&&route.nums;if(!nm)return;
-  const tn=traceResult&&traceResult.nums,gR=el('g',{class:'route-nums','pointer-events':'none'},world);
-  cables.filter(shown).forEach(c=>{const pairs=c.id!==route.cable&&nm[c.id];if(!pairs||!pairs.length)return;
-    if(traceSet.has(c.id)&&tn&&tn[c.id]&&tn[c.id].length)return; // one core traced: its purple 「N번」 wins
-    const [x,ly]=c.lab||c.mid,t=routeNumText(pairs),w=Math.max(40,t.length*7.4+18),y=ly+(cableBadge(c)?30:11)+7+12;
-    const g=el('g',{class:'route-num','data-cable':c.id},gR);
-    el('rect',{x:x-w/2,y:y-12,width:w,height:24,rx:12,fill:'#c2410c',stroke:'#fff','stroke-width':2.5},g);
-    el('path',{d:`M ${x-5} ${y-11} L ${x} ${y-17} L ${x+5} ${y-11} Z`,fill:'#c2410c'},g);
-    const tx=el('text',{x,y,'dominant-baseline':'central','text-anchor':'middle','font-size':12.5,'font-weight':'bold',fill:'#fff','font-family':'var(--font)'},g);tx.textContent=t});
+/* V279 (user drawing, V278 pills were 별로): like the paper drawing, at every enclosure on the
+   route each cable gets a blue box near the enclosure with its own core numbers, and an arrow goes
+   from the box of the cable nearer the clicked one to the box of the cable it is spliced to. Both
+   boxes list the numbers in the same order (1~4, 7 ↔ 25~28, 9), so the n-th item matches. */
+function routeBoxText(pairs){
+  const rg=(x,y)=>x===y?`${x}`:`${x}~${y}`,runs=routeRuns(pairs);
+  return [runs.map(r=>rg(r[0],r[1])),runs.map(r=>rg(r[2],r[3]))];
+}
+function routeWrap(items,max){
+  const lines=[];let cur='';items.forEach(t=>{const nx=cur?cur+', '+t:t;if(cur&&nx.length>max){lines.push(cur+',');cur=t}else cur=nx});
+  if(cur)lines.push(cur);return lines.length?lines:['-'];
+}
+function routeBoxes(){
+  const list=route&&route.splices;if(!list||!list.length)return;
+  const gR=el('g',{class:'route-boxes','pointer-events':'none'},world);
+  const defs=el('defs',{},gR),mk=el('marker',{id:'rtArrow',viewBox:'0 0 10 10',refX:9,refY:5,markerWidth:7,markerHeight:7,orient:'auto-start-reverse'},defs);
+  el('path',{d:'M0 0 L10 5 L0 10 Z',fill:'#1d4ed8'},mk);
+  const probe=el('path',{d:'',fill:'none',stroke:'none','stroke-opacity':0},gR),geo={};
+  // the point a little way along cable c from node n, the outward normal there
+  const along=(c,n)=>{const k=c.id+'@'+n.id;if(geo[k])return geo[k];
+    probe.setAttribute('d',c.d);let L=0;try{L=probe.getTotalLength()}catch(e){}
+    if(!(L>1)){const o=N[c.a===n.id?c.b:c.a]||n,dx=o.x-n.x,dy=o.y-n.y,l=Math.hypot(dx,dy)||1;return geo[k]={x:n.x+dx/l*70,y:n.y+dy/l*70,ux:dx/l,uy:dy/l}}
+    const p0=probe.getPointAtLength(0),p1=probe.getPointAtLength(L),fromStart=Math.hypot(p0.x-n.x,p0.y-n.y)<=Math.hypot(p1.x-n.x,p1.y-n.y);
+    const t=Math.min(150,L*.35),at=d=>probe.getPointAtLength(fromStart?d:L-d),p=at(t),q=at(Math.min(L,t+4));
+    const l=Math.hypot(q.x-p.x,q.y-p.y)||1;return geo[k]={x:p.x,y:p.y,ux:(q.x-p.x)/l,uy:(q.y-p.y)/l}};
+  const used={},boxes=[];
+  const place=(c,n,lines)=>{const g=along(c,n),k=c.id+'@'+n.id,i=used[k]=(used[k]||0)+1;
+    const w=Math.max(...lines.map(t=>t.length))*8.6+20,h=lines.length*19+10;
+    // box sits beside the cable (left of the way out of the enclosure); more boxes stack outward
+    let nx=-g.uy,ny=g.ux;if(ny>0.2||(Math.abs(ny)<=0.2&&nx>0)){nx=-nx;ny=-ny}
+    const off=(Math.abs(nx)*w/2+Math.abs(ny)*h/2)+16+(i-1)*(Math.abs(nx)*w+Math.abs(ny)*h+10);
+    const b={x:g.x+nx*off,y:g.y+ny*off,w,h,lines,cable:c.id,node:n.id};boxes.push(b);return b};
+  const edge=(b,tx,ty)=>{const dx=tx-b.x,dy=ty-b.y;if(!dx&&!dy)return [b.x,b.y];const t=Math.min(dx?(b.w/2+3)/Math.abs(dx):1e9,dy?(b.h/2+3)/Math.abs(dy):1e9);return [b.x+dx*t,b.y+dy*t]};
+  const arrows=[];
+  list.forEach(sp=>{const n=N[sp.node],a=C[sp.frm],b=C[sp.to];if(!n||!a||!b||!nodeShown(n)||!shown(a)||!shown(b))return;
+    const [ta,tb]=routeBoxText(sp.pairs);
+    const A=place(a,n,routeWrap(ta,26)),B=place(b,n,routeWrap(tb,26));arrows.push([A,B,n])});
+  arrows.forEach(([A,B,n])=>{const [x1,y1]=edge(A,n.x,n.y),[x2,y2]=edge(B,n.x,n.y);
+    el('path',{d:`M ${x1} ${y1} Q ${n.x} ${n.y} ${x2} ${y2}`,fill:'none',stroke:'#1d4ed8','stroke-width':1.8,'marker-end':'url(#rtArrow)'},gR)});
+  boxes.forEach(b=>{const g=el('g',{class:'route-box','data-cable':b.cable,'data-node':b.node},gR);
+    el('rect',{x:b.x-b.w/2,y:b.y-b.h/2,width:b.w,height:b.h,fill:'#fff',stroke:'#1d4ed8','stroke-width':1.4},g);
+    b.lines.forEach((t,i)=>{const tx=el('text',{x:b.x,y:b.y-b.h/2+14.5+i*19,'dominant-baseline':'central','text-anchor':'middle','font-size':14.5,'font-weight':'bold',fill:'#1d4ed8','font-family':'var(--font)'},g);tx.textContent=t})});
 }
 function autoRoute(c){if(LIVE&&tool==='select'&&!(drag&&drag.moved)&&!(route&&route.cable===c.id))showRoute(c)}
 async function showRoute(c){
@@ -2486,7 +2518,7 @@ function draw(){
     const hasBad=(cores[c.id]||[]).some(r=>bad.has(c.id+'#'+r.n));
     if(hasBad)el('path',{d:c.d,fill:'none',stroke:'#ff1744','stroke-width':16,'stroke-opacity':.28},g);
     if(traceSet.has(c.id))el('path',{d:c.d,class:'trace-blink',fill:'none',stroke:'#a855f7','stroke-width':22,'stroke-opacity':.6,'stroke-linecap':'round',style:blinkPhase()},g);
-    if(route&&route.colors[c.id])el('path',{d:c.d,class:'trace-blink',fill:'none',stroke:route.colors[c.id],'stroke-width':16,'stroke-opacity':.6,'stroke-linecap':'round',style:blinkPhase()},g);
+    if(route&&route.colors[c.id])el('path',{d:c.d,fill:'none',stroke:route.colors[c.id],'stroke-width':14,'stroke-opacity':.45,'stroke-linecap':'round'},g);
     if(on)el('path',{d:c.d,fill:'none',stroke:'#b9f6ca','stroke-width':16},g);
     if(query&&hits.has('c:'+c.id))el('path',{d:c.d,fill:'none',stroke:'#ffd54f','stroke-width':16,'stroke-opacity':.8},g);
     const mv=movedCut(c),rr=mv?'절단':roleOf(c);
@@ -2556,7 +2588,7 @@ function draw(){
       if(e.shiftKey){if(msel.has(n.id))msel.delete(n.id);else{msel.add(n.id);if(sel.kind==='node'&&sel.id&&sel.id!==n.id)msel.add(sel.id)}renderTools();return select(msel.size===1?'node':null,msel.size===1?[...msel][0]:null)}
       msel.clear();select('node',n.id)});
   });
-  fieldBadges();routeLabels();traceNums();routeNums();
+  fieldBadges();routeLabels();traceNums();routeBoxes();
 }
 /* V265 (user: 코어를 누르면 케이블마다 몇번에 배분됐는지 도면에 표시): every cable on
    the blinking core path gets a purple 「7번」 pill under its name label (V267: was right of it). Numbers come from
