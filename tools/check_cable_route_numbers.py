@@ -108,6 +108,17 @@ function check(c,m){if(!c){console.log('FAIL '+m);process.exit(1)}}
     check(!overlap,v+' boxes do not overlap');
     check(await geo()===g0,v+' click keeps the view');
     await pg.screenshot({path:path.join(dir,'shot-'+v+'.png')});
+    /* V280: a core row click keeps only that core's boxes/arrow; 경로 끄기 of the row brings all back */
+    await pg.click('tr[data-row="5"]');
+    await pg.waitForFunction("document.querySelectorAll('g.route-box').length===2",null,{timeout:5000}).catch(()=>{});
+    const one=await boxes();
+    check(JSON.stringify(one)===JSON.stringify([K+':5',T+':5'].sort()),v+' one core boxes: '+JSON.stringify(one));
+    const glowR=await pg.evaluate(r=>[...document.querySelectorAll(`g.cable[data-id="${r}"] path`)].some(p=>p.getAttribute('stroke')==='#ff7a00'),R);
+    check(!glowR,v+' other route cable not highlighted for one core');
+    await pg.screenshot({path:path.join(dir,'shot-core-'+v+'.png')});
+    await pg.evaluate("clearRowTrace();draw()");
+    check((await boxes()).length===4,v+' all boxes come back');
+    await pg.evaluate("document.activeElement&&document.activeElement.blur()");
     await pg.keyboard.press('Escape');
     check(Object.keys(await pills()).length===0,v+' Escape clears pills');
   }

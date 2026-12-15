@@ -1,5 +1,9 @@
 # Telecom Core updater project
 
+- V280 / 261215.10v (user: 케이블 클릭 = 케이블에 담긴 모든 코어 경로, 그 안에서 코어 클릭 = 코어 한 개 경로만).
+  routeCore = number of the clicked cable set by traceRow when route is that cable (cleared by clearRowTrace and
+  a new route). routeShow() walks route.splices from cable#n (both directions) and keeps only those pairs;
+  routeBoxes and the orange glow use it. check_cable_route_numbers.py (row 5 -> K:5 / T:5 only).
 - V279 / 261215.09v (user sent a paper-drawing screenshot: V278 pills 별로, show it like this). cable_route_overview
   also returns splices [{node,frm,to,pairs}] = every splice (net.links) inside the route components between two
   cables, frm = the cable fewer hops from the clicked cable. JS routeBoxes() replaces routeNums: per splice, a blue

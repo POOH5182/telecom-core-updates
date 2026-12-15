@@ -2403,7 +2403,7 @@ function cableBadge(c){
 }
 /* V222 케이블 전체 경로: where every used core of the chosen cable goes, and how
    many arrive at each end (program rules, read-only) */
-let route=null,routeEnd=null,routeBusy=false,routeSeq=0;
+let route=null,routeEnd=null,routeBusy=false,routeSeq=0,routeCore=null;
 function routeLabels(){
   if(!route)return;const gR=el('g',{},world);
   route.ends.forEach(e=>{const n=N[e.node];if(!n||!nodeShown(n))return;
@@ -2438,8 +2438,20 @@ function routeWrap(items,max){
   const lines=[];let cur='';items.forEach(t=>{const nx=cur?cur+', '+t:t;if(cur&&nx.length>max){lines.push(cur+',');cur=t}else cur=nx});
   if(cur)lines.push(cur);return lines.length?lines:['-'];
 }
+/* V280 (user: 케이블 클릭 = 모든 코어 경로, 그 안에서 코어 클릭 = 그 코어 하나의 경로만): a core row
+   click keeps only the splices reached from that number of the clicked cable (boxes, arrows, glow). */
+function routeShow(){
+  if(!route||routeCore==null)return null;
+  if(route._core===routeCore&&route._show)return route._show;
+  const on=new Set([route.cable+'#'+routeCore]),list=[];let grew=true;
+  while(grew){grew=false;(route.splices||[]).forEach(sp=>sp.pairs.forEach(([a,b])=>{const x=sp.frm+'#'+a,y=sp.to+'#'+b;
+    if(on.has(x)!==on.has(y)){on.add(x);on.add(y);grew=true}}))}
+  (route.splices||[]).forEach(sp=>{const pairs=sp.pairs.filter(([a,b])=>on.has(sp.frm+'#'+a));if(pairs.length)list.push({...sp,pairs})});
+  const cables=new Set([route.cable]);list.forEach(sp=>{cables.add(sp.frm);cables.add(sp.to)});
+  route._core=routeCore;route._show={splices:list,cables};return route._show;
+}
 function routeBoxes(){
-  const list=route&&route.splices;if(!list||!list.length)return;
+  const f=routeShow(),list=f?f.splices:route&&route.splices;if(!list||!list.length)return;
   const gR=el('g',{class:'route-boxes','pointer-events':'none'},world);
   const defs=el('defs',{},gR),mk=el('marker',{id:'rtArrow',viewBox:'0 0 10 10',refX:9,refY:5,markerWidth:7,markerHeight:7,orient:'auto-start-reverse'},defs);
   el('path',{d:'M0 0 L10 5 L0 10 Z',fill:'#1d4ed8'},mk);
@@ -2474,7 +2486,7 @@ async function showRoute(c){
   if(route&&route.cable===c.id){route=null;routeEnd=null;routeSeq++;draw();renderCable(c);return}
   const seq=++routeSeq;routeBusy=true;
   try{const r=await api('route',{view,cable:c.id});if(seq!==routeSeq)return;if(!r.ok){toast(r.error||'경로를 찾지 못했어요');return}
-    if(!(sel.kind==='cable'&&sel.id===c.id))return;route=r.value;route.view=view;routeEnd=null;toast(route.summary.split(' · 케이블 창')[0]);
+    if(!(sel.kind==='cable'&&sel.id===c.id))return;route=r.value;route.view=view;routeEnd=null;routeCore=null;toast(route.summary.split(' · 케이블 창')[0]);
     draw();renderCable(c)}catch(e){if(seq===routeSeq)toast('프로그램과 연결이 끊겼어요')}finally{if(seq===routeSeq)routeBusy=false}
 }
 function routePanel(c){
@@ -2518,7 +2530,7 @@ function draw(){
     const hasBad=(cores[c.id]||[]).some(r=>bad.has(c.id+'#'+r.n));
     if(hasBad)el('path',{d:c.d,fill:'none',stroke:'#ff1744','stroke-width':16,'stroke-opacity':.28},g);
     if(traceSet.has(c.id))el('path',{d:c.d,class:'trace-blink',fill:'none',stroke:'#a855f7','stroke-width':22,'stroke-opacity':.6,'stroke-linecap':'round',style:blinkPhase()},g);
-    if(route&&route.colors[c.id])el('path',{d:c.d,fill:'none',stroke:route.colors[c.id],'stroke-width':14,'stroke-opacity':.45,'stroke-linecap':'round'},g);
+    if(route&&route.colors[c.id]&&(!routeShow()||routeShow().cables.has(c.id)))el('path',{d:c.d,fill:'none',stroke:route.colors[c.id],'stroke-width':14,'stroke-opacity':.45,'stroke-linecap':'round'},g);
     if(on)el('path',{d:c.d,fill:'none',stroke:'#b9f6ca','stroke-width':16},g);
     if(query&&hits.has('c:'+c.id))el('path',{d:c.d,fill:'none',stroke:'#ffd54f','stroke-width':16,'stroke-opacity':.8},g);
     const mv=movedCut(c),rr=mv?'절단':roleOf(c);
@@ -2985,13 +2997,13 @@ async function runTrace(){
 /* V231 코어 줄 클릭 -> 그 코어의 경로를 도면에 보라색으로 (케이블 창은 그대로).
    작업중 보기에서 작업후 ID가 없는(철거) 칸은 작업전 ID로 작업전 도면에서 찾는다. */
 let rowTrace=null,rowTraceSeq=0;
-function clearRowTrace(){rowTrace=null;rowTraceSeq++;traceSet=new Set();traceResult=null}
+function clearRowTrace(){rowTrace=null;rowTraceSeq++;traceSet=new Set();traceResult=null;routeCore=null}
 function rowTraceTarget(r){
   if(view==='during'&&!stage)return r.a?{id:r.a,view:'during'}:{id:r.b||'',view:'before'};
   return {id:idOf(r)||'',view};
 }
 async function traceRow(c,n){
-  if(!LIVE)return;const r=(cores[c.id]||[]).find(x=>x.n===n);if(!r)return;
+  if(!LIVE)return;routeCore=route&&route.cable===c.id?n:null;const r=(cores[c.id]||[]).find(x=>x.n===n);if(!r)return;
   const t=rowTraceTarget(r),seq=++rowTraceSeq;
   if(!t.id){rowTrace={cable:c.id,n,id:'',view,empty:true};traceSet=new Set();traceResult=null;draw();refreshRowTrace();return}
   if(rowTrace&&rowTrace.cable===c.id&&rowTrace.n===n&&rowTrace.id===t.id&&rowTrace.value)return;
