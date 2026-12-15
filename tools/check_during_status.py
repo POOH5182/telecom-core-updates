@@ -30,13 +30,13 @@ class DuringStatus(unittest.TestCase):
                       core(7,'','K-7',s='신설',xa='신호 ON인데 양쪽이 끝까지 안 이어져 있어요')]}
         st=self.status(cables,cores);r=self.by_id(st)
         self.assertEqual(r['K-1']['state'],'done');self.assertEqual(r['K-1']['detail'],'done one')
-        self.assertEqual(r['K-2']['reasons'],['sig'])
+        self.assertEqual(r['K-2']['reasons'],[]);self.assertEqual(r['K-2']['state'],'chk')
         self.assertEqual(r['K-3']['state'],'off')
         self.assertEqual(r['K-4']['reasons'],['wait'])
         self.assertIn('mix',r['K-5']['reasons'])
         self.assertEqual(r['K-6']['reasons'],['dest'])
         self.assertEqual(r['K-7']['reasons'],['brk'])
-        self.assertEqual((st['total'],st['done'],st['undone'],st['off']),(6,1,5,1))
+        self.assertEqual((st['total'],st['done'],st['undone'],st['chk'],st['off']),(6,1,4,1,1))
         self.assertIn('NEW',r['K-6']['cables'])
         self.assertEqual(st['by_reason']['wait'],2)
 
@@ -58,7 +58,7 @@ class DuringStatus(unittest.TestCase):
         page=wf.work_view_document(dict(nodes=[],cables=[],cores={},issues={},counts={},bounds=[0,0,100,100]),dict(name='t',version='x'))
         for part in ('작업중 진행','data-kpi="d:done"','data-kpi="d:undone"','data-kpi="d:off"','data-kpi="d:r:','function duringBlink','미완료 이유'):
             self.assertIn(part,page)
-        self.assertEqual([c for c,_,_ in wf.WORK_DURING_REASONS],['sig','mix','wait','brk','dest','node'])
+        self.assertEqual([c for c,_,_ in wf.WORK_DURING_REASONS],['mix','wait','brk','dest','node'])
 
 
 if __name__=='__main__':

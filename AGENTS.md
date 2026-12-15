@@ -1,5 +1,10 @@
 # Telecom Core updater project
 
+- V286 / 261215.16v (user: 완전히 연결 안 된 코어 = 신호 「시스템상 끊김」, 현황에 예외(신호확인필요) 칸; OFF면 신호없음,
+  ON이면 작업후 연결 여부로 완료/미완료). work_view_signal_mismatch(system=dict) fills pieces>1 groups with no on/off;
+  work_view_data adds work_view_breaks(before) slots (computed once, reused for issues) -> row field kb (only when stored
+  signal blank). during_status: sig '' -> state 'chk' (+sys), keys chk/sys; reason 'sig' removed. HTML sigOf shows
+  'sysbrk' tag (display only), kpi d:chk. Built on V285 from another thread (pyw route value has stops/bad since V284).
 - V285 / 261215.15v (user: 케이블 누르면 코어내역이 항상 제일 위 + 코어연결 상자 선들끼리 안 겹치게, 최대한 직각).
   renderCable order: header, chips, selCoreBar, table (max 62vh), editBox, rowTraceSlot, routePanel, infoForm,
   phaseRow, pasteForm; row click focuses the edit input with preventScroll. routeBoxes arrows: overlap in height ->

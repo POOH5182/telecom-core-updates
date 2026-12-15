@@ -33,6 +33,16 @@ class ErrCore(unittest.TestCase):
         st=wf.work_view_during_status([node('A'),node('B')],cables,cores)
         self.assertTrue(st['finished']);self.assertEqual(st['err'],0)
 
+    def test_system_break_goes_to_check(self):
+        """V285: 신호 모름 = 예외(신호확인필요), 시스템상 끊김 표시; OFF = 신호없음; ON = 작업후 연결로 완료/미완료."""
+        cables=[cable('CUT','절단'),cable('NEW','신설','A','C',False)]
+        c=core(1,'S-1','S-1','');c['kb']='같은 코어ID가 끊긴 채로 2조각이에요'
+        cores={'CUT':[c,core(2,'S-2','S-2','off'),core(3,'S-3','S-3','on'),core(4,'S-4','S-4','on')],'NEW':[core(3,'','S-3',s='신설',da=True)]}
+        st=wf.work_view_during_status([node('A'),node('B'),node('C')],cables,cores);r={x['id']:x for x in st['rows']}
+        self.assertEqual(r['S-1']['state'],'chk');self.assertTrue(r['S-1']['sys'])
+        self.assertEqual(r['S-2']['state'],'off');self.assertEqual(r['S-3']['state'],'done');self.assertEqual(r['S-4']['state'],'undone')
+        self.assertEqual((st['chk'],st['sys'],st['undone'],st['done']),(1,1,1,1))
+
     def test_issues_drop_errcore(self):
         cores={'C1':[dict(n=1,sb='errcore',sa=''),dict(n=2,sb='',sa='')],'C2':[dict(n=1,sb='errcore',sa='')]}
         issues=dict(before=[dict(kind='오류',cable='C1',n=[1]),dict(kind='오류',cable='C1',n=[2]),dict(kind='중복',cable='C1',n=[1,2])],
@@ -50,7 +60,7 @@ class ErrCore(unittest.TestCase):
     def test_page_parts(self):
         page=wf.work_view_document(dict(nodes=[],cables=[],cores={},issues={},counts={},bounds=[0,0,100,100]),dict(name='t',version='x'))
         for part in ("['errcore','에러코어']","SIG_PICK=['','on','off','mismatch','errcore']",'data-kpi="d:err"','function issBox','function bindIssBox',
-                     "data-ia","same_id_pick',{view:'before'",'function errAllOff','목록 닫기'):
+                     "data-ia","same_id_pick',{view:'before'",'function errAllOff','목록 닫기','data-kpi="d:chk"',"['sysbrk','시스템상 끊김']"):
             self.assertIn(part,page)
 
 
