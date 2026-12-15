@@ -1,5 +1,11 @@
 # Telecom Core updater project
 
+- V287 / 261215.17v (user screenshot: 함체 창 「엑셀표 일괄 입력」 없애고 「선번조사결과입력」 탭으로, 표로 만들기처럼 함체 이름 + 엑셀 칸).
+  Side tab 'survey' (LIVE, all views): svName (+ datalist of 작업전 node names) resolves to one node with edit.before
+  (same name twice -> ask to click the 함체); grid = generic gHtml/gFill/gRows/bindGrid (표로 만들기 uses them too);
+  A1 paste -> svCheck -> api node_bulk {view:'before'} -> bulkModal preview; save/undo = edit node_bulk / node_bulk_undo
+  with view:'before' always (field survey = current state). Node panel shows #svOpen button instead of bulkForm
+  (bulkForm/bindBulk removed; server ops unchanged). check_node_bulk browser test drives the tab.
 - V286 / 261215.16v (user: 완전히 연결 안 된 코어 = 신호 「시스템상 끊김」, 현황에 예외(신호확인필요) 칸; OFF면 신호없음,
   ON이면 작업후 연결 여부로 완료/미완료). work_view_signal_mismatch(system=dict) fills pieces>1 groups with no on/off;
   work_view_data adds work_view_breaks(before) slots (computed once, reused for issues) -> row field kb (only when stored

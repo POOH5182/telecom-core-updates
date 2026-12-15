@@ -2123,6 +2123,7 @@ tbody tr.editing td{background:#e8f0ff}
 .help h3{margin:0 0 10px;font-size:15px}.help table{border-collapse:collapse;width:100%;font-size:13px}
 .help td{padding:5px 4px;border-bottom:1px solid #eef2f7}.help td:first-child{white-space:nowrap;width:42%}
 /* V238 엑셀표 일괄 입력 */
+#svBox .if-row small{color:var(--ink-3)}
 #bulkBox textarea{width:100%;box-sizing:border-box;border:1px solid var(--line);border-radius:6px;padding:6px 8px;font:12px/1.4 Consolas,monospace;margin:4px 0 6px;resize:vertical;white-space:pre;overflow:auto}
 .bk-sum{display:flex;flex-wrap:wrap;gap:5px;align-items:center;margin:6px 0}
 .bk-chip{display:inline-block;border:1px solid var(--c);color:var(--c);border-radius:999px;padding:1px 8px;font-size:11px;font-weight:700;white-space:nowrap;background:#fff}
@@ -3078,6 +3079,7 @@ function renderSide(){
   const tabs=[['check','확인 필요',list.length+broken.length],['work','작업 목록',(D.work||[]).length],['trace','코어 추적',null]];
   if(LIVE&&(D.field||{}).source)tabs.splice(1,0,['fix','불일치 정리',fieldTotals().u]);
   if(LIVE){const au=D.auto||{},bad=(au.problems||[]).filter(p=>p.kind!=='대기').length;tabs.push(['auto','자동 배치',au.on===false?'끔':bad||null])}
+  if(LIVE)tabs.push(['survey','선번조사결과입력',null]);
   if(LIVE)tabs.push(['build','표로 만들기',bdStatus?(bdStatus.open||[]).length+(bdStatus.issues||[]).length+(issues.before||[]).filter(i=>i.kind==='끊김').length||null:null]);
   const head=`<div class="side-h"><div class="crumb">작업도면 요약 · ${VIEWS.find(x=>x[0]===view)[1]}</div><div class="title-row"><h2>${esc(M.name||'')}</h2></div>
    <div class="meta"><div><span>기설</span><b>${(counts.roles||{})['기설']||0}</b></div><div><span>철거·절단</span><b>${((counts.roles||{})['철거']||0)+((counts.roles||{})['절단']||0)}</b></div><div><span>신설</span><b>${(counts.roles||{})['신설']||0}</b></div></div></div>
@@ -3085,6 +3087,7 @@ function renderSide(){
   if(sideTab==='work'){$('side').innerHTML=head+matchList()+workPanel();bindTabs();bindWork();bindList($('side'));return}
   if(sideTab==='trace'){$('side').innerHTML=head+tracePanel();bindTabs();bindTrace();return}
   if(sideTab==='fix'){$('side').innerHTML=head+fixPanel();bindTabs();bindFix();return}
+  if(sideTab==='survey'&&LIVE){$('side').innerHTML=head+surveyPanel();bindTabs();bindSurvey();return}
   if(sideTab==='build'&&LIVE){$('side').innerHTML=head+buildPanel();bindTabs();bindBuild();return}
   if(sideTab==='auto'&&LIVE){$('side').innerHTML=head+autoPanel();bindTabs();bindAuto();return}
   $('side').innerHTML=head+`
@@ -3449,10 +3452,10 @@ function renderNode(n){
    ${infoForm('node',n)}
    ${fieldForm(n)}
    ${spliceForm(n)}
-   ${bulkForm(n)}
+   ${surveyBtn(n)}
    <div class="list"><div class="crumb" style="margin:4px 2px 8px">이 보기에서 연결된 케이블 ${list.length}개</div>
    ${list.map(c=>`<button data-c="${esc(c.id)}"><i style="--c:${ROLE_C[c.role]}"></i><span><span class="t">${esc(cableName(c))}</span><span class="d">${esc(c.role)} · ${esc((N[c.a===n.id?c.b:c.a]||{}).name||'')}</span></span></button>`).join('')}</div>`;
-  bindInfo('node',n);bindField(n);bindSplice(n);bindBulk(n);bindList($('side'));
+  bindInfo('node',n);bindField(n);bindSplice(n);bindSurveyBtn(n);bindList($('side'));
   const tb=$('turnBtn');if(tb)tb.onclick=()=>edit('auto_new',{what:'turn',node:n.id},isTurn(n.id)?'틀기 함체를 풀었어요 · 자동 배치 다시 맞춤':'틀기 함체로 정했어요 · 자동 배치 다시 맞춤');
 }
 
@@ -3631,8 +3634,7 @@ function spliceForm(n){
     <div class="ed-b"><span class="ed-msg" data-msg="sp"></span><button class="mini primary" data-act="range">범위 직결</button></div>`}
   </details>`;
 }
-/* V238 함체 엑셀표 일괄 입력: A 코어ID / B 코어명 / C~ 「케이블ID/규격」 + 선번 */
-let bulkOpen=false,bulkNode=null,bulkView=null,bulkText='',bulkPrev=null,bulkLog=null,bulkSeq=0;
+/* V238 엑셀표 붙여넣기 읽기 + 미리보기 표 (V286부터 「선번조사결과입력」 탭에서 씀) */
 function bulkCells(text){
   // Excel copies as tab-separated text; a cell with a line break comes in "quotes".
   const rows=[];let row=[],cell='',q=false,i=0;text=String(text||'').replace(/\r\n?/g,'\n');
@@ -3647,23 +3649,6 @@ function bulkCells(text){
   return rows.map(r=>r.map(x=>String(x).replace(/\n/g,' ').trim()));
 }
 const BULK_ST={change:['바뀜','#1565c0'],same:['그대로','#64748b'],conflict:['충돌','#c62828'],error:['확인 필요','#b45309']};
-function bulkForm(n){
-  if(!LIVE||!(n.edit||{})[target()])return'';
-  if(bulkNode!==n.id){bulkNode=n.id;bulkText='';bulkPrev=null;bulkLog=null}
-  if(bulkView!==view){bulkView=view;bulkPrev=null;bulkLog=null}
-  const p=bulkPrev,c=p&&p.counts||{},t=p&&p.total||{};
-  const chips=p?Object.keys(BULK_ST).filter(k=>c[k]).map(k=>`<span class="bk-chip" style="--c:${BULK_ST[k][1]}">${BULK_ST[k][0]} ${c[k]}줄</span>`).join(''):'';
-  const warn=p?p.columns.filter(x=>x.kind==='cable'&&(x.error||x.warn)).map(x=>`<div class="bk-warn${x.error?' bad':''}">${esc(x.col)}열 「${esc(x.title)}」 · ${esc(x.error||x.warn)}</div>`).join(''):'';
-  const log=(bulkLog||[]).map(x=>`<div class="bk-log${x.undone?' undone':''}"><span><b>${x.rows}줄</b> · 코어 ${(x.total||{}).cores||0}칸 · 연결 ${(x.total||{}).splices||0}개${x.skipped?` · 건너뜀 ${x.skipped}줄`:''}<br><small>${esc(String(x.time||'').replace('T',' '))} · ${esc(x.view==='before'?'작업전':'작업후')} · ${esc(x.who||'')}${x.undone?' · 되돌림 '+esc(String(x.undone).replace('T',' ')):''}</small></span>${x.undone?'':`<button class="mini" data-bku="${esc(x.id)}">되돌리기</button>`}</div>`).join('');
-  return `<details class="infoform" id="bulkBox"${bulkOpen?' open':''}><summary>엑셀표 일괄 입력 <small>코어ID·코어명·선번 · ${targetName()}</small></summary>
-    <div class="ed-note">엑셀에서 <b>1행 제목부터</b> 통째로 복사해 아래 칸에 Ctrl+V 하세요.<br>A 코어ID · B 코어명 · C부터 1행 「케이블ID/규격」, 그 아래 선번<br>선번 2개 = 두 코어 연결 + 정보 · 1개 = 정보만</div>
-    <textarea data-k="bulk" rows="5" placeholder="코어ID[탭]코어명[탭]K-01/48C[탭]K-02/24C&#10;A123[탭]강남-1[탭]5[탭]7">${esc(bulkText)}</textarea>
-    <div class="ed-b"><span class="ed-msg" data-msg="bk"></span><button class="mini" data-act="bkclear">지우기</button><button class="mini primary" data-act="bkcheck">미리보기</button></div>
-    ${p?`<div class="bk-sum">${chips}<span class="bk-tot">저장하면 코어 ${t.cores||0}칸 · 새 연결 ${t.splices||0}개${t.unspliced?` · 연결 해제 ${t.unspliced}개`:''}</span></div>${warn}
-    <div class="ed-b"><button class="mini" data-act="bkshow">표 크게 보기</button><button class="mini primary" data-act="bksave"${c.change?'':' disabled'}>저장 (바뀜 ${c.change||0}줄${(c.conflict||0)+(c.error||0)?' · 충돌·확인 줄은 빼고':''})</button></div>`:''}
-    ${log?`<div class="sp-h">최근 일괄 입력 · 하나씩 되돌리기</div>${log}`:''}
-  </details>`;
-}
 function bulkTable(p){
   const cols=p.columns.filter(x=>x.kind==='cable');
   const head=`<tr><th>행</th><th>상태</th><th>코어ID</th><th>코어명</th>${cols.map(x=>`<th title="${esc(x.title)}">${esc(x.name||x.title)}${x.error?' ⚠':''}</th>`).join('')}<th>내용</th></tr>`;
@@ -3674,66 +3659,41 @@ function bulkTable(p){
     return `<tr class="bk-${r.state}"><td>${r.row}</td><td><span class="bk-chip" style="--c:${st[1]}">${st[0]}</span></td><td>${esc(r.core_id)}</td><td>${esc(r.detail)}</td>${cols.map(cell).join('')}<td class="bk-msg">${esc(r.message)}</td></tr>`}).join('');
   return `<table class="bk-table"><thead>${head}</thead><tbody>${body}</tbody></table>`;
 }
-function bulkShow(open){
-  const m=$('bulkModal');if(!m)return;if(!open||!bulkPrev){m.classList.remove('open');return}
-  const c=bulkPrev.counts||{};
-  m.innerHTML=`<div class="box bk-box"><h3>엑셀표 일괄 입력 미리보기 · ${esc((N[bulkNode]||{}).name||'')} · ${targetName()}</h3>
-    <p class="sub"><span class="bk-chg-key">파란 칸</span>은 저장하면 바뀌는 선번, <b style="color:#c62828">빨간 줄</b>은 이미 다른 코어ID가 있어 막은 줄, <b style="color:#b45309">주황 줄</b>은 확인이 필요한 줄이에요 (둘 다 저장 안 함). 칸에 마우스를 올리면 지금 값 → 저장 후 값이 보여요.</p>
-    <div class="bk-wrap">${bulkTable(bulkPrev)}</div>
-    <div class="ed-b" style="margin-top:10px"><button class="mini" id="bkClose">닫기 (Esc)</button><button class="mini primary" id="bkSave2"${c.change?'':' disabled'}>저장 (바뀜 ${c.change||0}줄)</button></div></div>`;
-  m.classList.add('open');$('bkClose').onclick=()=>bulkShow(false);$('bkSave2').onclick=()=>{bulkShow(false);bulkSave()};
-}
-async function bulkLoadLog(n){
-  const seq=++bulkSeq;try{const r=await api('node_bulk',{view,node:n.id});if(seq!==bulkSeq||bulkNode!==n.id)return;if(r.ok){bulkLog=r.value.log||[];if(sel.kind==='node'&&sel.id===n.id)renderNode(N[n.id])}}catch(e){}
-}
-async function bulkCheck(){
-  const box=$('bulkBox'),msg=box&&box.querySelector('[data-msg="bk"]');const rows=bulkCells(bulkText);
-  if(rows.length<2){if(msg){msg.textContent='1행 제목과 그 아래 선번을 함께 붙여 넣으세요.';msg.className='ed-msg bad'}return}
-  if(msg){msg.textContent='검사 중…';msg.className='ed-msg'}
-  const id=bulkNode,seq=++bulkSeq;
-  try{const r=await api('node_bulk',{view,node:id,table:rows});if(seq!==bulkSeq||bulkNode!==id)return;
-    if(!r.ok){bulkPrev=null;renderNode(N[id]);const m=$('bulkBox').querySelector('[data-msg="bk"]');m.textContent=r.error||'검사하지 못했어요';m.className='ed-msg bad';return}
-    bulkPrev=r.value;bulkLog=r.value.log||bulkLog;renderNode(N[id]);bulkShow(true);
-  }catch(e){toast('프로그램과 연결이 끊겼어요. 프로그램이 켜져 있는지 확인하세요.')}
-}
-async function bulkSave(){
-  if(!bulkPrev||!(bulkPrev.counts||{}).change)return;const id=bulkNode,rows=bulkCells(bulkText);
-  const res=await edit('node_bulk',{node:id,table:rows},'엑셀표 일괄 입력을 저장했어요',$('bulkBox')&&$('bulkBox').querySelector('[data-msg="bk"]'));
-  if(res&&res.ok){toast(res.result+' · '+res.where+' 저장');bulkPrev=null;bulkText='';bulkLog=null;if(N[id]&&sel.id===id){renderNode(N[id]);bulkLoadLog(N[id])}}
-}
-function bindBulk(n){
-  const box=$('bulkBox');if(!box)return;
-  box.addEventListener('toggle',()=>{bulkOpen=box.open;if(box.open&&bulkLog===null)bulkLoadLog(n)});
-  if(box.open&&bulkLog===null)bulkLoadLog(n);
-  const ta=box.querySelector('[data-k="bulk"]');
-  ta.addEventListener('input',()=>{bulkText=ta.value;if(bulkPrev){bulkPrev=null;const s=box.querySelector('.bk-sum');if(s)s.style.opacity='.4'}});
-  ta.addEventListener('paste',()=>setTimeout(()=>{bulkText=ta.value;bulkCheck()},0));
-  box.querySelector('[data-act="bkcheck"]').onclick=()=>{bulkText=ta.value;bulkCheck()};
-  box.querySelector('[data-act="bkclear"]').onclick=()=>{bulkText='';bulkPrev=null;renderNode(n)};
-  const show=box.querySelector('[data-act="bkshow"]');if(show)show.onclick=()=>bulkShow(true);
-  const save=box.querySelector('[data-act="bksave"]');if(save)save.onclick=bulkSave;
-  box.querySelectorAll('[data-bku]').forEach(b=>b.onclick=async()=>{
-    if(!window.confirm('이 일괄 입력으로 바뀐 코어ID·코어명과 연결을 모두 원래대로 되돌릴까요?'))return;
-    const res=await edit('node_bulk_undo',{id:b.dataset.bku},'일괄 입력을 되돌렸어요',box.querySelector('[data-msg="bk"]'));
-    if(res&&res.ok){bulkLog=null;if(N[n.id])bulkLoadLog(N[n.id])}});
-}
-document.addEventListener('keydown',e=>{if(e.key==='Escape'){const m=$('bulkModal');if(m&&m.classList.contains('open')){e.stopPropagation();bulkShow(false)}}},true);
+document.addEventListener('keydown',e=>{if(e.key==='Escape'){const m=$('bulkModal');if(m&&m.classList.contains('open')){e.stopPropagation();m.classList.remove('open')}}},true);
 /* V240 표로 작업전도면 만들기: 함체 이름 + 그 함체 엑셀표 → 함체·케이블 자동, 같은 케이블ID로 잇기 */
 let bdName='',bdText='',bdPrev=null,bdStatus=null,bdSeq=0,bdMsg='',bdBad=false;
 /* V241 엑셀 같은 칸: bdGrid = rows of cells (row 1 = 제목). bdText stays the tab text of it. */
 const BD_MIN_R=500,BD_MIN_C=6;let bdGrid=[];
-function bdFill(){let lr=0,lc=0;bdGrid.forEach((x,i)=>x.forEach((v,j)=>{if(String(v||'').trim()){lr=Math.max(lr,i+1);lc=Math.max(lc,j+1)}}));
-  const r=Math.max(BD_MIN_R,lr+2,bdGrid.length),c=Math.max(BD_MIN_C,lc+1,...bdGrid.map(x=>x.length));
-  for(let i=0;i<r;i++){bdGrid[i]=bdGrid[i]||[];for(let j=0;j<c;j++)if(bdGrid[i][j]===undefined)bdGrid[i][j]=''}}
-function bdRows(){const rows=bdGrid.map(r=>r.map(x=>String(x||'').trim()));let w=0;
+/* V286 엑셀 같은 칸 (표로 만들기 · 선번조사결과입력 같이 씀): g = rows of cells (row 1 = 제목) */
+function gFill(g){let lr=0,lc=0;g.forEach((x,i)=>x.forEach((v,j)=>{if(String(v||'').trim()){lr=Math.max(lr,i+1);lc=Math.max(lc,j+1)}}));
+  const r=Math.max(BD_MIN_R,lr+2,g.length),c=Math.max(BD_MIN_C,lc+1,...g.map(x=>x.length));
+  for(let i=0;i<r;i++){g[i]=g[i]||[];for(let j=0;j<c;j++)if(g[i][j]===undefined)g[i][j]=''}}
+function gRows(g){const rows=g.map(r=>r.map(x=>String(x||'').trim()));let w=0;
   rows.forEach(r=>{for(let j=r.length-1;j>=0;j--)if(r[j]){w=Math.max(w,j+1);break}});
   const out=rows.map(r=>r.slice(0,w));while(out.length&&!out[out.length-1].some(Boolean))out.pop();return out}
+function gHtml(g,id){gFill(g);const c=g[0].length;
+  const head='<tr><th class="rn"></th>'+Array.from({length:c},(_,j)=>`<th${j>1?' class="w"':''}>${bdCol(j)}</th>`).join('')+'</tr>';
+  const body=g.map((r,i)=>`<tr${i===0?' class="hd"':''}><th class="rn">${i+1}</th>`+r.map((v,j)=>`<td><input data-r="${i}" data-c="${j}" value="${esc(v)}"${i===0&&j>1?' placeholder="케이블ID/규격"':i===0&&j===0?' placeholder="코어ID"':i===0&&j===1?' placeholder="코어명"':''}></td>`).join('')+'</tr>').join('');
+  return `<div class="bd-grid" id="${id}"><table>${head}${body}</table></div>`}
+function bindGrid(grid,g,changed,pasted){
+  const cell=(r,c)=>grid.querySelector(`input[data-r="${r}"][data-c="${c}"]`);
+  grid.addEventListener('keydown',e=>{e.stopPropagation();const t=e.target;if(!t.dataset||t.dataset.r===undefined)return;
+    const r=+t.dataset.r,c=+t.dataset.c;let to=null;
+    if(e.key==='Enter'||e.key==='ArrowDown')to=[r+1,c];else if(e.key==='ArrowUp')to=[r-1,c];
+    else if(e.key==='ArrowRight'&&t.selectionStart===t.value.length)to=[r,c+1];else if(e.key==='ArrowLeft'&&t.selectionStart===0)to=[r,c-1];
+    if(to){const n=cell(to[0],to[1]);if(n){e.preventDefault();n.focus();n.select()}}});
+  grid.addEventListener('input',e=>{const t=e.target;if(t.dataset.r===undefined)return;g[+t.dataset.r][+t.dataset.c]=t.value;changed()});
+  grid.addEventListener('paste',e=>{const t=e.target;if(t.dataset.r===undefined)return;
+    const text=(e.clipboardData||window.clipboardData).getData('text');if(!/[\t\n]/.test(String(text).trim()))return;
+    e.preventDefault();const r0=+t.dataset.r,c0=+t.dataset.c,rows=bulkCells(text);
+    rows.forEach((row,i)=>row.forEach((v,j)=>{const R=r0+i,Cc=c0+j;g[R]=g[R]||[];for(let k=0;k<Cc;k++)if(g[R][k]===undefined)g[R][k]='';g[R][Cc]=v}));
+    pasted(r0===0&&c0===0)});
+}
+function bdFill(){gFill(bdGrid)}
+function bdRows(){return gRows(bdGrid)}
 function bdSyncText(){bdText=bdRows().map(r=>r.join('\t')).join('\n')}
 function bdCol(j){let n='',k=j+1;while(k){const m=(k-1)%26;n=String.fromCharCode(65+m)+n;k=Math.floor((k-1)/26)}return n}
-function bdGridHtml(){bdFill();const c=bdGrid[0].length;
-  const head='<tr><th class="rn"></th>'+Array.from({length:c},(_,j)=>`<th${j>1?' class="w"':''}>${bdCol(j)}</th>`).join('')+'</tr>';
-  const body=bdGrid.map((r,i)=>`<tr${i===0?' class="hd"':''}><th class="rn">${i+1}</th>`+r.map((v,j)=>`<td><input data-r="${i}" data-c="${j}" value="${esc(v)}"${i===0&&j>1?' placeholder="케이블ID/규격"':i===0&&j===0?' placeholder="코어ID"':i===0&&j===1?' placeholder="코어명"':''}></td>`).join('')+'</tr>').join('');
-  return `<div class="bd-grid" id="bdGrid"><table>${head}${body}</table></div>`}
+function bdGridHtml(){return gHtml(bdGrid,'bdGrid')}
 const BD_ACT={'새로':['새 케이블','#00a843'],'이음':['이어짐','#1565c0'],'있음':['이미 있음','#64748b'],'나눔':['케이블 나눔','#7c3aed']};
 /* V252 신설 케이블 선번 자동 배치: 작업중에서 신설 케이블을 그리면 작업전 신호 ON
    코어 중 철거·절단 케이블에 있는 코어를 새 케이블 빈 번호에 넣고 양끝을 이어요. */
@@ -3856,20 +3816,9 @@ function bindBuild(){
   if(bdStatus===null)buildLoad();
   const nm=box.querySelector('[data-k="bdname"]'),grid=$('bdGrid');
   nm.addEventListener('input',()=>{bdName=nm.value;if(bdPrev){bdPrev=null;const s=box.querySelector('.bd-prev');if(s)s.style.opacity='.4'}});
-  const cell=(r,c)=>grid.querySelector(`input[data-r="${r}"][data-c="${c}"]`);
   const stale=()=>{if(bdPrev){bdPrev=null;const s=box.querySelector('.bd-prev');if(s)s.style.opacity='.4'}};
-  nm.addEventListener('keydown',e=>{e.stopPropagation();if(e.key==='Enter'){e.preventDefault();const f=cell(0,0);if(f)f.focus()}});
-  grid.addEventListener('keydown',e=>{e.stopPropagation();const t=e.target;if(!t.dataset||t.dataset.r===undefined)return;
-    const r=+t.dataset.r,c=+t.dataset.c;let to=null;
-    if(e.key==='Enter'||e.key==='ArrowDown')to=[r+1,c];else if(e.key==='ArrowUp')to=[r-1,c];
-    else if(e.key==='ArrowRight'&&t.selectionStart===t.value.length)to=[r,c+1];else if(e.key==='ArrowLeft'&&t.selectionStart===0)to=[r,c-1];
-    if(to){const n=cell(to[0],to[1]);if(n){e.preventDefault();n.focus();n.select()}}});
-  grid.addEventListener('input',e=>{const t=e.target;if(t.dataset.r===undefined)return;bdGrid[+t.dataset.r][+t.dataset.c]=t.value;bdSyncText();stale()});
-  grid.addEventListener('paste',e=>{const t=e.target;if(t.dataset.r===undefined)return;
-    const text=(e.clipboardData||window.clipboardData).getData('text');if(!/[\t\n]/.test(String(text).trim()))return;
-    e.preventDefault();const r0=+t.dataset.r,c0=+t.dataset.c,rows=bulkCells(text);
-    rows.forEach((row,i)=>row.forEach((v,j)=>{const R=r0+i,Cc=c0+j;bdGrid[R]=bdGrid[R]||[];for(let k=0;k<Cc;k++)if(bdGrid[R][k]===undefined)bdGrid[R][k]='';bdGrid[R][Cc]=v}));
-    bdSyncText();bdPrev=null;if(r0===0&&c0===0)buildCheck();else renderSide()});
+  nm.addEventListener('keydown',e=>{e.stopPropagation();if(e.key==='Enter'){e.preventDefault();const f=grid.querySelector('input[data-r="0"][data-c="0"]');if(f)f.focus()}});
+  bindGrid(grid,bdGrid,()=>{bdSyncText();stale()},a1=>{bdSyncText();bdPrev=null;if(a1)buildCheck();else renderSide()});
   box.querySelector('[data-act="bdrow"]').onclick=()=>{bdFill();bdGrid.push(bdGrid[0].map(()=>''));renderSide()};
   box.querySelector('[data-act="bdcolm"]').onclick=()=>{bdFill();bdGrid.forEach(r=>r.push(''));renderSide()};
   box.querySelector('[data-act="bdcheck"]').onclick=()=>{bdSyncText();bdName=nm.value;buildCheck()};
@@ -3882,6 +3831,98 @@ function bindBuild(){
   box.querySelectorAll('[data-bdu]').forEach(b=>b.onclick=async()=>{
     const res=await edit('node_build_undo',{id:b.dataset.bdu},'표 넣기를 되돌렸어요',null);
     if(res&&res.ok){sideTab='build';bdStatus=null;renderSide()}else if(res&&res.error){bdMsg=res.error;bdBad=true;renderSide()}});
+}
+/* V286 선번조사결과입력 탭 (V238 함체 「엑셀표 일괄 입력」을 옮김, user 2026-12-15):
+   함체 이름 + 엑셀 같은 칸 (A 코어ID · B 코어명 · C~ 「케이블ID/규격」 + 선번) → 미리보기 → 저장.
+   현장 조사 결과 = 지금 상태라서 어느 보기에서 넣어도 작업전에 저장 (작업중·작업후는 자동으로 따라옴). */
+let svName='',svNode='',svGrid=[],svPrev=null,svLog=null,svLogNode='',svSeq=0,svMsg='',svBad=false;
+function svFind(name){const k=String(name||'').trim().toLowerCase();if(!k)return[];
+  return nodes.filter(n=>(n.edit||{}).before&&String(n.name||'').trim().toLowerCase()===k)}
+function svResolve(){
+  if(svNode&&N[svNode]&&(N[svNode].edit||{}).before&&String(N[svNode].name||'').trim()===svName.trim())return N[svNode];
+  const f=svFind(svName);svNode=f.length===1?f[0].id:'';return f.length===1?f[0]:null}
+function surveyBtn(n){
+  if(!LIVE||!(n.edit||{}).before)return'';
+  return `<div class="ed-note" style="margin:6px 2px;display:flex;gap:6px;align-items:center;flex-wrap:wrap"><button class="mini primary" id="svOpen" title="이 함체 이름이 들어간 「선번조사결과입력」 탭을 엽니다">📋 선번조사결과입력</button><span>현장에서 조사한 코어ID·코어명·선번을 엑셀표로 넣어요 (작업전에 저장)</span></div>`}
+function bindSurveyBtn(n){const b=$('svOpen');if(b)b.onclick=()=>surveyOpen(n)}
+function surveyOpen(n){
+  if(svNode!==n.id){svPrev=null;svMsg='';svBad=false}
+  svName=String(n.name||'');svNode=n.id;sideTab='survey';editN=null;sel={kind:null,id:null};focusRows=new Set();draw();renderSide();
+  const f=$('svGrid')&&$('svGrid').querySelector('input[data-r="0"][data-c="0"]');if(f)f.focus()}
+function svLogHtml(){
+  return (svLog||[]).map(x=>`<div class="bk-log${x.undone?' undone':''}"><span><b>${x.rows}줄</b> · 코어 ${(x.total||{}).cores||0}칸 · 연결 ${(x.total||{}).splices||0}개${x.skipped?` · 건너뜀 ${x.skipped}줄`:''}<br><small>${esc(String(x.time||'').replace('T',' '))} · ${esc(x.view==='before'?'작업전':'작업후')} · ${esc(x.who||'')}${x.undone?' · 되돌림 '+esc(String(x.undone).replace('T',' ')):''}</small></span>${x.undone?'':`<button class="mini" data-svu="${esc(x.id)}">되돌리기</button>`}</div>`).join('')}
+function surveyPanel(){
+  const p=svPrev,c=p&&p.counts||{},t=p&&p.total||{},n=svResolve(),many=svFind(svName).length;
+  const names=[...new Set(nodes.filter(x=>(x.edit||{}).before&&x.name).map(x=>String(x.name)))].sort();
+  const who=!svName.trim()?'<small>도면에서 함체를 누르고 「📋 선번조사결과입력」을 눌러도 이름이 들어가요</small>'
+    :n?`<small style="color:#166534">✓ 작업전 도면의 「${esc(n.name)}」 <button class="mini" data-act="svgo" style="padding:1px 8px;width:auto;display:inline-block;margin-left:4px">도면에서 보기</button></small>`
+    :many>1?`<small style="color:#b45309">같은 이름 함체가 ${many}개예요. 도면에서 넣을 함체를 누르고 「📋 선번조사결과입력」을 누르세요.</small>`
+    :'<small style="color:#c62828">작업전 도면에 없는 이름이에요. 새 함체는 「표로 만들기」로 만드세요.</small>';
+  const chips=p?Object.keys(BULK_ST).filter(k=>c[k]).map(k=>`<span class="bk-chip" style="--c:${BULK_ST[k][1]}">${BULK_ST[k][0]} ${c[k]}줄</span>`).join(''):'';
+  const warn=p?p.columns.filter(x=>x.kind==='cable'&&(x.error||x.warn)).map(x=>`<div class="bk-warn${x.error?' bad':''}">${esc(x.col)}열 「${esc(x.title)}」 · ${esc(x.error||x.warn)}</div>`).join(''):'';
+  const log=svLogNode===svNode?svLogHtml():'';
+  return `<div class="list" id="svBox">
+   <div class="ed-note" style="margin:4px 2px 8px">현장에서 조사한 선번을 함체별로 넣어요. 어느 보기에서 넣어도 <b>작업전</b>(지금 현장 상태)에 저장되고, 작업중·작업후는 자동으로 따라와요.<br>엑셀에서 <b>1행 제목부터</b> 복사해 A1 칸에 Ctrl+V 하세요.<br>A 코어ID · B 코어명 · C부터 1행 「케이블ID/규격」(예 100000232939/72C), 아래 선번<br>선번 2개 = 두 코어 연결 + 정보 · 1개 = 정보만</div>
+   <div class="if-row"><label>함체 이름</label><div><input data-k="svname" list="svNames" maxlength="60" placeholder="예: 강남1함체" value="${esc(svName)}"><datalist id="svNames">${names.map(x=>`<option value="${esc(x)}">`).join('')}</datalist>${who}</div></div>
+   ${gHtml(svGrid,'svGrid')}
+   <div class="bd-gtools"><small>엑셀에서 복사해 아무 칸에 Ctrl+V · 칸을 눌러 바로 고치기 · Enter 아래 칸 · Tab 옆 칸</small><button class="mini" data-act="svrow">+ 줄</button><button class="mini" data-act="svcolm">+ 열</button></div>
+   ${svMsg?`<div class="bd-msg${svBad?' bad':''}">${esc(svMsg)}</div>`:''}
+   <div class="ed-b"><span class="ed-msg" data-msg="sv"></span><button class="mini" data-act="svclear">지우기</button><button class="mini primary" data-act="svcheck">미리보기</button></div>
+   ${p?`<div class="bd-prev"><div class="sp-h">미리보기 · 「${esc((N[svNode]||{}).name||svName)}」 · 작업전</div>
+     <div class="bk-sum">${chips}<span class="bk-tot">저장하면 코어 ${t.cores||0}칸 · 새 연결 ${t.splices||0}개${t.unspliced?` · 연결 해제 ${t.unspliced}개`:''}</span></div>${warn}
+     <div class="ed-b"><button class="mini" data-act="svshow">표 크게 보기</button><button class="mini primary" data-act="svsave"${c.change?'':' disabled'}>저장 (바뀜 ${c.change||0}줄${(c.conflict||0)+(c.error||0)?' · 충돌·확인 줄은 빼고':''})</button></div></div>`:''}
+   ${log?`<div class="sp-h">이 함체에 넣은 기록 · 하나씩 되돌리기</div>${log}`:''}
+  </div>`;
+}
+function svShow(){
+  const m=$('bulkModal');if(!m||!svPrev)return;const c=svPrev.counts||{};
+  m.innerHTML=`<div class="box bk-box"><h3>선번조사결과입력 미리보기 · ${esc((N[svNode]||{}).name||'')} · 작업전</h3>
+    <p class="sub"><span class="bk-chg-key">파란 칸</span>은 저장하면 바뀌는 선번, <b style="color:#c62828">빨간 줄</b>은 이미 다른 코어ID가 있어 막은 줄, <b style="color:#b45309">주황 줄</b>은 확인이 필요한 줄이에요 (둘 다 저장 안 함). 칸에 마우스를 올리면 지금 값 → 저장 후 값이 보여요.</p>
+    <div class="bk-wrap">${bulkTable(svPrev)}</div>
+    <div class="ed-b" style="margin-top:10px"><button class="mini" id="bkClose">닫기 (Esc)</button><button class="mini primary" id="bkSave2"${c.change?'':' disabled'}>저장 (바뀜 ${c.change||0}줄)</button></div></div>`;
+  m.classList.add('open');$('bkClose').onclick=()=>m.classList.remove('open');$('bkSave2').onclick=()=>{m.classList.remove('open');svSave()};
+}
+async function svLoadLog(){
+  const id=svNode;if(!id)return;const seq=++svSeq;
+  try{const r=await api('node_bulk',{view:'before',node:id});if(seq!==svSeq||svNode!==id)return;
+    if(r.ok){svLog=r.value.log||[];svLogNode=id;if(sideTab==='survey'&&!sel.kind)renderSide()}}catch(e){}
+}
+async function svCheck(){
+  const rows=gRows(svGrid);svPrev=null;const n=svResolve();
+  if(!n){svMsg=svName.trim()?'넣을 함체를 찾지 못했어요. 함체 이름을 확인하세요.':'함체 이름을 먼저 입력하세요';svBad=true;renderSide();const i=$('side').querySelector('[data-k="svname"]');if(i)i.focus();return}
+  if(rows.length<2){svMsg='1행 제목과 그 아래 선번을 함께 붙여 넣으세요';svBad=true;renderSide();return}
+  svMsg='검사 중…';svBad=false;renderSide();const id=n.id,seq=++svSeq;
+  try{const r=await api('node_bulk',{view:'before',node:id,table:rows});if(seq!==svSeq||svNode!==id)return;
+    if(!r.ok){svMsg=r.error||'검사하지 못했어요';svBad=true;renderSide();return}
+    svPrev=r.value;svLog=r.value.log||svLog;svLogNode=id;svMsg='';renderSide();svShow();
+  }catch(e){svMsg='프로그램과 연결이 끊겼어요';svBad=true;renderSide()}
+}
+async function svSave(){
+  if(!svPrev||!(svPrev.counts||{}).change||!svNode)return;const id=svNode,rows=gRows(svGrid);
+  const box=$('svBox'),msg=box&&box.querySelector('[data-msg="sv"]');
+  const res=await edit('node_bulk',{view:'before',node:id,table:rows},'선번조사결과를 저장했어요',msg);
+  if(res&&res.ok){svPrev=null;svGrid=[];svMsg=(res.result||'')+' · 작업전 저장';svBad=false;svLog=null;sideTab='survey';sel={kind:null,id:null};renderSide();svLoadLog()}
+}
+function bindSurvey(){
+  const box=$('svBox');if(!box)return;
+  if(svNode&&svLogNode!==svNode&&svResolve())svLoadLog();
+  const nm=box.querySelector('[data-k="svname"]'),grid=$('svGrid');
+  const stale=()=>{if(svPrev){svPrev=null;const s=box.querySelector('.bd-prev');if(s)s.style.opacity='.4'}};
+  nm.addEventListener('change',()=>{svName=nm.value;svNode='';stale();svMsg='';svLog=null;renderSide()});
+  nm.addEventListener('input',()=>{svName=nm.value;stale()});
+  nm.addEventListener('keydown',e=>{e.stopPropagation();if(e.key==='Enter'){e.preventDefault();svName=nm.value;svNode='';renderSide();const f=$('svGrid')&&$('svGrid').querySelector('input[data-r="0"][data-c="0"]');if(f)f.focus()}});
+  bindGrid(grid,svGrid,stale,a1=>{svPrev=null;if(a1)svCheck();else renderSide()});
+  box.querySelector('[data-act="svrow"]').onclick=()=>{gFill(svGrid);svGrid.push(svGrid[0].map(()=>''));renderSide()};
+  box.querySelector('[data-act="svcolm"]').onclick=()=>{gFill(svGrid);svGrid.forEach(r=>r.push(''));renderSide()};
+  box.querySelector('[data-act="svcheck"]').onclick=()=>{svName=nm.value;svCheck()};
+  box.querySelector('[data-act="svclear"]').onclick=()=>{svGrid=[];svPrev=null;svMsg='';svBad=false;renderSide()};
+  const go=box.querySelector('[data-act="svgo"]');if(go)go.onclick=()=>{const n=N[svNode];if(n)focusOn(n.x,n.y)};
+  const sh=box.querySelector('[data-act="svshow"]');if(sh)sh.onclick=svShow;
+  const sv=box.querySelector('[data-act="svsave"]');if(sv)sv.onclick=svSave;
+  box.querySelectorAll('[data-svu]').forEach(b=>b.onclick=async()=>{
+    if(!window.confirm('이 입력으로 바뀐 코어ID·코어명과 연결을 모두 원래대로 되돌릴까요?'))return;
+    const res=await edit('node_bulk_undo',{view:'before',id:b.dataset.svu},'선번조사결과 입력을 되돌렸어요',box.querySelector('[data-msg="sv"]'));
+    if(res&&res.ok){svLog=null;svLogNode='';sideTab='survey';sel={kind:null,id:null};renderSide();svLoadLog()}});
 }
 function bindSplice(n){
   const box=$('spliceBox');if(!box)return;

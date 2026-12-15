@@ -1,4 +1,4 @@
-"""V238 함체 엑셀표 일괄 입력 (HTML 작업도면 시설 칸).
+"""V238 함체 엑셀표 일괄 입력 -> V286 「선번조사결과입력」 탭 (HTML 작업도면).
 
 Table = A 코어ID / B 코어명 / C부터 1행 「케이블ID/케이블규격」, 그 아래 선번.
 - 미리보기 changes nothing; rows are 바뀜 / 그대로 / 충돌 (다른 실제 코어ID) / 확인 필요
@@ -93,8 +93,9 @@ class NodeBulkTests(unittest.TestCase):
 
     def test_page_has_form(self):
         html=code['workflow'].WORK_VIEW_TEMPLATE
-        for mark in ('function bulkForm','엑셀표 일괄 입력','bulkCells','node_bulk_undo','id="bulkModal"','bk-conflict','표 크게 보기'):
+        for mark in ('function surveyPanel','선번조사결과입력','bulkCells','node_bulk_undo','id="bulkModal"','bk-conflict','표 크게 보기',"view:'before'"):
             self.assertIn(mark,html)
+        self.assertNotIn('function bulkForm',html);self.assertNotIn('id="bulkBox"',html)
 
     def test_browser(self):
         node=shutil.which('node')
@@ -120,7 +121,7 @@ class NodeBulkTests(unittest.TestCase):
             print('SKIP chromium not available');return
         self.assertEqual(r.returncode,0,(r.stdout+r.stderr)[-1500:])
         self.assertIn('ALLOK',r.stdout,r.stdout[-1500:])
-        print('PASS browser: paste -> preview colors -> save -> log with undo')
+        print('PASS browser: node button -> survey tab -> paste -> preview -> save to before -> log with undo')
 
 
 BROWSER_JS=r"""
@@ -141,25 +142,34 @@ function check(c,m){if(!c){console.log('FAIL '+m);process.exit(1)}}
   pg.on('dialog',d=>d.accept());
   await pg.goto('http://local.test/');
   const NB=__NB__;
-  await pg.evaluate(nb=>{bulkOpen=true;select('node',nb)},NB);
-  await pg.waitForSelector('#bulkBox textarea',{timeout:5000});
+  await pg.evaluate(nb=>select('node',nb),NB);
+  await pg.waitForSelector('#svOpen',{timeout:5000});
+  check(!(await pg.$('#bulkBox')),'old 엑셀표 일괄 입력 box is gone');
+  await pg.click('#svOpen');
+  await pg.waitForSelector('#svBox #svGrid',{timeout:5000});
+  check((await pg.inputValue('[data-k="svname"]'))==='함체 B','함체 name filled');
+  check((await pg.innerText('.tabs')).includes('선번조사결과입력'),'tab shown');
   await pg.waitForTimeout(200);
-  check(calls.some(c=>c[0]==='node_bulk'&&!c[1].table),'log loaded on open');
-  await pg.evaluate(t=>{const ta=document.querySelector('#bulkBox textarea');ta.focus();const dt=new DataTransfer();dt.setData('text/plain',t);ta.value=t;ta.dispatchEvent(new ClipboardEvent('paste',{clipboardData:dt,bubbles:true}))},A.text);
+  check(calls.some(c=>c[0]==='node_bulk'&&!c[1].table&&c[1].node===NB),'log loaded on open');
+  await pg.evaluate(t=>{const a=document.querySelector('#svGrid input[data-r="0"][data-c="0"]');a.focus();const dt=new DataTransfer();dt.setData('text/plain',t);a.dispatchEvent(new ClipboardEvent('paste',{clipboardData:dt,bubbles:true,cancelable:true}))},A.text);
   await pg.waitForSelector('#bulkModal.open',{timeout:5000});
-  const sent=calls.find(c=>c[0]==='node_bulk'&&c[1].table);check(sent&&sent[1].table.length===8&&sent[1].table[0][2]==='K-01/48C'&&!!sent[1].view,'table sent: '+JSON.stringify(sent&&sent[1]));
+  const sent=calls.find(c=>c[0]==='node_bulk'&&c[1].table);check(sent&&sent[1].table.length===8&&sent[1].table[0][2]==='K-01/48C'&&sent[1].view==='before'&&sent[1].node===NB,'table sent: '+JSON.stringify(sent&&sent[1]));
   check((await pg.$$('#bulkModal tr.bk-conflict')).length===1,'one red conflict row');
   check((await pg.$$('#bulkModal tr.bk-error')).length===2,'two 확인 rows');
   check((await pg.$$('#bulkModal td.bk-chg')).length>=4,'changed cells colored');
   await pg.screenshot({path:path.join(dir,'shot1.png')});
   await pg.keyboard.press('Escape');check(!(await pg.$('#bulkModal.open')),'Esc closes');
-  const sum=await pg.innerText('#bulkBox');check(sum.includes('바뀜 3줄')&&sum.includes('충돌 1줄'),'summary: '+sum);
+  const sum=await pg.innerText('#svBox');check(sum.includes('바뀜 3줄')&&sum.includes('충돌 1줄'),'summary: '+sum);
+  check((await pg.inputValue('#svGrid input[data-r="1"][data-c="0"]'))==='A1','pasted into cells');
   await pg.screenshot({path:path.join(dir,'shot2.png')});
-  await pg.click('[data-act="bksave"]');
-  await pg.waitForFunction("document.querySelector('[data-bku]')",null,{timeout:5000});
-  const e=calls.find(c=>c[0]==='edit');check(e&&e[1].op==='node_bulk'&&e[1].node===NB&&e[1].table.length===8,'save call: '+JSON.stringify(e));
-  const box=await pg.innerText('#bulkBox');check(box.includes('최근 일괄 입력')&&box.includes('되돌리기'),'log entry: '+box);
+  await pg.click('[data-act="svsave"]');
+  await pg.waitForFunction("document.querySelector('[data-svu]')",null,{timeout:5000});
+  const e=calls.find(c=>c[0]==='edit');check(e&&e[1].op==='node_bulk'&&e[1].node===NB&&e[1].view==='before'&&e[1].table.length===8,'save call: '+JSON.stringify(e));
+  const box=await pg.innerText('#svBox');check(box.includes('이 함체에 넣은 기록')&&box.includes('되돌리기'),'log entry: '+box);
   await pg.screenshot({path:path.join(dir,'shot3.png')});
+  // 작업중 보기에서도 탭이 있고 작업전으로 보냄
+  await pg.evaluate(()=>{setView('during');sel={kind:null,id:null};sideTab='survey';renderSide()});
+  check(!!(await pg.$('#svBox')),'tab works in 작업중 view');
   check(errors.length===0,'page errors: '+errors.join(' | '));
   await browser.close();console.log('ALLOK');
 })().catch(e=>{console.log('FAIL '+e);process.exit(1)});
