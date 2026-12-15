@@ -80,8 +80,9 @@ class CopyDragTests(unittest.TestCase):
     def test_only_signal_on_moves(self):
         # V272 (user): only 신호 ON cores move; an OFF core stays on the cut
         # cable and follows (auto placement) once it is switched ON in 작업전.
-        self.b.conn.execute("UPDATE cores SET signal='' WHERE core_index=3");self.b.conn.commit()
-        a=self.a();a.conn.execute("UPDATE cores SET signal='' WHERE core_index=3");a.conn.commit();a.close()
+        # V274: 신호확인필요 moves too; OFF / 양단신호 안맞음 stays.
+        self.b.conn.execute("UPDATE cores SET signal='off' WHERE core_index=3");self.b.conn.commit()
+        a=self.a();a.conn.execute("UPDATE cores SET signal='off' WHERE core_index=3");a.conn.commit();a.close()
         n1=self.e(op='cable_copy_to',view='during',cable=self.k1,end=self.na,to=self.nn)['new_cable']
         r=self.e(op='cable_copy_to',view='during',cable=self.k2,end=self.na,to=self.nn);n2=r['new_cable']
         self.assertIn('2',r['result'])
@@ -103,12 +104,52 @@ class CopyDragTests(unittest.TestCase):
         finally:a.close()
         print('PASS only signal ON cores move; OFF core stays, follows when switched ON')
 
+    def test_copy_shares_and_keeps_numbers(self):
+        # V274 (user): the moved copy is not re-placed: a core switched on later
+        # goes to the same number, and it shares the cut cable's 내역 (작업전).
+        self.b.conn.execute("UPDATE cores SET signal='off' WHERE core_index=3");self.b.conn.commit()
+        a=self.a();a.conn.execute("UPDATE cores SET signal='off' WHERE core_index=3");a.conn.commit();a.close()
+        n1=self.e(op='cable_copy_to',view='during',cable=self.k1,end=self.na,to=self.nn)['new_cable']
+        n2=self.e(op='cable_copy_to',view='during',cable=self.k2,end=self.na,to=self.nn)['new_cable']
+        with self.b.action('field rename'):self.b.conn.execute("UPDATE cores SET core_id='C1X',detail='새내역' WHERE cable_id=? AND core_index=1",(self.k1,))
+        r=self.e(op='auto_new',view='during',what='run');self.assertIn('내역',r.get('note','')+str(r.get('result','')))
+        a=self.a()
+        try:
+            row=a.core(n1,1);self.assertEqual((row['core_id'],row['detail']),('C1X','새내역'),'copy shares the cut cable 내역')
+        finally:a.close()
+        self.e(op='core_signal',view='before',cable=self.k1,n=3,signal='on')
+        self.e(op='core_signal',view='before',cable=self.k0,n=3,signal='on')
+        a=self.a()
+        try:
+            self.assertEqual(str(a.core(n1,3)['core_id'] or ''),'C3','same number on the moved copy')
+            self.assertEqual(str(a.core(n2,3)['core_id'] or ''),'C3')
+            self.assertTrue(a.splice_for(self.ga,n1,3));sp=a.splice_for(self.nn,n1,3);self.assertTrue(sp and n2 in (sp['cable1_id'],sp['cable2_id']))
+            self.assertEqual(sum(1 for n in range(1,13) if str(a.core(n1,n)['core_id'] or '')),3,'nothing re-placed')
+        finally:a.close()
+        print('PASS moved copy keeps numbers and shares the cut cable 내역')
+
     def test_none_on_message(self):
-        self.b.conn.execute("UPDATE cores SET signal=''");self.b.conn.commit()
-        a=self.a();a.conn.execute("UPDATE cores SET signal=''");a.conn.commit();a.close()
+        self.b.conn.execute("UPDATE cores SET signal='off'");self.b.conn.commit()
+        a=self.a();a.conn.execute("UPDATE cores SET signal='off'");a.conn.commit();a.close()
         r=self.e(op='cable_copy_to',view='during',cable=self.k2,end=self.na,to=self.nn)
-        self.assertIn('신호 ON 코어가 없어서',r['result'])
-        print('PASS no ON core -> moved without cores + tells the user')
+        self.assertIn('옮길 코어가 없어서',r['result'])
+        print('PASS all OFF -> moved without cores + tells the user')
+
+    def test_unknown_moves_and_signal_shown(self):
+        # V274 (user): 신호확인필요 cores move as well; the 작업전 signal of the cut
+        # core (ON on the cut cable itself) is shown on the moved copy.
+        self.b.conn.execute("UPDATE cores SET signal=''");self.b.conn.execute("UPDATE cores SET signal='on' WHERE cable_id=? AND core_index=2",(self.k2,));self.b.conn.commit()
+        a=self.a();a.conn.execute("UPDATE cores SET signal=''");a.conn.commit();a.close()
+        r=self.e(op='cable_copy_to',view='during',cable=self.k2,end=self.na,to=self.nn);n2=r['new_cable']
+        self.assertIn('코어 3개 옮김',r['result'])
+        a=self.a()
+        try:
+            self.assertEqual([str(a.core(n2,n)['core_id'] or '') for n in (1,2,3)],['C1','C2','C3'])
+            self.assertEqual(str(a.core(n2,2)['signal'] or ''),'on','cut-cable ON goes to the copy')
+        finally:a.close()
+        rows={r['n']:r for r in self.app.work_view_live_scene()['cores'][n2]}
+        self.assertEqual(rows[2]['sa'],'on')
+        print('PASS 신호확인필요 cores move too, cut-cable ON shown on the moved copy')
 
     def test_guards(self):
         with self.assertRaises(ValueError):self.e(op='cable_copy_to',view='during',cable=self.k0,end=self.ga,to=self.nn)

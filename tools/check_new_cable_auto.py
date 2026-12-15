@@ -83,9 +83,31 @@ class AutoTests(unittest.TestCase):
         got=self.ids(new);self.assertEqual(got[2],'','ON2 turned OFF in 작업전 -> taken back')
         self.assertEqual(self.ids(self.x)[2],'ON2','cut cable gets it back');self.assertTrue(self.spliced(self.nm,(self.k1,2),(self.x,2)))
         self.assertIn('되돌림',r['note'])
+        # V274: ON on one side + OFF on the other = 양단신호 안맞음 -> stays
         sig(self.before,self.x,2,'on')
+        r=self.e(op='auto_new',view='during',what='run');self.assertEqual(self.ids(new)[2],'','ON + OFF -> not placed')
+        sig(self.before,self.k1,2,'')
         r=self.e(op='auto_new',view='during',what='run');self.assertEqual(self.ids(new)[2],'ON2','ON again -> placed again')
         print('PASS before-drawing changes re-plan the placement (OFF -> back, ON -> placed)')
+
+    def test_off_core_gives_its_place(self):
+        # V274 (user): a 신호 OFF core leaves in 작업후, so its number on the 신설
+        # cable is free for another core; 신호확인필요 cores are placed too.
+        new,_=self.new_cable('4C')
+        self.assertEqual([self.ids(new)[n] for n in (1,2,3,4)],['ON1','ON2','','ON4'])
+        a=self.after()
+        try:
+            with a.action('hand OFF core'):
+                a.conn.execute("UPDATE cores SET core_id='DROP9',detail='빼는 코어',signal='off' WHERE cable_id=? AND core_index=3",(new,))
+        finally:a.close()
+        for cab in (self.k1,self.x,self.k2):sig(self.before,cab,3,'')
+        self.e(op='auto_new',view='during',what='run')
+        self.assertEqual(self.ids(new)[3],'OFF3','신호확인필요 core placed on the OFF core number')
+        self.assertTrue(self.spliced(self.nm,(self.k1,3),(new,3)))
+        for cab in (self.k1,self.x,self.k2):sig(self.before,cab,3,'off')
+        self.e(op='auto_new',view='during',what='run')
+        self.assertEqual(self.ids(new)[3],'DROP9','taken back -> the OFF core returns')
+        print('PASS OFF core on a new cable gives its number; undo puts it back')
 
     def test_manual_kept_and_skip(self):
         a=self.after();s=a.add_cable(self.nm,self.nb,'S-hand','2C','신설');put(a,s,1,'ON4');put(a,s,2,'HAND2');a.close()
@@ -130,7 +152,7 @@ class AutoTests(unittest.TestCase):
 
     def test_mixed_ids_follow_splices(self):
         b=self.before
-        for cable,cid,s in ((self.k1,'SYS5','on'),(self.x,'CUT5','off'),(self.k2,'FLD5','on')):
+        for cable,cid,s in ((self.k1,'SYS5','on'),(self.x,'CUT5',''),(self.k2,'FLD5','on')):
             put(b,cable,5,cid);sig(b,cable,5,s)
         join(b,self.nm,(self.k1,5),(self.x,5));join(b,self.nb,(self.x,5),(self.k2,5))
         put(b,self.x,6,'');put(b,self.k1,6,'SYS6');sig(b,self.k1,6,'on');join(b,self.nm,(self.k1,6),(self.x,6))

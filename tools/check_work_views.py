@@ -158,6 +158,8 @@ class WorkViewTests(unittest.TestCase):
 class WorkEditTests(WorkViewTests):
     def test_edit_before_file_and_live_after(self):
         app=FakeApp(self.after,'after',self.folder);app.cable_k=self.k
+        # V274: 신호확인필요 철거 cores would be auto-placed on the 신설 cable; OFF keeps this test on the before file only
+        with self.before.action('off'):self.before.conn.execute("UPDATE cores SET signal='off' WHERE cable_id=?",(self.r,))
         self.before.close()
         result=app.work_view_edit_core({'view':'before','cable':self.k,'n':5,'id':'X55','detail':'현장 수정'})
         self.assertTrue(result['ok']);self.assertEqual(result['where'],wf.SCENARIO_LABELS['before'])

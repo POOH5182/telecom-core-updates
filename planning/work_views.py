@@ -130,7 +130,15 @@ def work_view_data(before,after,work=None):
             copies=state(after).get(CABLE_COPY_KEY) or {}
             moved={str(v.get('copy')) for v in copies.values() if isinstance(v,dict)}
             copied={str(k) for k,v in copies.items() if isinstance(v,dict) and str(v.get('copy')) in a_cables}
-        except Exception:moved=set();copied=set()
+            copy_of={str(v.get('copy')):str(k) for k,v in copies.items() if isinstance(v,dict)}
+        except Exception:moved=set();copied=set();copy_of={}
+    else:copy_of={}
+    # V274: a moved copy made before V274 shows the cut core's 작업전 signal when its own is blank
+    copy_sig={}
+    for cp,orig in copy_of.items():
+        if cp in a_cables and orig in b_cables:
+            try:copy_sig[cp]={int(r[0]):str(r[1] or '') for r in before.conn.execute('SELECT core_index,signal FROM cores WHERE cable_id=?',(orig,))}
+            except Exception:pass
     # V273: 양단신호 안맞음 (자동) per view
     x_before=work_view_signal_mismatch(before)
     x_after=work_view_signal_mismatch(after,live_only=True) if has_after else x_before
@@ -145,6 +153,8 @@ def work_view_data(before,after,work=None):
         result=[]
         for n in range(1,size+1):
             b=b_rows.get(n,{});a=a_rows.get(n,{});slot=(cid,n)
+            if cid in copy_sig and not str(a.get('signal') or '').strip() and str(a.get('core_id') or '').strip() and copy_sig[cid].get(n):
+                a=dict(a,signal=copy_sig[cid][n])
             bid=str(b.get('core_id') or '').strip();aid=str(a.get('core_id') or '').strip()
             db,rb=_work_view_done(b_report,slot) if bc else (None,'')
             da,ra=_work_view_done(a_report,slot) if (has_after and ac) else (None,'')
@@ -647,9 +657,8 @@ CABLE_COPY_KEY='work_view_cable_copies'
 
 def work_view_cable_copy_to(store,cable_id,end_node,to_node,before=None):
     """Returns (new cable id, splices moved at the far end, joins made at to_node).
-    V272 (user: 최종적으론 신호 ON 코어만 옮겨와야 함): only cores that are
-    신호 ON in 작업전 (that slot ON, or the same 코어ID ON anywhere in 작업전)
-    move to the copy with their far-end joins; the others stay on the cut
+    V272/V274: cores that are 신호 ON or 신호확인필요 in 작업전 (not OFF /
+    양단신호 안맞음, see work_view_copy_on) move to the copy with their far-end joins; the others stay on the cut
     cable. A core switched ON later follows through 신설 자동 배치. before =
     the 작업전 Store (None: the 후도면 signal is used).
     """
@@ -677,6 +686,12 @@ def work_view_cable_copy_to(store,cable_id,end_node,to_node,before=None):
     rows=list(store.conn.execute('SELECT core_index,core_id,detail,status1,status2,signal FROM cores WHERE cable_id=?',(cable_id,)))
     on=work_view_copy_on(store,before,cable_id,rows)
     rows=[r for r in rows if int(r[0]) in on]
+    # V274 (user: 절단 케이블 5번을 ON으로 했는데 옮긴 케이블엔 신호가 안 보임): the
+    # signal entered on the cut cable in 작업전 goes with the core to the copy.
+    if before is not None:
+        try:b_sig={int(x[0]):str(x[1] or '') for x in before.conn.execute('SELECT core_index,signal FROM cores WHERE cable_id=?',(cable_id,))}
+        except Exception:b_sig={}
+        rows=[tuple(r[:5])+((b_sig.get(int(r[0])) or r[5]),) for r in rows]
     for r in rows:
         store.conn.execute('UPDATE cores SET core_id=?,detail=?,status1=?,status2=?,signal=? WHERE cable_id=? AND core_index=?',(r[1],r[2],r[3],r[4],r[5],new,int(r[0])))
     moved=0
@@ -705,23 +720,32 @@ def work_view_cable_copy_to(store,cable_id,end_node,to_node,before=None):
 
 
 def work_view_copy_on(store,before,cable_id,rows):
-    """V272: core numbers of the cut cable that are 신호 ON (작업전 기준)."""
-    def is_on(v):return str(v or '').strip().lower()=='on'
+    """Core numbers of the cut cable that move with the copy (작업전 기준).
+    V272: 신호 ON only. V274 (user: 신호확인필요, 신호ON인 코어들은 코어 자동연결):
+    ON or 신호확인필요; OFF and 양단신호 안맞음 (also ON+OFF on the same 코어ID)
+    stay on the cut cable. A number with no 코어ID moves only when it is ON."""
+    def code(v):
+        v=str(v or '').strip().lower();return 'mismatch' if v=='양단신호 안맞음' else v if v in ('on','off','mismatch') else ''
     def key(v):return str(v or '').strip().upper()
     out=set()
-    src={};on_ids=set()
+    src={};by_id={}
     if before is not None:
         try:
             src={int(r[0]):(r[1],r[2]) for r in before.conn.execute('SELECT core_index,core_id,signal FROM cores WHERE cable_id=?',(cable_id,))}
             for cid,sig in before.conn.execute('SELECT core_id,signal FROM cores UNION ALL SELECT core_id,signal FROM ports'):
-                if key(cid) and is_on(sig):on_ids.add(key(cid))
-        except Exception:src={};on_ids=set()
+                if key(cid):by_id.setdefault(key(cid),set()).add(code(sig))
+        except Exception:src={};by_id={}
     for r in rows:
         n=int(r[0])
         if before is not None and n in src:
-            b_id,b_sig=src[n]
-            if is_on(b_sig) or (key(b_id) and key(b_id) in on_ids) or (key(r[1]) and key(r[1]) in on_ids):out.add(n)
-        elif is_on(r[5]):out.add(n)
+            b_id,b_sig=src[n];ids={key(b_id),key(r[1])}-{''}
+        else:
+            b_id,b_sig='',r[5];ids={key(r[1])}-{''}
+        found={code(b_sig)} if before is None or n not in src else {code(b_sig),code(r[5])}
+        for k in ids:found|=by_id.get(k,set())
+        if 'on' in found and 'off' in found:continue
+        if found&{'off','mismatch'}:continue
+        if ids or code(b_sig)=='on' or code(r[5])=='on':out.add(n)
     return out
 
 
@@ -3344,7 +3368,7 @@ function autoPanel(){
   const item=(p,k)=>{const cb=C[p.cable]||{},t=AUTO_K[p.kind]||['확인','#b45309'];return `<button data-au="${k}"><i style="--c:${t[1]}"></i><span><span class="t">${esc(p.id||'(ID 없음)')} · ${esc(cableName(cb))} ${p.n}번 <span class="st ghost" style="--c:${t[1]}">${t[0]}</span></span><span class="d">${esc(p.text)}</span></span></button>`};
   const onoff=a.on===false;
   return `<div class="list" id="autoBox">
-   <div class="ed-note" style="margin:4px 2px 8px"><b>작업중</b>에서 신설 케이블을 그리면, 작업전 도면에서 <b>신호 ON</b>인 코어 중 철거·절단 케이블에 있는 코어를 새 케이블 빈 번호에 넣고 양끝 함체에서 이어요.<br>코어는 최대한 직결(같은 번호)로 넣고, 번호를 트는 함체는 최소로 해요. 직접 넣은 코어는 건드리지 않아요.<br>전도면이 바뀌면 다음 저장 때 다시 맞춰요. 넣은 칸에는 <span class="st" style="--c:#0e7490">자동 배치</span> 이름표가 붙어요. Ctrl+Z로 되돌릴 수 있어요.</div>
+   <div class="ed-note" style="margin:4px 2px 8px"><b>작업중</b>에서 신설 케이블을 그리면, 작업전 도면에서 <b>신호 ON·신호확인필요</b>인 코어 중 철거·절단 케이블에 있는 코어를 새 케이블 빈 번호에 넣고 양끝 함체에서 이어요.<br>코어는 최대한 직결(같은 번호)로 넣고, 번호를 트는 함체는 최소로 해요. 직접 넣은 코어는 건드리지 않아요.<br>전도면이 바뀌면 다음 저장 때 다시 맞춰요. 넣은 칸에는 <span class="st" style="--c:#0e7490">자동 배치</span> 이름표가 붙어요. Ctrl+Z로 되돌릴 수 있어요.</div>
    ${a.no_after?'<div class="ed-note" style="margin:6px 2px">아직 작업후 도면이 없어요. 작업중에서 신설 케이블을 그리면 바로 시작해요.</div>':''}
    ${a.error?`<div class="bd-msg bad">${esc(a.error)}</div>`:''}
    <div class="meta" style="margin:6px 0"><div><span>자동 배치</span><b>${onoff?'꺼짐':'켜짐'}</b></div><div><span>넣은 코어</span><b>${a.placed||0}</b></div><div><span>직접 넣음</span><b>${a.manual||0}</b></div><div><span>신설 케이블</span><b>${a.new_cables||0}</b></div></div>

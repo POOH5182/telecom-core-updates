@@ -138,17 +138,29 @@ def _auto_on(row):
     return str((row or {}).get('signal') or '').strip().lower()=='on'
 
 
+AUTO_SKIP_SIGNALS=('off','mismatch')
+
+
+def _auto_sig(row):
+    """V274: 'on' / 'off' / 'mismatch' or '' (신호확인필요 and anything else)."""
+    v=str((row or {}).get('signal') or '').strip().lower()
+    return {'양단신호 안맞음':'mismatch'}.get(v,v) if v in ('on','off','mismatch','양단신호 안맞음') else ''
+
+
 def auto_new_runs(B,A,roles):
-    """Runs of ON cores on 철거·절단 cables in the 작업전 도면 (with problems).
+    """Runs of ON / 신호확인필요 cores (V274; not OFF·양단신호 안맞음) on 철거·절단 cables in the 작업전 도면 (with problems).
 
     V254: a run follows the 작업전 splices (the real connection), not the
     core ID. After 현장선번조사 the 코어ID·내역 along one connected path may
     differ (the two ends, or the cut cable itself); the run still goes from
     end to end and is marked mixed=True. Each end keeps its own 내역."""
-    on=set()
+    # V274 (user: 신호확인필요, 신호ON인 코어들은 코어 자동연결): a run moves unless it
+    # is OFF or 양단신호 안맞음 (its own numbers, the joined ends or the same 코어ID
+    # anywhere in 작업전). ON + OFF on one core is 양단신호 안맞음, so it stays too.
+    sigs={}
     for row in B['slots'].values():
         key=_auto_key(row.get('core_id'))
-        if key and _auto_on(row):on.add(key)
+        if key:sigs.setdefault(key,set()).add(_auto_sig(row))
     removed={}
     for slot,row in B['slots'].items():
         if slot[0].startswith('PORT:') or roles.get(slot[0]) not in WORK_VIEW_REMOVED:continue
@@ -177,8 +189,10 @@ def auto_new_runs(B,A,roles):
         outer=[B['slots'].get(e[2]) or {} for e in ends if e[2] is not None]
         own=[removed[s] for s in members if removed[s]]
         far=[_auto_key(r.get('core_id')) for r in outer if _auto_key(r.get('core_id'))]
-        if not (any(k in on for k in own) or any(_auto_on(B['slots'].get(s)) for s in members)
-                or any(k in on for k in far) or any(_auto_on(r) for r in outer)):continue
+        found={_auto_sig(B['slots'].get(s)) for s in members}|{_auto_sig(r) for r in outer}
+        for k in own+far:found|=sigs.get(k,set())
+        if 'on' in found and 'off' in found:found.add('mismatch')
+        if found&set(AUTO_SKIP_SIGNALS):continue
         first=next((s for s in members if removed[s]),start)
         row=B['slots'][first];name=str(row.get('core_id') or '').strip()
         if not name:name=next((str(r.get('core_id') or '').strip() for r in outer if str(r.get('core_id') or '').strip()),'')
@@ -305,6 +319,65 @@ def auto_new_numbers(steps,cands,end1,end2,turn,tie,pref=None):
     return list(reversed(out))
 
 
+AUTO_COPY_KEY='work_view_cable_copies'
+
+
+def _auto_copies(store,A):
+    """{cut cable id: (copy cable id, far node, dragged-to node, dragged end node)} (V258 copies)."""
+    out={}
+    try:raw=state(store).get(AUTO_COPY_KEY) or {}
+    except Exception:raw={}
+    for cut,v in (raw.items() if isinstance(raw,dict) else ()):
+        if not isinstance(v,dict):continue
+        cp=str(v.get('copy') or '');to=str(v.get('node') or '')
+        c=A['cables'].get(cp);k=A['cables'].get(str(cut))
+        if not c or not k:continue
+        ends={str(c['n1id']),str(c['n2id'])}
+        if to not in ends:continue
+        far=next(iter(ends-{to}),'')
+        if far not in (str(k['n1id']),str(k['n2id'])):continue
+        old=str(k['n2id']) if far==str(k['n1id']) else str(k['n1id'])
+        out[str(cut)]=(cp,far,to,old)
+    return out
+
+
+def _auto_copy_route(run,copies,A,B,busy,off_free):
+    """V274: a run whose cut cables were all moved (Ctrl+drag copies) -> the
+    same numbers on the copies, joined like before (far ends to the old
+    partners, at the new 함체 to the other moved copy). None (not such a run),
+    a problem text, or (run, path, joins)."""
+    members=run['members']
+    if not members or any(m[0] not in copies for m in members):return None
+    path=[];joins=[];mset=set(members)
+    def slot_of(m):return (copies[m[0]][0],m[1])
+    for m in members:
+        t=slot_of(m)
+        if t not in A['slots']:return f'옮긴 케이블에 {m[1]}번이 없어요'
+        if t in busy and t not in off_free:
+            return f"옮긴 케이블 {m[1]}번에 다른 코어({(A['slots'].get(t) or {}).get('core_id') or '접속'})가 있어서 그대로 못 옮겼어요"
+        path.append(t)
+    ends=[]
+    for nid,s,p in run['ends']:
+        cp,far,to,old=copies[s[0]]
+        if nid==far:
+            ends.append((far,slot_of(s),p))
+            if p is not None:joins.append((far,p,slot_of(s)))
+        elif nid==old:
+            twin=None
+            if p is not None and p[0] in copies and copies[p[0]][2]==to and (copies[p[0]][0],p[1]) in A['slots']:twin=(copies[p[0]][0],p[1])
+            ends.append((to,slot_of(s),twin))
+            if twin is not None:joins.append((to,slot_of(s),twin))
+        else:return None
+    for m in members:
+        cp,far,to,old=copies[m[0]]
+        for nid in (far,old):
+            q=B['links'].get((nid,m))
+            if q in mset and q>m:
+                if nid==old and copies[q[0]][3]==old and copies[q[0]][2]==to:joins.append((to,slot_of(m),slot_of(q)))
+                elif nid==far and copies[q[0]][1]==far:joins.append((far,slot_of(m),slot_of(q)))
+    return dict(run,ends=ends),path,joins
+
+
 def auto_new_plan(before,after):
     """Read-only. What the tool would do now + the page's report."""
     B=auto_new_load(before);A=auto_new_load(after);roles=_auto_roles(B,A)
@@ -317,6 +390,12 @@ def auto_new_plan(before,after):
             for x in r.get('path') or []:owned[_auto_slot(x)]=k
     new=[cid for cid,c in sorted(A['cables'].items(),key=lambda kv:kv[1].get('rn',0)) if roles.get(cid)=='신설' and str(c['n1id'])!=str(c['n2id'])]
     new_set=set(new)
+    # V274 (user: 복제한 절단 케이블은 재배치 말고 그대로 옮기고 내역 공유): a cable made
+    # by Ctrl+dragging a cut cable is not a free 신설 route; a core of that cut
+    # cable goes to the same number on it, nothing else is put there.
+    copies=_auto_copies(after,A)
+    copy_ids={v[0] for v in copies.values()}
+    new=[c for c in new if c not in copy_ids]
     manual=set()
     for slot,row in A['slots'].items():
         if slot[0] in new_set and slot not in owned:
@@ -360,12 +439,16 @@ def auto_new_plan(before,after):
         for x in records[k].get('path') or []:
             s=_auto_slot(x)
             if s:freed.add(s)
+    # V274 (user: 신호 OFF 코어는 작업후에서 빼도 되는 코어 -> 그 자리를 내줌): a 신설
+    # number holding a 신호 OFF core is free; placing a core there takes the OFF
+    # core (and its joins) off, kept in the record so undo puts it back.
+    off_free={slot for slot,row in A['slots'].items() if slot[0] in new_set and _auto_sig(row)=='off'}
     busy=set()
     for slot,row in A['slots'].items():
-        if slot[0] in new_set and _auto_key(row.get('core_id')) and slot not in freed:busy.add(slot)
+        if slot[0] in new_set and _auto_key(row.get('core_id')) and slot not in freed and slot not in off_free:busy.add(slot)
     for node,a,b in A['splices']:
         for s in (a,b):
-            if s[0] in new_set and s not in freed:busy.add(s)
+            if s[0] in new_set and s not in freed and s not in off_free:busy.add(s)
     adj={}
     for cid in sorted(new,key=lambda c:_auto_prio(B,A,main,c),reverse=True):
         c=A['cables'][cid];n1=str(c['n1id']);n2=str(c['n2id'])
@@ -418,6 +501,15 @@ def auto_new_plan(before,after):
             if node_locked(after,nid):bad=f'{_auto_node_name(B,A,nid)} 함체가 잠겨 있어요';break
         if bad=='manual':report['manual']+=1;continue
         if bad:problems.append(dict(base,kind='확인',text=bad));continue
+        moved=_auto_copy_route(run,copies,A,B,busy,off_free)
+        if moved is not None:
+            if isinstance(moved,str):problems.append(dict(base,kind='확인',text=moved));continue
+            run2,path2,joins2=moved
+            for s2 in path2:busy.add(s2)
+            plan['place'].append(dict(run=run2,steps=[],path=path2,joins=joins2,turns=[],unit=None))
+            report['placed']+=1
+            if run.get('mixed'):report['mixed'].append(dict(base,ids=run['ids']))
+            continue
         steps=route(ends[0][0],ends[1][0])
         if steps is None:
             names=f'{_auto_node_name(B,A,ends[0][0])} ~ {_auto_node_name(B,A,ends[1][0])}'
@@ -539,23 +631,63 @@ def _auto_place(store,item,A):
         store.conn.execute('DELETE FROM splices WHERE (cable1_id=? AND core1_index=?) OR (cable2_id=? AND core2_index=?)',(*s,*s))
         if any(str(v or '').strip() for v in row[:2]):
             cleared.append([s[0],s[1]]+[str(v or '') for v in row]);_auto_write(store,s,('','','','',''))
-    for s in path:_auto_write(store,s,values)
+    for s in path:
+        row=store.conn.execute('SELECT core_id,detail,status1,status2,signal FROM cores WHERE cable_id=? AND core_index=?',s).fetchone()
+        if row and _auto_sig(dict(signal=row[4]))=='off':
+            # V274: a 신호 OFF core gives its place; its joins go with it
+            for sp in store.conn.execute('SELECT node_id,cable1_id,core1_index,cable2_id,core2_index FROM splices WHERE (cable1_id=? AND core1_index=?) OR (cable2_id=? AND core2_index=?)',(*s,*s)).fetchall():
+                removed.append([str(sp[0]),str(sp[1]),int(sp[2]),str(sp[3]),int(sp[4])])
+            store.conn.execute('DELETE FROM splices WHERE (cable1_id=? AND core1_index=?) OR (cable2_id=? AND core2_index=?)',(*s,*s))
+            if any(str(v or '').strip() for v in row[:2]):cleared.append([s[0],s[1]]+[str(v or '') for v in row])
+        _auto_write(store,s,values)
     add=[]
     def join(node,a,b):
         if _auto_spliced(store,node,a) or _auto_spliced(store,node,b):return
         store.conn.execute('INSERT INTO splices VALUES(?,?,?,?,?)',(node,*a,*b));add.append([node,a[0],a[1],b[0],b[1]])
-    if ends[0][2] is not None:join(ends[0][0],ends[0][2],path[0])
-    for i in range(len(path)-1):join(steps[i][2],path[i],path[i+1])
-    if ends[1][2] is not None:join(ends[1][0],path[-1],ends[1][2])
+    if item.get('joins') is not None:
+        # V274: moved cut cable copies keep the 작업전 joins number for number
+        for node,x,y in item['joins']:join(node,x,y)
+    else:
+        if ends[0][2] is not None:join(ends[0][0],ends[0][2],path[0])
+        for i in range(len(path)-1):join(steps[i][2],path[i],path[i+1])
+        if ends[1][2] is not None:join(ends[1][0],path[-1],ends[1][2])
     return dict(id=values[0],run=run['key'],path=[list(s) for s in path],add=add,removed=removed,cleared=cleared,
                 turns=[dict(t) for t in item.get('turns') or []],unit=dict(item['unit']) if item.get('unit') else None,time=datetime.now().isoformat(timespec='seconds'))
+
+
+def auto_copy_share(before,after,records):
+    """V274 (user: 기존 절단케이블과 내역공유): a core on a moved cut cable copy
+    shows what the 작업전 cut cable has at the same number (코어ID·내역·신호).
+    Numbers placed by the auto tool follow their own record. Returns count."""
+    A=auto_new_load(after);copies=_auto_copies(after,A)
+    if not copies:return 0
+    owned=set()
+    for r in (records or {}).values():
+        for x in r.get('path') or []:
+            t=_auto_slot(x)
+            if t:owned.add(t)
+    done=0
+    for cut,(cp,far,to,old) in copies.items():
+        try:rows={int(r[0]):r for r in before.conn.execute('SELECT core_index,core_id,detail,signal FROM cores WHERE cable_id=?',(cut,))}
+        except Exception:continue
+        for (cab,n),row in A['slots'].items():
+            if cab!=cp or (cab,n) in owned or not str(row.get('core_id') or '').strip():continue
+            b=rows.get(n)
+            if b is None or not str(b[1] or '').strip():continue
+            want=(str(b[1] or '').strip(),str(b[2] or ''),str(b[3] or ''))
+            have=(str(row.get('core_id') or '').strip(),str(row.get('detail') or ''),str(row.get('signal') or ''))
+            if want==have:continue
+            after.conn.execute('UPDATE cores SET core_id=?,detail=?,signal=? WHERE cable_id=? AND core_index=?',(*want,cp,n));done+=1
+    return done
 
 
 def auto_new_apply(before,after):
     """Run inside an open action on the 후도면 store. Returns a summary."""
     plan,report=auto_new_plan(before,after)
     st=plan['state'];records=st['records'];skip=set(st['skip'])
-    if not plan['changed']:return dict(placed=0,removed=0,forgot=0,report=report)
+    if not plan['changed']:
+        shared=auto_copy_share(before,after,records)
+        return dict(placed=0,removed=0,forgot=0,shared=shared,report=report)
     B=auto_new_load(before);A=auto_new_load(after)
     for k in plan['forget']:records.pop(k,None)
     skip.update(plan['skip_add'])
@@ -567,7 +699,8 @@ def auto_new_apply(before,after):
         rec=_auto_place(after,item,A);records[item['run']['key']]=rec
     st['records']=records;st['skip']=sorted(skip);st['redo']=False
     auto_new_save(after,st)
-    return dict(placed=len(plan['place']),removed=len(plan['remove']),forgot=len(plan['forget']),report=report)
+    shared=auto_copy_share(before,after,records)
+    return dict(placed=len(plan['place']),removed=len(plan['remove']),forgot=len(plan['forget']),shared=shared,report=report)
 
 
 def auto_new_text(summary):
@@ -575,6 +708,7 @@ def auto_new_text(summary):
     parts=[]
     if summary.get('placed'):parts.append(f"신설 케이블에 코어 {summary['placed']}개 자동 배치")
     if summary.get('removed'):parts.append(f"자동 배치 {summary['removed']}개 되돌림(전도면 바뀜)")
+    if summary.get('shared'):parts.append(f"옮긴 절단 케이블 내역 {summary['shared']}개 맞춤")
     return ' · '.join(parts)
 
 

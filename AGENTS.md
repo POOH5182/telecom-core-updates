@@ -1,5 +1,15 @@
 # Telecom Core updater project
 
+- V274 / 261215.04v (user: 신호확인필요·ON 코어 자동연결; 옮긴 케이블에 절단 케이블 신호 안 보임; OFF 코어는 작업후에서
+  빠지니 자리 내주기; 복제한 절단 케이블은 재배치 말고 그대로 + 내역 공유). new_cable_auto: run moves unless OFF /
+  mismatch (own, ends, same ID anywhere in 작업전; ON+OFF = mismatch) (_auto_sig, AUTO_SKIP_SIGNALS). work_view_copy_on
+  same rule (no-ID number only when ON); copy takes the 작업전 cut-core signal; work_view_data shows the cut core's
+  작업전 signal on older copies with a blank one. 신설 numbers holding a 신호 OFF core are free (off_free); _auto_place
+  takes the OFF core + its splices off into cleared/removed so undo restores it. Copies (_auto_copies from
+  work_view_cable_copies) are removed from the route graph; _auto_copy_route places a run whose cut cables are all
+  copied at the same numbers with item['joins'] (far partner, twin copy at to_node). auto_copy_share syncs copy
+  numbers (not auto records) to the 작업전 cut cable's core_id/detail/signal on every auto run ('shared').
+  Tests: check_new_cable_auto, check_cable_copy_drag, check_work_views (R cores OFF in the before-edit test).
 - V273 / 261215.03v (user: 코어신호상태 = 신호확인필요(기본)·ON·OFF·양단신호 안맞음; 양단 안맞음은 직접 고르거나
   한쪽 ON 다른쪽 OFF / 양쪽 연결 안 됨이면 자동 분류). New stored signal 'mismatch' (SIGNAL_LABELS, CORE_SIGNAL_NAMES,
   core_signal_code '양단신호 안맞음'). work_view_signal_mismatch(store,live_only) = read-only {slot: reason}: groups =
