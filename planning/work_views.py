@@ -585,8 +585,14 @@ def work_view_overwrite_range(store,node,left,right,start,end):
 CABLE_COPY_KEY='work_view_cable_copies'
 
 
-def work_view_cable_copy_to(store,cable_id,end_node,to_node):
-    """Returns (new cable id, splices moved at the far end, joins made at to_node)."""
+def work_view_cable_copy_to(store,cable_id,end_node,to_node,before=None):
+    """Returns (new cable id, splices moved at the far end, joins made at to_node).
+    V272 (user: 최종적으론 신호 ON 코어만 옮겨와야 함): only cores that are
+    신호 ON in 작업전 (that slot ON, or the same 코어ID ON anywhere in 작업전)
+    move to the copy with their far-end joins; the others stay on the cut
+    cable. A core switched ON later follows through 신설 자동 배치. before =
+    the 작업전 Store (None: the 후도면 signal is used).
+    """
     cable_id=str(cable_id);end_node=str(end_node);to_node=str(to_node)
     c=store.cable(cable_id)
     if not c:raise ValueError('그 케이블이 작업후 도면에 없어요.')
@@ -609,15 +615,19 @@ def work_view_cable_copy_to(store,cable_id,end_node,to_node):
     # V259 (user): it is the same cut cable moved, so it keeps the cut cable's ID.
     if str(c['cable_id'] or '').strip():store.conn.execute('UPDATE cables SET cable_id=? WHERE id=?',(str(c['cable_id']).strip(),new))
     rows=list(store.conn.execute('SELECT core_index,core_id,detail,status1,status2,signal FROM cores WHERE cable_id=?',(cable_id,)))
+    on=work_view_copy_on(store,before,cable_id,rows)
+    rows=[r for r in rows if int(r[0]) in on]
     for r in rows:
         store.conn.execute('UPDATE cores SET core_id=?,detail=?,status1=?,status2=?,signal=? WHERE cable_id=? AND core_index=?',(r[1],r[2],r[3],r[4],r[5],new,int(r[0])))
     moved=0
     for col in ('1','2'):
-        moved+=store.conn.execute(f'UPDATE splices SET cable{col}_id=? WHERE node_id=? AND cable{col}_id=?',(new,far,cable_id)).rowcount
+        for n in sorted(on):
+            moved+=store.conn.execute(f'UPDATE splices SET cable{col}_id=? WHERE node_id=? AND cable{col}_id=? AND core{col}_index=?',(new,far,cable_id,n)).rowcount
     data=state(store);copies=data.get(CABLE_COPY_KEY);copies=copies if isinstance(copies,dict) else {}
     joins=0
     for sp in list(store.conn.execute('SELECT cable1_id,core1_index,cable2_id,core2_index FROM splices WHERE node_id=? AND (cable1_id=? OR cable2_id=?)',(end_node,cable_id,cable_id))):
         mine,other=((str(sp[0]),int(sp[1])),(str(sp[2]),int(sp[3]))) if str(sp[0])==cable_id else ((str(sp[2]),int(sp[3])),(str(sp[0]),int(sp[1])))
+        if mine[1] not in on:continue
         info=copies.get(other[0])
         if not isinstance(info,dict) or str(info.get('node'))!=to_node:continue
         twin=str(info.get('copy') or '')
@@ -629,9 +639,30 @@ def work_view_cable_copy_to(store,cable_id,end_node,to_node):
     for r in rows:
         if str(r[1] or '').strip() or str(r[2] or '').strip():
             store.conn.execute("UPDATE cores SET core_id='',detail='',status1='',status2='',signal='' WHERE cable_id=? AND core_index=?",(cable_id,int(r[0])))
-    copies[cable_id]=dict(node=to_node,copy=new,time=now())
+    copies[cable_id]=dict(node=to_node,copy=new,time=now(),on=len(rows))
     data[CABLE_COPY_KEY]=copies;write_state(store,data,'절단 케이블 끌어서 신설로 복사')
     return new,moved,joins
+
+
+def work_view_copy_on(store,before,cable_id,rows):
+    """V272: core numbers of the cut cable that are 신호 ON (작업전 기준)."""
+    def is_on(v):return str(v or '').strip().lower()=='on'
+    def key(v):return str(v or '').strip().upper()
+    out=set()
+    src={};on_ids=set()
+    if before is not None:
+        try:
+            src={int(r[0]):(r[1],r[2]) for r in before.conn.execute('SELECT core_index,core_id,signal FROM cores WHERE cable_id=?',(cable_id,))}
+            for cid,sig in before.conn.execute('SELECT core_id,signal FROM cores UNION ALL SELECT core_id,signal FROM ports'):
+                if key(cid) and is_on(sig):on_ids.add(key(cid))
+        except Exception:src={};on_ids=set()
+    for r in rows:
+        n=int(r[0])
+        if before is not None and n in src:
+            b_id,b_sig=src[n]
+            if is_on(b_sig) or (key(b_id) and key(b_id) in on_ids) or (key(r[1]) and key(r[1]) in on_ids):out.add(n)
+        elif is_on(r[5]):out.add(n)
+    return out
 
 
 # V238 함체 엑셀표 일괄 입력 (HTML): A 코어ID / B 코어명 / C부터 1행

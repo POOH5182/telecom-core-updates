@@ -1,5 +1,11 @@
 # Telecom Core updater project
 
+- V272 / 261215.02v (user: 옮긴 절단 4로 끝나는 케이블 코어내역 안 따라옴 -> 신호 ON 아니었음; 최종적으론 신호 ON 코어만 옮겨와야 함).
+  work_view_cable_copy_to(store,cable,end,to,before): only cores ON in 작업전 (slot ON or same 코어ID ON
+  anywhere in 작업전; before None -> 후도면 signal) are copied, emptied on the cut cable, far-end splices moved,
+  rejoined at to_node; OFF cores stay on the cut cable with their joins. Switching ON later -> 신설 자동 배치
+  puts it on the moved copy (copy is 신설 data). Copy record gets on=N; result text says N or 「신호 ON 코어가 없어서」.
+  App op cable_copy_to opens the 작업전 copy (auto_new_open_copy) when 후도면 is live. check_cable_copy_drag.
 - V271 / 261215.01v (user: 12개 단위로 1-12는 1-12 우선, 아니면 13-24, 유니트 통째로 = 접속 쉬움).
   new_cable_auto: runs grouped by _auto_unit_key (end nodes, source cable = outer 기설 or cut at a
   terminal end, unit index); auto_new_unit_pick = unit with most positions free on every path cable
