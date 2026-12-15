@@ -6,6 +6,8 @@
   box beside each cable near that enclosure (along path min(150,L*.35), normal side, more boxes stack outward) with
   that cable's numbers (runs merged, same order on both boxes, wrapped at 26 chars) + a blue arrow (Q curve through
   the node, marker #rtArrow) frm box -> to box. Route cable glow is steady (no blink). check_cable_route_numbers.py.
+  Its first run was cancelled by the 15-minute job timeout (all checks had passed, runs now take ~11-15 min):
+  publish.yml timeout-minutes raised to 30.
 - V278 / 261215.08v (user: 케이블을 눌렀을 때 그 코어들이 어떤 케이블 어떤 코어번호를 타고 가는지 도면에서 한눈에).
   cable_route_overview returns nums {other cable id: [[clicked n, that cable n],...]} from component slots
   (clicked cable excluded); App.work_view_route passes nums. JS: cable line/label click -> autoRoute(c) runs
