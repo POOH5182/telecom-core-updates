@@ -94,11 +94,9 @@ function check(c,m){if(!c){console.log('FAIL '+m);process.exit(1)}}
   check(t==='[["1~4","7"],["25~28","9"]]','box text: '+t);
   const wr=await pg.evaluate("routeWrap(['1~4','7','9','11~20','33','35','40','41~44','50'],12).join('|')");
   check(wr.split('|').every(x=>x.length<=13)&&wr.split('|').length>1,'wrap: '+wr);
-  /* V281: at most 3 lines, the rest as 「… 외 N」 */
-  const cl=await pg.evaluate("routeClip(Array.from({length:40},(_,i)=>String(i*2+1)),22,3)");
-  check(cl.length===3&&/… 외 \d+$/.test(cl[2]),'clip: '+JSON.stringify(cl));
-  const shownN=cl.join(' ').replace(/… 외 \d+$/,'').split(',').filter(x=>x.trim()).length,rest=+cl[2].match(/외 (\d+)$/)[1];
-  check(shownN+rest===40,'clip count: '+shownN+'+'+rest);
+  /* V282: every number is written, no 「외」 */
+  const cl=await pg.evaluate("routeClip(Array.from({length:40},(_,i)=>String(i*2+1)),22,999)");
+  check(!cl.join('').includes('외')&&cl.join(' ').split(',').filter(x=>x.trim()).length===40,'all numbers: '+JSON.stringify(cl));
   for(const v of ['before','during','after']){
     await pg.evaluate(v=>{select(null,null);setView(v)},v);
     if(!(await pg.$(`g.cable[data-id="${K}"]`))){console.log('SKIPVIEW '+v);continue}
@@ -111,6 +109,11 @@ function check(c,m){if(!c){console.log('FAIL '+m);process.exit(1)}}
     check(arrows===2,v+' arrows: '+arrows);
     const overlap=await pg.evaluate("(()=>{const r=[...document.querySelectorAll('g.route-box rect')].map(e=>e.getBoundingClientRect());for(let i=0;i<r.length;i++)for(let j=i+1;j<r.length;j++){const a=r[i],b=r[j];if(a.left<b.right&&b.left<a.right&&a.top<b.bottom&&b.top<a.bottom)return true}return false})()");
     check(!overlap,v+' boxes do not overlap');
+    /* V282: box faces its partner cable: K's box for T (goes down) is below K, T's box (partner K on the left) is left of T */
+    const pos=await pg.evaluate(()=>[...document.querySelectorAll('g.route-box')].map(g=>{const r=g.querySelector('rect');return {c:g.dataset.cable,t:[...g.querySelectorAll('text')].map(t=>t.textContent).join(''),x:+r.getAttribute('x')+(+r.getAttribute('width'))/2,y:+r.getAttribute('y')+(+r.getAttribute('height'))/2}}));
+    const kT=pos.find(p=>p.c===K&&p.t==='5~6'),tB=pos.find(p=>p.c===T),nb=await pg.evaluate(()=>{const c=C[String(__T__)];return N[c.a]})
+    check(kT&&kT.y>nb.y,v+' K box for T is below K: '+JSON.stringify(kT)+' node '+JSON.stringify(nb));
+    check(tB&&tB.x<nb.x,v+' T box is left of T: '+JSON.stringify(tB));
     check(await geo()===g0,v+' click keeps the view');
     await pg.screenshot({path:path.join(dir,'shot-'+v+'.png')});
     /* V280: a core row click keeps only that core's boxes/arrow; 경로 끄기 of the row brings all back */

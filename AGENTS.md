@@ -1,5 +1,9 @@
 # Telecom Core updater project
 
+- V282 / 261215.12v (user: 69 72 95 왼쪽, 왼쪽 것은 오른쪽으로 (화살표 엇갈림 없이), 55~56 상자는 선 위로, 「외」 쓰지 말고 숫자 다).
+  place(c,n,items,partner): side whose normal faces the partner cable's direction at the node (dot>.15), tie -> above
+  (or left for vertical); wrong side +600. Cost = wrong + t + 2*offset (stays close to its own cable), first free.
+  routeClip(items, 22 or 30 chars, 999 rows) = every number. check_cable_route_numbers (side asserts, no 외).
 - V281 / 261215.11v (user screenshot: 코어연결 박스가 너무 복잡 -> 개선). routeBoxes layout: obstacles = shown nodes,
   cable name pills and already placed boxes; candidates along the own cable (fractions .2-.8 of length, both sides,
   7 steps outward) sorted nearest first, first free one wins (else least overlap). routeClip(items,20,2): max 2 lines

@@ -2481,25 +2481,28 @@ function routeBoxes(){
   const hit=(r,pad)=>solid.some(o=>r[0]<o[2]+pad&&o[0]<r[2]+pad&&r[1]<o[3]+pad&&o[1]<r[3]+pad);
   const over=r=>solid.reduce((s,o)=>s+Math.max(0,Math.min(r[2],o[2])-Math.max(r[0],o[0]))*Math.max(0,Math.min(r[3],o[3])-Math.max(r[1],o[1])),0);
   const boxes=[];
-  const place=(c,n,items)=>{
-    const lines=routeClip(items,20,2);
+  /* V282 (user): a box sits on the side of its cable that faces the cable it is spliced to (so the
+     arrows do not cross; on a tie, above the line / left of it), and lists every number (no 「외」). */
+  const place=(c,n,items,p)=>{
+    const lines=routeClip(items,items.length>24?30:22,999);
     const w=Math.max(...lines.map(t=>t.length))*7.8+16,h=lines.length*17+9,G=geo(c,n);
-    // nearest free spot: along the cable (from the enclosure outward), either side, then further off the cable
-    const cand=[];
-    [.3,.2,.42,.55,.68,.8].forEach(f=>{const t=Math.min(f*G.L,60+f*300);if(t>0)for(let k=0;k<7;k++)for(const side of [1,-1])cand.push([t,side,k])});
-    cand.sort((p,q)=>(p[2]*60+p[0])-(q[2]*60+q[0]));
-    let best=null,bestO=Infinity;
-    for(const [t,side,k] of cand){const g=G.at(t),nx=-g.uy*side,ny=g.ux*side;
-      const off=Math.abs(nx)*w/2+Math.abs(ny)*h/2+12+k*(Math.abs(nx)*w*.5+Math.abs(ny)*h+10);
-      const x=g.x+nx*off,y=g.y+ny*off,r=[x-w/2,y-h/2,x+w/2,y+h/2];
-      if(!hit(r,6)){best={x,y,ax:g.x,ay:g.y};bestO=0;break}
-      const o=over(r);if(o<bestO){bestO=o;best={x,y,ax:g.x,ay:g.y}}}
+    let pdx=0,pdy=0;if(p){const P=geo(p,n),q=P.at(Math.min(40,P.L*.5)),l=Math.hypot(q.x-n.x,q.y-n.y)||1;pdx=(q.x-n.x)/l;pdy=(q.y-n.y)/l}
+    let best=null,bestC=Infinity,low=null,lowO=Infinity;
+    [.12,.2,.26,.3,.36,.42,.48,.55,.62,.68,.8].forEach(f=>{const t=Math.min(f*G.L,40+f*400);if(!(t>0))return;const g=G.at(t);
+      for(const side of [1,-1]){const nx=-g.uy*side,ny=g.ux*side,dot=nx*pdx+ny*pdy;
+        const wrong=dot<-0.15?600:dot>0.15?0:(ny<-0.1||(Math.abs(ny)<=0.1&&nx<0)?0:300);
+        for(let k=0;k<9;k++){
+          const off=Math.abs(nx)*w/2+Math.abs(ny)*h/2+12+k*(Math.abs(nx)*w*.35+Math.abs(ny)*h*.5+8);
+          const x=g.x+nx*off,y=g.y+ny*off,r=[x-w/2,y-h/2,x+w/2,y+h/2],cost=wrong+t+2*off;
+          if(!hit(r,6)){if(cost<bestC){bestC=cost;best={x,y,ax:g.x,ay:g.y}}}
+          else if(!best){const o=over(r)+wrong*50;if(o<lowO){lowO=o;low={x,y,ax:g.x,ay:g.y}}}}}});
+    best=best||low||{x:n.x,y:n.y,ax:n.x,ay:n.y};
     const b={x:best.x,y:best.y,ax:best.ax,ay:best.ay,w,h,lines,full:items.join(', '),cable:c.id,node:n.id};
     solid.push([b.x-w/2,b.y-h/2,b.x+w/2,b.y+h/2]);boxes.push(b);return b};
   const edge=(b,tx,ty)=>{const dx=tx-b.x,dy=ty-b.y;if(!dx&&!dy)return [b.x,b.y];const t=Math.min(dx?(b.w/2+3)/Math.abs(dx):1e9,dy?(b.h/2+3)/Math.abs(dy):1e9);return [b.x+dx*t,b.y+dy*t]};
   const arrows=[];
   list.forEach(sp=>{const n=N[sp.node],a=C[sp.frm],b=C[sp.to];if(!n||!a||!b||!nodeShown(n)||!shown(a)||!shown(b))return;
-    const [ta,tb]=routeBoxText(sp.pairs);arrows.push([place(a,n,ta),place(b,n,tb),n])});
+    const [ta,tb]=routeBoxText(sp.pairs);arrows.push([place(a,n,ta,b),place(b,n,tb,a),n])});
   const gA=el('g',{'pointer-events':'none'},gR);
   boxes.forEach(b=>{const [x,y]=edge(b,b.ax,b.ay);if(Math.hypot(x-b.ax,y-b.ay)>8){el('line',{x1:x,y1:y,x2:b.ax,y2:b.ay,stroke:'#1d4ed8','stroke-width':1.2,'stroke-dasharray':'3 3','stroke-opacity':.7},gA);
     el('circle',{cx:b.ax,cy:b.ay,r:3.5,fill:'#1d4ed8'},gA)}});
