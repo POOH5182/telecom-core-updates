@@ -2450,36 +2450,65 @@ function routeShow(){
   const cables=new Set([route.cable]);list.forEach(sp=>{cables.add(sp.frm);cables.add(sp.to)});
   route._core=routeCore;route._show={splices:list,cables};return route._show;
 }
+function routeClip(items,max,rows){
+  const lines=[];let cur='',i=0;
+  for(;i<items.length;i++){const t=items[i],nx=cur?cur+', '+t:t;
+    if(cur&&nx.length>max){if(lines.length===rows-1)break;lines.push(cur+',');cur=t}else cur=nx}
+  if(i<items.length)cur+=` … 외 ${items.length-i}`;
+  if(cur)lines.push(cur);return lines.length?lines:['-'];
+}
 function routeBoxes(){
   const f=routeShow(),list=f?f.splices:route&&route.splices;if(!list||!list.length)return;
-  const gR=el('g',{class:'route-boxes','pointer-events':'none'},world);
+  const gR=el('g',{class:'route-boxes'},world);
   const defs=el('defs',{},gR),mk=el('marker',{id:'rtArrow',viewBox:'0 0 10 10',refX:9,refY:5,markerWidth:7,markerHeight:7,orient:'auto-start-reverse'},defs);
   el('path',{d:'M0 0 L10 5 L0 10 Z',fill:'#1d4ed8'},mk);
-  const probe=el('path',{d:'',fill:'none',stroke:'none','stroke-opacity':0},gR),geo={};
-  // the point a little way along cable c from node n, the outward normal there
-  const along=(c,n)=>{const k=c.id+'@'+n.id;if(geo[k])return geo[k];
-    probe.setAttribute('d',c.d);let L=0;try{L=probe.getTotalLength()}catch(e){}
-    if(!(L>1)){const o=N[c.a===n.id?c.b:c.a]||n,dx=o.x-n.x,dy=o.y-n.y,l=Math.hypot(dx,dy)||1;return geo[k]={x:n.x+dx/l*70,y:n.y+dy/l*70,ux:dx/l,uy:dy/l}}
-    const p0=probe.getPointAtLength(0),p1=probe.getPointAtLength(L),fromStart=Math.hypot(p0.x-n.x,p0.y-n.y)<=Math.hypot(p1.x-n.x,p1.y-n.y);
-    const t=Math.min(150,L*.35),at=d=>probe.getPointAtLength(fromStart?d:L-d),p=at(t),q=at(Math.min(L,t+4));
-    const l=Math.hypot(q.x-p.x,q.y-p.y)||1;return geo[k]={x:p.x,y:p.y,ux:(q.x-p.x)/l,uy:(q.y-p.y)/l}};
-  const used={},boxes=[];
-  const place=(c,n,lines)=>{const g=along(c,n),k=c.id+'@'+n.id,i=used[k]=(used[k]||0)+1;
-    const w=Math.max(...lines.map(t=>t.length))*8.6+20,h=lines.length*19+10;
-    // box sits beside the cable (left of the way out of the enclosure); more boxes stack outward
-    let nx=-g.uy,ny=g.ux;if(ny>0.2||(Math.abs(ny)<=0.2&&nx>0)){nx=-nx;ny=-ny}
-    const off=(Math.abs(nx)*w/2+Math.abs(ny)*h/2)+16+(i-1)*(Math.abs(nx)*w+Math.abs(ny)*h+10);
-    const b={x:g.x+nx*off,y:g.y+ny*off,w,h,lines,cable:c.id,node:n.id};boxes.push(b);return b};
+  const probe=el('path',{d:'',fill:'none',stroke:'none','stroke-opacity':0},gR),len={};
+  /* V281 (user: 코어연결 박스가 너무 복잡): boxes never overlap each other, the enclosures or the
+     cable name pills; each box tries spots along its own cable (both sides, further out) and takes
+     the first free one. A box shows at most 3 lines (about 22 letters each); the rest is 「… 외 N」
+     and the whole list is in the hover tip. Arrows are drawn under the boxes. */
+  const pathOf=(c,n)=>{probe.setAttribute('d',c.d);let L=0;try{L=probe.getTotalLength()}catch(e){}
+    if(!(L>1)){const o=N[c.a===n.id?c.b:c.a]||n,dx=o.x-n.x,dy=o.y-n.y,l=Math.hypot(dx,dy)||1;
+      return {L:l,at:t=>({x:n.x+dx/l*t,y:n.y+dy/l*t,ux:dx/l,uy:dy/l})}}
+    const p0=probe.getPointAtLength(0),p1=probe.getPointAtLength(L),fs=Math.hypot(p0.x-n.x,p0.y-n.y)<=Math.hypot(p1.x-n.x,p1.y-n.y);
+    const pts=[];for(let k=0;k<=40;k++){const q=probe.getPointAtLength(fs?L*k/40:L-L*k/40);pts.push([q.x,q.y])}
+    return {L,at:t=>{const k=Math.max(0,Math.min(39,Math.floor(t/L*40))),a=pts[k],b=pts[k+1],r=t/L*40-k,dx=b[0]-a[0],dy=b[1]-a[1],l=Math.hypot(dx,dy)||1;
+      return {x:a[0]+dx*r,y:a[1]+dy*r,ux:dx/l,uy:dy/l}}}};
+  const geo=(c,n)=>len[c.id+'@'+n.id]||(len[c.id+'@'+n.id]=pathOf(c,n));
+  const solid=[];  // [x1,y1,x2,y2]
+  nodes.filter(nodeShown).forEach(n=>solid.push([n.x-34,n.y-34,n.x+34,n.y+50]));
+  cables.filter(shown).forEach(c=>{const [x,y]=c.lab||c.mid||[0,0],w=Math.max(48,cableName(c).length*7.2+16)/2;solid.push([x-w,y-12,x+w,y+12])});
+  const hit=(r,pad)=>solid.some(o=>r[0]<o[2]+pad&&o[0]<r[2]+pad&&r[1]<o[3]+pad&&o[1]<r[3]+pad);
+  const over=r=>solid.reduce((s,o)=>s+Math.max(0,Math.min(r[2],o[2])-Math.max(r[0],o[0]))*Math.max(0,Math.min(r[3],o[3])-Math.max(r[1],o[1])),0);
+  const boxes=[];
+  const place=(c,n,items)=>{
+    const lines=routeClip(items,20,2);
+    const w=Math.max(...lines.map(t=>t.length))*7.8+16,h=lines.length*17+9,G=geo(c,n);
+    // nearest free spot: along the cable (from the enclosure outward), either side, then further off the cable
+    const cand=[];
+    [.3,.2,.42,.55,.68,.8].forEach(f=>{const t=Math.min(f*G.L,60+f*300);if(t>0)for(let k=0;k<7;k++)for(const side of [1,-1])cand.push([t,side,k])});
+    cand.sort((p,q)=>(p[2]*60+p[0])-(q[2]*60+q[0]));
+    let best=null,bestO=Infinity;
+    for(const [t,side,k] of cand){const g=G.at(t),nx=-g.uy*side,ny=g.ux*side;
+      const off=Math.abs(nx)*w/2+Math.abs(ny)*h/2+12+k*(Math.abs(nx)*w*.5+Math.abs(ny)*h+10);
+      const x=g.x+nx*off,y=g.y+ny*off,r=[x-w/2,y-h/2,x+w/2,y+h/2];
+      if(!hit(r,6)){best={x,y,ax:g.x,ay:g.y};bestO=0;break}
+      const o=over(r);if(o<bestO){bestO=o;best={x,y,ax:g.x,ay:g.y}}}
+    const b={x:best.x,y:best.y,ax:best.ax,ay:best.ay,w,h,lines,full:items.join(', '),cable:c.id,node:n.id};
+    solid.push([b.x-w/2,b.y-h/2,b.x+w/2,b.y+h/2]);boxes.push(b);return b};
   const edge=(b,tx,ty)=>{const dx=tx-b.x,dy=ty-b.y;if(!dx&&!dy)return [b.x,b.y];const t=Math.min(dx?(b.w/2+3)/Math.abs(dx):1e9,dy?(b.h/2+3)/Math.abs(dy):1e9);return [b.x+dx*t,b.y+dy*t]};
   const arrows=[];
   list.forEach(sp=>{const n=N[sp.node],a=C[sp.frm],b=C[sp.to];if(!n||!a||!b||!nodeShown(n)||!shown(a)||!shown(b))return;
-    const [ta,tb]=routeBoxText(sp.pairs);
-    const A=place(a,n,routeWrap(ta,26)),B=place(b,n,routeWrap(tb,26));arrows.push([A,B,n])});
-  arrows.forEach(([A,B,n])=>{const [x1,y1]=edge(A,n.x,n.y),[x2,y2]=edge(B,n.x,n.y);
-    el('path',{d:`M ${x1} ${y1} Q ${n.x} ${n.y} ${x2} ${y2}`,fill:'none',stroke:'#1d4ed8','stroke-width':1.8,'marker-end':'url(#rtArrow)'},gR)});
+    const [ta,tb]=routeBoxText(sp.pairs);arrows.push([place(a,n,ta),place(b,n,tb),n])});
+  const gA=el('g',{'pointer-events':'none'},gR);
+  boxes.forEach(b=>{const [x,y]=edge(b,b.ax,b.ay);if(Math.hypot(x-b.ax,y-b.ay)>8){el('line',{x1:x,y1:y,x2:b.ax,y2:b.ay,stroke:'#1d4ed8','stroke-width':1.2,'stroke-dasharray':'3 3','stroke-opacity':.7},gA);
+    el('circle',{cx:b.ax,cy:b.ay,r:3.5,fill:'#1d4ed8'},gA)}});
+  arrows.forEach(([A,B,n])=>{const mx=(A.x+B.x)/2,my=(A.y+B.y)/2,cx=(mx+n.x)/2,cy=(my+n.y)/2,[x1,y1]=edge(A,cx,cy),[x2,y2]=edge(B,cx,cy);
+    el('path',{d:`M ${x1} ${y1} Q ${cx} ${cy} ${x2} ${y2}`,fill:'none',stroke:'#1d4ed8','stroke-width':1.6,'stroke-opacity':.85,'marker-end':'url(#rtArrow)'},gA)});
   boxes.forEach(b=>{const g=el('g',{class:'route-box','data-cable':b.cable,'data-node':b.node},gR);
-    el('rect',{x:b.x-b.w/2,y:b.y-b.h/2,width:b.w,height:b.h,fill:'#fff',stroke:'#1d4ed8','stroke-width':1.4},g);
-    b.lines.forEach((t,i)=>{const tx=el('text',{x:b.x,y:b.y-b.h/2+14.5+i*19,'dominant-baseline':'central','text-anchor':'middle','font-size':14.5,'font-weight':'bold',fill:'#1d4ed8','font-family':'var(--font)'},g);tx.textContent=t})});
+    const tip=el('title',{},g);tip.textContent=`${cableName(C[b.cable]||{})} · ${b.full}`;
+    el('rect',{x:b.x-b.w/2,y:b.y-b.h/2,width:b.w,height:b.h,rx:4,fill:'#fff',stroke:'#1d4ed8','stroke-width':1.4},g);
+    b.lines.forEach((t,i)=>{const tx=el('text',{x:b.x,y:b.y-b.h/2+13+i*17,'dominant-baseline':'central','text-anchor':'middle','font-size':13,'font-weight':'bold',fill:'#1d4ed8','font-family':'var(--font)'},g);tx.textContent=t})});
 }
 function autoRoute(c){if(LIVE&&tool==='select'&&!(drag&&drag.moved)&&!(route&&route.cable===c.id))showRoute(c)}
 async function showRoute(c){

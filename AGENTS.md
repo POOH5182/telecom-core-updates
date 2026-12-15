@@ -1,5 +1,9 @@
 # Telecom Core updater project
 
+- V281 / 261215.11v (user screenshot: 코어연결 박스가 너무 복잡 -> 개선). routeBoxes layout: obstacles = shown nodes,
+  cable name pills and already placed boxes; candidates along the own cable (fractions .2-.8 of length, both sides,
+  7 steps outward) sorted nearest first, first free one wins (else least overlap). routeClip(items,20,2): max 2 lines
+  + 「… 외 N」, full list in <title>. Dashed leader + dot from box to its cable point; arrows drawn under boxes.
 - V280 / 261215.10v (user: 케이블 클릭 = 케이블에 담긴 모든 코어 경로, 그 안에서 코어 클릭 = 코어 한 개 경로만).
   routeCore = number of the clicked cable set by traceRow when route is that cable (cleared by clearRowTrace and
   a new route). routeShow() walks route.splices from cable#n (both directions) and keeps only those pairs;

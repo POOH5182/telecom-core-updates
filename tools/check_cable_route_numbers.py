@@ -87,13 +87,18 @@ function check(c,m){if(!c){console.log('FAIL '+m);process.exit(1)}}
   await pg.goto('http://local.test/');
   const K=String(__K__),R=String(__R__),T=String(__T__);
   const pills=()=>pg.evaluate("Object.fromEntries([...document.querySelectorAll('g.route-box')].map(g=>[g.dataset.cable+'|'+g.textContent,1]))");
-  const boxes=()=>pg.evaluate("[...document.querySelectorAll('g.route-box')].map(g=>g.dataset.cable+':'+g.textContent).sort()");
+  const boxes=()=>pg.evaluate("[...document.querySelectorAll('g.route-box')].map(g=>g.dataset.cable+':'+[...g.querySelectorAll('text')].map(t=>t.textContent).join('')).sort()");
   const geo=()=>pg.evaluate("document.getElementById('world').getAttribute('transform')||''");
   /* pure range text */
   const t=await pg.evaluate("JSON.stringify(routeBoxText([[1,25],[2,26],[3,27],[4,28],[7,9]]))");
   check(t==='[["1~4","7"],["25~28","9"]]','box text: '+t);
   const wr=await pg.evaluate("routeWrap(['1~4','7','9','11~20','33','35','40','41~44','50'],12).join('|')");
   check(wr.split('|').every(x=>x.length<=13)&&wr.split('|').length>1,'wrap: '+wr);
+  /* V281: at most 3 lines, the rest as 「… 외 N」 */
+  const cl=await pg.evaluate("routeClip(Array.from({length:40},(_,i)=>String(i*2+1)),22,3)");
+  check(cl.length===3&&/… 외 \d+$/.test(cl[2]),'clip: '+JSON.stringify(cl));
+  const shownN=cl.join(' ').replace(/… 외 \d+$/,'').split(',').filter(x=>x.trim()).length,rest=+cl[2].match(/외 (\d+)$/)[1];
+  check(shownN+rest===40,'clip count: '+shownN+'+'+rest);
   for(const v of ['before','during','after']){
     await pg.evaluate(v=>{select(null,null);setView(v)},v);
     if(!(await pg.$(`g.cable[data-id="${K}"]`))){console.log('SKIPVIEW '+v);continue}
