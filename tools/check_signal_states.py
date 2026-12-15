@@ -43,8 +43,9 @@ class SignalStates(unittest.TestCase):
     def test_one_signal_is_fine(self):
         s=self.make(('on','','on'))
         self.assertEqual(wf.work_view_signal_mismatch(s),{})
-        s2=self.make(('','',''))
-        self.assertEqual(wf.work_view_signal_mismatch(s2),{});s2.close()
+        s.close();self.s=None
+        s=self.make(('','',''))
+        self.assertEqual(wf.work_view_signal_mismatch(s),{})
 
     def test_on_but_not_joined_is_mismatch(self):
         s=self.make(('on','on','on'))
