@@ -1,5 +1,13 @@
 # Telecom Core updater project
 
+- V276 / 261215.06v (user: 작업중에서도 작업후처럼 코어완료 % + 완료·미완료·신호없음, 미완료 이유별 + 이유 누르면 깜빡이기;
+  철거 함체에 기설 케이블이 붙어 있으면 오류 = 미완료). work_view_during_status(nodes,cables,cores) -> data/scene
+  'during' {total,done,undone,off,by_reason,reasons,rows}. Work cores = IDs on 철거·절단 (작업전) + cores of 기설 cables
+  at a 철거 함체 (reason node, even OFF; empty cable = one row). Signal from 작업전 same ID anywhere (mismatch if stored,
+  xb, or ON+OFF; else off > on > blank). OFF -> 신호없음 (not in %). Reasons: sig (blank), mix, wait (ID not on 신설 or
+  기설 코어절체/신규배정 slot in 후), brk (placed; xa pieces or da False), dest ('새 경로 미접속'/'가던 끝단' in ra), node.
+  JS: during dash body, kpi keys d:done/d:undone/d:off/d:r:<code>, duringBlink sets traceSet to item cables.
+  App.work_view_scene passes during. check_during_status.py.
 - V275 / 261215.05v (user: 철거 케이블을 당기면 신설로, 노란 별 절단 말고; 내역은 같게). work_view_data: moved
   (옮긴 절단 style) only for copies whose source cable is not 철거 (source status read from the drawings, so older
   copies follow too). 철거 copies are plain 신설 but keep V274 same-number placement + auto_copy_share.

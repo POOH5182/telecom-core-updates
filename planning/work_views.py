@@ -173,7 +173,98 @@ def work_view_data(before,after,work=None):
     except Exception:pass
     splices=dict(before=work_view_splices(before),after=work_view_splices(after) if has_after else {})
     return dict(has_after=has_after,nodes=nodes,cables=cables,cores=cores,issues=issues,splices=splices,
-                counts=work_view_counts(cables,cores,work,issues))
+                counts=work_view_counts(cables,cores,work,issues),during=work_view_during_status(nodes,cables,cores))
+
+
+# V276 (user 2026-12-15): 작업중 현황 = 진행 % + 완료·미완료·신호없음, 미완료 코어는 이유별로.
+WORK_DURING_REASONS=(('sig','신호 미확정','신호확인필요 그대로예요'),
+                     ('mix','양단 안맞음','한쪽 ON·한쪽 OFF거나 양쪽이 안 이어져 있어요'),
+                     ('wait','아직 안 옮김','절단·철거 케이블에만 있고 신설에 안 들어갔어요'),
+                     ('brk','끊김','신설로 갔는데 어느 함체에서 안 이어졌어요'),
+                     ('dest','목적지 다름','원래 가던 말단까지 새 경로가 안 닿아요'),
+                     ('node','철거 함체에 기설 남음','철거 함체에 기설 케이블이 아직 붙어 있어요'))
+
+
+def _during_sig(value):
+    v=str(value or '').strip().lower()
+    return 'mismatch' if v in ('mismatch','양단신호 안맞음') else (v if v in ('on','off') else '')
+
+
+def work_view_during_status(nodes,cables,cores):
+    """V276 작업중 현황. Work cores = core IDs on 철거·절단 cables (작업전) plus cores of
+    기설 cables touching a 철거 함체. Signal comes from 작업전 (same ID anywhere).
+    OFF -> 신호없음 (not counted in %). Others are 완료 or 미완료 with reasons
+    (codes of WORK_DURING_REASONS). Read-only; works on work_view_data parts."""
+    by_cable={c['id']:c for c in cables}
+    sigs={};xb={};xa={};placed=set();notes={};ids={};acab={}
+    for c in cables:
+        role=c['role']
+        for r in cores.get(c['id'],()):
+            kb=work_view_key(r.get('b'));ka=work_view_key(r.get('a'))
+            if kb and c.get('in_before'):
+                sigs.setdefault(kb,set()).add(_during_sig(r.get('sb')))
+                if r.get('xb'):xb[kb]=r['xb']
+            if not ka:continue
+            if c['id'] not in acab.setdefault(ka,[]):acab[ka].append(c['id'])
+            if role=='신설' or (role=='기설' and r.get('s') in ('코어절체','신규배정')):placed.add(ka)
+            if r.get('xa'):xa.setdefault(ka,r['xa'])
+            if r.get('da') is False and r.get('ra'):notes.setdefault(ka,[]).append(str(r['ra']))
+    def item(key,name,cable,n,detail):
+        it=ids.get(key)
+        if it is None:it=ids[key]=dict(id=name,detail=detail,cable=cable,n=n,cables=[],reasons=[],why=[],sig='')
+        if cable not in it['cables']:it['cables'].append(cable)
+        if detail and not it['detail']:it['detail']=detail
+        return it
+    def add(it,code,why=''):
+        if code not in it['reasons']:it['reasons'].append(code)
+        if why and why not in it['why']:it['why'].append(why)
+    for c in cables:
+        if c['role'] not in WORK_VIEW_REMOVED:continue
+        for r in cores.get(c['id'],()):
+            key=work_view_key(r.get('b'))
+            if key:item(key,r['b'],c['id'],r['n'],r.get('bd') or '')
+    for key,it in ids.items():
+        s=sigs.get(key,set())
+        sig='mismatch' if ('mismatch' in s or key in xb or ('on' in s and 'off' in s)) else ('off' if 'off' in s else ('on' if 'on' in s else ''))
+        it['sig']=sig
+        if sig=='off':continue
+        if sig=='':add(it,'sig')
+        if sig=='mismatch':add(it,'mix',xb.get(key,''))
+        if key not in placed:add(it,'wait');continue
+        x=xa.get(key,'')
+        if x.startswith('한쪽은'):add(it,'mix',x)
+        elif x:add(it,'brk',x)
+        for note in notes.get(key,()):
+            add(it,'dest' if ('새 경로 미접속' in note or '가던 끝단' in note) else 'brk',note)
+    # 6. 철거 함체에 붙은 기설 케이블
+    gone={n['id'] for n in nodes if n.get('role')=='철거'}
+    names={n['id']:str((n.get('row') or {}).get('name') or n['id']) for n in nodes}
+    for c in cables:
+        row=c.get('row') or {}
+        if c['role']!='기설':continue
+        at=[x for x in (str(row.get('n1id') or ''),str(row.get('n2id') or '')) if x in gone]
+        if not at:continue
+        why='철거 함체 '+', '.join(names.get(x,x) for x in at)+'에 붙어 있는 기설 케이블'
+        found=False
+        for r in cores.get(c['id'],()):
+            name=r.get('a') or r.get('b');key=work_view_key(name)
+            if not key:continue
+            found=True;add(item(key,name,c['id'],r['n'],r.get('ad') or r.get('bd') or ''),'node',why)
+        if not found:add(item('#'+c['id'],'',c['id'],None,''),'node',why)
+    rows=[];done=off=0;by_reason={code:0 for code,_,_ in WORK_DURING_REASONS}
+    for key,it in ids.items():
+        it['cables']+=[x for x in acab.get(key,()) if x not in it['cables']]
+        if it['reasons']:
+            for code in it['reasons']:by_reason[code]+=1
+            it['state']='undone'
+        elif it['sig']=='off':it['state']='off';off+=1
+        else:it['state']='done';done+=1
+        rows.append(it)
+    order={code:i for i,(code,_,_) in enumerate(WORK_DURING_REASONS)}
+    rows.sort(key=lambda it:({'undone':0,'done':1,'off':2}[it['state']],min([order[c] for c in it['reasons']] or [9]),str(it['id'])))
+    total=len(rows)-off;undone=total-done
+    return dict(total=total,done=done,undone=undone,off=off,by_reason=by_reason,
+                reasons=[dict(code=c,name=n,text=t) for c,n,t in WORK_DURING_REASONS],rows=rows)
 
 
 def work_view_splices(store):
@@ -1794,6 +1885,12 @@ svg.map.drag{cursor:grabbing}
 .bar{height:8px;border-radius:5px;background:#eef2f7;overflow:hidden;display:flex;margin:8px 0 12px}
 .bar i{display:block;height:100%}
 .kpis{display:grid;grid-template-columns:1fr 1fr;gap:8px}
+.kpis.kpis3{grid-template-columns:1fr 1fr 1fr}
+.dr-h{margin:12px 0 6px;font-size:12.5px;font-weight:700}.dr-h .d{font-weight:400;color:var(--ink-3);font-size:11px;margin-left:4px}
+.dr-list{display:flex;flex-wrap:wrap;gap:6px}
+.dr-it{display:inline-flex;align-items:center;gap:5px;border:1px solid var(--line-2);background:#fff;border-radius:999px;padding:4px 10px;font:inherit;font-size:12px;cursor:pointer}
+.dr-it .dot{width:8px;height:8px;border-radius:50%;background:var(--c)}.dr-it b{color:var(--c)}.dr-it.zero{opacity:.55}.dr-it.on{border-color:var(--c);box-shadow:inset 0 0 0 1px var(--c);background:#fff7ed}
+.dur-it{flex-wrap:wrap;row-gap:2px}.dur-it .dur-2{flex-basis:100%;display:flex;align-items:center;gap:4px;min-width:0}.dur-it .dur-2 .dt{flex:1 1 auto;min-width:0}.dur-it .dur-2 .st{margin-left:0}
 .kpi{border:1px solid var(--line-2);border-radius:10px;padding:9px 11px;background:linear-gradient(180deg,#fff,#f8fafd);position:relative;overflow:hidden;box-shadow:var(--sh-1)}
 .kpi::before{content:"";position:absolute;left:0;top:0;bottom:0;width:3px;background:var(--c)}
 .kpi span{display:block;font-size:11px;color:var(--ink-3)}
@@ -2559,12 +2656,15 @@ function renderDash(){
      <div class="kpi" data-kpi="s:철거" style="--c:#424242"><span>철거</span>${kpiNum('s:철거',st['철거']||0)}</div>
      <div class="kpi" data-kpi="s:절단" style="--c:#d32f2f"><span>절단</span>${kpiNum('s:절단',st['절단']||0)}</div></div>`;
   }else if(view==='during'){
-    const chg=(st['코어절체']||0)+(st['해제']||0)+(st['신규배정']||0);
-    body=`<div class="rate"><span class="big">${chg}</span><span class="of">기설에서 번호가 바뀌는 칸 · 유지 ${st['유지']||0}칸</span></div>
-     <div class="kpis" style="margin-top:12px"><div class="kpi" data-kpi="s:코어절체" style="--c:#7c3aed"><span>코어절체 (전→후 다름)</span>${kpiNum('s:코어절체',st['코어절체']||0)}</div>
-     <div class="kpi" data-kpi="s:신규배정,해제" style="--c:#0d9488"><span>새로 배정 / 해제</span><b>${st['신규배정']||0}<small>/ ${st['해제']||0}</small></b></div>
-     <div class="kpi" data-kpi="s:철거,절단" style="--c:#d32f2f"><span>철거·절단</span>${kpiNum('s:철거,절단',(st['철거']||0)+(st['절단']||0))}</div>
-     <div class="kpi" data-kpi="s:신설" style="--c:#f59e0b"><span>신설 배정</span>${kpiNum('s:신설',st['신설']||0)}</div></div>`;
+    /* V276 (user): 작업중도 작업후처럼 진행 % · 완료 · 미완료 · 신호없음, 미완료는 이유별로 */
+    const g=D.during||{},t=g.total||0,d=g.done||0,br=g.by_reason||{};
+    body=`<div class="rate"><span class="big">${pct(d,t)}</span><span class="of">작업중 진행 · 옮길 코어 ${t}개 중 ${d}개 완료</span></div>
+     <div class="bar"><i style="width:${t?100*d/t:0}%;background:var(--ok)"></i><i style="width:${t?100*(t-d)/t:0}%;background:var(--need)"></i></div>
+     <div class="kpis kpis3"><div class="kpi" data-kpi="d:done" style="--c:var(--ok)"><span>완료</span><b>${d}<small>코어</small></b></div>
+     <div class="kpi" data-kpi="d:undone" style="--c:var(--need)"><span>미완료</span><b>${g.undone||0}<small>코어</small></b></div>
+     <div class="kpi" data-kpi="d:off" style="--c:#64748b"><span>신호없음</span><b>${g.off||0}<small>코어</small></b></div></div>
+     <div class="dr-h">미완료 이유 <span class="d">누르면 그 코어들이 도면에서 깜빡여요</span></div>
+     <div class="dr-list">${(g.reasons||[]).map(r=>`<button class="dr-it${br[r.code]?'':' zero'}" data-kpi="d:r:${r.code}" style="--c:${DUR_C[r.code]||'#64748b'}" title="${esc(r.text)}"><span class="dot"></span>${esc(r.name)}<b>${br[r.code]||0}</b></button>`).join('')}</div>`;
   }else{
     const t=k.after_total||0,d=k.after_done||0;
     body=`<div class="rate"><span class="big">${pct(d,t)}</span><span class="of">작업후 연결 완료 · ${t}개 중 ${d}개</span></div>
@@ -2584,7 +2684,7 @@ function renderDash(){
   $('dash').innerHTML=`<div class="dash-h"><b>${VIEWS.find(x=>x[0]===view)[1]} 현황</b><span class="tag">${D.has_after?'후도면 기준':'후도면 없음'}</span></div><div class="dash-b">${body}</div>${foot}<div class="dash-grip" id="dashGrip" title="끌어서 현황 칸 넓이 조절 · 두 번 누르면 원래 넓이"></div>`;
   const sb=$('showIss');if(sb)sb.onclick=()=>select(null,null);
   const sf=$('showField');if(sf)sf.onclick=openFix;
-  $('dash').querySelectorAll('[data-kpi]').forEach(t=>{t.classList.toggle('on',kpiSel===t.dataset.kpi);t.onclick=()=>{kpiSel=kpiSel===t.dataset.kpi?null:t.dataset.kpi;kpiPick=null;renderDash()}});
+  $('dash').querySelectorAll('[data-kpi]').forEach(t=>{t.classList.toggle('on',kpiSel===t.dataset.kpi);t.onclick=()=>{kpiSel=kpiSel===t.dataset.kpi?null:t.dataset.kpi;kpiPick=null;renderDash();if(view==='during')duringBlink(kpiSel)}});
   $('dash').querySelectorAll('[data-kl]').forEach(b=>b.onclick=()=>{const i=+b.dataset.kl,it=kpiItems[i];if(!it)return;
     $('dash').querySelectorAll('[data-kl].on,[data-wc].on').forEach(x=>x.classList.remove('on'));b.classList.add('on');kpiPick=i;wcPick=null;
     if(!it.n){const c=C[it.cable];if(c){traceSet=new Set([c.id]);traceResult=null;draw()}return}
@@ -2595,6 +2695,15 @@ function renderDash(){
       $('dash').querySelectorAll('[data-kl].on,[data-wc].on').forEach(x=>x.classList.remove('on'));b.classList.add('on');wcPick=i;kpiPick=null;
       blinkCore(it.id,view==='before'||!it.after?'before':(view==='after'?'after':'during'))})}
 }
+/* V276 작업중 미완료 이유 색·이름, 이유(칸)를 누르면 그 코어들 케이블이 깜빡여요 */
+const DUR_C={sig:'#0284c7',mix:'#ea580c',wait:'#a16207',brk:'#b91c1c',dest:'#7c3aed',node:'#424242'};
+function durName(code){const r=((D.during||{}).reasons||[]).find(x=>x.code===code);return r?r.name:code}
+var durBlink=false;
+function duringBlink(key){
+  if(!key||!key.startsWith('d:')||key==='d:done'||key==='d:off'){if(durBlink){durBlink=false;traceSet=new Set();traceResult=null;draw()}return}
+  const set=new Set();kpiCollect(key).forEach(it=>(it.cables||[]).forEach(c=>{if(C[c])set.add(c)}));
+  durBlink=true;traceResult=null;traceSet=set;draw();
+  toast(set.size?`미완료 코어가 있는 케이블 ${set.size}개를 깜빡여요`:'해당 코어가 없어요')}
 /* V257 현황 숫자 칸을 누르면 그 코어 목록이 밑에 나와요 (사용자 요청). */
 var kpiSel=null,kpiItems=[];
 function kpiCollect(key){
@@ -2613,17 +2722,22 @@ function kpiCollect(key){
     Object.values(grp).forEach(g=>out.push(g))}
   else if(key==='undone'){const seen={};cables.forEach(c=>{if(c.role!=='기설'&&c.role!=='신설')return;(cores[c.id]||[]).forEach(x=>{if(!(x.a&&x.da===false))return;const k=x.a.toLowerCase();
     if(seen[k]){seen[k].slots.push({cable:c.id,n:x.n});return}out.push(seen[k]={id:x.a,cable:c.id,n:x.n,slots:[{cable:c.id,n:x.n}],text:x.ra||'미완료',trace:{id:x.a,view:'after'}})})})}
+  else if(key.startsWith('d:')){const want=key.slice(2);
+    ((D.during||{}).rows||[]).forEach(it=>{if(want.startsWith('r:')?!(it.reasons||[]).includes(want.slice(2)):it.state!==want)return;
+      out.push({id:it.id||'(코어 없음)',cable:it.cable,n:it.n,detail:it.detail||'',reasons:it.reasons||[],cables:it.cables||[],
+        text:(it.reasons||[]).map(durName).join(', ')+((it.why||[]).length?' · '+it.why.join(' / '):''),trace:it.id?{id:it.id,view:'during'}:null})})}
   else if(key==='broken'){(issues.broken||[]).forEach(i=>out.push({id:i.id,cable:i.cable,n:(i.n||[])[0],text:i.text||'끊김'}))}
   else if(key.startsWith('r:')){const r=key.slice(2);cables.forEach(c=>{if(c.role===r&&vis(c))out.push({id:cableName(c),cable:c.id,n:null,text:ends(c)})})}
   return out}
 function kpiListBox(){
   if(!kpiSel)return '';kpiItems=kpiCollect(kpiSel);
   const name=(document.querySelector(`[data-kpi="${kpiSel}"] span`)||{}).textContent||'';
-  const label={'m:절단절체':'절단절체','m:코어절체':'코어절체','s:철거':'철거 칸','s:절단':'절단 칸','s:코어절체':'코어절체 (전→후 다름)','s:신규배정,해제':'새로 배정 / 해제','s:철거,절단':'철거·절단 칸','s:신설':'신설 배정','undone':'미완료','broken':'끊긴 코어','r:신설':'신설 케이블','r:기설':'기설 유지'}[kpiSel]||name;
+  const label={'m:절단절체':'절단절체','m:코어절체':'코어절체','s:철거':'철거 칸','s:절단':'절단 칸','s:코어절체':'코어절체 (전→후 다름)','s:신규배정,해제':'새로 배정 / 해제','s:철거,절단':'철거·절단 칸','s:신설':'신설 배정','undone':'미완료','broken':'끊긴 코어','r:신설':'신설 케이블','r:기설':'기설 유지','d:done':'작업중 완료','d:undone':'작업중 미완료','d:off':'신호없음 (OFF)'}[kpiSel]||(kpiSel.startsWith('d:r:')?'미완료 · '+durName(kpiSel.slice(4)):name);
   const max=500,list=kpiItems.slice(0,max);
   return `<div class="kpi-list"><div class="kl-h"><b>${esc(label)}</b> <span class="d">${kpiItems.length}개</span><button class="mini" id="kpiClose">닫기 ✕</button></div>
     ${list.length?`<div class="wc-list">${list.map((it,i)=>{const cb=C[it.cable]||{},k=(it.slots||[]).length;
       const where=(it.slots||[]).map(sl=>`${cableName(C[sl.cable]||{})} ${sl.n}번`).join(' · ');
+      if(it.reasons)return `<button class="wc-it dur-it${kpiPick===i?' on':''}" data-kl="${i}" title="${esc((it.detail?it.detail+' · ':'')+(it.text||''))}"><span class="t">${esc(it.id)}</span><span class="d">${it.cable?esc(cableName(cb))+(it.n?' '+it.n+'번':''):''}</span><span class="dur-2"><span class="d dt">${esc(it.detail||'내역 없음')}</span>${it.reasons.map(r=>`<span class="st" style="--c:${DUR_C[r]||'#64748b'}">${esc(durName(r))}</span>`).join('')}${!it.reasons.length?`<span class="st" style="--c:${it.state==='off'?'#64748b':'var(--ok)'}">${kpiSel==='d:off'?'신호없음':'완료'}</span>`:''}</span></button>`;
       const tags=(it.mixed?`<span class="st" style="--c:#7c3aed" title="작업전 ${esc(it.id)} → 작업후 ${esc(it.to||'')}">전→후 ${esc(it.to||'다름')}</span>`:'')+(k>1?`<span class="st" style="--c:#0e7490" title="${esc(where)}">같은 경로 ${k}칸</span>`:'');
       return `<button class="wc-it${it.mixed?' wc-mixed':''}${k>1?' wc-multi':''}${kpiPick===i?' on':''}" data-kl="${i}" title="${esc((where||'')+(it.text?' · '+it.text:''))}"><span class="t">${esc(it.id)}</span><span class="d">${it.cable?esc(cableName(cb))+(it.n?' '+it.n+'번':''):'도면에 없음'}</span>${tags}${!tags&&it.text?`<span class="d" style="margin-left:auto">${esc(String(it.text).slice(0,24))}</span>`:''}</button>`}).join('')}</div>${kpiItems.length>max?`<div class="d">처음 ${max}개만 보여요</div>`:''}`:'<div class="d" style="padding:6px 2px">해당 코어가 없어요.</div>'}</div>`}
 function kpiNum(key,slots){const u=kpiCollect(key).length;return `<b>${u}<small>코어${u!==slots?' · '+slots+'칸':''}</small></b>`}
