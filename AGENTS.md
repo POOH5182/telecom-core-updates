@@ -1,5 +1,10 @@
 # Telecom Core updater project
 
+- V285 / 261215.15v (user: 케이블 누르면 코어내역이 항상 제일 위 + 코어연결 상자 선들끼리 안 겹치게, 최대한 직각).
+  renderCable order: header, chips, selCoreBar, table (max 62vh), editBox, rowTraceSlot, routePanel, infoForm,
+  phaseRow, pasteForm; row click focuses the edit input with preventScroll. routeBoxes arrows: overlap in height ->
+  horizontal straight, in width -> vertical straight, else L (2 options, crossN counts crossings with drawn segments
+  and other boxes, then length). check_cable_route_numbers (no slanted segment, table before #routeBox).
 - V284 / 261215.14v (user: 케이블 누르면 그 케이블 코어들이 가는 경로 모두 표시, 코어가 전부 이어지지 않는 건 빨간색).
   cable_route_overview: bad seeds = seeds with any unspliced stop (same rule as 미접속), splices pairs get a 3rd
   flag (1 = pair belongs to a bad seed), stops [{node,cable,nums}] for each unspliced cable slot, bad = seed numbers.

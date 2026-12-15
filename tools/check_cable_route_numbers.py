@@ -117,6 +117,12 @@ function check(c,m){if(!c){console.log('FAIL '+m);process.exit(1)}}
     check(JSON.stringify(bx)===JSON.stringify(want),v+' boxes: '+JSON.stringify(bx)+' want '+JSON.stringify(want)+' calls '+JSON.stringify(calls)+' err '+errors.join('|'));
     const arrows=await pg.evaluate("document.querySelectorAll('g.route-boxes path[marker-end]').length");
     check(arrows===3,v+' arrows: '+arrows);
+    /* V285: arrows are straight or right-angled (every segment horizontal or vertical) */
+    const bent=await pg.evaluate(()=>[...document.querySelectorAll('g.route-boxes path[marker-end]')].map(p=>p.getAttribute('d')).filter(d=>{const n=d.replace(/[ML]/g,' ').trim().split(/\s+/).map(Number),pts=[];for(let i=0;i<n.length;i+=2)pts.push([n[i],n[i+1]]);return pts.some((q,i)=>i&&Math.abs(q[0]-pts[i-1][0])>.5&&Math.abs(q[1]-pts[i-1][1])>.5)}));
+    check(bent.length===0,v+' slanted arrows: '+JSON.stringify(bent));
+    /* V285: core table first in the cable panel, 전체 경로 box below it */
+    const order=await pg.evaluate(()=>{const t=document.querySelector('#side .table-wrap'),r=document.getElementById('routeBox');return !!(t&&r&&(t.compareDocumentPosition(r)&Node.DOCUMENT_POSITION_FOLLOWING))});
+    check(order,v+' core table above the route box');
     /* V284: the core that does not reach the end is red: 7 on K, 9 on R, and red 끊김 boxes */
     const red=await pg.evaluate(()=>[...document.querySelectorAll('tspan.rt-bad')].map(t=>t.closest('g').dataset.cable+':'+t.textContent.replace(/[, ]/g,'')).sort());
     check(JSON.stringify(red)===JSON.stringify([K+':7',K+':8',R+':9',R+':9'].sort()),v+' red numbers: '+JSON.stringify(red));
