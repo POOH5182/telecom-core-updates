@@ -28,6 +28,9 @@ def cable_route_overview(store,cable_id):
     audit=field_slot_audit(store);net=audit['net'];cable_id=str(cable_id)
     seeds=sorted(s for s in audit['by_slot'] if s[0]==cable_id)
     arrive=defaultdict(dict);stop=defaultdict(dict);cables={cable_id}
+    # V278: which number of every route cable each clicked-cable number rides on
+    # (other cable id -> sorted [clicked number, that cable's number] pairs).
+    pairs=defaultdict(set)
     for seed in seeds:
         comp=audit['by_slot'][seed];comps={comp['key']:comp}
         # Same pieces the one-core highlight shows: equal 임시 IDs and real IDs.
@@ -36,6 +39,10 @@ def cable_route_overview(store,cable_id):
             for other in audit['by_id'].get(cid,()):comps[other['key']]=other
         for part in comps.values():
             cables.update(s[0] for s in part['slots'] if s[0] in net.cables)
+            for slot in part['slots']:
+                if slot[0]==cable_id or slot[0] not in net.cables:continue
+                try:pairs[slot[0]].add((int(seed[1]),int(slot[1])))
+                except (TypeError,ValueError):continue
             for nid,title in part['ends']:arrive[nid].setdefault(seed,_overview_end_title(net,part,nid,title))
             for nid,slot in part['free']:
                 row=audit['rows'].get(slot)
@@ -68,4 +75,5 @@ def cable_route_overview(store,cable_id):
         if stopped:summary+=f' · 미접속 {stopped}곳'
         summary+=' · 케이블 창에서 코어를 고르면 그 코어만 표시'
     else:summary=f'{label} · 사용 중인 코어가 없습니다'
-    return dict(cable_id=cable_id,seed_count=len(seeds),colors=colors,ends=ends,summary=summary)
+    nums={str(c):[list(x) for x in sorted(v)] for c,v in pairs.items() if c in cables}
+    return dict(cable_id=cable_id,seed_count=len(seeds),colors=colors,ends=ends,summary=summary,nums=nums)

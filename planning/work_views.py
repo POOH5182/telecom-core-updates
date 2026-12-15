@@ -2403,7 +2403,7 @@ function cableBadge(c){
 }
 /* V222 케이블 전체 경로: where every used core of the chosen cable goes, and how
    many arrive at each end (program rules, read-only) */
-let route=null,routeEnd=null,routeBusy=false;
+let route=null,routeEnd=null,routeBusy=false,routeSeq=0;
 function routeLabels(){
   if(!route)return;const gR=el('g',{},world);
   route.ends.forEach(e=>{const n=N[e.node];if(!n||!nodeShown(n))return;
@@ -2412,11 +2412,38 @@ function routeLabels(){
     const tx=el('text',{x:n.x,y:n.y+84.5,'dominant-baseline':'central','text-anchor':'middle','font-size':12,'font-weight':'bold',fill:bad?'#c62828':'#1565c0','font-family':'var(--font)'},g);tx.textContent=t;
     g.addEventListener('click',ev=>{ev.stopPropagation();routeEnd=e.node;select('cable',route.cable)})});
 }
+/* V278 (user: 케이블을 누르면 그 코어들이 어떤 케이블 어떤 코어번호를 타고 가는지 도면에서 한눈에):
+   a cable click runs 전체 경로 by itself; every cable on the route blinks and gets an orange pill
+   under its name「1~4번 → 25~28번」(clicked cable numbers → that cable's numbers, runs that go up
+   together are merged). The clicked cable itself has no pill. Escape / 경로 끄기 / another click clears it. */
+function routeRuns(pairs){
+  const p=(pairs||[]).slice().sort((x,y)=>x[0]-y[0]||x[1]-y[1]),out=[];
+  p.forEach(([a,b])=>{const r=out[out.length-1];if(r&&a===r[1]+1&&b===r[3]+1){r[1]=a;r[3]=b}else out.push([a,a,b,b])});
+  return out;
+}
+function routeNumText(pairs){
+  const rg=(x,y)=>x===y?`${x}`:`${x}~${y}`,runs=routeRuns(pairs);
+  const t=runs.slice(0,2).map(r=>`${rg(r[0],r[1])}번 → ${rg(r[2],r[3])}번`).join(', ');
+  return t+(runs.length>2?` 외 ${runs.length-2}`:'');
+}
+function routeNums(){
+  const nm=route&&route.nums;if(!nm)return;
+  const tn=traceResult&&traceResult.nums,gR=el('g',{class:'route-nums','pointer-events':'none'},world);
+  cables.filter(shown).forEach(c=>{const pairs=c.id!==route.cable&&nm[c.id];if(!pairs||!pairs.length)return;
+    if(traceSet.has(c.id)&&tn&&tn[c.id]&&tn[c.id].length)return; // one core traced: its purple 「N번」 wins
+    const [x,ly]=c.lab||c.mid,t=routeNumText(pairs),w=Math.max(40,t.length*7.4+18),y=ly+(cableBadge(c)?30:11)+7+12;
+    const g=el('g',{class:'route-num','data-cable':c.id},gR);
+    el('rect',{x:x-w/2,y:y-12,width:w,height:24,rx:12,fill:'#c2410c',stroke:'#fff','stroke-width':2.5},g);
+    el('path',{d:`M ${x-5} ${y-11} L ${x} ${y-17} L ${x+5} ${y-11} Z`,fill:'#c2410c'},g);
+    const tx=el('text',{x,y,'dominant-baseline':'central','text-anchor':'middle','font-size':12.5,'font-weight':'bold',fill:'#fff','font-family':'var(--font)'},g);tx.textContent=t});
+}
+function autoRoute(c){if(LIVE&&tool==='select'&&!(drag&&drag.moved)&&!(route&&route.cable===c.id))showRoute(c)}
 async function showRoute(c){
-  if(routeBusy)return;if(route&&route.cable===c.id){route=null;routeEnd=null;draw();renderCable(c);return}
-  routeBusy=true;
-  try{const r=await api('route',{view,cable:c.id});if(!r.ok){toast(r.error||'경로를 찾지 못했어요');return}route=r.value;route.view=view;routeEnd=null;toast(route.summary.split(' · 케이블 창')[0]);
-    draw();renderCable(c)}catch(e){toast('프로그램과 연결이 끊겼어요')}finally{routeBusy=false}
+  if(route&&route.cable===c.id){route=null;routeEnd=null;routeSeq++;draw();renderCable(c);return}
+  const seq=++routeSeq;routeBusy=true;
+  try{const r=await api('route',{view,cable:c.id});if(seq!==routeSeq)return;if(!r.ok){toast(r.error||'경로를 찾지 못했어요');return}
+    if(!(sel.kind==='cable'&&sel.id===c.id))return;route=r.value;route.view=view;routeEnd=null;toast(route.summary.split(' · 케이블 창')[0]);
+    draw();renderCable(c)}catch(e){if(seq===routeSeq)toast('프로그램과 연결이 끊겼어요')}finally{if(seq===routeSeq)routeBusy=false}
 }
 function routePanel(c){
   if(!route||route.cable!==c.id)return'';
@@ -2459,7 +2486,7 @@ function draw(){
     const hasBad=(cores[c.id]||[]).some(r=>bad.has(c.id+'#'+r.n));
     if(hasBad)el('path',{d:c.d,fill:'none',stroke:'#ff1744','stroke-width':16,'stroke-opacity':.28},g);
     if(traceSet.has(c.id))el('path',{d:c.d,class:'trace-blink',fill:'none',stroke:'#a855f7','stroke-width':22,'stroke-opacity':.6,'stroke-linecap':'round',style:blinkPhase()},g);
-    if(route&&route.colors[c.id])el('path',{d:c.d,fill:'none',stroke:route.colors[c.id],'stroke-width':14,'stroke-opacity':.5},g);
+    if(route&&route.colors[c.id])el('path',{d:c.d,class:'trace-blink',fill:'none',stroke:route.colors[c.id],'stroke-width':16,'stroke-opacity':.6,'stroke-linecap':'round',style:blinkPhase()},g);
     if(on)el('path',{d:c.d,fill:'none',stroke:'#b9f6ca','stroke-width':16},g);
     if(query&&hits.has('c:'+c.id))el('path',{d:c.d,fill:'none',stroke:'#ffd54f','stroke-width':16,'stroke-opacity':.8},g);
     const mv=movedCut(c),rr=mv?'절단':roleOf(c);
@@ -2470,7 +2497,7 @@ function draw(){
       else if(rr==='절단')el('polygon',{points:star(m[0],m[1],12,5.5),fill:mv?'#facc15':'#ff1744',stroke:'#111','stroke-width':2},g);
     });
     el('path',{d:c.d,fill:'none',stroke:'transparent','stroke-width':22},g);
-    g.addEventListener('click',e=>{e.stopPropagation();select('cable',c.id)});
+    g.addEventListener('click',e=>{e.stopPropagation();select('cable',c.id);autoRoute(c)});
     /* label */
     const L=el('g',{class:'cable'+(dim?' dim':'')},gL),[x,y]=c.lab||c.mid;
     const text=cableName(c),w=Math.max(48,text.length*7.2+16),lc=on?'#00a843':ROLE_C[rr],open=view==='during'&&rr==='철거대기';
@@ -2479,7 +2506,7 @@ function draw(){
     const b=cableBadge(c);
     if(b){const bw=b[0].length*7+14;el('rect',{x:x-bw/2,y:y+13,width:bw,height:17,rx:8.5,fill:b[1],stroke:'#fff','stroke-width':1.5},L);const bt=el('text',{x,y:y+21.5,'dominant-baseline':'central','text-anchor':'middle','font-size':10,'font-weight':'bold',fill:'#fff','font-family':'var(--font)'},L);bt.textContent=b[0]}
     if(autoMarksOn()&&isMain(c.id)){const mx=x-w/2-4,mg=el('g',{class:'main-mark'},L);el('rect',{x:mx-38,y:y-10,width:38,height:20,rx:10,fill:AUTO_MAIN_C,stroke:'#fff','stroke-width':2},mg);const mt=el('text',{x:mx-19,y,'dominant-baseline':'central','text-anchor':'middle','font-size':10.5,'font-weight':'bold',fill:'#fff','font-family':'var(--font)'},mg);mt.textContent='★메인'}
-    L.addEventListener('click',e=>{e.stopPropagation();select('cable',c.id)});
+    L.addEventListener('click',e=>{e.stopPropagation();select('cable',c.id);autoRoute(c)});
   });
   const brk={};if(view!=='after')(issues.before||[]).forEach(i=>{if(i.kind==='끊김'&&i.node){(brk[i.node]=brk[i.node]||new Set()).add(i.id)}});
   nodes.filter(nodeShown).forEach(n=>{
@@ -2529,7 +2556,7 @@ function draw(){
       if(e.shiftKey){if(msel.has(n.id))msel.delete(n.id);else{msel.add(n.id);if(sel.kind==='node'&&sel.id&&sel.id!==n.id)msel.add(sel.id)}renderTools();return select(msel.size===1?'node':null,msel.size===1?[...msel][0]:null)}
       msel.clear();select('node',n.id)});
   });
-  fieldBadges();routeLabels();traceNums();
+  fieldBadges();routeLabels();traceNums();routeNums();
 }
 /* V265 (user: 코어를 누르면 케이블마다 몇번에 배분됐는지 도면에 표시): every cable on
    the blinking core path gets a purple 「7번」 pill under its name label (V267: was right of it). Numbers come from
@@ -2652,6 +2679,7 @@ function setDashW(w){document.documentElement.style.setProperty('--dash-w',dashC
 function select(k,id,rows){
   if(drag&&drag.moved)return;
   if(!(k==='cable'&&sel.kind==='cable'&&sel.id===id))editN=null;
+  if(route&&!(k==='cable'&&id===route.cable)){route=null;routeEnd=null}
   sel={kind:k,id};focusRows=new Set(rows||[]);draw();renderSide();
 }
 function focusOn(x,y){vb.x=x-vb.w/2+170*vb.w/svg.getBoundingClientRect().width;vb.y=y-vb.h/2;applyView()}

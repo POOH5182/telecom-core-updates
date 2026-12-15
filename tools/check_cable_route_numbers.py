@@ -1,0 +1,118 @@
+"""V278: 케이블을 누르면 그 코어들이 타고 가는 케이블마다 「1~4번 → 25~28번」 번호 배지.
+
+작업전: K(12C) A-B, R(36C) B-C, T(12C) B-D. K 1~4 -> R 25~28, K 7 -> R 9, K 5~6 -> T 5~6.
+Clicking K on the map runs 전체 경로 by itself: route cables blink, R/T get orange pills,
+K itself has none, the view does not move, Escape clears it."""
+import json
+import os
+import shutil
+import subprocess
+import tempfile
+import unittest
+from pathlib import Path
+
+from check_field_survey import code
+from check_work_views import FakeApp,put
+
+
+class CableRouteNumberTests(unittest.TestCase):
+    def setUp(self):
+        self.temp=tempfile.TemporaryDirectory();self.folder=Path(self.temp.name)
+        b=self.before=code['Store'](self.folder/'before.sqlite3')
+        b.conn.execute("INSERT OR REPLACE INTO meta VALUES('active_scenario','before')");b.conn.commit()
+        na=b.add_node('MDF',0,0);self.nb=nb=b.add_node('함체 B',400,0);nc=b.add_node('함체 C',800,0);nd=b.add_node('함체 D',400,400)
+        self.k=b.add_cable(na,nb,'K','12C','기설');self.r=b.add_cable(nb,nc,'R','36C','기설');self.t=b.add_cable(nb,nd,'T','12C','기설')
+        for kn,(cab,on) in {1:(self.r,25),2:(self.r,26),3:(self.r,27),4:(self.r,28),7:(self.r,9),5:(self.t,5),6:(self.t,6)}.items():
+            put(b,self.k,kn,f'X{kn}');put(b,cab,on,f'X{kn}');b.connect(nb,(self.k,kn),(cab,on))
+        self.app=FakeApp(self.before,'before',self.folder)
+
+    def tearDown(self):
+        self.before.close();self.temp.cleanup()
+
+    def test_route_value_has_number_pairs(self):
+        res=self.app.work_view_route({'view':'before','cable':self.k})
+        self.assertTrue(res['ok'],res)
+        nums=res['value']['nums']
+        self.assertEqual(nums.get(str(self.r)),[[1,25],[2,26],[3,27],[4,28],[7,9]],nums)
+        self.assertEqual(nums.get(str(self.t)),[[5,5],[6,6]],nums)
+        self.assertNotIn(str(self.k),nums)
+        page=self.app.work_view_text(live='T')
+        for mark in ('function routeNums','routeNums();','function autoRoute',"class:'route-num'"):
+            self.assertIn(mark,page)
+        print('PASS route value lists clicked-number -> route-cable-number pairs')
+
+    def test_browser_pills(self):
+        node=shutil.which('node')
+        if not node:
+            print('SKIP node not installed');return
+        if subprocess.run([node,'-e',"require('playwright')"],capture_output=True,text=True).returncode:
+            print('SKIP playwright (node) not installed');return
+        page_text=self.app.work_view_text(live='T')
+        answers={}
+        for v in ('before','during','after'):
+            body={'view':v,'cable':self.k};answers[json.dumps(body,sort_keys=True)]=self.app.work_view_route({'view':'before','cable':self.k})
+        with tempfile.TemporaryDirectory() as d:
+            d=Path(d);(d/'page.html').write_text(page_text,encoding='utf-8')
+            (d/'answers.json').write_text(json.dumps(answers,ensure_ascii=False),encoding='utf-8')
+            js=d/'run.js';js.write_text(BROWSER_JS.replace('__K__',json.dumps(self.k)).replace('__R__',json.dumps(self.r)).replace('__T__',json.dumps(self.t)),encoding='utf-8')
+            r=subprocess.run([node,str(js),str(d)],capture_output=True,text=True,timeout=120,encoding='utf-8')
+            if os.environ.get('ROUTENUM_SHOT'):
+                for f in d.glob('shot*.png'):shutil.copy(f,Path(os.environ['ROUTENUM_SHOT'])/f.name)
+        if 'SKIPBROWSER' in r.stdout:
+            print('SKIP chromium not available');return
+        self.assertEqual(r.returncode,0,(r.stdout+r.stderr)[-1500:])
+        self.assertIn('ALLOK',r.stdout,r.stdout[-1500:])
+        print('PASS browser: cable click shows range pills on every route cable')
+
+
+BROWSER_JS=r"""
+const {chromium}=require('playwright');const fs=require('fs'),path=require('path');
+const dir=process.argv[2];const html=fs.readFileSync(path.join(dir,'page.html'),'utf8');
+const answers=JSON.parse(fs.readFileSync(path.join(dir,'answers.json'),'utf8'));
+const sortKeys=o=>JSON.stringify(Object.fromEntries(Object.keys(o).sort().map(k=>[k,o[k]]))).replace(/,/g,', ').replace(/:/g,': ');
+function check(c,m){if(!c){console.log('FAIL '+m);process.exit(1)}}
+(async()=>{
+  let browser;try{browser=await chromium.launch()}catch(e){console.log('SKIPBROWSER');return}
+  const pg=await browser.newPage({viewport:{width:1500,height:900}});const errors=[],calls=[];
+  pg.on('pageerror',e=>errors.push(String(e)));
+  await pg.route('**/api/**',async route=>{const req=route.request(),name=req.url().split('/api/')[1].split('?')[0];
+    let res={ok:true};if(name==='route'){const b=JSON.parse(req.postData()||'{}');calls.push(b);res=answers[sortKeys(b)]||{ok:false,error:'no answer'}}
+    await route.fulfill({status:200,contentType:'application/json',body:JSON.stringify(res)})});
+  await pg.route('http://local.test/',r=>r.fulfill({status:200,contentType:'text/html; charset=utf-8',body:html}));
+  await pg.goto('http://local.test/');
+  const K=String(__K__),R=String(__R__),T=String(__T__);
+  const pills=()=>pg.evaluate("Object.fromEntries([...document.querySelectorAll('g.route-num')].map(g=>[g.dataset.cable,g.textContent]))");
+  const geo=()=>pg.evaluate("document.getElementById('world').getAttribute('transform')||''");
+  /* pure range text */
+  const t=await pg.evaluate("[routeNumText([[1,25],[2,26],[3,27],[4,28],[7,9]]),routeNumText([[5,5]]),routeNumText([[1,1],[3,3],[5,5]])]");
+  check(t[0]==='1~4번 → 25~28번, 7번 → 9번','range text: '+t[0]);
+  check(t[1]==='5번 → 5번','single: '+t[1]);
+  check(t[2]==='1번 → 1번, 3번 → 3번 외 1','more runs: '+t[2]);
+  for(const v of ['before','during','after']){
+    await pg.evaluate(v=>{select(null,null);setView(v)},v);
+    if(!(await pg.$(`g.cable[data-id="${K}"]`))){console.log('SKIPVIEW '+v);continue}
+    const g0=await geo();
+    await pg.evaluate(k=>{document.querySelector(`g.cable[data-id="${k}"]`).dispatchEvent(new MouseEvent('click',{bubbles:true}))},K);
+    await pg.waitForFunction("document.querySelectorAll('g.route-num').length>0",null,{timeout:5000}).catch(()=>{});
+    const p=await pills();
+    check(p[R]==='1~4번 → 25~28번, 7번 → 9번'&&p[T]==='5~6번 → 5~6번'&&!p[K],v+' pills: '+JSON.stringify(p)+' calls '+JSON.stringify(calls)+' err '+errors.join('|'));
+    const blink=await pg.evaluate(r=>!!document.querySelector(`g.cable[data-id="${r}"] path.trace-blink`),R);
+    check(blink,v+' route cable blinks');
+    check(await geo()===g0,v+' click keeps the view');
+    await pg.screenshot({path:path.join(dir,'shot-'+v+'.png')});
+    await pg.keyboard.press('Escape');
+    check(Object.keys(await pills()).length===0,v+' Escape clears pills');
+  }
+  /* clicking another cable replaces the route */
+  await pg.evaluate(v=>{select(null,null);setView('before')});
+  await pg.evaluate(k=>{select('cable',k);autoRoute(C[k])},K);
+  await pg.waitForFunction("document.querySelectorAll('g.route-num').length>0",null,{timeout:5000}).catch(()=>{});
+  await pg.evaluate(r=>select('cable',r),R);
+  check(Object.keys(await pills()).length===0,'selecting another cable drops the old route');
+  check(errors.length===0,'page errors: '+errors.join(' | '));
+  await browser.close();console.log('ALLOK');
+})().catch(e=>{console.log('FAIL '+e);process.exit(1)});
+"""
+
+if __name__=='__main__':
+    unittest.main(verbosity=2)

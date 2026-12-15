@@ -1,5 +1,12 @@
 # Telecom Core updater project
 
+- V278 / 261215.08v (user: 케이블을 눌렀을 때 그 코어들이 어떤 케이블 어떤 코어번호를 타고 가는지 도면에서 한눈에).
+  cable_route_overview returns nums {other cable id: [[clicked n, that cable n],...]} from component slots
+  (clicked cable excluded); App.work_view_route passes nums. JS: cable line/label click -> autoRoute(c) runs
+  showRoute (LIVE, select tool, not dragging); route cables blink (trace-blink); routeNums() puts an orange pill
+  「1~4번 → 25~28번, 7번 → 9번 외 N」 under each route cable name (runs that go up together merged; a cable with a
+  purple traced 「N번」 pill keeps that instead). select() of anything else drops the route; showRoute uses
+  routeSeq (latest click wins). check_cable_route_numbers.py.
 - V277 / 261215.07v (user: 절단케이블 옮기니 코어내역 안 옮겨지고 연결도 안 됨; 신호 ON만 보이고 ID 없음).
   Cause: 신설 자동 배치 had already moved the cut cable's cores to another 신설 cable (후도면 numbers empty), so
   the copy got empty rows (+ V274 작업전 signal). work_view_cable_copy_to first calls work_view_copy_take_back:
