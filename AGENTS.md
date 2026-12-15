@@ -1,5 +1,11 @@
 # Telecom Core updater project
 
+- V284 / 261215.14v (user: 케이블 누르면 그 케이블 코어들이 가는 경로 모두 표시, 코어가 전부 이어지지 않는 건 빨간색).
+  cable_route_overview: bad seeds = seeds with any unspliced stop (same rule as 미접속), splices pairs get a 3rd
+  flag (1 = pair belongs to a bad seed), stops [{node,cable,nums}] for each unspliced cable slot, bad = seed numbers.
+  JS: routeRuns splits runs on the flag, routeBoxBad, routeLines + tspans: bad items red (.rt-bad), box border red;
+  red 「끊김 N」 box (.route-stop) on that cable at that enclosure; routeShow filters stops too; route end labels are
+  obstacles. check_cable_route_numbers.py (U cable C->E, K8 and R9 stop).
 - V283 / 261215.13v (user: 확인필요 목록보기 누르면 밑에 리스트 + 바로 처리; 코어상태 에러코어 = 임시로 미완료·오류에서 제외,
   최종은 신호없음이어야 마무리; 작업중 현황에 에러코어). Signal value 'errcore' (label 에러코어; Tk SIGNAL_LABELS too).
   work_view_during_status: errcore beats all -> state 'err' (no reasons, not done, in total) + err/finished keys.

@@ -24,6 +24,10 @@ class CableRouteNumberTests(unittest.TestCase):
         self.k=b.add_cable(na,nb,'K','12C','기설');self.r=b.add_cable(nb,nc,'R','36C','기설');self.t=b.add_cable(nb,nd,'T','12C','기설')
         for kn,(cab,on) in {1:(self.r,25),2:(self.r,26),3:(self.r,27),4:(self.r,28),7:(self.r,9),5:(self.t,5),6:(self.t,6)}.items():
             put(b,self.k,kn,f'X{kn}');put(b,cab,on,f'X{kn}');b.connect(nb,(self.k,kn),(cab,on))
+        # V284: R goes on to E through U (R 25~28 -> U 1~4); R 9 (from K 7) stops at C, K 8 stops at B
+        ne=b.add_node('함체 E',1200,0);self.u=b.add_cable(nc,ne,'U','12C','기설');self.nc=nc
+        for i,rn in enumerate((25,26,27,28)):put(b,self.u,i+1,f'X{i+1}');b.connect(nc,(self.r,rn),(self.u,i+1))
+        put(b,self.k,8,'X8')
         self.app=FakeApp(self.before,'before',self.folder)
 
     def tearDown(self):
@@ -34,13 +38,19 @@ class CableRouteNumberTests(unittest.TestCase):
         self.assertTrue(res['ok'],res)
         nums=res['value']['nums']
         self.assertEqual(nums.get(str(self.r)),[[1,25],[2,26],[3,27],[4,28],[7,9]],nums)
+        self.assertEqual(nums.get(str(self.u)),[[1,1],[2,2],[3,3],[4,4]],nums)
         self.assertEqual(nums.get(str(self.t)),[[5,5],[6,6]],nums)
         self.assertNotIn(str(self.k),nums)
         sp={(x['node'],x['frm'],x['to']):x['pairs'] for x in res['value']['splices']}
         nb=str(self.nb)
-        self.assertEqual(sp.get((nb,str(self.k),str(self.r))),[[1,25],[2,26],[3,27],[4,28],[7,9]],sp)
-        self.assertEqual(sp.get((nb,str(self.k),str(self.t))),[[5,5],[6,6]],sp)
-        self.assertEqual(len(sp),2,sp)
+        self.assertEqual(sp.get((nb,str(self.k),str(self.t))),[[5,5,0],[6,6,0]],sp)
+        self.assertEqual(sp.get((str(self.nc),str(self.r),str(self.u))),[[25,1,0],[26,2,0],[27,3,0],[28,4,0]],sp)
+        self.assertEqual(len(sp),3,sp)
+        # V284: the pair K7 -> R9 is flagged (R9 stops at C), the rest is not
+        self.assertEqual(sp.get((nb,str(self.k),str(self.r))),[[1,25,0],[2,26,0],[3,27,0],[4,28,0],[7,9,1]],sp)
+        st={(x['node'],x['cable']):x['nums'] for x in res['value']['stops']}
+        self.assertEqual(st,{(nb,str(self.k)):[8],(str(self.nc),str(self.r)):[9]},st)
+        self.assertEqual(res['value']['bad'],[7,8])
         page=self.app.work_view_text(live='T')
         for mark in ('function routeBoxes','routeBoxes();','function autoRoute',"class:'route-box'"):
             self.assertIn(mark,page)
@@ -59,7 +69,7 @@ class CableRouteNumberTests(unittest.TestCase):
         with tempfile.TemporaryDirectory() as d:
             d=Path(d);(d/'page.html').write_text(page_text,encoding='utf-8')
             (d/'answers.json').write_text(json.dumps(answers,ensure_ascii=False),encoding='utf-8')
-            js=d/'run.js';js.write_text(BROWSER_JS.replace('__K__',json.dumps(self.k)).replace('__R__',json.dumps(self.r)).replace('__T__',json.dumps(self.t)),encoding='utf-8')
+            js=d/'run.js';js.write_text(BROWSER_JS.replace('__K__',json.dumps(self.k)).replace('__R__',json.dumps(self.r)).replace('__T__',json.dumps(self.t)).replace('__U__',json.dumps(self.u)),encoding='utf-8')
             r=subprocess.run([node,str(js),str(d)],capture_output=True,text=True,timeout=120,encoding='utf-8')
             if os.environ.get('ROUTENUM_SHOT'):
                 for f in d.glob('shot*.png'):shutil.copy(f,Path(os.environ['ROUTENUM_SHOT'])/f.name)
@@ -103,10 +113,14 @@ function check(c,m){if(!c){console.log('FAIL '+m);process.exit(1)}}
     const g0=await geo();
     await pg.evaluate(k=>{document.querySelector(`g.cable[data-id="${k}"]`).dispatchEvent(new MouseEvent('click',{bubbles:true}))},K);
     await pg.waitForFunction("document.querySelectorAll('g.route-box').length>0",null,{timeout:5000}).catch(()=>{});
-    const bx=await boxes(),want=[K+':1~4, 7',K+':5~6',R+':25~28, 9',T+':5~6'].sort();
+    const U=String(__U__),bx=await boxes(),want=[K+':1~4, 7',K+':5~6',R+':25~28, 9',T+':5~6',R+':25~28',U+':1~4',K+':끊김 8',R+':끊김 9'].sort();
     check(JSON.stringify(bx)===JSON.stringify(want),v+' boxes: '+JSON.stringify(bx)+' want '+JSON.stringify(want)+' calls '+JSON.stringify(calls)+' err '+errors.join('|'));
     const arrows=await pg.evaluate("document.querySelectorAll('g.route-boxes path[marker-end]').length");
-    check(arrows===2,v+' arrows: '+arrows);
+    check(arrows===3,v+' arrows: '+arrows);
+    /* V284: the core that does not reach the end is red: 7 on K, 9 on R, and red 끊김 boxes */
+    const red=await pg.evaluate(()=>[...document.querySelectorAll('tspan.rt-bad')].map(t=>t.closest('g').dataset.cable+':'+t.textContent.replace(/[, ]/g,'')).sort());
+    check(JSON.stringify(red)===JSON.stringify([K+':7',K+':8',R+':9',R+':9'].sort()),v+' red numbers: '+JSON.stringify(red));
+    check(await pg.evaluate(()=>document.querySelectorAll('g.route-stop').length)===2,v+' two red stop boxes');
     const overlap=await pg.evaluate("(()=>{const r=[...document.querySelectorAll('g.route-box rect')].map(e=>e.getBoundingClientRect());for(let i=0;i<r.length;i++)for(let j=i+1;j<r.length;j++){const a=r[i],b=r[j];if(a.left<b.right&&b.left<a.right&&a.top<b.bottom&&b.top<a.bottom)return true}return false})()");
     check(!overlap,v+' boxes do not overlap');
     /* V282: box faces its partner cable: K's box for T (goes down) is below K, T's box (partner K on the left) is left of T */
@@ -125,7 +139,7 @@ function check(c,m){if(!c){console.log('FAIL '+m);process.exit(1)}}
     check(!glowR,v+' other route cable not highlighted for one core');
     await pg.screenshot({path:path.join(dir,'shot-core-'+v+'.png')});
     await pg.evaluate("clearRowTrace();draw()");
-    check((await boxes()).length===4,v+' all boxes come back');
+    check((await boxes()).length===8,v+' all boxes come back');
     await pg.evaluate("document.activeElement&&document.activeElement.blur()");
     await pg.keyboard.press('Escape');
     check(Object.keys(await pills()).length===0,v+' Escape clears pills');

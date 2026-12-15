@@ -33,7 +33,9 @@ def cable_route_overview(store,cable_id):
     pairs=defaultdict(set)
     # V279 (user drawing): every splice on the route, per enclosure, between two cables
     # -> (node, cable x, cable y) -> {(x number, y number)}; drawn as number boxes + arrow.
-    joins=defaultdict(set)
+    joins=defaultdict(lambda:defaultdict(set))
+    # V284 (user: 코어가 전부 이어지지 않는 건 빨간색): seeds that stop somewhere unspliced, and where
+    bad_seeds=set();stops=defaultdict(set)
     for seed in seeds:
         comp=audit['by_slot'][seed];comps={comp['key']:comp}
         # Same pieces the one-core highlight shows: equal 임시 IDs and real IDs.
@@ -46,7 +48,7 @@ def cable_route_overview(store,cable_id):
                 for nid,other in net.links.get(slot,()):
                     if slot[0] in net.cables and other[0] in net.cables and slot[0]!=other[0]:
                         x,y=(slot,other) if str(slot[0])<str(other[0]) else (other,slot)
-                        try:joins[(nid,x[0],y[0])].add((int(x[1]),int(y[1])))
+                        try:joins[(nid,x[0],y[0])][(int(x[1]),int(y[1]))].add(seed)
                         except (TypeError,ValueError):pass
                 if slot[0]==cable_id or slot[0] not in net.cables:continue
                 try:pairs[slot[0]].add((int(seed[1]),int(slot[1])))
@@ -56,6 +58,10 @@ def cable_route_overview(store,cable_id):
                 row=audit['rows'].get(slot)
                 if core_connection_exempt(row) and not core_signal_off(row):continue
                 stop[nid].setdefault(seed,net.title(slot))
+                bad_seeds.add(seed)
+                if slot[0] in net.cables:
+                    try:stops[(nid,slot[0])].add((int(slot[1]),seed))
+                    except (TypeError,ValueError):pass
     def name(nid):return str((net.nodes.get(nid) or {}).get('name') or nid)
     ends=[]
     for nid in sorted(set(arrive)|set(stop),key=lambda n:(name(n),n)):
@@ -93,7 +99,9 @@ def cable_route_overview(store,cable_id):
             if o not in hop:hop[o]=hop[c]+1;todo.append(o)
     splices=[]
     for (nid,x,y),found in sorted(joins.items(),key=lambda kv:(str(kv[0][0]),str(kv[0][1]),str(kv[0][2]))):
-        found=sorted(found)
-        if hop.get(y,99)<hop.get(x,99):x,y=y,x;found=sorted((b,a) for a,b in found)
-        splices.append(dict(node=str(nid),frm=str(x),to=str(y),pairs=[list(v) for v in found]))
-    return dict(cable_id=cable_id,seed_count=len(seeds),colors=colors,ends=ends,summary=summary,nums=nums,splices=splices)
+        rows=sorted((a,b,1 if seeds_of&bad_seeds else 0) for (a,b),seeds_of in found.items())
+        if hop.get(y,99)<hop.get(x,99):x,y=y,x;rows=sorted((b,a,f) for a,b,f in rows)
+        splices.append(dict(node=str(nid),frm=str(x),to=str(y),pairs=[list(v) for v in rows]))
+    stop_list=[dict(node=str(nid),cable=str(cab),nums=sorted({n for n,_ in v})) for (nid,cab),v in sorted(stops.items(),key=lambda kv:(str(kv[0][0]),str(kv[0][1])))]
+    bad_list=sorted(int(s[1]) for s in bad_seeds)
+    return dict(cable_id=cable_id,seed_count=len(seeds),colors=colors,ends=ends,summary=summary,nums=nums,splices=splices,stops=stop_list,bad=bad_list)

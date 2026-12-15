@@ -2459,7 +2459,7 @@ function routeLabels(){
    together are merged). The clicked cable itself has no pill. Escape / 경로 끄기 / another click clears it. */
 function routeRuns(pairs){
   const p=(pairs||[]).slice().sort((x,y)=>x[0]-y[0]||x[1]-y[1]),out=[];
-  p.forEach(([a,b])=>{const r=out[out.length-1];if(r&&a===r[1]+1&&b===r[3]+1){r[1]=a;r[3]=b}else out.push([a,a,b,b])});
+  p.forEach(([a,b,f])=>{const r=out[out.length-1];f=f?1:0;if(r&&a===r[1]+1&&b===r[3]+1&&f===r[4]){r[1]=a;r[3]=b}else out.push([a,a,b,b,f])});
   return out;
 }
 function routeNumText(pairs){
@@ -2475,6 +2475,13 @@ function routeBoxText(pairs){
   const rg=(x,y)=>x===y?`${x}`:`${x}~${y}`,runs=routeRuns(pairs);
   return [runs.map(r=>rg(r[0],r[1])),runs.map(r=>rg(r[2],r[3]))];
 }
+/* V284 (user: 코어가 전부 이어지지 않는 건 빨간색): which run of routeBoxText is a core that stops unspliced somewhere */
+function routeBoxBad(pairs){return routeRuns(pairs).map(r=>!!r[4])}
+function routeNumRuns(nums){const out=[];(nums||[]).slice().sort((a,b)=>a-b).forEach(n=>{const r=out[out.length-1];if(r&&n===r[1]+1)r[1]=n;else out.push([n,n])});return out.map(r=>r[0]===r[1]?`${r[0]}`:`${r[0]}~${r[1]}`)}
+/* item index lists per line (wrap at max letters) */
+function routeLines(items,max){const lines=[];let cur=[],len=0;
+  items.forEach((t,i)=>{const add=(cur.length?2:0)+t.length;if(cur.length&&len+add>max){lines.push(cur);cur=[i];len=t.length}else{cur.push(i);len+=add}});
+  if(cur.length)lines.push(cur);return lines}
 function routeWrap(items,max){
   const lines=[];let cur='';items.forEach(t=>{const nx=cur?cur+', '+t:t;if(cur&&nx.length>max){lines.push(cur+',');cur=t}else cur=nx});
   if(cur)lines.push(cur);return lines.length?lines:['-'];
@@ -2489,7 +2496,8 @@ function routeShow(){
     if(on.has(x)!==on.has(y)){on.add(x);on.add(y);grew=true}}))}
   (route.splices||[]).forEach(sp=>{const pairs=sp.pairs.filter(([a,b])=>on.has(sp.frm+'#'+a));if(pairs.length)list.push({...sp,pairs})});
   const cables=new Set([route.cable]);list.forEach(sp=>{cables.add(sp.frm);cables.add(sp.to)});
-  route._core=routeCore;route._show={splices:list,cables};return route._show;
+  const stops=(route.stops||[]).map(st=>({...st,nums:st.nums.filter(n=>on.has(st.cable+'#'+n))})).filter(st=>st.nums.length);
+  route._core=routeCore;route._show={splices:list,cables,stops};return route._show;
 }
 function routeClip(items,max,rows){
   const lines=[];let cur='',i=0;
@@ -2499,10 +2507,11 @@ function routeClip(items,max,rows){
   if(cur)lines.push(cur);return lines.length?lines:['-'];
 }
 function routeBoxes(){
-  const f=routeShow(),list=f?f.splices:route&&route.splices;if(!list||!list.length)return;
+  const f=routeShow(),list=(f?f.splices:route&&route.splices)||[],stops=(f?f.stops:route&&route.stops)||[];if(!list.length&&!stops.length)return;
   const gR=el('g',{class:'route-boxes'},world);
   const defs=el('defs',{},gR),mk=el('marker',{id:'rtArrow',viewBox:'0 0 10 10',refX:9,refY:5,markerWidth:7,markerHeight:7,orient:'auto-start-reverse'},defs);
   el('path',{d:'M0 0 L10 5 L0 10 Z',fill:'#1d4ed8'},mk);
+  const BAD='#dc2626';
   const probe=el('path',{d:'',fill:'none',stroke:'none','stroke-opacity':0},gR),len={};
   /* V281 (user: 코어연결 박스가 너무 복잡): boxes never overlap each other, the enclosures or the
      cable name pills; each box tries spots along its own cable (both sides, further out) and takes
@@ -2517,15 +2526,15 @@ function routeBoxes(){
       return {x:a[0]+dx*r,y:a[1]+dy*r,ux:dx/l,uy:dy/l}}}};
   const geo=(c,n)=>len[c.id+'@'+n.id]||(len[c.id+'@'+n.id]=pathOf(c,n));
   const solid=[];  // [x1,y1,x2,y2]
-  nodes.filter(nodeShown).forEach(n=>solid.push([n.x-34,n.y-34,n.x+34,n.y+50]));
+  nodes.filter(nodeShown).forEach(n=>{solid.push([n.x-34,n.y-34,n.x+34,n.y+50]);if(route.ends.some(e=>e.node===n.id))solid.push([n.x-70,n.y+70,n.x+70,n.y+98])});
   cables.filter(shown).forEach(c=>{const [x,y]=c.lab||c.mid||[0,0],w=Math.max(48,cableName(c).length*7.2+16)/2;solid.push([x-w,y-12,x+w,y+12])});
   const hit=(r,pad)=>solid.some(o=>r[0]<o[2]+pad&&o[0]<r[2]+pad&&r[1]<o[3]+pad&&o[1]<r[3]+pad);
   const over=r=>solid.reduce((s,o)=>s+Math.max(0,Math.min(r[2],o[2])-Math.max(r[0],o[0]))*Math.max(0,Math.min(r[3],o[3])-Math.max(r[1],o[1])),0);
   const boxes=[];
   /* V282 (user): a box sits on the side of its cable that faces the cable it is spliced to (so the
      arrows do not cross; on a tie, above the line / left of it), and lists every number (no 「외」). */
-  const place=(c,n,items,p)=>{
-    const lines=routeClip(items,items.length>24?30:22,999);
+  const place=(c,n,items,p,bad,stop)=>{
+    const head=stop?'끊김 ':'',rows=routeLines(items,(items.length>24?30:22)-head.length),lines=rows.map((r,i)=>(i?'':head)+r.map(k=>items[k]).join(', ')+(i<rows.length-1?',':''));
     const w=Math.max(...lines.map(t=>t.length))*7.8+16,h=lines.length*17+9,G=geo(c,n);
     let pdx=0,pdy=0;if(p){const P=geo(p,n),q=P.at(Math.min(40,P.L*.5)),l=Math.hypot(q.x-n.x,q.y-n.y)||1;pdx=(q.x-n.x)/l;pdy=(q.y-n.y)/l}
     let best=null,bestC=Infinity,low=null,lowO=Infinity;
@@ -2538,21 +2547,25 @@ function routeBoxes(){
           if(!hit(r,6)){if(cost<bestC){bestC=cost;best={x,y,ax:g.x,ay:g.y}}}
           else if(!best){const o=over(r)+wrong*50;if(o<lowO){lowO=o;low={x,y,ax:g.x,ay:g.y}}}}}});
     best=best||low||{x:n.x,y:n.y,ax:n.x,ay:n.y};
-    const b={x:best.x,y:best.y,ax:best.ax,ay:best.ay,w,h,lines,full:items.join(', '),cable:c.id,node:n.id};
+    const b={x:best.x,y:best.y,ax:best.ax,ay:best.ay,w,h,lines,rows,items,bad:bad||[],stop:!!stop,head,full:items.join(', '),cable:c.id,node:n.id};
     solid.push([b.x-w/2,b.y-h/2,b.x+w/2,b.y+h/2]);boxes.push(b);return b};
   const edge=(b,tx,ty)=>{const dx=tx-b.x,dy=ty-b.y;if(!dx&&!dy)return [b.x,b.y];const t=Math.min(dx?(b.w/2+3)/Math.abs(dx):1e9,dy?(b.h/2+3)/Math.abs(dy):1e9);return [b.x+dx*t,b.y+dy*t]};
   const arrows=[];
   list.forEach(sp=>{const n=N[sp.node],a=C[sp.frm],b=C[sp.to];if(!n||!a||!b||!nodeShown(n)||!shown(a)||!shown(b))return;
-    const [ta,tb]=routeBoxText(sp.pairs);arrows.push([place(a,n,ta,b),place(b,n,tb,a),n])});
+    const [ta,tb]=routeBoxText(sp.pairs),bd=routeBoxBad(sp.pairs);arrows.push([place(a,n,ta,b,bd),place(b,n,tb,a,bd),n])});
+  // V284: where a core stops without a splice: a red 「끊김 …」 box on that cable at that enclosure
+  stops.forEach(st=>{const n=N[st.node],c=C[st.cable];if(!n||!c||!nodeShown(n)||!shown(c))return;const it=routeNumRuns(st.nums);place(c,n,it,null,it.map(()=>true),true)});
   const gA=el('g',{'pointer-events':'none'},gR);
-  boxes.forEach(b=>{const [x,y]=edge(b,b.ax,b.ay);if(Math.hypot(x-b.ax,y-b.ay)>8){el('line',{x1:x,y1:y,x2:b.ax,y2:b.ay,stroke:'#1d4ed8','stroke-width':1.2,'stroke-dasharray':'3 3','stroke-opacity':.7},gA);
-    el('circle',{cx:b.ax,cy:b.ay,r:3.5,fill:'#1d4ed8'},gA)}});
+  boxes.forEach(b=>{const [x,y]=edge(b,b.ax,b.ay),col=b.stop?BAD:'#1d4ed8';if(Math.hypot(x-b.ax,y-b.ay)>8){el('line',{x1:x,y1:y,x2:b.ax,y2:b.ay,stroke:col,'stroke-width':1.2,'stroke-dasharray':'3 3','stroke-opacity':.7},gA);
+    el('circle',{cx:b.ax,cy:b.ay,r:3.5,fill:col},gA)}});
   arrows.forEach(([A,B,n])=>{const mx=(A.x+B.x)/2,my=(A.y+B.y)/2,cx=(mx+n.x)/2,cy=(my+n.y)/2,[x1,y1]=edge(A,cx,cy),[x2,y2]=edge(B,cx,cy);
     el('path',{d:`M ${x1} ${y1} Q ${cx} ${cy} ${x2} ${y2}`,fill:'none',stroke:'#1d4ed8','stroke-width':1.6,'stroke-opacity':.85,'marker-end':'url(#rtArrow)'},gA)});
-  boxes.forEach(b=>{const g=el('g',{class:'route-box','data-cable':b.cable,'data-node':b.node},gR);
-    const tip=el('title',{},g);tip.textContent=`${cableName(C[b.cable]||{})} · ${b.full}`;
-    el('rect',{x:b.x-b.w/2,y:b.y-b.h/2,width:b.w,height:b.h,rx:4,fill:'#fff',stroke:'#1d4ed8','stroke-width':1.4},g);
-    b.lines.forEach((t,i)=>{const tx=el('text',{x:b.x,y:b.y-b.h/2+13+i*17,'dominant-baseline':'central','text-anchor':'middle','font-size':13,'font-weight':'bold',fill:'#1d4ed8','font-family':'var(--font)'},g);tx.textContent=t})});
+  boxes.forEach(b=>{const g=el('g',{class:'route-box'+(b.stop?' route-stop':''),'data-cable':b.cable,'data-node':b.node},gR);
+    const tip=el('title',{},g);tip.textContent=`${cableName(C[b.cable]||{})} · ${b.stop?'여기서 끊김 · ':''}${b.full}${!b.stop&&b.bad.some(Boolean)?' · 빨간 번호 = 끝까지 안 이어짐':''}`;
+    el('rect',{x:b.x-b.w/2,y:b.y-b.h/2,width:b.w,height:b.h,rx:4,fill:b.stop?'#fef2f2':'#fff',stroke:b.stop||b.bad.some(Boolean)?BAD:'#1d4ed8','stroke-width':b.stop?2:1.4},g);
+    b.rows.forEach((row,i)=>{const tx=el('text',{x:b.x,y:b.y-b.h/2+13+i*17,'dominant-baseline':'central','text-anchor':'middle','font-size':13,'font-weight':'bold',fill:'#1d4ed8','font-family':'var(--font)'},g);
+      if(i===0&&b.head){const h=el('tspan',{fill:BAD},tx);h.textContent=b.head}
+      row.forEach((k,j)=>{const t=el('tspan',{fill:b.bad[k]?BAD:'#1d4ed8',class:b.bad[k]?'rt-bad':null},tx);t.textContent=b.items[k]+(j<row.length-1||i<b.rows.length-1?', ':'')})})});
 }
 function autoRoute(c){if(LIVE&&tool==='select'&&!(drag&&drag.moved)&&!(route&&route.cable===c.id))showRoute(c)}
 async function showRoute(c){
