@@ -1,5 +1,9 @@
 # Telecom Core updater project
 
+- V275 / 261215.05v (user: 철거 케이블을 당기면 신설로, 노란 별 절단 말고; 내역은 같게). work_view_data: moved
+  (옮긴 절단 style) only for copies whose source cable is not 철거 (source status read from the drawings, so older
+  copies follow too). 철거 copies are plain 신설 but keep V274 same-number placement + auto_copy_share.
+  check_cable_copy_drag.test_removed_cable_copy_is_plain_new.
 - V274 / 261215.04v (user: 신호확인필요·ON 코어 자동연결; 옮긴 케이블에 절단 케이블 신호 안 보임; OFF 코어는 작업후에서
   빠지니 자리 내주기; 복제한 절단 케이블은 재배치 말고 그대로 + 내역 공유). new_cable_auto: run moves unless OFF /
   mismatch (own, ends, same ID anywhere in 작업전; ON+OFF = mismatch) (_auto_sig, AUTO_SKIP_SIGNALS). work_view_copy_on

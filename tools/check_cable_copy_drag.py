@@ -128,6 +128,27 @@ class CopyDragTests(unittest.TestCase):
         finally:a.close()
         print('PASS moved copy keeps numbers and shares the cut cable info')
 
+    def test_removed_cable_copy_is_plain_new(self):
+        # V275 (user): Ctrl+dragging a 철거 cable makes a plain 신설 cable (no
+        # yellow star 옮긴 절단) with the same cores; it still shares the 내역.
+        for st in (self.b,):
+            st.conn.execute("UPDATE cables SET status='철거' WHERE id=?",(self.k2,));st.conn.commit()
+        a=self.a();a.conn.execute("UPDATE cables SET status='철거' WHERE id=?",(self.k2,));a.conn.commit();a.close()
+        n2=self.e(op='cable_copy_to',view='during',cable=self.k2,end=self.na,to=self.nn)['new_cable']
+        n1=self.e(op='cable_copy_to',view='during',cable=self.k1,end=self.na,to=self.nn)['new_cable']
+        scene=self.app.work_view_live_scene();cs={c['id']:c for c in scene['cables']}
+        self.assertEqual(cs[n2]['role'],'신설');self.assertFalse(cs[n2]['moved'],'removed-cable copy is a plain new cable')
+        self.assertTrue(cs[n1]['moved'],'cut-cable copy keeps the yellow star')
+        a=self.a()
+        try:self.assertEqual([str(a.core(n2,n)['core_id'] or '') for n in (1,2,3)],['C1','C2','C3'])
+        finally:a.close()
+        with self.b.action('rename'):self.b.conn.execute("UPDATE cores SET detail='D2X' WHERE cable_id=? AND core_index=2",(self.k2,))
+        self.e(op='auto_new',view='during',what='run')
+        a=self.a()
+        try:self.assertEqual(a.core(n2,2)['detail'],'D2X','shares the removed cable info')
+        finally:a.close()
+        print('PASS removed-cable drag -> plain new cable, same cores, shared info')
+
     def test_none_on_message(self):
         self.b.conn.execute("UPDATE cores SET signal='off'");self.b.conn.commit()
         a=self.a();a.conn.execute("UPDATE cores SET signal='off'");a.conn.commit();a.close()

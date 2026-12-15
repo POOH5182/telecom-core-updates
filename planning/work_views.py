@@ -128,7 +128,9 @@ def work_view_data(before,after,work=None):
     if has_after:
         try:
             copies=state(after).get(CABLE_COPY_KEY) or {}
-            moved={str(v.get('copy')) for v in copies.values() if isinstance(v,dict)}
+            # V275 (user: 철거 케이블을 당기면 신설로, 노란 별 절단 말고): only a copy of a
+            # 절단 cable is drawn as 옮긴 절단; a 철거 copy is a plain 신설 (내역 still shared)
+            moved={str(v.get('copy')) for k,v in copies.items() if isinstance(v,dict) and str((a_cables.get(str(k)) or b_cables.get(str(k)) or {}).get('status') or '')!='철거'}
             copied={str(k) for k,v in copies.items() if isinstance(v,dict) and str(v.get('copy')) in a_cables}
             copy_of={str(v.get('copy')):str(k) for k,v in copies.items() if isinstance(v,dict)}
         except Exception:moved=set();copied=set();copy_of={}
