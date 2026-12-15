@@ -1,5 +1,8 @@
 # Telecom Core updater project
 
+- V289 / 261215.19v (user: 에러코어는 어려워서 「선번조사후 확정필요코어」로; 신호 미확정 -> ON이면 연결 대상, OFF면 신호없음).
+  during_status: errcore counts as state 'chk' (err stays 0). Tile d:chk renamed, d:err tile/note removed. SIG_PICK has no
+  errcore (stored errcore shown as 확정필요). Issue row actions: 신호 ON / 신호없음(OFF) instead of 에러코어로.
 - V288 / 261215.18v (user: 확인필요 코어에서 코어id 누르면 경로 도면에 표시, 코어id·코어명·사유 세 가지만).
   issBox row = 코어ID (button data-ia=trace -> blinkCore, before side -> before else during/after) / 코어명 (cores row bd|ad
   by issSide) / 사유 (kind + text); actions unchanged. issPick marks the row. check_errcore asserts the trace call.

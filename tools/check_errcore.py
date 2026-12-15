@@ -21,9 +21,9 @@ class ErrCore(unittest.TestCase):
                'NEW':[core(1,'','K-1',s='신설',da=True)]}
         st=wf.work_view_during_status([node('A'),node('B'),node('C')],cables,cores)
         r={x['id']:x for x in st['rows']}
-        self.assertEqual(r['K-2']['state'],'err');self.assertEqual(r['K-2']['reasons'],[])
-        self.assertEqual(r['K-5']['state'],'err')
-        self.assertEqual((st['total'],st['done'],st['undone'],st['err'],st['off']),(4,1,1,2,1))
+        self.assertEqual(r['K-2']['state'],'chk');self.assertEqual(r['K-2']['reasons'],[])
+        self.assertEqual(r['K-5']['state'],'chk')
+        self.assertEqual((st['total'],st['done'],st['undone'],st['chk'],st['off']),(4,1,1,2,1))
         self.assertFalse(st['finished'])
         self.assertEqual(sum(st['by_reason'].values()),1)
 
@@ -59,7 +59,7 @@ class ErrCore(unittest.TestCase):
 
     def test_page_parts(self):
         page=wf.work_view_document(dict(nodes=[],cables=[],cores={},issues={},counts={},bounds=[0,0,100,100]),dict(name='t',version='x'))
-        for part in ("['errcore','에러코어']","SIG_PICK=['','on','off','mismatch','errcore']",'data-kpi="d:err"','function issBox','function bindIssBox',
+        for part in ("['errcore','확정필요']","SIG_PICK=['','on','off','mismatch']",'선번조사후 확정필요코어','function issBox','function bindIssBox',
                      "data-ia","same_id_pick',{view:'before'",'function errAllOff','목록 닫기','data-kpi="d:chk"',"['sysbrk','시스템상 끊김']"):
             self.assertIn(part,page)
 
@@ -76,9 +76,9 @@ class ErrCoreApp(_wc.WorkCoresTests):
         self.assertTrue(r.get('scene') is not None or r.get('ok',True))
         row=self.b.core(self.x,3);self.assertEqual(row['signal'],'errcore')
         d=self.during();rows={x['id']:x for x in d['rows']}
-        self.assertEqual(rows['NOSIG3']['state'],'err');self.assertEqual(d['err'],1);self.assertFalse(d['finished'])
+        self.assertEqual(rows['NOSIG3']['state'],'chk');self.assertEqual(d['chk'],1);self.assertFalse(d['finished'])
         self.app.work_view_edit({'op':'core_signal','view':'before','cable':self.x,'n':3,'signal':'off','confirm':True})
-        d=self.during();self.assertEqual(d['err'],0)
+        d=self.during();self.assertEqual(d['chk'],0)
         self.assertEqual({x['id']:x for x in d['rows']}['NOSIG3']['state'],'off')
 
     def test_browser_issue_list(self):
@@ -109,17 +109,16 @@ function check(c,m){if(!c){console.log('FAIL '+m);process.exit(1)}}
   const X=__X__,K=__K__;
   await pg.evaluate(()=>{setView('during');renderAll()});
   let t=await pg.innerText('#dash');
-  check(t.includes('에러코어')&&t.includes('마무리'),'during dash shows 에러코어 tile + note: '+t);
-  await pg.click('#dash [data-kpi="d:err"]');t=await pg.innerText('#dash .kpi-list');
-  check(t.includes('NOSIG3')&&t.includes('에러코어'),'err list: '+t);
-  check(await pg.$('#errAllOff'),'all-off button');
+  check(t.includes('선번조사후 확정필요코어')&&!t.includes('에러코어'),'during dash tile: '+t);
+  await pg.click('#dash [data-kpi="d:chk"]');t=await pg.innerText('#dash .kpi-list');
+  check(t.includes('NOSIG3')&&t.includes('확정필요'),'chk list: '+t);
   await pg.evaluate(({X,K})=>{issues.before=[{kind:'중복',cable:K,n:[1,2],id:'ON1',text:'같은 코어ID가 한 케이블 2칸에 배정'},
       {kind:'오류',cable:X,n:[1],id:'ON1',text:'테스트 오류'},
       {kind:'끊김',cable:X,n:[1],id:'ON1',node:'N1',name:'M',text:'같은 코어ID 안 이어짐',same:[[X,1,'X'],[K,1,'K1']]}];kpiSel=null;renderAll()},{X,K});
   t=await pg.innerText('#dash');check(t.includes('확인 필요 3건'),'foot count: '+t);
   await pg.click('#showIss');
   t=await pg.innerText('#issBox');
-  check(t.includes('1번만 남기기')&&t.includes('에러코어로')&&t.includes('잇기')&&t.includes('보기'),'inline actions: '+t);
+  check(t.includes('1번만 남기기')&&t.includes('신호 ON')&&t.includes('신호없음(OFF)')&&t.includes('잇기')&&t.includes('보기'),'inline actions: '+t);
   check((await pg.innerText('#showIss')).includes('목록 닫기'),'toggle label');
   check(t.includes('코어ID')&&t.includes('코어명')&&t.includes('사유'),'three fields: '+t);
   await pg.click('#issBox [data-ia="trace"]');await pg.waitForTimeout(200);
@@ -127,7 +126,7 @@ function check(c,m){if(!c){console.log('FAIL '+m);process.exit(1)}}
   if(process.env.EC_SHOT)await pg.screenshot({path:process.env.EC_SHOT});
   await pg.click('#issBox [data-ia="sig"]');await pg.waitForTimeout(200);
   c=calls.find(x=>x[0]==='edit'&&x[1].op==='core_signal');
-  check(c&&c[1].signal==='errcore'&&c[1].view==='before'&&c[1].cable===X&&c[1].n===1,'errcore call: '+JSON.stringify(calls));
+  check(c&&c[1].signal==='on'&&c[1].view==='before'&&c[1].cable===X&&c[1].n===1,'errcore call: '+JSON.stringify(calls));
   await pg.click('#issBox [data-ia="pick"]');await pg.waitForTimeout(200);
   c=calls.find(x=>x[0]==='edit'&&x[1].op==='same_id_pick');
   check(c&&c[1].view==='before'&&c[1].a_cable===X&&c[1].b_cable===K,'pick call: '+JSON.stringify(c));
