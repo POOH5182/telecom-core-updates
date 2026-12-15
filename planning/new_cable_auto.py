@@ -138,13 +138,13 @@ def _auto_on(row):
     return str((row or {}).get('signal') or '').strip().lower()=='on'
 
 
-AUTO_SKIP_SIGNALS=('off','mismatch')
+AUTO_SKIP_SIGNALS=('off','mismatch','errcore')  # V283 에러코어도 그대로 둠
 
 
 def _auto_sig(row):
     """V274: 'on' / 'off' / 'mismatch' or '' (신호확인필요 and anything else)."""
     v=str((row or {}).get('signal') or '').strip().lower()
-    return {'양단신호 안맞음':'mismatch'}.get(v,v) if v in ('on','off','mismatch','양단신호 안맞음') else ''
+    return {'양단신호 안맞음':'mismatch','에러코어':'errcore'}.get(v,v) if v in ('on','off','mismatch','양단신호 안맞음','errcore','에러코어') else ''
 
 
 def auto_new_runs(B,A,roles):

@@ -1,5 +1,12 @@
 # Telecom Core updater project
 
+- V283 / 261215.13v (user: 확인필요 목록보기 누르면 밑에 리스트 + 바로 처리; 코어상태 에러코어 = 임시로 미완료·오류에서 제외,
+  최종은 신호없음이어야 마무리; 작업중 현황에 에러코어). Signal value 'errcore' (label 에러코어; Tk SIGNAL_LABELS too).
+  work_view_during_status: errcore beats all -> state 'err' (no reasons, not done, in total) + err/finished keys.
+  work_view_drop_errcore removes issues whose numbers are all errcore (before sb, after sa, broken sb); after_done skips errcore.
+  AUTO_SKIP_SIGNALS + work_view_copy_on treat errcore like OFF. HTML: issOpen/issBox/bindIssBox (dash foot toggle,
+  actions go/pick(same_id_pick view before)/keep(core clear others)/sig errcore|off), kpi d:err + errAllOff.
+  .dash is a flex column capped above the legend. check_errcore (FakeApp + playwright when present).
 - V282 / 261215.12v (user: 69 72 95 왼쪽, 왼쪽 것은 오른쪽으로 (화살표 엇갈림 없이), 55~56 상자는 선 위로, 「외」 쓰지 말고 숫자 다).
   place(c,n,items,partner): side whose normal faces the partner cable's direction at the node (dot>.15), tie -> above
   (or left for vertical); wrong side +600. Cost = wrong + t + 2*offset (stays close to its own cable), first free.
