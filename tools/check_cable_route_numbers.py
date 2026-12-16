@@ -188,9 +188,12 @@ function check(c,m){if(!c){console.log('FAIL '+m);process.exit(1)}}
   check(await pg.evaluate("route&&route.all"),'all mode stays after the drag');
   const nb2=await pg.$eval(sel+' rect',r=>{const b=r.getBoundingClientRect();return {x:b.x+b.width/2,y:b.y+b.height/2}});
   check(Math.abs(nb2.x-bb.x-40)<4&&Math.abs(nb2.y-bb.y+60)<4,'box stays where dropped: '+JSON.stringify([bb,nb2]));
-  /* V292: in 전체 연결 상자 the line between two boxes runs along the cables through the enclosure */
-  const thru=await pg.evaluate(()=>{const nb=N[cables.find(c=>c.id===String(__K__)).b];return [...document.querySelectorAll('g.route-boxes path[marker-end]')].map(p=>p.getAttribute('d')).filter(d=>d.includes(` ${nb.x} ${nb.y} `)||d.includes(`L ${nb.x} ${nb.y}`)).length});
-  check(thru>=2,'lines through enclosure B along the cables: '+thru);
+  /* V295: in 전체 연결 상자 the box-to-box line copies the cable shape: K (horizontal) -> T (vertical) at B is an L */
+  const shapes=await pg.evaluate(()=>[...document.querySelectorAll('g.route-boxes path[marker-end]')].map(p=>{const n=p.getAttribute('d').replace(/[ML]/g,' ').trim().split(/\s+/).map(Number),pts=[];for(let i=0;i<n.length;i+=2)pts.push([n[i],n[i+1]]);return pts}));
+  const isL=pts=>pts.length===3&&((Math.abs(pts[0][1]-pts[1][1])<.6&&Math.abs(pts[1][0]-pts[2][0])<.6)||(Math.abs(pts[0][0]-pts[1][0])<.6&&Math.abs(pts[1][1]-pts[2][1])<.6));
+  check(shapes.length===3&&shapes.some(isL),'an L line where the cables bend: '+JSON.stringify(shapes));
+  const nbB=await pg.evaluate(()=>N[cables.find(c=>c.id===String(__K__)).b]);
+  check(!shapes.some(p=>p.some(q=>Math.abs(q[0]-nbB.x)<.6&&Math.abs(q[1]-nbB.y)<.6)),'lines are not drawn on the cable through the enclosure centre');
   /* V292: a click on a box marks it and its partner box (other cable), the rest fades */
   await pg.mouse.click(nb2.x,nb2.y);
   const pk=await pg.evaluate(()=>[...document.querySelectorAll('g.route-box.route-pick')].map(g=>g.dataset.cable).sort());

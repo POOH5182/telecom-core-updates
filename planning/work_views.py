@@ -2613,10 +2613,22 @@ function routeBoxes(){
   /* V292 (user: 전체연결상자에서 상자끼리 연결되는 선이 케이블과 같은 경로로): in 전체 연결 상자 the line goes
      from the box to its point on the cable, along that cable into the enclosure, then along the other
      cable out to the other box. */
+  /* V295 (user: 케이블 위에 그리는 게 아니라 원래대로 상자끼리 긋되, 케이블이 ㄱ자로 꺾여 있으면 선도 ㄱ자로):
+     the box-to-box line copies the shape of the two cables at the enclosure: from box A parallel to its cable
+     toward the enclosure, turn where it meets the line through box B parallel to B's cable, then into box B.
+     Straight-through cables give a straight line (or a small step when the boxes are not in line). */
+  const dirOut=b=>{const g=b.G.at(Math.min(30,b.G.L*.25)),n0=b.G.at(0),dx=g.x-n0.x,dy=g.y-n0.y,l=Math.hypot(dx,dy)||1;return [dx/l,dy/l]};
+  const cableShape=(A,B,n)=>{const [ax,ay]=dirOut(A),[bx,by]=dirOut(B),cr=ax*by-ay*bx,wx=B.x-A.x,wy=B.y-A.y;
+    let mid;
+    if(Math.abs(cr)>.25){const sA=(wx*by-wy*bx)/cr;mid=[[A.x+ax*sA,A.y+ay*sA]]}
+    else{const sP=wx*ax+wy*ay,px=wx-ax*sP,py=wy-ay*sP;
+      mid=Math.hypot(px,py)<6?[]:[[A.x+ax*sP/2,A.y+ay*sP/2],[A.x+ax*sP/2+px,A.y+ay*sP/2+py]]}
+    const first=mid.length?mid[0]:[B.x,B.y],last=mid.length?mid[mid.length-1]:[A.x,A.y];
+    return [edge(A,first[0],first[1]),...mid,edge(B,last[0],last[1])]};
   const along=(b,toNode)=>{const out=[],K=Math.max(2,Math.ceil(b.t/25));for(let i=0;i<=K;i++){const t=b.t*(toNode?1-i/K:i/K),g=b.G.at(t);out.push([g.x,g.y])}return out};
   arrows.forEach(([A,B,n])=>{const a=R(A),b=R(B);let pts;
     const on=pickSet.has(A.key),dim=pick&&!on,sty={fill:'none',stroke:on?'#f59e0b':'#1d4ed8','stroke-width':on?3.2:1.6,'stroke-opacity':dim?.18:.85,'stroke-linejoin':'round','marker-end':'url(#rtArrow)'};
-    if(allMode){pts=[edge(A,A.ax,A.ay),...along(A,true),[n.x,n.y],...along(B,false),edge(B,B.ax,B.ay)];
+    if(allMode){pts=cableShape(A,B,n);
       el('path',{...sty,d:'M '+pts.map(p=>p.join(' ')).join(' L ')},on?gR:gA);return}
     const yl=Math.max(a[1],b[1]),yh=Math.min(a[3],b[3]),xl=Math.max(a[0],b[0]),xh=Math.min(a[2],b[2]);
     if(yh-yl>=6){const y=(yl+yh)/2;pts=B.x>A.x?[[a[2],y],[b[0]-1,y]]:[[a[0],y],[b[2]+1,y]]}

@@ -1,5 +1,9 @@
 # Telecom Core updater project
 
+- V296 / 261216.05v (user: 케이블과 같은 경로 = 케이블 위가 아니라 원래대로 상자끼리, 케이블이 ㄱ자면 선도 ㄱ자).
+  route.all arrows: cableShape(A,B,n) = from box A parallel to A's cable direction at the node (dirOut) to the
+  intersection with the line through box B parallel to B's cable, then into B; near-parallel cables -> straight
+  or a Z step. (V292 along-the-cable path replaced.) check_cable_route_numbers: K->T at B is an L, no point at the node.
 - V295 / 261216.04v (user: 보류로가 아니라 보류): klActs + issBox button label 보류 (value errcore unchanged).
 - V294 / 261216.03v (user: 상자도 컨트롤로 다수 선택 가능해서 옮길 수 있게; same feel as V293 nodes). boxSel (keys):
   Ctrl/Meta/Shift+mousedown on g.route-box toggles (adds the picked box too), green dashed ring .route-sel; drag of
