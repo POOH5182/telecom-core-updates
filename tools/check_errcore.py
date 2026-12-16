@@ -40,6 +40,15 @@ class ErrCore(unittest.TestCase):
         self.assertEqual([r[k]['state'] for k in ('H-1','E-2','U-3','C-4')],['hold','exc','undone','chk'])
         self.assertEqual((st['total'],st['hold'],st['exc'],st['undone'],st['chk']),(3,1,1,1,1))
 
+    def test_hold_outside_work_cables(self):
+        """V297: 보류 set on a 기설 cable (확인 필요 끊김) still shows in 현황 보류; 작업후 side too."""
+        cables=[cable('CUT','절단'),cable('OLD','기설')]
+        o=core(2,'X-2','X-2','');o['sa']='errcore'
+        cores={'CUT':[core(1,'U-1','U-1','on')],'OLD':[core(1,'B-1','B-1','errcore',s='유지'),o,core(3,'','','errcore')]}
+        st=wf.work_view_during_status([node('A'),node('B')],cables,cores);r={x['id']:x for x in st['rows']}
+        self.assertEqual(r['B-1']['state'],'hold');self.assertEqual(r['X-2']['state'],'hold')
+        self.assertEqual(st['hold'],3)
+
     def test_system_break_goes_to_check(self):
         """V285: 신호 모름 = 예외(신호확인필요), 시스템상 끊김 표시; OFF = 신호없음; ON = 작업후 연결로 완료/미완료."""
         cables=[cable('CUT','절단'),cable('NEW','신설','A','C',False)]

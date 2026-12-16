@@ -293,6 +293,20 @@ def work_view_during_status(nodes,cables,cores):
             if not key:continue
             found=True;add(item(key,name,c['id'],r['n'],r.get('ad') or r.get('bd') or ''),'node',why)
         if not found:add(item('#'+c['id'],'',c['id'],None,''),'node',why)
+    # V297 (user: 확인필요에서 보류 보내면 현황 보류에 나와야 해요): 보류·예외로 정한 코어는 철거·절단 케이블에
+    # 없어도 (기설 케이블의 끊김 등) 현황에 나와요. 작업후 칸에 정한 것도 셈.
+    for c in cables:
+        for r in cores.get(c['id'],()):
+            for side,field,name_f,det_f in (('b','sb','b','bd'),('a','sa','a','ad')):
+                v=str(r.get(field) or '').strip().lower()
+                mark='errcore' if is_errcore(v) else 'exc' if v=='exception' else ''
+                if not mark or (side=='b' and not c.get('in_before')):continue
+                name=r.get(name_f) or r.get('b') or r.get('a') or ''
+                key=work_view_key(name) or '#'+c['id']+'#'+str(r['n'])
+                it=ids.get(key) or item(key,name,c['id'],r['n'],r.get(det_f) or r.get('bd') or '')
+                if it['sig'] not in ('errcore','exc') and (mark=='errcore' or it['sig']!='errcore'):it['sig']=mark
+                # 작업후 칸에만 정했으면 작업후 칸을 고쳐요 (작업전도 같으면 작업전을 고치면 같이 바뀜)
+                if it['cable']==c['id'] and it['n']==r['n'] and side=='a' and not (c.get('in_before') and str(r.get('sb') or '').strip().lower()==v):it['side']='a'
     rows=[];done=off=err=chk=sysn=hold=exc=0;by_reason={code:0 for code,_,_ in WORK_DURING_REASONS}
     for key,it in ids.items():
         it['cables']+=[x for x in acab.get(key,()) if x not in it['cables']]
@@ -2990,7 +3004,7 @@ function renderDash(){
     $('dash').querySelectorAll('[data-kl].on,[data-wc].on').forEach(x=>x.classList.remove('on'));b.classList.add('on');kpiPick=i;wcPick=null;
     if(!it.n){const c=C[it.cable];if(c){traceSet=new Set([c.id]);traceResult=null;draw()}return}
     const ka=$('klAct');if(ka){ka.innerHTML=klActs(it);ka.querySelectorAll('[data-ks]').forEach(x=>x.onclick=async()=>{if(busy)return;busy=true;
-      try{await quickSignal(it.cable,it.n,'before',x.dataset.ks,`${it.id} ${x.textContent}`)}catch(e){toast('프로그램과 연결이 끊겼어요.')}finally{busy=false;kpiPick=null;renderAll()}})}
+      try{await quickSignal(it.cable,it.n,it.side||'before',x.dataset.ks,`${it.id} ${x.textContent}`)}catch(e){toast('프로그램과 연결이 끊겼어요.')}finally{busy=false;kpiPick=null;renderAll()}})}
     const t=it.trace||{id:it.id,view:view==='before'?'before':'after'};blinkCore(t.id,t.view)});
   const kc=$('kpiClose');if(kc)kc.onclick=()=>{kpiSel=null;renderDash()};
   const wb=$('wcBox');if(wb){wb.addEventListener('toggle',()=>{wcOpen=wb.open});
@@ -3105,7 +3119,7 @@ function kpiCollect(key){
     if(seen[k]){seen[k].slots.push({cable:c.id,n:x.n});return}out.push(seen[k]={id:x.a,cable:c.id,n:x.n,slots:[{cable:c.id,n:x.n}],text:x.ra||'미완료',trace:{id:x.a,view:'after'}})})})}
   else if(key.startsWith('d:')){const want=key.slice(2);
     ((D.during||{}).rows||[]).forEach(it=>{if(want.startsWith('r:')?!(it.reasons||[]).includes(want.slice(2)):it.state!==want)return;
-      out.push({id:it.id||'(코어 없음)',cable:it.cable,n:it.n,detail:it.detail||'',reasons:it.reasons||[],cables:it.cables||[],state:it.state,sys:it.sys||'',
+      out.push({id:it.id||'(코어 없음)',cable:it.cable,n:it.n,detail:it.detail||'',reasons:it.reasons||[],cables:it.cables||[],state:it.state,sys:it.sys||'',side:it.side==='a'?'after':'before',
         text:(it.reasons||[]).map(durName).join(', ')+((it.why||[]).length?' · '+it.why.join(' / '):''),trace:it.id?{id:it.id,view:view==='before'?'before':'during'}:null})})}
   else if(key==='broken'){(issues.broken||[]).forEach(i=>out.push({id:i.id,cable:i.cable,n:(i.n||[])[0],text:i.text||'끊김'}))}
   else if(key.startsWith('r:')){const r=key.slice(2);cables.forEach(c=>{if(c.role===r&&vis(c))out.push({id:cableName(c),cable:c.id,n:null,text:ends(c)})})}

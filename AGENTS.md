@@ -1,5 +1,8 @@
 # Telecom Core updater project
 
+- V297 / 261216.06v (user: 확인필요에서 보류 보내면 현황 보류에 안 나옴). Cause: during rows were only 철거·절단 core IDs;
+  issue slots (e.g. 기설 끊김) were never rows. during_status now adds every slot whose sb (in_before) or sa is errcore/exception
+  (key = core ID or #cable#n) and forces sig; it.side='a' only when marked on 작업후 alone -> klActs edits that side.
 - V296 / 261216.05v (user: 케이블과 같은 경로 = 케이블 위가 아니라 원래대로 상자끼리, 케이블이 ㄱ자면 선도 ㄱ자).
   route.all arrows: cableShape(A,B,n) = from box A parallel to A's cable direction at the node (dirOut) to the
   intersection with the line through box B parallel to B's cable, then into B; near-parallel cables -> straight
