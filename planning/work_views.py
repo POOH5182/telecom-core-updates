@@ -170,7 +170,7 @@ def work_view_data(before,after,work=None):
             da,ra=_work_view_done(a_report,slot) if (has_after and ac) else (None,'')
             result.append(dict(n=n,b=bid,bd=str(b.get('detail') or ''),a=aid,ad=str(a.get('detail') or ''),
                                sb=str(b.get('signal') or '') if bc else '',sa=str(a.get('signal') or '') if (has_after and ac) else str(b.get('signal') or ''),
-                               xb=x_before.get(slot,'') if bc else '',kb=(sys_before.get(slot,'') if bc and not str(b.get('signal') or '').strip() else ''),xa=x_after.get(slot,'') if (ac or not has_after) else '',
+                               xb=x_before.get(slot,'') if bc else '',kb=(sys_before.get(slot,'') if bc and not str(b.get('signal') or '').strip() else ''),ks=(sys_before.get(slot,'') if bc else ''),xa=x_after.get(slot,'') if (ac or not has_after) else '',
                                xd=(x_before.get(slot,'') if (role in WORK_VIEW_REMOVED or not (has_after and ac)) else x_after.get(slot,'')),
                                s=work_view_state(role,bid,aid),m=methods.get(slot,''),db=db,rb=rb,da=da,ra=ra,
                                eb=b_errors.get(slot,'') if bc else '',ea=a_errors.get(slot,'') if (has_after and ac) else '',
@@ -261,6 +261,14 @@ def work_view_during_status(nodes,cables,cores):
         for r in cores.get(c['id'],()):
             key=work_view_key(r.get('b'))
             if key:item(key,r['b'],c['id'],r['n'],r.get('bd') or '')
+    # V300 (user: 보류/확인필요에서 OFF로 했는데 다시 확인필요로 감): 끝까지 안 이어진 코어(시스템상 끊김, 기설 케이블
+    # 포함)는 신호를 정한 뒤에도 현황에 남아요: OFF = 신호없음, ON = 미완료(끊김), 모름 = 신호확인필요.
+    for c in cables:
+        if not c.get('in_before') or c['role'] in WORK_VIEW_REMOVED:continue
+        for r in cores.get(c['id'],()):
+            key=work_view_key(r.get('b'))
+            if not key or not r.get('ks') or key in ids:continue
+            it=item(key,r['b'],c['id'],r['n'],r.get('bd') or '');it['extra']=r['ks']
     for key,it in ids.items():
         s=sigs.get(key,set())
         sig='errcore' if 'errcore' in s else 'exc' if 'exc' in s else 'mismatch' if ('mismatch' in s or key in xb or ('on' in s and 'off' in s)) else ('off' if 'off' in s else ('on' if 'on' in s else ''))
@@ -272,6 +280,9 @@ def work_view_during_status(nodes,cables,cores):
             if key in sysb:it['sys']=sysb[key];it['why'].append('시스템상 끊김 · '+sysb[key])
             continue
         if sig=='mismatch':add(it,'mix',xb.get(key,''))
+        if it.get('extra'):
+            if sig!='mismatch':add(it,'brk','작업전에 끝까지 안 이어져 있어요 · '+it['extra'])
+            continue
         if key not in placed:add(it,'wait');continue
         x=xa.get(key,'')
         if x.startswith('한쪽은'):add(it,'mix',x)
@@ -304,9 +315,11 @@ def work_view_during_status(nodes,cables,cores):
                 name=r.get(name_f) or r.get('b') or r.get('a') or ''
                 key=work_view_key(name) or '#'+c['id']+'#'+str(r['n'])
                 it=ids.get(key) or item(key,name,c['id'],r['n'],r.get(det_f) or r.get('bd') or '')
+                # 작업후 칸의 보류·예외는 작업전 신호가 아직 없을 때만 (작업전에서 ON/OFF로 정했으면 그게 우선)
+                if side=='a' and it['sig'] in ('on','off','mismatch'):continue
                 if it['sig'] not in ('errcore','exc') and (mark=='errcore' or it['sig']!='errcore'):it['sig']=mark
                 # 작업후 칸에만 정했으면 작업후 칸을 고쳐요 (작업전도 같으면 작업전을 고치면 같이 바뀜)
-                if it['cable']==c['id'] and it['n']==r['n'] and side=='a' and not (c.get('in_before') and str(r.get('sb') or '').strip().lower()==v):it['side']='a'
+                if it['cable']==c['id'] and it['n']==r['n'] and side=='a' and not c.get('in_before'):it['side']='a'
     rows=[];done=off=err=chk=sysn=hold=exc=0;by_reason={code:0 for code,_,_ in WORK_DURING_REASONS}
     for key,it in ids.items():
         it['cables']+=[x for x in acab.get(key,()) if x not in it['cables']]
@@ -3007,7 +3020,7 @@ function renderDash(){
     $('dash').querySelectorAll('[data-kl].on,[data-wc].on').forEach(x=>x.classList.remove('on'));b.classList.add('on');kpiPick=i;wcPick=null;
     if(!it.n){const c=C[it.cable];if(c){traceSet=new Set([c.id]);traceResult=null;draw()}return}
     const ka=$('klAct');if(ka){ka.innerHTML=klActs(it);ka.querySelectorAll('[data-ks]').forEach(x=>x.onclick=async()=>{if(busy)return;busy=true;
-      try{await quickSignal(it.cable,it.n,it.side||'before',x.dataset.ks,`${it.id} ${x.textContent}`)}catch(e){toast('프로그램과 연결이 끊겼어요.')}finally{busy=false;kpiPick=null;renderAll()}})}
+      try{await quickSignal(it.cable,it.n,sigSide(it.cable,it.side||'before'),x.dataset.ks,`${it.id} ${x.textContent}`)}catch(e){toast('프로그램과 연결이 끊겼어요.')}finally{busy=false;kpiPick=null;renderAll()}})}
     const t=it.trace||{id:it.id,view:view==='before'?'before':'after'};blinkCore(t.id,t.view)});
   const kc=$('kpiClose');if(kc)kc.onclick=()=>{kpiSel=null;renderDash()};
   const wb=$('wcBox');if(wb){wb.addEventListener('toggle',()=>{wcOpen=wb.open});
@@ -3049,6 +3062,8 @@ function klActs(it){
 /* V283 (user): 「확인 필요 목록 보기」 → 현황 칸 밑에 목록이 펼쳐지고 줄마다 바로 처리.
    끊김(같은 코어ID) = 잇기 · 중복 = 한 칸만 남기기 · 오류/끊김 = 신호 ON / 신호없음(OFF) 바로 정하기 (V289) */
 var issOpen=false,issRows=[],issPick=null;
+/* V300: 신호(ON/OFF/보류/예외)는 케이블이 작업전에 있으면 작업전 칸에 정해요 (현황은 작업전 신호 기준) */
+function sigSide(cable,side){const c=C[cable];return c&&c.in_before?'before':side||'after'}
 function issSide(i){return i.kind==='끊김'&&i.broken?'before':i.v==='작업후'?'after':i.v==='작업전'?'before':view==='after'?'after':'before'}
 function issBox(){
   issRows=[...issueList(view),...(view==='after'?(issues.broken||[]).map(x=>({...x,broken:true})):[])];
@@ -3094,7 +3109,7 @@ function bindIssBox(){
       if(!window.confirm(`${cableName(C[i.cable]||{})} ${keep}번만 「${i.id}」로 남기고 ${others.join(', ')}번의 코어ID·내역을 비울까요? Ctrl+Z로 되돌릴 수 있어요.`))return;
       busy=true;try{for(const n of others){const res=await api('core',{view:side,cable:i.cable,n,id:'',detail:''});if(!res.ok){toast(res.error||'저장하지 못했어요');break}applyScene(res.scene)}
         toast(`${keep}번만 남겼어요`)}catch(e){toast('프로그램과 연결이 끊겼어요.')}finally{busy=false;renderAll()}return}
-    if(act==='sig'){busy=true;try{await quickSignal(i.cable,(i.n||[])[0],issSide(i),x,x==='on'?`${i.id||''} 신호 ON`:x==='errcore'?`${i.id||''} 보류로 넘겼어요`:`${i.id||''} 신호없음(OFF)`)}catch(e){toast('프로그램과 연결이 끊겼어요.')}finally{busy=false;renderAll()}}
+    if(act==='sig'){busy=true;try{await quickSignal(i.cable,(i.n||[])[0],sigSide(i.cable,issSide(i)),x,x==='on'?`${i.id||''} 신호 ON`:x==='errcore'?`${i.id||''} 보류로 넘겼어요`:`${i.id||''} 신호없음(OFF)`)}catch(e){toast('프로그램과 연결이 끊겼어요.')}finally{busy=false;renderAll()}}
   })}
 async function errAllOff(){
   const list=kpiItems.filter(it=>it.cable&&it.n);if(!list.length||busy)return;

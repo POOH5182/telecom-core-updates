@@ -1,5 +1,9 @@
 # Telecom Core updater project
 
+- V300 / 261216.09v (user: 보류/확인필요에서 OFF 했는데 다시 확인필요로 감). Cause: in 작업중 the issue/kpi signal action wrote
+  the 작업후 slot (sa) while status reads 작업전 (sb); a 기설-only core also vanished once unmarked. Fix: sigSide() writes
+  작업전 whenever the cable is in_before; row field ks = 시스템상 끊김 reason for any signal; during_status adds non-removed
+  ks cores as items (extra): blank chk, off off, on undone 'brk'; 작업후 marks never beat a 작업전 on/off/mismatch.
 - V299 / 261216.08v (user screenshot: 연결상자 선이 케이블 그려진 방향과 다르게 그어짐 — it was the one-cable view, which
   still used the V285 crossing-based L). routeBoxes now uses cableShape(A,B,n) in every view (V285 L code is unreachable).
   check_cable_route_numbers: one-cable view has an L line at B.
