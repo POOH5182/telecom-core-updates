@@ -2414,7 +2414,7 @@ function setView(v){view=v;stage=null;const wasAll=route&&route.all;if(route&&ro
    Alt+` 케이블, Delete, Esc, Ctrl+Z/Y, Ctrl+F). 1·2·3 alone switch views; with Alt
    they no longer switch views. */
 const KEYS=[['1 · 2 · 3','작업전 · 작업중 · 작업후 보기'],['[ · ]','차수 단계 앞·뒤 (1차 중 → 1차 후 → 2차 중 …)'],['Alt+1','+ 함체 (빈 곳 누르기)'],['Alt+2','+ RN'],['Alt+3','+ 가입자'],['Alt+`','+ 케이블 (시설 두 개 누르기)'],
-  ['Esc','도구 끝내기 · 선택 해제'],['Shift+드래그','빈 곳을 끌어 함체 여러 개 고르기'],['Ctrl+클릭','함체를 하나씩 더하기·빼기 (여러 개 선택, Shift+클릭도 같아요) · 번호 상자도 같아요 (하나를 끌면 함께 옮겨져요)'],['G','격자 맞추기 켜기·끄기'],['Delete','선택한 함체·케이블 삭제'],['Ctrl+Z','실행취소 (보기의 도면)'],['Ctrl+Y','다시실행'],['Ctrl+F','찾기'],['F1 · ?','단축키 보기']];
+  ['Esc','한 칸씩 뒤로 (코어 경로 → 케이블 경로 → 선택 → 처음)'],['Shift+드래그','빈 곳을 끌어 함체 여러 개 고르기'],['Ctrl+클릭','함체를 하나씩 더하기·빼기 (여러 개 선택, Shift+클릭도 같아요) · 번호 상자도 같아요 (하나를 끌면 함께 옮겨져요)'],['G','격자 맞추기 켜기·끄기'],['Delete','선택한 함체·케이블 삭제'],['Ctrl+Z','실행취소 (보기의 도면)'],['Ctrl+Y','다시실행'],['Ctrl+F','찾기'],['F1 · ?','단축키 보기']];
 function toggleHelp(open){const h=$('help');const on=open===undefined?!h.classList.contains('open'):open;
   h.innerHTML=`<div class="box"><h3>단축키</h3><table>${KEYS.map(k=>`<tr><td>${k[0].split(' · ').map(x=>`<kbd>${esc(x)}</kbd>`).join(' ')}</td><td>${esc(k[1])}</td></tr>`).join('')}</table><div style="text-align:right;margin-top:12px"><button class="mini" id="helpClose">닫기 (Esc)</button></div></div>`;
   h.classList.toggle('open',on);if(on)$('helpClose').onclick=()=>toggleHelp(false);}
@@ -2435,6 +2435,19 @@ async function deleteSelected(){
   if(!window.confirm(`${what}을 도면에서 지울까요? 작업전·작업후 모든 보기에서 지워져요. Ctrl+Z로 되돌릴 수 있어요.`))return;
   const res=await edit('delete',{kind:sel.kind,id:x.id},'지웠어요');if(res&&res.ok){sel={kind:null,id:null};renderAll()}
 }
+/* V301 (사용자: ESC 누르면 한 칸씩 뒤로, 처음 상태까지). 한 번 누를 때 가장 나중에 생긴 것 하나만 끈다:
+   도움말 -> 그리기 도구 -> 상자 고르기 -> 코어 고치기 칸+코어 경로(보라색) -> 케이블 전체 경로(번호 상자)
+   -> 여러 함체 선택 -> 선택(함체·케이블) -> 처음 상태. 코어 경로를 끄면 케이블 전체 경로는 그대로 남는다. */
+function escStep(){
+  if($('help').classList.contains('open')){toggleHelp(false);return 'help'}
+  if(LIVE&&(tool!=='select'||cableStart||newCable)){setTool('select');return 'tool'}
+  if(routePick||boxSel.size){routePick=null;boxSel.clear();draw();return 'box'}
+  if(editN!=null||rowTrace||traceSet.size||traceResult||routeCore!=null){editN=null;clearRowTrace();durBlink=false;draw();renderSide();return 'core'}
+  if(route){route=null;routeEnd=null;draw();renderSide();renderAllBtn();return 'route'}
+  if(msel.size){msel.clear();draw();renderTools();return 'msel'}
+  if(sel.kind){select(null,null);return 'sel'}
+  return ''
+}
 document.addEventListener('keydown',e=>{
   const k=e.key||'',low=k.toLowerCase(),ctrl=e.ctrlKey||e.metaKey,typing=/^(INPUT|TEXTAREA|SELECT)$/.test(e.target.tagName)||e.target.isContentEditable;
   if(ctrl&&!e.altKey&&low==='f'){e.preventDefault();$('q').focus();$('q').select();return}
@@ -2446,7 +2459,7 @@ document.addEventListener('keydown',e=>{
   if(e.altKey&&!ctrl){const m={Digit1:'hamche',Digit2:'rn',Digit3:'sub',Backquote:'cable',Numpad1:'hamche',Numpad2:'rn',Numpad3:'sub'}[e.code]||{'1':'hamche','2':'rn','3':'sub','`':'cable'}[k];
     if(m){e.preventDefault();if(LIVE)setTool(m)}return}
   if(ctrl)return;
-  if(k==='Escape'){if($('help').classList.contains('open'))toggleHelp(false);else if(LIVE&&(tool!=='select'||cableStart||newCable))setTool('select');else if(routePick||boxSel.size){routePick=null;boxSel.clear();draw()}else if(route){route=null;routeEnd=null;draw();renderSide();renderAllBtn()}else if(rowTrace){clearRowTrace();draw();renderSide()}else if(msel.size){msel.clear();draw();renderTools()}else if(sel.kind){select(null,null)}return}
+  if(k==='Escape'){escStep();return}
   if(low==='g'&&LIVE&&!e.altKey){toggleGrid();return}
   if(k==='Delete'&&LIVE){e.preventDefault();deleteSelected();return}
   if(k==='['||k===']'){stepStage(k===']'?1:-1);return}
@@ -4195,7 +4208,7 @@ function bindEdit(c){
     if(C[c.id]){editN=keep;renderCable(C[c.id])}};
   if(!save)return;
   const box=$('side').querySelector('.editbox');
-  box.querySelectorAll('input').forEach(i=>i.addEventListener('keydown',e=>{if(e.key==='Enter'){e.preventDefault();save.click()}if(e.key==='Escape'){editN=null;renderCable(c)}}));
+  box.querySelectorAll('input').forEach(i=>i.addEventListener('keydown',e=>{if(e.key==='Enter'){e.preventDefault();save.click()}if(e.key==='Escape'){e.preventDefault();e.stopPropagation();escStep()}}));
   save.onclick=async()=>{
     if(busy)return;
     const r=(cores[c.id]||[]).find(x=>x.n===editN);const jobs=[];

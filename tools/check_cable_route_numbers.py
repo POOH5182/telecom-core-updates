@@ -170,7 +170,7 @@ function check(c,m){if(!c){console.log('FAIL '+m);process.exit(1)}}
     const glowR=await pg.evaluate(r=>[...document.querySelectorAll(`g.cable[data-id="${r}"] path`)].some(p=>p.getAttribute('stroke')==='#ff7a00'),R);
     check(!glowR,v+' other route cable not highlighted for one core');
     await pg.screenshot({path:path.join(dir,'shot-core-'+v+'.png')});
-    await pg.evaluate("clearRowTrace();draw()");
+    await pg.evaluate("clearRowTrace();editN=null;draw()");
     check((await boxes()).length===8,v+' all boxes come back');
     await pg.evaluate("document.activeElement&&document.activeElement.blur()");
     await pg.keyboard.press('Escape');

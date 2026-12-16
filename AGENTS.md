@@ -1,5 +1,10 @@
 # Telecom Core updater project
 
+- V301 / 261216.10v (user: ESC 누르면 한 칸씩 뒤로 처음 상태로; 코어 눌러 경로 보일 때 ESC = 경로 없이). Cause: a core row click
+  focuses the edit box input, so Esc only closed the edit box (path stayed) and the next Esc killed the cable route first.
+  escStep() = one state per press: help -> tool -> routePick/boxSel -> core (editN/rowTrace/traceSet/traceResult/routeCore,
+  durBlink) -> route -> msel -> sel. Edit box input Esc calls escStep() (stopPropagation). Help row text updated.
+  check_esc_step_back (browser); check_cable_route_numbers also clears editN before its Escape.
 - V300 / 261216.09v (user: 보류/확인필요에서 OFF 했는데 다시 확인필요로 감). Cause: in 작업중 the issue/kpi signal action wrote
   the 작업후 slot (sa) while status reads 작업전 (sb); a 기설-only core also vanished once unmarked. Fix: sigSide() writes
   작업전 whenever the cable is in_before; row field ks = 시스템상 끊김 reason for any signal; during_status adds non-removed
