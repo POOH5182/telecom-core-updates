@@ -1,5 +1,8 @@
 # Telecom Core updater project
 
+- V303 / 261216.12v (user: 케이블 누르면 그 케이블에서 가는 코어 경로가 더 잘 보이게 효과 크게). Route cables: two-layer
+  glow (34px .22 path.route-glow + 20px .55); one-cable / one-core view (not 전체 연결 상자): cables off the route get
+  class route-off (opacity .28, labels too). check_cable_route_numbers (glow, route-off in one-core view).
 - V302 / 261216.11v (user: 12C 색 순서 틀림 = 청 등 녹 적 황 자 갈 흑 백 회 연청 연등). FIBER tables in work_views.py and
   html_view.py reordered (old 4th~12th were 갈 회 백 적 흑 황 자 분 옥). Index stays (n-1)%12. check_fiber_colors.
 - V301 / 261216.10v (user: ESC 누르면 한 칸씩 뒤로 처음 상태로; 코어 눌러 경로 보일 때 ESC = 경로 없이). Cause: a core row click

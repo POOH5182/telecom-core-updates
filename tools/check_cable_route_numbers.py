@@ -140,6 +140,8 @@ function check(c,m){if(!c){console.log('FAIL '+m);process.exit(1)}}
     check(JSON.stringify(bx)===JSON.stringify(want),v+' boxes: '+JSON.stringify(bx)+' want '+JSON.stringify(want)+' calls '+JSON.stringify(calls)+' err '+errors.join('|'));
     const arrows=await pg.evaluate("document.querySelectorAll('g.route-boxes path[marker-end]').length");
     check(arrows===3,v+' arrows: '+arrows);
+    /* V303: wide glow on route cables, nothing faded here (every cable is on K's route) */
+    check(await pg.evaluate(r=>!!document.querySelector(`g.cable[data-id="${r}"] path.route-glow`),R),v+' wide glow on route cable');
     /* V285: arrows are straight or right-angled (every segment horizontal or vertical) */
     const bent=await pg.evaluate(()=>[...document.querySelectorAll('g.route-boxes path[marker-end]')].map(p=>p.getAttribute('d')).filter(d=>{const n=d.replace(/[ML]/g,' ').trim().split(/\s+/).map(Number),pts=[];for(let i=0;i<n.length;i+=2)pts.push([n[i],n[i+1]]);return pts.some((q,i)=>i&&Math.abs(q[0]-pts[i-1][0])>.5&&Math.abs(q[1]-pts[i-1][1])>.5)}));
     check(bent.length===0,v+' slanted arrows: '+JSON.stringify(bent));
@@ -169,6 +171,7 @@ function check(c,m){if(!c){console.log('FAIL '+m);process.exit(1)}}
     check(JSON.stringify(one)===JSON.stringify([K+':5',T+':5'].sort()),v+' one core boxes: '+JSON.stringify(one));
     const glowR=await pg.evaluate(r=>[...document.querySelectorAll(`g.cable[data-id="${r}"] path`)].some(p=>p.getAttribute('stroke')==='#ff7a00'),R);
     check(!glowR,v+' other route cable not highlighted for one core');
+    check(await pg.evaluate(r=>document.querySelector(`g.cable[data-id="${r}"]`).classList.contains('route-off'),R),v+' cable off the one-core route fades');
     await pg.screenshot({path:path.join(dir,'shot-core-'+v+'.png')});
     await pg.evaluate("clearRowTrace();editN=null;draw()");
     check((await boxes()).length===8,v+' all boxes come back');

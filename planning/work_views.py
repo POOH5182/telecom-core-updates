@@ -2018,6 +2018,7 @@ svg.map.drag{cursor:grabbing}
 .toast{left:50%;bottom:16px;transform:translateX(-50%);padding:8px 14px;font-size:12px;display:none;background:var(--navy);color:#fff;border-color:var(--navy)}
 .cable{cursor:pointer}
 .cable.dim{opacity:.15}
+.cable.route-off{opacity:.28}
 .node{cursor:pointer}
 .node.dim{opacity:.3}
 .side{background:var(--paper);border-left:1px solid var(--line);box-shadow:-8px 0 24px -16px rgba(14,26,47,.25);position:relative;z-index:1;display:flex;flex-direction:column;min-height:0}
@@ -2779,11 +2780,15 @@ function draw(){
   cables.filter(shown).forEach(c=>{
     const on=sel.kind==='cable'&&sel.id===c.id,st=cableStyle(c);
     const dim=query&&!hits.has('c:'+c.id)||phaseF&&!(c.phases||[]).includes(phaseF);
-    const g=el('g',{class:'cable'+(dim?' dim':''),'data-id':c.id},gC);
+    /* V303 (user: 케이블 누르면 코어들의 경로가 더 잘 보이게 효과를 더 크게): route cables get a wide two-layer
+       glow and, for one clicked cable, every cable off the route fades */
+    const rOn=!!(route&&route.colors[c.id]&&(!routeShow()||routeShow().cables.has(c.id))),rOff=!!(route&&!route.all&&!rOn);
+    const g=el('g',{class:'cable'+(dim?' dim':'')+(rOff&&!dim?' route-off':''),'data-id':c.id},gC);
     const hasBad=(cores[c.id]||[]).some(r=>bad.has(c.id+'#'+r.n));
     if(hasBad)el('path',{d:c.d,fill:'none',stroke:'#ff1744','stroke-width':16,'stroke-opacity':.28},g);
     if(traceSet.has(c.id))el('path',{d:c.d,class:'trace-blink',fill:'none',stroke:'#a855f7','stroke-width':22,'stroke-opacity':.6,'stroke-linecap':'round',style:blinkPhase()},g);
-    if(route&&route.colors[c.id]&&(!routeShow()||routeShow().cables.has(c.id)))el('path',{d:c.d,fill:'none',stroke:route.colors[c.id],'stroke-width':14,'stroke-opacity':.45,'stroke-linecap':'round'},g);
+    if(rOn){el('path',{d:c.d,class:'route-glow',fill:'none',stroke:route.colors[c.id],'stroke-width':34,'stroke-opacity':.22,'stroke-linecap':'round'},g);
+      el('path',{d:c.d,fill:'none',stroke:route.colors[c.id],'stroke-width':20,'stroke-opacity':.55,'stroke-linecap':'round'},g)}
     if(on)el('path',{d:c.d,fill:'none',stroke:'#b9f6ca','stroke-width':16},g);
     if(query&&hits.has('c:'+c.id))el('path',{d:c.d,fill:'none',stroke:'#ffd54f','stroke-width':16,'stroke-opacity':.8},g);
     const mv=movedCut(c),rr=mv?'절단':roleOf(c);
@@ -2796,7 +2801,7 @@ function draw(){
     el('path',{d:c.d,fill:'none',stroke:'transparent','stroke-width':22},g);
     g.addEventListener('click',e=>{e.stopPropagation();select('cable',c.id);autoRoute(c)});
     /* label */
-    const L=el('g',{class:'cable'+(dim?' dim':'')},gL),[x,y]=c.lab||c.mid;
+    const L=el('g',{class:'cable'+(dim?' dim':'')+(rOff&&!dim?' route-off':'')},gL),[x,y]=c.lab||c.mid;
     const text=cableName(c),w=Math.max(48,text.length*7.2+16),lc=on?'#00a843':ROLE_C[rr],open=view==='during'&&rr==='철거대기';
     el('rect',{x:x-w/2,y:y-11,width:w,height:22,rx:11,fill:open?'#fff':lc,stroke:open?lc:'#fff','stroke-width':open?1.8:2,'stroke-dasharray':open?'4 3':null},L);
     const t=el('text',{x,y,'dominant-baseline':'central','text-anchor':'middle','font-size':11.5,'font-weight':'bold',fill:open?lc:'#fff','font-family':'var(--font)'},L);t.textContent=text;
