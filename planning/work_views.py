@@ -2385,7 +2385,7 @@ function setView(v){view=v;stage=null;const wasAll=route&&route.all;if(route&&ro
    Alt+` 케이블, Delete, Esc, Ctrl+Z/Y, Ctrl+F). 1·2·3 alone switch views; with Alt
    they no longer switch views. */
 const KEYS=[['1 · 2 · 3','작업전 · 작업중 · 작업후 보기'],['[ · ]','차수 단계 앞·뒤 (1차 중 → 1차 후 → 2차 중 …)'],['Alt+1','+ 함체 (빈 곳 누르기)'],['Alt+2','+ RN'],['Alt+3','+ 가입자'],['Alt+`','+ 케이블 (시설 두 개 누르기)'],
-  ['Esc','도구 끝내기 · 선택 해제'],['Shift+드래그','빈 곳을 끌어 함체 여러 개 고르기 (Shift+클릭: 하나씩 더하기·빼기)'],['G','격자 맞추기 켜기·끄기'],['Delete','선택한 함체·케이블 삭제'],['Ctrl+Z','실행취소 (보기의 도면)'],['Ctrl+Y','다시실행'],['Ctrl+F','찾기'],['F1 · ?','단축키 보기']];
+  ['Esc','도구 끝내기 · 선택 해제'],['Shift+드래그','빈 곳을 끌어 함체 여러 개 고르기'],['Ctrl+클릭','함체를 하나씩 더하기·빼기 (여러 개 선택, Shift+클릭도 같아요)'],['G','격자 맞추기 켜기·끄기'],['Delete','선택한 함체·케이블 삭제'],['Ctrl+Z','실행취소 (보기의 도면)'],['Ctrl+Y','다시실행'],['Ctrl+F','찾기'],['F1 · ?','단축키 보기']];
 function toggleHelp(open){const h=$('help');const on=open===undefined?!h.classList.contains('open'):open;
   h.innerHTML=`<div class="box"><h3>단축키</h3><table>${KEYS.map(k=>`<tr><td>${k[0].split(' · ').map(x=>`<kbd>${esc(x)}</kbd>`).join(' ')}</td><td>${esc(k[1])}</td></tr>`).join('')}</table><div style="text-align:right;margin-top:12px"><button class="mini" id="helpClose">닫기 (Esc)</button></div></div>`;
   h.classList.toggle('open',on);if(on)$('helpClose').onclick=()=>toggleHelp(false);}
@@ -2784,7 +2784,9 @@ function draw(){
     g.addEventListener('click',e=>{e.stopPropagation();if(justDragged){justDragged=false;return}
       if(LIVE&&tool==='cable')return pickCableEnd(n);
       if(route&&route.ends.some(x=>x.node===n.id)){routeEnd=n.id;select('cable',route.cable);return}
-      if(e.shiftKey){if(msel.has(n.id))msel.delete(n.id);else{msel.add(n.id);if(sel.kind==='node'&&sel.id&&sel.id!==n.id)msel.add(sel.id)}renderTools();return select(msel.size===1?'node':null,msel.size===1?[...msel][0]:null)}
+      /* V293 (user: 함체 하나 집고 Ctrl 누르고 다른 거 집으면 다수 선택): Ctrl+클릭 = Shift+클릭 (더하기·빼기) */
+      if(e.shiftKey||e.ctrlKey||e.metaKey){if(msel.has(n.id))msel.delete(n.id);else{msel.add(n.id);if(sel.kind==='node'&&sel.id&&sel.id!==n.id)msel.add(sel.id)}
+        if(msel.size>1)toast(`함체 ${msel.size}개 선택 · 하나를 끌면 함께 옮겨져요 · Esc로 해제`);renderTools();return select(msel.size===1?'node':null,msel.size===1?[...msel][0]:null)}
       msel.clear();select('node',n.id)});
   });
   fieldBadges();routeLabels();traceNums();routeBoxes();
@@ -2875,7 +2877,9 @@ let justBanded=false;
 window.addEventListener('mousemove',e=>{if(nodeDrag)return moveNodeDrag(e);if(!drag)return;const r=svg.getBoundingClientRect();const dx=e.clientX-drag.x,dy=e.clientY-drag.y;if(Math.abs(dx)+Math.abs(dy)>3)drag.moved=true;vb.x=drag.vx-dx/r.width*vb.w;vb.y=drag.vy-dy/r.height*vb.h;applyView()});
 window.addEventListener('mouseup',e=>{if(nodeDrag)return endNodeDrag(e);svg.classList.remove('drag');setTimeout(()=>drag=null,0)});
 svg.addEventListener('click',e=>{if(drag&&drag.moved||justBanded||band)return;if(routePick){routePick=null;draw()}
-  if(!e.target.closest('.node')&&!e.shiftKey&&msel.size){msel.clear();renderTools()}
+  if(!e.target.closest('.node')&&!e.shiftKey&&!e.ctrlKey&&!e.metaKey&&msel.size){msel.clear();renderTools()}
+  /* V293: this capture runs before the 함체's own click and clears sel, so keep the 함체 picked first */
+  if(e.target.closest('.node')&&(e.shiftKey||e.ctrlKey||e.metaKey)&&sel.kind==='node'&&sel.id&&!msel.size)msel.add(sel.id);
   if(LIVE&&['hamche','rn','sub'].includes(tool)&&!e.target.closest('.node')){e.stopPropagation();return addNodeAt(e)}
   if(LIVE&&tool==='cable')return;
   select(null,null)},true);
@@ -3558,7 +3562,7 @@ function renderTools(){
   const hint=tool==='cable'&&cableStart?`${esc((N[cableStart]||{}).name||'')} 다음 시설을 누르세요`:esc(TOOLS.find(t=>t[0]===tool)[2]);
   const locked=!!(D.locks||{})[target()];
   box.innerHTML=TOOLS.map(t=>`<button class="chip btn${t[0]===tool?' on':''}" data-t="${t[0]}" title="${esc(t[2])} (${t[3]})">${t[1]}<kbd>${t[3]}</kbd></button>`).join('')+`<button class="chip btn${locked?' lock-on':''}" id="allLock" title="${targetName()}의 함체 전체 잠금">${locked?'🔒 전체 잠김':'🔓 전체 잠금'}</button><span class="hint">${hint} · ${tool==='select'&&view==='during'?'작업중 배치로 저장 (도면 파일 위치는 그대로)':targetName()+'에 저장'}</span>`;
-  $('allLock').insertAdjacentHTML('afterend',`<button class="chip btn${gridOn?' on':''}" id="gridBtn" title="함체를 40칸 격자에 맞춰 움직여요 (G로 켜기/끄기)">격자<kbd>G</kbd></button>${msel.size>1?`<span class="chip on" title="Shift+드래그로 고름 · Esc로 해제">${msel.size}개 선택</span>`:''}`);
+  $('allLock').insertAdjacentHTML('afterend',`<button class="chip btn${gridOn?' on':''}" id="gridBtn" title="함체를 40칸 격자에 맞춰 움직여요 (G로 켜기/끄기)">격자<kbd>G</kbd></button>${msel.size>1?`<span class="chip on" title="Ctrl+클릭·Shift+드래그로 고름 · 하나를 끌면 함께 옮겨져요 · Esc로 해제">${msel.size}개 선택</span>`:''}`);
   $('gridBtn').onclick=toggleGrid;
   $('allLock').onclick=toggleAllLock;
   if(view==='before'){$('gridBtn').insertAdjacentHTML('afterend',`<button class="chip btn${overwriteOn?' ow-on':''}" id="owBtn" title="켜면 이미 연결된 코어도 옛 연결을 끊고 새로 이어요. 코어ID·내역은 그대로예요.">${overwriteOn?'✎ 현장선번 덮어쓰기 중 (끄기)':'현장선번 덮어쓰기'}</button>`);$('owBtn').onclick=toggleOverwrite}

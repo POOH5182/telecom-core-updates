@@ -1,5 +1,9 @@
 # Telecom Core updater project
 
+- V293 / 261216.02v (user: 함체 하나 집고 Ctrl 누르고 다른 거 집으면 다수 선택). Node click: shift||ctrl||meta toggles msel
+  (toast at >1). svg click capture runs BEFORE the node click and calls select(null,null), so it now seeds msel with the
+  previously selected node on a modified node click (old Shift+click lost the first node). Floor click with ctrl/shift keeps
+  msel. Help row 「Ctrl+클릭」. Ctrl on a cable still = V258 copy drag (during). check_ctrl_multi_select (browser).
 - V292 / 261216.01v (user: 전체연결상자 볼 때 상자끼리 연결선이 케이블과 같은 경로로 + 상자 하나 클릭하면 클릭한 상자와
   반대편 연결 상자를 알아볼 수 있게; Ctrl 다중 선택은 다른 스레드). place() keeps anchor t + geometry G per box;
   in route.all the arrow = box edge -> along own cable (anchor t -> 0) -> node -> along partner cable (0 -> t) -> box.
