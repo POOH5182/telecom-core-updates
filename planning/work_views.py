@@ -2417,7 +2417,7 @@ document.addEventListener('keydown',e=>{
   if(e.altKey&&!ctrl){const m={Digit1:'hamche',Digit2:'rn',Digit3:'sub',Backquote:'cable',Numpad1:'hamche',Numpad2:'rn',Numpad3:'sub'}[e.code]||{'1':'hamche','2':'rn','3':'sub','`':'cable'}[k];
     if(m){e.preventDefault();if(LIVE)setTool(m)}return}
   if(ctrl)return;
-  if(k==='Escape'){if($('help').classList.contains('open'))toggleHelp(false);else if(LIVE&&(tool!=='select'||cableStart||newCable))setTool('select');else if(route){route=null;routeEnd=null;draw();renderSide();renderAllBtn()}else if(rowTrace){clearRowTrace();draw();renderSide()}else if(msel.size){msel.clear();draw();renderTools()}else if(sel.kind){select(null,null)}return}
+  if(k==='Escape'){if($('help').classList.contains('open'))toggleHelp(false);else if(LIVE&&(tool!=='select'||cableStart||newCable))setTool('select');else if(routePick){routePick=null;draw()}else if(route){route=null;routeEnd=null;draw();renderSide();renderAllBtn()}else if(rowTrace){clearRowTrace();draw();renderSide()}else if(msel.size){msel.clear();draw();renderTools()}else if(sel.kind){select(null,null)}return}
   if(low==='g'&&LIVE&&!e.altKey){toggleGrid();return}
   if(k==='Delete'&&LIVE){e.preventDefault();deleteSelected();return}
   if(k==='['||k===']'){stepStage(k===']'?1:-1);return}
@@ -2571,18 +2571,18 @@ function routeBoxes(){
     const sv=key&&saved[key];
     if(sv){/* V290: the user dragged this box here before -> keep it there (offset from the enclosure) */
       const x=n.x+sv[0],y=n.y+sv[1];let ax=n.x,ay=n.y,bd2=Infinity;
-      for(let f=.04;f<=.9;f+=.04){const g=G.at(f*G.L),d=Math.hypot(g.x-x,g.y-y);if(d<bd2){bd2=d;ax=g.x;ay=g.y}}
-      best={x,y,ax,ay}}
+      let at=0;for(let f=.04;f<=.9;f+=.04){const g=G.at(f*G.L),d=Math.hypot(g.x-x,g.y-y);if(d<bd2){bd2=d;ax=g.x;ay=g.y;at=f*G.L}}
+      best={x,y,ax,ay,t:at}}
     else [.12,.2,.26,.3,.36,.42,.48,.55,.62,.68,.8].forEach(f=>{const t=Math.min(f*G.L,40+f*400);if(!(t>0))return;const g=G.at(t);
       for(const side of [1,-1]){const nx=-g.uy*side,ny=g.ux*side,dot=nx*pdx+ny*pdy;
         const wrong=dot<-0.15?600:dot>0.15?0:(ny<-0.1||(Math.abs(ny)<=0.1&&nx<0)?0:300);
         for(let k=0;k<9;k++){
           const off=Math.abs(nx)*w/2+Math.abs(ny)*h/2+12+k*(Math.abs(nx)*w*.35+Math.abs(ny)*h*.5+8);
           const x=g.x+nx*off,y=g.y+ny*off,r=[x-w/2,y-h/2,x+w/2,y+h/2],cost=wrong+t+2*off;
-          if(!hit(r,6)){if(cost<bestC){bestC=cost;best={x,y,ax:g.x,ay:g.y}}}
-          else if(!best){const o=over(r)+wrong*50;if(o<lowO){lowO=o;low={x,y,ax:g.x,ay:g.y}}}}}});
-    best=best||low||{x:n.x,y:n.y,ax:n.x,ay:n.y};
-    const b={x:best.x,y:best.y,ax:best.ax,ay:best.ay,w,h,lines,rows,items,bad:bad||[],stop:!!stop,head,full:items.join(', '),cable:c.id,node:n.id,key:key||'',fixed:!!sv};
+          if(!hit(r,6)){if(cost<bestC){bestC=cost;best={x,y,ax:g.x,ay:g.y,t}}}
+          else if(!best){const o=over(r)+wrong*50;if(o<lowO){lowO=o;low={x,y,ax:g.x,ay:g.y,t}}}}}});
+    best=best||low||{x:n.x,y:n.y,ax:n.x,ay:n.y,t:0};
+    const b={x:best.x,y:best.y,ax:best.ax,ay:best.ay,w,h,lines,rows,items,bad:bad||[],stop:!!stop,head,full:items.join(', '),cable:c.id,node:n.id,key:key||'',fixed:!!sv,t:best.t||0,G};
     solid.push([b.x-w/2,b.y-h/2,b.x+w/2,b.y+h/2]);boxes.push(b);return b};
   const edge=(b,tx,ty)=>{const dx=tx-b.x,dy=ty-b.y;if(!dx&&!dy)return [b.x,b.y];const t=Math.min(dx?(b.w/2+3)/Math.abs(dx):1e9,dy?(b.h/2+3)/Math.abs(dy):1e9);return [b.x+dx*t,b.y+dy*t]};
   const arrows=[],reqs=[];
@@ -2593,9 +2593,12 @@ function routeBoxes(){
   stops.forEach(st=>{const n=N[st.node],c=C[st.cable];if(!n||!c||!nodeShown(n)||!shown(c))return;const it=routeNumRuns(st.nums);reqs.push([c,n,it,null,it.map(()=>true),true,rbKey(n.id,c.id,'끊김')])});
   // boxes the user placed go first, the others find free spots around them
   const made=[];reqs.forEach((q,i)=>{if(saved[q[6]])made[i]=place(...q)});reqs.forEach((q,i)=>{if(!made[i])made[i]=place(...q)});
-  arrows.forEach(a=>{a[0]=made[a[0]];a[1]=made[a[1]]});
+  arrows.forEach(a=>{a[0]=made[a[0]];a[1]=made[a[1]];a[0].mate=a[1];a[1].mate=a[0]});
+  /* V292 (user): click a box -> that box and the box it connects to on the other cable stand out */
+  const pick=routePick&&boxes.find(b=>b.key===routePick),pickSet=new Set(pick?[pick.key,...(pick.mate?[pick.mate.key]:[])]:[]);
+  const allMode=!!(route&&route.all);
   const gA=el('g',{'pointer-events':'none'},gR);
-  boxes.forEach(b=>{const [x,y]=edge(b,b.ax,b.ay),col=b.stop?BAD:'#1d4ed8';if(Math.hypot(x-b.ax,y-b.ay)>8){el('line',{x1:x,y1:y,x2:b.ax,y2:b.ay,stroke:col,'stroke-width':1.2,'stroke-dasharray':'3 3','stroke-opacity':.7},gA);
+  boxes.forEach(b=>{const [x,y]=edge(b,b.ax,b.ay),col=b.stop?BAD:'#1d4ed8';if((!allMode||b.stop)&&Math.hypot(x-b.ax,y-b.ay)>8){el('line',{x1:x,y1:y,x2:b.ax,y2:b.ay,stroke:col,'stroke-width':1.2,'stroke-dasharray':'3 3','stroke-opacity':.7},gA);
     el('circle',{cx:b.ax,cy:b.ay,r:3.5,fill:col},gA)}});
   /* V285 (user: 상자 사이 선들끼리 안 겹치게, 최대한 직각): straight when the two boxes face each other
      (overlap in height -> horizontal, in width -> vertical), else an L (two right-angle options; the one
@@ -2607,18 +2610,27 @@ function routeBoxes(){
         if(vx>hx1+1&&vx<hx2-1&&hy>vy1+1&&hy<vy2-1)n++});
       boxes.forEach(o=>{if(o===A||o===B)return;const r=R(o);if(hi[0]>r[0]&&lo[0]<r[2]&&hi[1]>r[1]&&lo[1]<r[3])n+=5})}return n};
   const len2=pts=>pts.reduce((s,p,i)=>i?s+Math.abs(p[0]-pts[i-1][0])+Math.abs(p[1]-pts[i-1][1]):0,0);
+  /* V292 (user: 전체연결상자에서 상자끼리 연결되는 선이 케이블과 같은 경로로): in 전체 연결 상자 the line goes
+     from the box to its point on the cable, along that cable into the enclosure, then along the other
+     cable out to the other box. */
+  const along=(b,toNode)=>{const out=[],K=Math.max(2,Math.ceil(b.t/25));for(let i=0;i<=K;i++){const t=b.t*(toNode?1-i/K:i/K),g=b.G.at(t);out.push([g.x,g.y])}return out};
   arrows.forEach(([A,B,n])=>{const a=R(A),b=R(B);let pts;
+    const on=pickSet.has(A.key),dim=pick&&!on,sty={fill:'none',stroke:on?'#f59e0b':'#1d4ed8','stroke-width':on?3.2:1.6,'stroke-opacity':dim?.18:.85,'stroke-linejoin':'round','marker-end':'url(#rtArrow)'};
+    if(allMode){pts=[edge(A,A.ax,A.ay),...along(A,true),[n.x,n.y],...along(B,false),edge(B,B.ax,B.ay)];
+      el('path',{...sty,d:'M '+pts.map(p=>p.join(' ')).join(' L ')},on?gR:gA);return}
     const yl=Math.max(a[1],b[1]),yh=Math.min(a[3],b[3]),xl=Math.max(a[0],b[0]),xh=Math.min(a[2],b[2]);
     if(yh-yl>=6){const y=(yl+yh)/2;pts=B.x>A.x?[[a[2],y],[b[0]-1,y]]:[[a[0],y],[b[2]+1,y]]}
     else if(xh-xl>=6){const x=(xl+xh)/2;pts=B.y>A.y?[[x,a[3]],[x,b[1]-1]]:[[x,a[1]],[x,b[3]+1]]}
     else{const o1=[[B.x>A.x?a[2]:a[0],A.y],[B.x,A.y],[B.x,B.y>A.y?b[1]-1:b[3]+1]],o2=[[A.x,B.y>A.y?a[3]:a[1]],[A.x,B.y],[B.x>A.x?b[0]-1:b[2]+1,B.y]];
       const c1=crossN(o1,A,B)*1000+len2(o1),c2=crossN(o2,A,B)*1000+len2(o2);pts=c1<=c2?o1:o2}
     for(let i=0;i<pts.length-1;i++)segs.push([pts[i][0],pts[i][1],pts[i+1][0],pts[i+1][1]]);
-    el('path',{d:'M '+pts.map(p=>p.join(' ')).join(' L '),fill:'none',stroke:'#1d4ed8','stroke-width':1.6,'stroke-opacity':.85,'stroke-linejoin':'round','marker-end':'url(#rtArrow)'},gA)});
-  boxes.forEach(b=>{const g=el('g',{class:'route-box'+(b.stop?' route-stop':''),'data-cable':b.cable,'data-node':b.node,'data-key':b.key,style:LIVE?'cursor:move':null},gR);
+    el('path',{...sty,d:'M '+pts.map(p=>p.join(' ')).join(' L ')},on?gR:gA)});
+  boxes.forEach(b=>{const on=pickSet.has(b.key),g=el('g',{class:'route-box'+(b.stop?' route-stop':'')+(on?' route-pick':''),'data-cable':b.cable,'data-node':b.node,'data-key':b.key,style:(LIVE?'cursor:move;':'')+(pick&&!on?'opacity:.3':'')},gR);
     g.addEventListener('click',e=>e.stopPropagation());
     const tip=el('title',{},g);tip.textContent=`${cableName(C[b.cable]||{})} · ${b.stop?'여기서 끊김 · ':''}${b.full}${!b.stop&&b.bad.some(Boolean)?' · 빨간 번호 = 끝까지 안 이어짐':''}`;
-    el('rect',{x:b.x-b.w/2,y:b.y-b.h/2,width:b.w,height:b.h,rx:4,fill:b.stop?'#fef2f2':'#fff',stroke:b.stop||b.bad.some(Boolean)?BAD:'#1d4ed8','stroke-width':b.stop?2:1.4},g);
+    if(on)el('rect',{x:b.x-b.w/2-5,y:b.y-b.h/2-5,width:b.w+10,height:b.h+10,rx:7,fill:'none',stroke:'#f59e0b','stroke-width':4,'stroke-opacity':.55},g);
+    el('rect',{x:b.x-b.w/2,y:b.y-b.h/2,width:b.w,height:b.h,rx:4,fill:on?'#fffbeb':b.stop?'#fef2f2':'#fff',stroke:on?'#d97706':b.stop||b.bad.some(Boolean)?BAD:'#1d4ed8','stroke-width':on?2.4:b.stop?2:1.4},g);
+    if(on){const tag=el('text',{x:b.x,y:b.y-b.h/2-12,'text-anchor':'middle','font-size':11.5,'font-weight':'bold',fill:'#b45309','font-family':'var(--font)'},g);tag.textContent=cableName(C[b.cable]||{})+(b===pick?' · 누른 상자':' · 반대편')}
     b.rows.forEach((row,i)=>{const tx=el('text',{x:b.x,y:b.y-b.h/2+13+i*17,'dominant-baseline':'central','text-anchor':'middle','font-size':13,'font-weight':'bold',fill:'#1d4ed8','font-family':'var(--font)'},g);
       if(i===0&&b.head){const h=el('tspan',{fill:BAD},tx);h.textContent=b.head}
       row.forEach((k,j)=>{const t=el('tspan',{fill:b.bad[k]?BAD:'#1d4ed8',class:b.bad[k]?'rt-bad':null},tx);t.textContent=b.items[k]+(j<row.length-1||i<b.rows.length-1?', ':'')})})});
@@ -2631,7 +2643,13 @@ function rbKey(node,cable,other){return `${node}|${cable}|${other}`}
 function rbSaved(){try{return ((prefs&&prefs.route_boxes)||{})[M.name||'']||{}}catch(e){return {}}}
 function rbStore(key,pos){try{prefs.route_boxes=prefs.route_boxes||{};const d=prefs.route_boxes[M.name||'']=prefs.route_boxes[M.name||'']||{};if(pos)d[key]=pos;else delete d[key]}catch(e){}
   if(LIVE)api('prefs',{set:{route_box:{drawing:M.name||'',key,pos:pos||null}}}).catch(()=>{})}
-let boxDrag=null;
+let boxDrag=null,routePick=null;
+function pickBox(k){
+  routePick=routePick===k?null:k;draw();if(!routePick)return;
+  const g=document.querySelector(`g.route-box[data-key="${CSS.escape(k)}"]`);if(!g)return;
+  const [nid,cab,oth]=k.split('|'),n=N[nid]||{},txt=x=>x?[...x.querySelectorAll('text tspan')].map(t=>t.textContent).join('').replace(/, $/,''):'';
+  const mate=oth&&oth!=='끊김'?document.querySelector(`g.route-box[data-key="${CSS.escape(rbKey(nid,oth,cab))}"]`):null;
+  toast(oth==='끊김'?`${n.name||''} · ${cableName(C[cab]||{})} ${txt(g)}`:`${n.name||''} · ${cableName(C[cab]||{})} 「${txt(g)}」 ↔ ${cableName(C[oth]||{})} 「${txt(mate)}」`)}
 function startBoxDrag(g,e){
   const k=g.dataset.key,n=N[g.dataset.node],r=g.querySelector('rect');if(!k||!n||!r)return;e.preventDefault();e.stopPropagation();
   const p=worldPoint(e),cx=+r.getAttribute('x')+(+r.getAttribute('width'))/2,cy=+r.getAttribute('y')+(+r.getAttribute('height'))/2;
@@ -2639,7 +2657,7 @@ function startBoxDrag(g,e){
 window.addEventListener('mousemove',e=>{if(!boxDrag)return;const p=worldPoint(e),d=boxDrag;d.dx=p.x-d.p.x;d.dy=p.y-d.p.y;if(Math.hypot(d.dx,d.dy)>2)d.moved=true;
   d.g.setAttribute('transform',`translate(${d.dx} ${d.dy})`)});
 window.addEventListener('mouseup',()=>{if(!boxDrag)return;const d=boxDrag;boxDrag=null;justBanded=true;setTimeout(()=>justBanded=false,0);
-  if(!d.moved){d.g.removeAttribute('transform');return}
+  if(!d.moved){d.g.removeAttribute('transform');pickBox(d.k);return}
   rbStore(d.k,[Math.round((d.cx+d.dx-d.n.x)*10)/10,Math.round((d.cy+d.dy-d.n.y)*10)/10]);draw();toast('상자 위치를 저장했어요 · 다른 케이블을 눌러도 이 자리에 나와요')});
 async function showAllBoxes(force){
   if(!LIVE)return;if(route&&route.all&&!force){route=null;routeEnd=null;draw();renderAllBtn();return}
@@ -2856,7 +2874,7 @@ window.addEventListener('mouseup',e=>{if(!band)return;const r=bandRect(worldPoin
 let justBanded=false;
 window.addEventListener('mousemove',e=>{if(nodeDrag)return moveNodeDrag(e);if(!drag)return;const r=svg.getBoundingClientRect();const dx=e.clientX-drag.x,dy=e.clientY-drag.y;if(Math.abs(dx)+Math.abs(dy)>3)drag.moved=true;vb.x=drag.vx-dx/r.width*vb.w;vb.y=drag.vy-dy/r.height*vb.h;applyView()});
 window.addEventListener('mouseup',e=>{if(nodeDrag)return endNodeDrag(e);svg.classList.remove('drag');setTimeout(()=>drag=null,0)});
-svg.addEventListener('click',e=>{if(drag&&drag.moved||justBanded||band)return;
+svg.addEventListener('click',e=>{if(drag&&drag.moved||justBanded||band)return;if(routePick){routePick=null;draw()}
   if(!e.target.closest('.node')&&!e.shiftKey&&msel.size){msel.clear();renderTools()}
   if(LIVE&&['hamche','rn','sub'].includes(tool)&&!e.target.closest('.node')){e.stopPropagation();return addNodeAt(e)}
   if(LIVE&&tool==='cable')return;

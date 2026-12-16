@@ -188,6 +188,18 @@ function check(c,m){if(!c){console.log('FAIL '+m);process.exit(1)}}
   check(await pg.evaluate("route&&route.all"),'all mode stays after the drag');
   const nb2=await pg.$eval(sel+' rect',r=>{const b=r.getBoundingClientRect();return {x:b.x+b.width/2,y:b.y+b.height/2}});
   check(Math.abs(nb2.x-bb.x-40)<4&&Math.abs(nb2.y-bb.y+60)<4,'box stays where dropped: '+JSON.stringify([bb,nb2]));
+  /* V292: in 전체 연결 상자 the line between two boxes runs along the cables through the enclosure */
+  const thru=await pg.evaluate(()=>{const nb=N[cables.find(c=>c.id===String(__K__)).b];return [...document.querySelectorAll('g.route-boxes path[marker-end]')].map(p=>p.getAttribute('d')).filter(d=>d.includes(` ${nb.x} ${nb.y} `)||d.includes(`L ${nb.x} ${nb.y}`)).length});
+  check(thru>=2,'lines through enclosure B along the cables: '+thru);
+  /* V292: a click on a box marks it and its partner box (other cable), the rest fades */
+  await pg.mouse.click(nb2.x,nb2.y);
+  const pk=await pg.evaluate(()=>[...document.querySelectorAll('g.route-box.route-pick')].map(g=>g.dataset.cable).sort());
+  check(JSON.stringify(pk)===JSON.stringify([K,R].sort()),'picked box + partner: '+JSON.stringify(pk));
+  check(await pg.evaluate(()=>[...document.querySelectorAll('g.route-box:not(.route-pick)')].every(g=>(g.getAttribute('style')||'').includes('opacity:.3'))),'other boxes fade');
+  await pg.screenshot({path:path.join(dir,'shot-pick.png')});
+  await pg.keyboard.press('Escape');
+  check(await pg.evaluate("document.querySelectorAll('g.route-box.route-pick').length")===0,'Escape clears the pick');
+  check(await pg.evaluate("route&&route.all"),'Escape first only clears the pick');
   await pg.screenshot({path:path.join(dir,'shot-all.png')});
   await pg.evaluate(k=>{select('cable',k);autoRoute(C[k])},K);
   await pg.waitForFunction("route&&!route.all&&document.querySelectorAll('g.route-box').length>0",null,{timeout:5000}).catch(()=>{});

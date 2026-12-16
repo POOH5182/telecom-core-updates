@@ -1,5 +1,10 @@
 # Telecom Core updater project
 
+- V292 / 261216.01v (user: 전체연결상자 볼 때 상자끼리 연결선이 케이블과 같은 경로로 + 상자 하나 클릭하면 클릭한 상자와
+  반대편 연결 상자를 알아볼 수 있게; Ctrl 다중 선택은 다른 스레드). place() keeps anchor t + geometry G per box;
+  in route.all the arrow = box edge -> along own cable (anchor t -> 0) -> node -> along partner cable (0 -> t) -> box.
+  Box mouseup without move -> pickBox(key): routePick + mate (arrows pair) get .route-pick orange ring + tag text,
+  others opacity .3, toast 「함체 · 케이블 「번호」 ↔ 케이블 「번호」」; floor click / Escape (first) clears it.
 - V291 / 261215.21v (user: 작업전 현황 = 완료·미완료·절단절체·코어절체·신호확인필요·신호없음·보류·예외). statusBody(sub,before)
   shared by 작업전/작업중 dash (작업전 adds m:절단절체/m:코어절체; s:철거/s:절단 tiles gone). during_status states:
   done/undone/chk/hold(signal errcore, label 보류)/exc(signal exception, label 예외)/off; total excludes off+exc.
