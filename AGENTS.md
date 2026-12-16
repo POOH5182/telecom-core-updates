@@ -1,5 +1,10 @@
 # Telecom Core updater project
 
+- V304 / 261216.13v (user: 작업후 현황에 불일치정리 하나 — 현장조사 후 연결은 됐는데 양쪽 코어ID·내역 다른 것, 오류 아님).
+  work_view_linked_mismatch_paths(store) = one entry per connected path {slots:[[cable,n,id,detail]],values}; scene
+  mismatch.paths (after store, else before). 작업후 dash tile data-kpi="mm" 「불일치 정리 N경로」; list row = IDs joined ≠;
+  pick = traceSet of path cables + mmActs (slot values, 「값으로 맞추기」 per value, 직접 입력) -> edit op path_align view after.
+  check_after_mismatch_tile (value + browser).
 - V303 / 261216.12v (user: 케이블 누르면 그 케이블에서 가는 코어 경로가 더 잘 보이게 효과 크게). Route cables: two-layer
   glow (34px .22 path.route-glow + 20px .55); one-cable / one-core view (not 전체 연결 상자): cables off the route get
   class route-off (opacity .28, labels too). check_cable_route_numbers (glow, route-off in one-core view).

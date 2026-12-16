@@ -1793,6 +1793,43 @@ def work_view_linked_mismatch(store):
     return out
 
 
+def work_view_linked_mismatch_paths(store,limit=2000):
+    """V304 (user: 작업후 현황에 불일치정리): the same 연결됨·내역 다름 paths as
+    work_view_linked_mismatch, one entry per connected path so 현황 can count
+    and list them: [{slots:[[cable,n,core_id,detail],...], values:[[id,detail],...]}]."""
+    if store is None:return []
+    parent={};joined=set()
+    def find(x):
+        while parent.get(x,x)!=x:
+            parent[x]=parent.get(parent[x],parent[x]);x=parent[x]
+        return x
+    for r in store.conn.execute('SELECT cable1_id,core1_index,cable2_id,core2_index FROM splices'):
+        x=(str(r[0]),int(r[1]));y=(str(r[2]),int(r[3]));joined.update((x,y))
+        a=find(x);b=find(y)
+        if a!=b:parent[a]=b
+    if not joined:return []
+    values={}
+    for r in store.conn.execute('SELECT cable_id,core_index,core_id,detail FROM cores'):
+        slot=(str(r[0]),int(r[1]))
+        if slot in joined:values[slot]=(str(r[2] or '').strip(),str(r[3] or '').strip())
+    groups={}
+    for slot in joined:groups.setdefault(find(slot),[]).append(slot)
+    out=[]
+    for members in groups.values():
+        seen=[values[s] for s in members if s in values and any(values[s])]
+        ids={v[0] for v in seen if v[0]};details={v[1] for v in seen if v[1]}
+        if len(ids)<=1 and len(details)<=1:continue
+        slots=sorted([s for s in members if s in values and not s[0].startswith('PORT:')],key=lambda s:(s[0],s[1]))
+        if not slots:continue
+        uniq=[]
+        for s in slots:
+            v=list(values[s])
+            if any(v) and v not in uniq:uniq.append(v)
+        out.append(dict(slots=[[s[0],s[1],values[s][0],values[s][1]] for s in slots],values=uniq))
+    out.sort(key=lambda g:(g['values'][0][0] if g['values'] else '',g['slots'][0][0],g['slots'][0][1]))
+    return out[:limit]
+
+
 def work_view_path_align(store,slot,core_id,detail):
     """V226: 내역 맞추기 - one 코어ID·내역 on every number of the connected path."""
     members=store.component(tuple(slot))
@@ -1986,7 +2023,9 @@ svg.map.drag{cursor:grabbing}
 .kpis{display:grid;grid-template-columns:1fr 1fr;gap:8px}
 .kpis.kpis3{grid-template-columns:1fr 1fr 1fr}
 .kpis.kpis4{grid-template-columns:1fr 1fr}
-.kl-act{display:flex;gap:4px;align-items:center;flex-wrap:wrap;margin:6px 0 2px;padding:5px 6px;border-radius:8px;background:#f5f3ff}.kl-act:empty{display:none}.kl-act b{margin-right:4px;font-size:12px;color:#6d28d9}
+.kl-act{display:flex;gap:4px;align-items:center;flex-wrap:wrap;margin:6px 0 2px;padding:5px 6px;border-radius:8px;background:#f5f3ff}.kl-act:empty{display:none}
+.mm-act{display:block;background:#fff7ed}.mm-sl{display:grid;grid-template-columns:auto auto 1fr;gap:6px;font-size:12px;padding:1px 0}.mm-sl b{color:#9a3412}
+.mm-pick{display:flex;flex-wrap:wrap;gap:4px;margin:5px 0 3px}.mm-in{display:grid;grid-template-columns:1fr 1fr auto;gap:4px}.mm-in input{min-width:0;font:inherit;font-size:12px;padding:3px 5px;border:1px solid #fdba74;border-radius:6px}.kl-act b{margin-right:4px;font-size:12px;color:#6d28d9}
 .err-note{margin-top:8px;padding:6px 9px;border-radius:8px;background:#fdf2f8;color:#9d174d;font-size:11.5px;line-height:1.45}.err-note.ok{background:#f0fdf4;color:var(--ok)}
 .iss-box{max-height:320px;overflow:auto;padding:6px 10px 10px;border-top:1px solid var(--line-2);background:#fffafa;border-radius:0 0 14px 14px}
 .iss-it{padding:7px 2px;border-bottom:1px dashed var(--line-2)}.iss-it:last-child{border-bottom:0}
@@ -3018,6 +3057,7 @@ function renderDash(){
      <div class="bar"><i style="width:${t?100*d/t:0}%;background:var(--ok)"></i><i style="width:${t?100*(t-d)/t:0}%;background:var(--need)"></i></div>
      <div class="kpis"><div class="kpi" data-kpi="undone" style="--c:var(--need)"><span>미완료</span><b>${t-d}<small>코어</small></b></div>
      <div class="kpi" data-kpi="broken" style="--c:#b71c1c"><span>끊긴 코어</span><b>${k.broken||0}<small>코어</small></b></div>
+     <div class="kpi" data-kpi="mm" style="--c:#9a3412" title="연결은 됐는데 경로 양쪽의 코어ID·내역이 서로 달라요 · 오류는 아니고 나중에 내역을 확인해서 맞추면 돼요"><span>불일치 정리</span><b>${mmPaths().length}<small>경로</small></b></div>
      <div class="kpi" data-kpi="r:신설" style="--c:#f59e0b"><span>신설 케이블</span><b>${ro['신설']||0}<small>개</small></b></div>
      <div class="kpi" data-kpi="r:기설" style="--c:#1565c0"><span>기설 유지</span><b>${ro['기설']||0}<small>개</small></b></div></div>`;
   }
@@ -3037,10 +3077,12 @@ function renderDash(){
   $('dash').querySelectorAll('[data-kl]').forEach(b=>b.onclick=()=>{const i=+b.dataset.kl,it=kpiItems[i];if(!it)return;
     $('dash').querySelectorAll('[data-kl].on,[data-wc].on').forEach(x=>x.classList.remove('on'));b.classList.add('on');kpiPick=i;wcPick=null;
     if(!it.n){const c=C[it.cable];if(c){traceSet=new Set([c.id]);traceResult=null;draw()}return}
+    if(it.mm){const ka=$('klAct');if(ka){ka.innerHTML=mmActs(it);bindMmActs(it)}traceResult=null;traceSet=new Set(it.cables.filter(x=>C[x]));draw();return}
     const ka=$('klAct');if(ka){ka.innerHTML=klActs(it);ka.querySelectorAll('[data-ks]').forEach(x=>x.onclick=async()=>{if(busy)return;busy=true;
       try{await quickSignal(it.cable,it.n,sigSide(it.cable,it.side||'before'),x.dataset.ks,`${it.id} ${x.textContent}`)}catch(e){toast('프로그램과 연결이 끊겼어요.')}finally{busy=false;kpiPick=null;renderAll()}})}
     const t=it.trace||{id:it.id,view:view==='before'?'before':'after'};blinkCore(t.id,t.view)});
   const kc=$('kpiClose');if(kc)kc.onclick=()=>{kpiSel=null;renderDash()};
+  if(kpiPick!=null&&kpiItems[kpiPick]&&kpiItems[kpiPick].mm)bindMmActs(kpiItems[kpiPick]);
   const wb=$('wcBox');if(wb){wb.addEventListener('toggle',()=>{wcOpen=wb.open});
     wb.querySelectorAll('[data-wc]').forEach(b=>b.onclick=()=>{const i=+b.dataset.wc,it=wcList[i];if(!it)return;
       $('dash').querySelectorAll('[data-kl].on,[data-wc].on').forEach(x=>x.classList.remove('on'));b.classList.add('on');wcPick=i;kpiPick=null;
@@ -3069,7 +3111,23 @@ function statusBody(sub,before){
      ${tile('d:hold','#a16207','보류',g.hold||0,'다 안 이어졌는데 확인필요에서 보류로 넘긴 코어 · 신호를 ON/OFF로 정하면 알아서 완료·미완료·신호없음으로 가요')}${tile('d:exc','#7c3aed','예외',g.exc||0,'미완료에서 예외로 따로 지정한 코어 · 진행 %에서 빠져요')}</div>
      ${g.chk||g.hold?`<div class="err-note" style="background:#f0f9ff;color:#075985">신호확인필요·보류 코어는 신호 <b>ON/OFF</b>를 정하세요. ON이면 연결 대상(완료·미완료)으로, OFF면 신호없음으로 가요. 칸을 누르고 코어를 고르면 바로 정할 수 있어요.</div>`:t&&d===t?'<div class="err-note ok">✓ 옮길 코어가 모두 완료됐어요. 마무리할 수 있어요.</div>':''}`}
 /* V291 현황 목록에서 코어를 고르면 바로 정하는 버튼 (신호확인필요 → ON/OFF/보류, 미완료 → 예외, 보류 → ON/OFF, 예외 → 풀기) */
+/* V304 (user: 작업후 현황에 불일치정리): 고른 경로의 칸별 값 + 한 값으로 경로 전체 맞추기 */
+function mmPaths(){return (D.mismatch||{}).paths||[]}
+function mmActs(it){
+  const rows=(it.slots||[]).map(x=>`<div class="mm-sl"><span>${esc(cableName(C[x.cable]||{}))} ${x.n}번</span><b>${esc(x.id||'-')}</b><span class="d">${esc(x.det||'')}</span></div>`).join('');
+  if(!LIVE)return `<div class="kl-act mm-act">${rows}</div>`;
+  const pick=(it.values||[]).slice(0,6).map((v,j)=>`<button class="mini" data-mmv="${j}" title="경로 전체를 ${esc(v[0])}${v[1]?' · '+esc(v[1]):''}(으)로 맞춰요">${esc(v[0]||'(ID 없음)')}${v[1]?' · '+esc(String(v[1]).slice(0,16)):''}로 맞추기</button>`).join('');
+  const v0=(it.values||[])[0]||['',''];
+  return `<div class="kl-act mm-act">${rows}<div class="mm-pick">${pick}</div>
+    <div class="mm-in"><input id="mmId" value="${esc(v0[0])}" placeholder="코어ID"><input id="mmDet" value="${esc(v0[1])}" placeholder="내역"><button class="mini primary" id="mmGo" title="입력한 코어ID·내역으로 경로 전체를 맞춰요">직접 입력으로 맞추기</button></div></div>`}
+function bindMmActs(it){const ka=$('klAct');if(!ka)return;
+  const go=async(id,det)=>{if(busy)return;id=String(id||'').trim();det=String(det||'').trim();if(!id){toast('맞출 코어ID를 입력하세요.');return}
+    busy=true;try{const res=await api('edit',{op:'path_align',view:'after',cable:it.cable,n:it.n,id,detail:det});
+      if(!res.ok){toast(res.error||'맞추지 못했어요');return}applyScene(res.scene);toast(res.result+' · '+res.where)}catch(e){toast('프로그램과 연결이 끊겼어요.')}finally{busy=false;kpiPick=null;renderAll()}};
+  ka.querySelectorAll('[data-mmv]').forEach(b=>b.onclick=()=>{const v=(it.values||[])[+b.dataset.mmv]||[];go(v[0],v[1])});
+  const g=$('mmGo');if(g)g.onclick=()=>go($('mmId').value,$('mmDet').value)}
 function klActs(it){
+  if(it&&it.mm)return mmActs(it);
   if(!LIVE||!it||!it.cable||!it.n||!kpiSel||!kpiSel.startsWith('d:'))return '';
   const st=it.state,B=(sg,label,title)=>`<button class="mini" data-ks="${sg}" title="${esc(title)}">${label}</button>`;let a=[];
   if(st==='chk')a=[B('on','신호 ON','연결해야 하는 코어로'),B('off','신호없음(OFF)','연결 안 해도 되는 코어로'),B('errcore','보류','다 안 이어진 코어 · 나중에 신호를 정하면 알아서 다시 가요')];
@@ -3157,18 +3215,23 @@ function kpiCollect(key){
     ((D.during||{}).rows||[]).forEach(it=>{if(want.startsWith('r:')?!(it.reasons||[]).includes(want.slice(2)):it.state!==want)return;
       out.push({id:it.id||'(코어 없음)',cable:it.cable,n:it.n,detail:it.detail||'',reasons:it.reasons||[],cables:it.cables||[],state:it.state,sys:it.sys||'',side:it.side==='a'?'after':'before',
         text:(it.reasons||[]).map(durName).join(', ')+((it.why||[]).length?' · '+it.why.join(' / '):''),trace:it.id?{id:it.id,view:view==='before'?'before':'during'}:null})})}
+  else if(key==='mm'){mmPaths().forEach(g=>{const sl=g.slots||[],first=sl.find(x=>C[x[0]]&&shown(C[x[0]]))||sl[0]||[];
+    const ids=[...new Set((g.values||[]).map(v=>v[0]).filter(Boolean))],dets=[...new Set((g.values||[]).map(v=>v[1]).filter(Boolean))];
+    out.push({id:ids.join(' ≠ ')||'(ID 없음)',cable:first[0],n:first[1],mm:true,values:g.values||[],cables:[...new Set(sl.map(x=>x[0]))],
+      slots:sl.map(x=>({cable:x[0],n:x[1],id:x[2],det:x[3]})),text:(ids.length>1?'코어ID 다름':'')+(dets.length>1?(ids.length>1?' · ':'')+'내역 다름':'')})})}
   else if(key==='broken'){(issues.broken||[]).forEach(i=>out.push({id:i.id,cable:i.cable,n:(i.n||[])[0],text:i.text||'끊김'}))}
   else if(key.startsWith('r:')){const r=key.slice(2);cables.forEach(c=>{if(c.role===r&&vis(c))out.push({id:cableName(c),cable:c.id,n:null,text:ends(c)})})}
   return out}
 function kpiListBox(){
   if(!kpiSel)return '';kpiItems=kpiCollect(kpiSel);
   const name=(document.querySelector(`[data-kpi="${kpiSel}"] span`)||{}).textContent||'';
-  const label={'m:절단절체':'절단절체','m:코어절체':'코어절체','s:철거':'철거 칸','s:절단':'절단 칸','s:코어절체':'코어절체 (전→후 다름)','s:신규배정,해제':'새로 배정 / 해제','s:철거,절단':'철거·절단 칸','s:신설':'신설 배정','undone':'미완료','broken':'끊긴 코어','r:신설':'신설 케이블','r:기설':'기설 유지','d:done':'완료','d:off':'신호없음 (OFF)','d:err':'에러코어 (마무리 전 OFF로)','d:chk':'신호확인필요 (코어를 고르면 ON/OFF/보류)','d:hold':'보류 (신호를 정하면 다시 가요)','d:exc':'예외','d:undone':'미완료 (코어를 고르면 예외로 지정)'}[kpiSel]||(kpiSel.startsWith('d:r:')?'미완료 · '+durName(kpiSel.slice(4)):name);
+  const label={'m:절단절체':'절단절체','m:코어절체':'코어절체','s:철거':'철거 칸','s:절단':'절단 칸','s:코어절체':'코어절체 (전→후 다름)','s:신규배정,해제':'새로 배정 / 해제','s:철거,절단':'철거·절단 칸','s:신설':'신설 배정','undone':'미완료','broken':'끊긴 코어','mm':'불일치 정리 (연결됨·내역 다름)','r:신설':'신설 케이블','r:기설':'기설 유지','d:done':'완료','d:off':'신호없음 (OFF)','d:err':'에러코어 (마무리 전 OFF로)','d:chk':'신호확인필요 (코어를 고르면 ON/OFF/보류)','d:hold':'보류 (신호를 정하면 다시 가요)','d:exc':'예외','d:undone':'미완료 (코어를 고르면 예외로 지정)'}[kpiSel]||(kpiSel.startsWith('d:r:')?'미완료 · '+durName(kpiSel.slice(4)):name);
   const max=500,list=kpiItems.slice(0,max);
   const allOff=LIVE&&kpiSel==='d:hold-x'&&kpiItems.some(it=>it.cable&&it.n)?`<button class="mini" id="errAllOff" title="이 에러코어들을 작업전 신호 OFF(신호없음)로 바꿔요 · Ctrl+Z로 되돌릴 수 있어요">전부 신호없음(OFF)으로</button>`:'';
   return `<div class="kpi-list"><div class="kl-h"><b>${esc(label)}</b> <span class="d">${kpiItems.length}개</span>${allOff}<button class="mini" id="kpiClose">닫기 ✕</button></div><div id="klAct">${kpiPick!=null?klActs(kpiItems[kpiPick]):''}</div>
     ${list.length?`<div class="wc-list">${list.map((it,i)=>{const cb=C[it.cable]||{},k=(it.slots||[]).length;
       const where=(it.slots||[]).map(sl=>`${cableName(C[sl.cable]||{})} ${sl.n}번`).join(' · ');
+      if(it.mm)return `<button class="wc-it wc-multi${kpiPick===i?' on':''}" data-kl="${i}" title="${esc(where)}"><span class="t">${esc(it.id)}</span><span class="d">${it.cable?esc(cableName(cb))+' '+it.n+'번':''}</span><span class="st" style="--c:#9a3412">${esc(it.text||'내역 다름')}</span><span class="st" style="--c:#0e7490">경로 ${k}칸</span></button>`;
       if(it.reasons)return `<button class="wc-it dur-it${kpiPick===i?' on':''}" data-kl="${i}" title="${esc((it.detail?it.detail+' · ':'')+(it.text||''))}"><span class="t">${esc(it.id)}</span><span class="d">${it.cable?esc(cableName(cb))+(it.n?' '+it.n+'번':''):''}</span><span class="dur-2"><span class="d dt">${esc(it.detail||'내역 없음')}</span>${it.reasons.map(r=>`<span class="st" style="--c:${DUR_C[r]||'#64748b'}">${esc(durName(r))}</span>`).join('')}${!it.reasons.length?`<span class="st" style="--c:${it.state==='off'?'#64748b':it.state==='err'?SIG_C.errcore:it.state==='chk'?(it.sys?'#b91c1c':'#0284c7'):it.state==='hold'?'#a16207':it.state==='exc'?'#7c3aed':'var(--ok)'}">${it.state==='off'?'신호없음':it.state==='err'?'에러코어':it.state==='chk'?(it.sys?'시스템상 끊김':'신호확인필요'):it.state==='hold'?'보류':it.state==='exc'?'예외':'완료'}</span>`:''}</span></button>`;
       const tags=(it.mixed?`<span class="st" style="--c:#7c3aed" title="작업전 ${esc(it.id)} → 작업후 ${esc(it.to||'')}">전→후 ${esc(it.to||'다름')}</span>`:'')+(k>1?`<span class="st" style="--c:#0e7490" title="${esc(where)}">같은 경로 ${k}칸</span>`:'');
       return `<button class="wc-it${it.mixed?' wc-mixed':''}${k>1?' wc-multi':''}${kpiPick===i?' on':''}" data-kl="${i}" title="${esc((where||'')+(it.text?' · '+it.text:''))}"><span class="t">${esc(it.id)}</span><span class="d">${it.cable?esc(cableName(cb))+(it.n?' '+it.n+'번':''):'도면에 없음'}</span>${tags}${!tags&&it.text?`<span class="d" style="margin-left:auto">${esc(String(it.text).slice(0,24))}</span>`:''}</button>`}).join('')}</div>${kpiItems.length>max?`<div class="d">처음 ${max}개만 보여요</div>`:''}`:'<div class="d" style="padding:6px 2px">해당 코어가 없어요.</div>'}</div>`}
