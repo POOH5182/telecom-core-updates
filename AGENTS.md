@@ -1,5 +1,8 @@
 # Telecom Core updater project
 
+- V299 / 261216.08v (user screenshot: 연결상자 선이 케이블 그려진 방향과 다르게 그어짐 — it was the one-cable view, which
+  still used the V285 crossing-based L). routeBoxes now uses cableShape(A,B,n) in every view (V285 L code is unreachable).
+  check_cable_route_numbers: one-cable view has an L line at B.
 - V298 / 261216.07v (user: 코어 눌렀을 때 코어 고치기가 위로 나오게). renderCable: editBox(c) now sits right after selCoreBar,
   ABOVE .table-wrap (V285 table-first order kept for 코어 경로/전체 경로/정보 고치기 below). After render the edit box is
   scrollIntoView nearest (scroll-margin-top under the sticky bar). check_core_list_stays asserts bar -> editbox -> table.

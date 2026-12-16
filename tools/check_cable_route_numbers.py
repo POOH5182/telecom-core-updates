@@ -143,6 +143,9 @@ function check(c,m){if(!c){console.log('FAIL '+m);process.exit(1)}}
     /* V285: arrows are straight or right-angled (every segment horizontal or vertical) */
     const bent=await pg.evaluate(()=>[...document.querySelectorAll('g.route-boxes path[marker-end]')].map(p=>p.getAttribute('d')).filter(d=>{const n=d.replace(/[ML]/g,' ').trim().split(/\s+/).map(Number),pts=[];for(let i=0;i<n.length;i+=2)pts.push([n[i],n[i+1]]);return pts.some((q,i)=>i&&Math.abs(q[0]-pts[i-1][0])>.5&&Math.abs(q[1]-pts[i-1][1])>.5)}));
     check(bent.length===0,v+' slanted arrows: '+JSON.stringify(bent));
+    /* V299: in the one-cable view the K -> T line at B also bends like the cables (an L) */
+    const sh1=await pg.evaluate(()=>[...document.querySelectorAll('g.route-boxes path[marker-end]')].map(p=>{const n=p.getAttribute('d').replace(/[ML]/g,' ').trim().split(/\s+/).map(Number),pts=[];for(let i=0;i<n.length;i+=2)pts.push([n[i],n[i+1]]);return pts}));
+    check(sh1.some(pts=>pts.length===3),v+' L line in the one-cable view: '+JSON.stringify(sh1));
     /* V285: core table first in the cable panel, 전체 경로 box below it */
     const order=await pg.evaluate(()=>{const t=document.querySelector('#side .table-wrap'),r=document.getElementById('routeBox');return !!(t&&r&&(t.compareDocumentPosition(r)&Node.DOCUMENT_POSITION_FOLLOWING))});
     check(order,v+' core table above the route box');
