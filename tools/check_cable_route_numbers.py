@@ -200,6 +200,20 @@ function check(c,m){if(!c){console.log('FAIL '+m);process.exit(1)}}
   await pg.keyboard.press('Escape');
   check(await pg.evaluate("document.querySelectorAll('g.route-box.route-pick').length")===0,'Escape clears the pick');
   check(await pg.evaluate("route&&route.all"),'Escape first only clears the pick');
+  /* V294: Ctrl+click two boxes, drag one -> both move and both spots are saved */
+  const two=await pg.evaluate(()=>[...document.querySelectorAll('g.route-box')].filter(g=>g.dataset.node===String(N[cables.find(c=>c.id===String(__R__)).b].id)).slice(0,2).map(g=>g.dataset.key));
+  check(two.length===2,'two boxes at C: '+JSON.stringify(two));
+  const ctr=async k=>pg.$eval(`g.route-box[data-key="${k}"] rect.rb-main`,r=>{const b=r.getBoundingClientRect();return {x:b.x+b.width/2,y:b.y+b.height/2}});
+  const c0=await ctr(two[0]),c1=await ctr(two[1]);
+  await pg.keyboard.down('Control');await pg.mouse.click(c0.x,c0.y);await pg.mouse.click(c1.x,c1.y);await pg.keyboard.up('Control');
+  check(await pg.evaluate("document.querySelectorAll('g.route-box.route-sel').length")===2,'two boxes selected');
+  await pg.mouse.move(c0.x,c0.y);await pg.mouse.down();await pg.mouse.move(c0.x+30,c0.y+50,{steps:5});await pg.mouse.up();
+  const d0=await ctr(two[0]),d1=await ctr(two[1]);
+  check(Math.abs(d0.x-c0.x-30)<4&&Math.abs(d0.y-c0.y-50)<4&&Math.abs(d1.x-c1.x-30)<4&&Math.abs(d1.y-c1.y-50)<4,'both moved: '+JSON.stringify([c0,c1,d0,d1]));
+  const sv2=await pg.evaluate(k=>{const s=rbSaved();return k.every(x=>s[x])},two);
+  check(sv2,'both spots saved');
+  await pg.keyboard.press('Escape');
+  check(await pg.evaluate("document.querySelectorAll('g.route-box.route-sel').length")===0,'Escape clears box selection');
   await pg.screenshot({path:path.join(dir,'shot-all.png')});
   await pg.evaluate(k=>{select('cable',k);autoRoute(C[k])},K);
   await pg.waitForFunction("route&&!route.all&&document.querySelectorAll('g.route-box').length>0",null,{timeout:5000}).catch(()=>{});
