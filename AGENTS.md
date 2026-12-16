@@ -1,5 +1,8 @@
 # Telecom Core updater project
 
+- V298 / 261216.07v (user: 코어 눌렀을 때 코어 고치기가 위로 나오게). renderCable: editBox(c) now sits right after selCoreBar,
+  ABOVE .table-wrap (V285 table-first order kept for 코어 경로/전체 경로/정보 고치기 below). After render the edit box is
+  scrollIntoView nearest (scroll-margin-top under the sticky bar). check_core_list_stays asserts bar -> editbox -> table.
 - V297 / 261216.06v (user: 확인필요에서 보류 보내면 현황 보류에 안 나옴). Cause: during rows were only 철거·절단 core IDs;
   issue slots (e.g. 기설 끊김) were never rows. during_status now adds every slot whose sb (in_before) or sa is errcore/exception
   (key = core ID or #cable#n) and forces sig; it.side='a' only when marked on 작업후 alone -> klActs edits that side.

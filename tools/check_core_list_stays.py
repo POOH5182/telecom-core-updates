@@ -100,6 +100,11 @@ function check(c,m){if(!c){console.log('FAIL '+m);process.exit(1)}}
   const bar=await pg.innerText('#selCore');check(bar.includes('30번')&&bar.includes('X30'),'selected core bar: '+bar);
   const opts=await pg.evaluate("[...document.querySelectorAll('.editbox select[data-f=\"signal\"] option')].map(o=>o.textContent).join('|')");
   check(opts.includes('신호 ON (있음)')&&opts.includes('신호 OFF (없음)'),'signal choices named: '+opts);
+  /* V298 (user: 코어 누르면 코어 고치기가 위로): edit box right under the selected-core bar, above the core table, and on screen */
+  const above=await pg.evaluate(()=>{const e=document.querySelector('#side>.editbox'),t=document.querySelector('#side>.table-wrap'),b=document.getElementById('selCore');
+    if(!e||!t||!b)return 'missing';const r=e.getBoundingClientRect(),s=document.getElementById('side').getBoundingClientRect();
+    return (b.compareDocumentPosition(e)&Node.DOCUMENT_POSITION_FOLLOWING)&&(e.compareDocumentPosition(t)&Node.DOCUMENT_POSITION_FOLLOWING)&&r.top<s.bottom-40&&r.bottom>s.top?'ok':'bad '+JSON.stringify([r.top,r.bottom,s.top,s.bottom])});
+  check(above==='ok','edit box above the core table and visible: '+above);
   await pg.evaluate("document.getElementById('side').scrollTop=99999");await pg.waitForTimeout(100);
   const stuck=await pg.evaluate(()=>{const b=document.getElementById('selCore').getBoundingClientRect(),s=document.getElementById('side').getBoundingClientRect();return b.top>=s.top-1&&b.bottom<=s.bottom});
   check(stuck,'selected core bar stays in view while the panel scrolls');
