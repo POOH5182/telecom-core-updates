@@ -3012,7 +3012,7 @@ function statusBody(sub,before){
 function klActs(it){
   if(!LIVE||!it||!it.cable||!it.n||!kpiSel||!kpiSel.startsWith('d:'))return '';
   const st=it.state,B=(sg,label,title)=>`<button class="mini" data-ks="${sg}" title="${esc(title)}">${label}</button>`;let a=[];
-  if(st==='chk')a=[B('on','신호 ON','연결해야 하는 코어로'),B('off','신호없음(OFF)','연결 안 해도 되는 코어로'),B('errcore','보류로','다 안 이어진 코어 · 나중에 신호를 정하면 알아서 다시 가요')];
+  if(st==='chk')a=[B('on','신호 ON','연결해야 하는 코어로'),B('off','신호없음(OFF)','연결 안 해도 되는 코어로'),B('errcore','보류','다 안 이어진 코어 · 나중에 신호를 정하면 알아서 다시 가요')];
   else if(st==='hold')a=[B('on','신호 ON','연결해야 하는 코어로'),B('off','신호없음(OFF)','연결 안 해도 되는 코어로')];
   else if(st==='undone')a=[B('exception','예외로','미완료에서 예외 코어로 따로 지정해요'),B('off','신호없음(OFF)','신호가 없어요')];
   else if(st==='exc')a=[B('on','예외 풀기','다시 신호 ON 코어로 (완료·미완료로 다시 가요)')];
@@ -3035,7 +3035,7 @@ function issBox(){
       /* V289 (user): 에러코어 대신 신호 ON/OFF를 바로 정해요. ON = 연결 대상, OFF = 신호없음 */
       if(nums.length&&i.kind!=='중복'){acts.push(B('sig',k,'on','신호 ON','신호가 있어요 · 연결해야 하는 코어로 가요','err'));
         acts.push(B('sig',k,'off','신호없음(OFF)','신호가 없어요 · 연결 안 해도 되는 신호없음 코어로 가요'));
-        acts.push(B('sig',k,'errcore','보류로','다 안 이어진 코어 · 확인 필요에서 빠지고 나중에 신호를 정하면 알아서 다시 가요'))}
+        acts.push(B('sig',k,'errcore','보류','다 안 이어진 코어 · 확인 필요에서 빠지고 나중에 신호를 정하면 알아서 다시 가요'))}
     }
     /* V288 (user): 줄에는 코어ID · 코어명 · 사유 세 가지만, 코어ID를 누르면 도면에 그 코어 경로 */
     const kc=i.kind==='끊김'?'#b71c1c':i.kind==='중복'?'#c62828':'#7b1fa2',side=issSide(i);

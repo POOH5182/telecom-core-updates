@@ -1,5 +1,6 @@
 # Telecom Core updater project
 
+- V295 / 261216.04v (user: 보류로가 아니라 보류): klActs + issBox button label 보류 (value errcore unchanged).
 - V294 / 261216.03v (user: 상자도 컨트롤로 다수 선택 가능해서 옮길 수 있게; same feel as V293 nodes). boxSel (keys):
   Ctrl/Meta/Shift+mousedown on g.route-box toggles (adds the picked box too), green dashed ring .route-sel; drag of
   a selected box moves every selected box (group transform) and rbStore()s each; plain click / floor / Esc clears.

@@ -120,7 +120,7 @@ function check(c,m){if(!c){console.log('FAIL '+m);process.exit(1)}}
   await pg.click('#dash [data-kpi="d:hold"]');t=await pg.innerText('#dash .kpi-list');
   check(t.includes('NOSIG3')&&t.includes('보류'),'hold list: '+t);
   await pg.click('#dash .kpi-list [data-kl="0"]');await pg.waitForSelector('#klAct [data-ks="on"]',{timeout:5000});
-  t=await pg.textContent('#klAct');check(t.includes('신호 ON')&&t.includes('신호없음(OFF)')&&!t.includes('보류로'),'hold actions: '+t);
+  t=await pg.textContent('#klAct');check(t.includes('신호 ON')&&t.includes('신호없음(OFF)')&&!(await pg.$('#klAct [data-ks="errcore"]')),'hold actions: '+t);
   await pg.click('#klAct [data-ks="on"]');await pg.waitForTimeout(200);
   c=calls.find(x=>x[0]==='edit'&&x[1].op==='core_signal');check(c&&c[1].signal==='on'&&c[1].view==='before'&&c[1].cable===X&&c[1].n===3,'hold->on call: '+JSON.stringify(calls));calls.length=0;
   await pg.evaluate(()=>{setView('before');kpiSel=null;renderAll()});t=await pg.innerText('#dash');
@@ -134,7 +134,7 @@ function check(c,m){if(!c){console.log('FAIL '+m);process.exit(1)}}
   t=await pg.innerText('#dash');check(t.includes('확인 필요 3건'),'foot count: '+t);
   await pg.click('#showIss');
   t=await pg.innerText('#issBox');
-  check(t.includes('1번만 남기기')&&t.includes('신호 ON')&&t.includes('신호없음(OFF)')&&t.includes('보류로')&&t.includes('잇기')&&t.includes('보기'),'inline actions: '+t);
+  check(t.includes('1번만 남기기')&&t.includes('신호 ON')&&t.includes('신호없음(OFF)')&&(await pg.$('#issBox [data-ix="errcore"]'))&&t.includes('잇기')&&t.includes('보기'),'inline actions: '+t);
   check((await pg.innerText('#showIss')).includes('목록 닫기'),'toggle label');
   check(t.includes('코어ID')&&t.includes('코어명')&&t.includes('사유'),'three fields: '+t);
   await pg.click('#issBox [data-ia="trace"]');await pg.waitForTimeout(200);
