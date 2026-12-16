@@ -119,6 +119,8 @@ jobs:
         run: python tools/check_work_view_row_trace.py
       - name: ESC 누르면 한 칸씩 뒤로(코어 경로 → 케이블 경로 → 선택 → 처음) 검증
         run: python tools/check_esc_step_back.py
+      - name: 12C 코어 색 순서(청 등 녹 적 황 자 갈 흑 백 회 연청 연등, 13번부터 반복) 검증
+        run: python tools/check_fiber_colors.py
       - name: 코어 누르면 경로의 케이블마다 몇 번인지 보라색 N번 배지(작업전·중·후, 화면 그대로) 검증
         run: python tools/check_trace_core_numbers.py
       - name: 케이블 누르면 경로 함체마다 케이블별 번호 상자 + 연결 화살표(작업전·중·후) 검증

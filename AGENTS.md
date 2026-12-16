@@ -1,5 +1,7 @@
 # Telecom Core updater project
 
+- V302 / 261216.11v (user: 12C 색 순서 틀림 = 청 등 녹 적 황 자 갈 흑 백 회 연청 연등). FIBER tables in work_views.py and
+  html_view.py reordered (old 4th~12th were 갈 회 백 적 흑 황 자 분 옥). Index stays (n-1)%12. check_fiber_colors.
 - V301 / 261216.10v (user: ESC 누르면 한 칸씩 뒤로 처음 상태로; 코어 눌러 경로 보일 때 ESC = 경로 없이). Cause: a core row click
   focuses the edit box input, so Esc only closed the edit box (path stayed) and the next Esc killed the cable route first.
   escStep() = one state per press: help -> tool -> routePick/boxSel -> core (editN/rowTrace/traceSet/traceResult/routeCore,

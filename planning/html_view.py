@@ -257,7 +257,7 @@ const D=JSON.parse(document.getElementById('data').textContent);
 const M=D.meta||{};
 const STATUS_C={'기설':'#1565c0','신설':'#f9a825','철거':'#424242','절단':'#d32f2f'};
 const PHASE_P=['#7c3aed','#0d9488','#db2777','#ea580c','#0284c7','#65a30d','#9333ea','#b45309'];
-const FIBER=[['청','#1e63d6'],['등','#f28c1b'],['녹','#2e9d48'],['갈','#8a5a2b'],['회','#9aa3ad'],['백','#ffffff'],['적','#d62828'],['흑','#222222'],['황','#f5d90a'],['자','#7b3fb5'],['분','#f59ac0'],['옥','#3cc7c9']];
+const FIBER=[['청','#1e63d6'],['등','#f28c1b'],['녹','#2e9d48'],['적','#d62828'],['황','#f5d90a'],['자','#7b3fb5'],['갈','#8a5a2b'],['흑','#222222'],['백','#ffffff'],['회','#9aa3ad'],['연청','#8fd3f4'],['연등','#fbc98e']];
 const METHOD_C={'절단절체':'#d32f2f','코어절체':'#2f5fc4'};
 const svgNS='http://www.w3.org/2000/svg';
 const $=id=>document.getElementById(id);
