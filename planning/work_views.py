@@ -3155,7 +3155,8 @@ function draw(){
     /* label. V308 (user: 케이블은 규격만, 마우스를 대면 케이블ID도): the pill shows only the spec (144C);
        hovering the cable or its pill shows 「144C (케이블ID)」. Labels keep one screen size when zoomed out (fixLabels). */
     const L=el('g',{class:'cable lab-c'+(dim?' dim':'')+(rOff&&!dim?' route-off':''),'data-x':x0(c),'data-y':y0(c),'data-cid':c.id},gL),[x,y]=c.lab||c.mid;
-    const full=cableName(c),text=c.spec||full,w=Math.max(40,text.length*7.6+16),lc=on?'#00a843':ROLE_C[rr],open=view==='during'&&rr==='철거대기';
+    /* V349 (user): LOT 번호가 있으면 규격 옆에 =LOT= (예: 144C =111=) */
+    const lotTag=String(c.lot||'').trim()?' ='+String(c.lot).trim()+'=':'',full=cableName(c)+lotTag,text=(c.spec||cableName(c))+lotTag,w=Math.max(40,text.length*7.6+16),lc=on?'#00a843':ROLE_C[rr],open=view==='during'&&rr==='철거대기';
     el('rect',{x:x-w/2,y:y-11,width:w,height:22,rx:11,fill:open?'#fff':lc,stroke:open?lc:'#fff','stroke-width':open?1.8:2,'stroke-dasharray':open?'4 3':null},L);
     const t=el('text',{x,y,'dominant-baseline':'central','text-anchor':'middle','font-size':11.5,'font-weight':'bold',fill:open?lc:'#fff','font-family':'var(--font)'},L);t.textContent=text;
     L.dataset.short=text;L.dataset.full=full;L.dataset.w=w;L.dataset.fw=Math.max(48,full.length*7.2+16);

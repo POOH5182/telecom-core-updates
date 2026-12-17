@@ -26,6 +26,7 @@ class ZoomLabelTests(unittest.TestCase):
         b.conn.execute("INSERT OR REPLACE INTO meta VALUES('active_scenario','before')");b.conn.commit()
         ids=[b.add_node('TEAEP01%02d_KS0%03dN_288C'%(i,i*7),(i%4)*700,(i//4)*600) for i in range(8)]
         self.k=b.add_cable(ids[0],ids[1],'100000123456','144C','기설')
+        b.set_cable_lot_no(self.k,'111')  # V349: pill = 144C =111=
         for a,c in ((1,2),(2,3),(0,4),(4,5),(5,6),(6,7),(1,5)):b.add_cable(ids[a],ids[c],'1000001%05d'%(a*10+c),'288C','기설')
         self.app=FakeApp(self.before,'before',self.folder)
 
@@ -34,7 +35,7 @@ class ZoomLabelTests(unittest.TestCase):
 
     def test_page_marks(self):
         page=self.app.work_view_text(live='T')
-        for mark in ('function fixLabels','function labHover','text=c.spec||full',"class:'lab-n'",'fixLabelsSoon()','s*.7',"svg.querySelectorAll('g.trace-num').forEach(g=>labScale(g,k))"):
+        for mark in ('function fixLabels','function labHover',"text=(c.spec||cableName(c))+lotTag","class:'lab-n'",'fixLabelsSoon()','s*.7',"svg.querySelectorAll('g.trace-num').forEach(g=>labScale(g,k))"):
             self.assertIn(mark,page)
         print('PASS page has fixed-size labels, spec-only pills and hover ID')
 
@@ -68,7 +69,8 @@ function check(c,m){if(!c){console.log('FAIL '+m);process.exit(1)}}
   await pg.goto('http://local.test/');await pg.waitForTimeout(400);
   await pg.evaluate(()=>setView('before'));await pg.waitForTimeout(200);
   const texts=await pg.evaluate("[...document.querySelectorAll('g.lab-c text')].map(t=>t.textContent)");
-  check(texts.length===8&&texts.every(t=>/^\d+C$/.test(t)),'pills show spec only: '+texts.join(','));
+  check(texts.length===8&&texts.every(t=>/^\d+C( =\d+=)?$/.test(t)),'pills show spec only (+ =LOT=): '+texts.join(','));
+  check(texts.filter(t=>t==='144C =111=').length===1&&texts.filter(t=>t.includes('=')).length===1,'LOT 111 -> 144C =111=: '+texts.join(','));
   const zoom=z=>pg.evaluate(z=>{const r=svg.getBoundingClientRect();vb.w=r.width*z;vb.h=r.height*z;vb.x=1000-vb.w/2;vb.y=300-vb.h/2;applyView()},z);
   await zoom(1);await pg.waitForTimeout(150);
   check(await pg.evaluate("[...document.querySelectorAll('g.lab-node,g.lab-c')].every(g=>!g.getAttribute('transform'))"),'no scaling at 100%');

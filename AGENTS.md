@@ -1,5 +1,7 @@
 # Telecom Core updater project
 
+- V349 / 261218.10v (user: lotno 있으면 기본 표시 케이블 규격 옆에 =111= 처럼). draw() cable pill: lotTag=' =LOT='
+  when c.lot (scene cable lot), text=(spec||cableName)+lotTag, hover full=cableName+lotTag. check_zoom_labels.
 - V348 / 261218.09v (user: 코어번호 표시 옆에 신호표시, on/off만, 없으면 표시 안 함). traceNums adds
   g.trace-sig (data-sig ON/OFF, green #16a34a / gray #64748b) right of the number pill inside g.trace-num
   (first rect/text stay the number). traceNumSig: before view sb, after sa, 전+후 rselSide(c) (same side the
