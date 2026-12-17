@@ -96,7 +96,7 @@ try{if(window.EventSource)new EventSource('/api/live?t='+encodeURIComponent(M.to
 function workPage(){location.href='/?t='+encodeURIComponent(M.token)}
 $('sub').textContent=(M.email?M.email+' · ':'')+(M.version||'');
 if(M.reason){const n=$('note');n.style.display='block';n.innerHTML=esc(M.reason)+(M.gis?'<br><button class="btn primary" id="toBefore">현장반영으로 전환</button>':'');
-  if(M.gis){$('toBefore').onclick=async()=>{if(!confirm('지금 도면을 현장반영(작업전)으로 전환할까요?\n임시도면 원본은 그대로 보관돼요.'))return;const r=await api('switch',{kind:'before'});say(r.ok?'전환했어요. 작업도면을 열어요…':(r.error||'전환하지 못했어요'),!r.ok);if(r.ok){if(r.started===false){setTimeout(workPage,300);return}waiting={name:state.current_name,kind:'before'};poll()}}}}
+  if(M.gis){$('toBefore').onclick=async()=>{if(!confirm('지금 도면을 현장반영(전도면)으로 전환할까요?\n임시도면 원본은 그대로 보관돼요.'))return;const r=await api('switch',{kind:'before'});say(r.ok?'전환했어요. 작업도면을 열어요…':(r.error||'전환하지 못했어요'),!r.ok);if(r.ok){if(r.started===false){setTimeout(workPage,300);return}waiting={name:state.current_name,kind:'before'};poll()}}}}
 /* V311: one click opens; while it opens the button says so (no 2nd 「작업도면 보기」 click). */
 function openBtn(r){
   if(waiting&&(waiting.id===r.id||(!waiting.id&&r.id===state.current)))return `<button class="btn primary" disabled>여는 중…</button>`;
@@ -132,7 +132,7 @@ async function openIt(id){
 }
 async function deleteIt(id){
   if(busy)return;const row=rows.find(r=>r.id===id);if(!row)return;
-  if(!confirm(`「${row.name}」 도면을 지울까요?\n\n목록에서 사라지고, 같은 계정의 다른 PC 목록에서도 사라져요.\n작업전·작업중·작업후를 포함한 도면 전체가 대상이에요.\n이 PC의 작업 내용은 삭제 보관함에 보관돼요.`))return;
+  if(!confirm(`「${row.name}」 도면을 지울까요?\n\n목록에서 사라지고, 같은 계정의 다른 PC 목록에서도 사라져요.\n전도면·후도면·전+후도면를 포함한 도면 전체가 대상이에요.\n이 PC의 작업 내용은 삭제 보관함에 보관돼요.`))return;
   busy=true;render();say(`「${row.name}」 도면을 지우는 중…`);
   try{const r=await api('delete_drawing',{id});
     if(!r.ok){say(r.error||'지우지 못했어요',true);busy=false;render();return}

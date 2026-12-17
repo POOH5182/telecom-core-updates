@@ -4,7 +4,7 @@ The drawing is made from a system (임시도면) file and a field (현장반영)
 every case shows with the program's own rules: 시스템과 내역/연결 다름, 연결됨·
 내역 다름, 현장 신규 / 시스템에만 있는 케이블, 임시코어, 같은 ID 중복, all signals,
 절단 (1차) and 철거 (2차) cables. The HTML button saves the open drawing first and
-opens the new one; 작업후 is made on the first 작업중 edit as usual."""
+opens the new one; 후도면 is made on the first 전+후도면 edit as usual."""
 import json
 import os
 import sys
@@ -35,7 +35,7 @@ class TestDrawingTests(unittest.TestCase):
     def test_files_and_never_overwrite(self):
         r=self.build()
         for path in (r['path'],r['scenario']/'gis.sqlite3',r['scenario']/'before.sqlite3'):self.assertTrue(path.exists(),path)
-        self.assertFalse((r['scenario']/'after.sqlite3').exists(),'작업후 is made by the program on the first 작업중 edit')
+        self.assertFalse((r['scenario']/'after.sqlite3').exists(),'후도면 is made by the program on the first 전+후도면 edit')
         stamp=r['path'].read_bytes()
         with self.assertRaises(ValueError):self.build()
         self.assertEqual(r['path'].read_bytes(),stamp)

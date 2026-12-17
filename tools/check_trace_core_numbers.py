@@ -1,8 +1,8 @@
 """V265: 코어를 누르면 경로의 케이블마다 그 코어가 몇 번에 있는지 도면에 보라색 「N번」 배지.
 
-Before: 작업전 X1 = K 1번 -> R 3번. After: X1 = K 1번 -> S 5번.
-Row click in the cable panel and blinkCore (현황표) both show the badges, in 작업전,
-작업중 and 작업후, and the view/zoom (svg transform) does not move."""
+Before: 전도면 X1 = K 1번 -> R 3번. After: X1 = K 1번 -> S 5번.
+Row click in the cable panel and blinkCore (현황표) both show the badges, in 전도면,
+전+후도면 and 후도면, and the view/zoom (svg transform) does not move."""
 import json
 import os
 import shutil
@@ -90,7 +90,7 @@ function check(c,m){if(!c){console.log('FAIL '+m);process.exit(1)}}
   const K=String(__K__),R=String(__R__),S=String(__S__);
   const badges=()=>pg.evaluate("Object.fromEntries([...document.querySelectorAll('g.trace-num')].map(g=>[g.dataset.cable,g.textContent]))");
   const geo=()=>pg.evaluate("document.getElementById('world').getAttribute('transform')||''");
-  /* 1) cable panel row click (작업중): K 1번, S 5번 */
+  /* 1) cable panel row click (전+후도면): K 1번, S 5번 */
   await pg.evaluate(k=>{setView('during');select('cable',k)},K);
   const g0=await geo();
   if(!(await pg.$('tr[data-row=\"1\"]'))){console.log('FAIL no row: '+await pg.evaluate("sel.kind+':'+sel.id+' '+document.getElementById('side').innerText.slice(0,400)")+' err '+errors.join('|'));process.exit(1)}

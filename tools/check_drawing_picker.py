@@ -127,7 +127,7 @@ def ui_checks():
                 app.update(); time.sleep(.02)
             assert app.store.path.stem == 'HTML new' and app.state() == 'withdrawn'
             listed = json.loads(run(lambda: request(base + '/api/drawings', token, {}))[1])['value']
-            assert listed['can_view'] is True and listed['kind'] == 'before', ('new drawing opens as 작업전', listed.get('reason'))
+            assert listed['can_view'] is True and listed['kind'] == 'before', ('new drawing opens as 전도면', listed.get('reason'))
             bad = json.loads(run(lambda: request(base + '/api/new_drawing', token, {'name': 'a/b'}))[1])
             assert bad['ok'] is False
             # a drawing in 현장반영 opens as the 작업도면; pick=1 still shows the list

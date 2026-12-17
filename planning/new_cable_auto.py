@@ -1,18 +1,18 @@
-"""V252: 신설 케이블 선번 자동 배치 (HTML 작업도면 · 작업중).
+"""V252: 신설 케이블 선번 자동 배치 (HTML 작업도면 · 전+후도면).
 
-The user draws a 신설 cable in 작업중 and the program puts the cores that must
-leave 철거·절단 cables onto it by itself. Only cores whose 작업전 신호 is ON
-are placed. When the 작업전 도면 changes (signal, core ID, cable status, a new
+The user draws a 신설 cable in 전+후도면 and the program puts the cores that must
+leave 철거·절단 cables onto it by itself. Only cores whose 전도면 신호 is ON
+are placed. When the 전도면 changes (signal, core ID, cable status, a new
 cable), the next edit plans again and follows.
 
 How a core is placed (one 'run' = the stretch of one core ID on 철거·절단
-cables, read from the 작업전 도면):
+cables, read from the 전도면):
 - the run starts at 함체 N1 and ends at 함체 N2; at each end the core goes on
   in a 기설 cable (outer number) or ends there (terminal)
 - the shortest chain of 신설 cables N1 -> N2 with a free number is used; the
   same number as the cut cable first, else the lowest free number, and the
   same number again through a middle 함체
-- in 작업후 the cut cable's numbers of that run are emptied (the core moved
+- in 후도면 the cut cable's numbers of that run are emptied (the core moved
   off), the outer numbers are joined to the new numbers at N1 and N2
 
 What the user did by hand is never overwritten:
@@ -21,7 +21,7 @@ What the user did by hand is never overwritten:
 - when the user clears or changes a number this tool placed, the tool forgets
   that core and does not place it again (「다시 자동으로」 undoes that)
 
-V254: a run follows the 작업전 splices (real connection), not the core ID.
+V254: a run follows the 전도면 splices (real connection), not the core ID.
 After 현장선번조사 the 코어ID·내역 at the two ends (or on the cut cable) may
 differ; the core is still placed end to end, each end keeps its own 내역 and
 the path shows 「연결됨·내역 다름」 until 「경로 내역 맞추기」.
@@ -44,7 +44,7 @@ path, same place inside the unit (3 -> 15, 7 -> 19). The same unit first
 (1~12 -> 1~12); else the unit where most of them fit on every 신설 cable of
 the path, so a unit is split as little as possible (접속하기 쉬움).
 
-Everything is written to 작업후 (후도면) inside the edit's own undo step.
+Everything is written to 후도면 (후도면) inside the edit's own undo step.
 Records live in the 후도면 workflow_state under 'auto_new_cable'.
 """
 
@@ -148,15 +148,15 @@ def _auto_sig(row):
 
 
 def auto_new_runs(B,A,roles):
-    """Runs of ON / 신호확인필요 cores (V274; not OFF·양단신호 안맞음) on 철거·절단 cables in the 작업전 도면 (with problems).
+    """Runs of ON / 신호확인필요 cores (V274; not OFF·양단신호 안맞음) on 철거·절단 cables in the 전도면 (with problems).
 
-    V254: a run follows the 작업전 splices (the real connection), not the
+    V254: a run follows the 전도면 splices (the real connection), not the
     core ID. After 현장선번조사 the 코어ID·내역 along one connected path may
     differ (the two ends, or the cut cable itself); the run still goes from
     end to end and is marked mixed=True. Each end keeps its own 내역."""
     # V274 (user: 신호확인필요, 신호ON인 코어들은 코어 자동연결): a run moves unless it
     # is OFF or 양단신호 안맞음 (its own numbers, the joined ends or the same 코어ID
-    # anywhere in 작업전). ON + OFF on one core is 양단신호 안맞음, so it stays too.
+    # anywhere in 전도면). ON + OFF on one core is 양단신호 안맞음, so it stays too.
     sigs={}
     for row in B['slots'].values():
         key=_auto_key(row.get('core_id'))
@@ -419,7 +419,7 @@ def auto_new_plan(before,after):
     for r in runs:bundles.setdefault(_auto_unit_key(r),[]).append((_auto_unit_src(r)[1]-1)%UNIT)
     unit_pick={}
     biggest=max((c for c in set(A['cables']) if roles.get(c) not in WORK_VIEW_REMOVED),key=lambda c:_auto_prio(B,A,main,c),default=None)
-    # V335: 함체 with exactly two live cables in 작업후 (pass-through) and marked 중접함체
+    # V335: 함체 with exactly two live cables in 후도면 (pass-through) and marked 중접함체
     live_at={}
     for cid,c in A['cables'].items():
         n1=str(c['n1id']);n2=str(c['n2id'])
@@ -448,7 +448,7 @@ def auto_new_plan(before,after):
         for x in records[k].get('path') or []:
             s=_auto_slot(x)
             if s:freed.add(s)
-    # V274 (user: 신호 OFF 코어는 작업후에서 빼도 되는 코어 -> 그 자리를 내줌): a 신설
+    # V274 (user: 신호 OFF 코어는 후도면에서 빼도 되는 코어 -> 그 자리를 내줌): a 신설
     # number holding a 신호 OFF core is free; placing a core there takes the OFF
     # core (and its joins) off, kept in the record so undo puts it back.
     off_free={slot for slot,row in A['slots'].items() if slot[0] in new_set and _auto_sig(row)=='off'}
@@ -499,15 +499,15 @@ def auto_new_plan(before,after):
         bad=None;ends=run['ends']
         for nid,s,p in ends:
             if nid not in A['nodes'] or _auto_node_removed(B,A,nid):
-                bad=f'{_auto_node_name(B,A,nid)} 함체가 작업후에 없어서(철거) 이을 곳이 없어요';break
+                bad=f'{_auto_node_name(B,A,nid)} 함체가 후도면에 없어서(철거) 이을 곳이 없어요';break
             if p is not None:
                 row=A['slots'].get(p)
-                if row is None:bad=f'{_auto_node_name(B,A,nid)}에서 이어지는 {_auto_cable_name(B,A,p[0])} {p[1]}번이 작업후에 없어요';break
+                if row is None:bad=f'{_auto_node_name(B,A,nid)}에서 이어지는 {_auto_cable_name(B,A,p[0])} {p[1]}번이 후도면에 없어요';break
                 # V254: the end keeps its own 내역 (it may differ from the cut
                 # cable after 현장선번조사); only a core put there later is foreign.
                 was=_auto_key((B['slots'].get(p) or {}).get('core_id'))
                 if _auto_key(row.get('core_id')) not in {was,*run['idkeys']}:
-                    bad=f"{_auto_node_name(B,A,nid)}의 {_auto_cable_name(B,A,p[0])} {p[1]}번이 작업후에서 다른 코어({row.get('core_id') or '빈칸'})라서 건너뛰었어요";break
+                    bad=f"{_auto_node_name(B,A,nid)}의 {_auto_cable_name(B,A,p[0])} {p[1]}번이 후도면에서 다른 코어({row.get('core_id') or '빈칸'})라서 건너뛰었어요";break
                 partner=A['links'].get((nid,p))
                 if partner is not None and partner!=s and partner not in record_slots:
                     bad='manual';break
@@ -540,7 +540,7 @@ def auto_new_plan(before,after):
             nid,s,p=e
             if p is not None and not p[0].startswith('PORT:'):
                 pr=_auto_prio(B,A,main,p[0])
-                # V335 (user): 작업후에 신설 1조 + 기설 1조만 남는 함체 (또는 중접함체) = 직결 자리.
+                # V335 (user): 후도면에 신설 1조 + 기설 1조만 남는 함체 (또는 중접함체) = 직결 자리.
                 # The 신설 takes the 기설 number there; the turn goes to the other end.
                 w=0.01*(2*pr[0])+0.00001*pr[1]
                 if nid in pass_nodes and nid not in turn:w+=1e6  # a 틀기 함체 the user marked still wins
@@ -605,7 +605,7 @@ def _auto_unsplice(store,node,a,b):
 
 def _auto_undo_record(store,rec,B,restore=True):
     """Take one placed core back off the 신설 cable; the cut cable gets its
-    작업전 values and joins back (only where nothing else took the place)."""
+    전도면 values and joins back (only where nothing else took the place)."""
     key=_auto_key(rec.get('id'))
     for sp in rec.get('add') or []:
         try:_auto_unsplice(store,str(sp[0]),(str(sp[1]),int(sp[2])),(str(sp[3]),int(sp[4])))
@@ -666,7 +666,7 @@ def _auto_place(store,item,A):
         if _auto_spliced(store,node,a) or _auto_spliced(store,node,b):return
         store.conn.execute('INSERT INTO splices VALUES(?,?,?,?,?)',(node,*a,*b));add.append([node,a[0],a[1],b[0],b[1]])
     if item.get('joins') is not None:
-        # V274: moved cut cable copies keep the 작업전 joins number for number
+        # V274: moved cut cable copies keep the 전도면 joins number for number
         for node,x,y in item['joins']:join(node,x,y)
     else:
         if ends[0][2] is not None:join(ends[0][0],ends[0][2],path[0])
@@ -678,7 +678,7 @@ def _auto_place(store,item,A):
 
 def auto_copy_share(before,after,records):
     """V274 (user: 기존 절단케이블과 내역공유): a core on a moved cut cable copy
-    shows what the 작업전 cut cable has at the same number (코어ID·내역·신호).
+    shows what the 전도면 cut cable has at the same number (코어ID·내역·신호).
     Numbers placed by the auto tool follow their own record. Returns count."""
     A=auto_new_load(after);copies=_auto_copies(after,A)
     if not copies:return 0
@@ -743,8 +743,8 @@ def auto_new_setting(store,what,target=''):
     elif what=='run':st['redo']=True
     elif what in ('main','turn'):
         if not target:raise ValueError('케이블이나 함체를 먼저 고르세요.')
-        if what=='main' and target not in {str(r[0]) for r in store.conn.execute('SELECT id FROM cables')}:raise ValueError('작업후 도면에 없는 케이블이에요.')
-        if what=='turn' and target not in {str(r[0]) for r in store.conn.execute('SELECT id FROM nodes')}:raise ValueError('작업후 도면에 없는 함체예요.')
+        if what=='main' and target not in {str(r[0]) for r in store.conn.execute('SELECT id FROM cables')}:raise ValueError('후도면에 없는 케이블이에요.')
+        if what=='turn' and target not in {str(r[0]) for r in store.conn.execute('SELECT id FROM nodes')}:raise ValueError('후도면에 없는 함체예요.')
         bag=set(st[what]);bag^={target};st[what]=sorted(bag);st['redo']=True
     else:raise ValueError('자동 배치 설정을 다시 고르세요.')
     labels={'on':' 켜기','off':' 끄기','reset':' 다시 자동으로','run':' 다시 배치','main':' 메인 케이블','turn':' 틀기 함체'}

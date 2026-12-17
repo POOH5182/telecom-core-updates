@@ -1,4 +1,4 @@
-"""V258: 작업중 절단 케이블 끝을 Ctrl+끌어서 다른 함체에 놓기 + 케이블 눌러 끌면 화면 안 움직임.
+"""V258: 전+후도면 절단 케이블 끝을 Ctrl+끌어서 다른 함체에 놓기 + 케이블 눌러 끌면 화면 안 움직임.
 
 - 가-나 (절단) end 나 dropped on 나-신설 -> 신설 가-나신설 with the same spec,
   numbers, core IDs, 내역, signal; 가 splices move to it; 가-나 numbers emptied
@@ -79,7 +79,7 @@ class CopyDragTests(unittest.TestCase):
 
     def test_only_signal_on_moves(self):
         # V272 (user): only 신호 ON cores move; an OFF core stays on the cut
-        # cable and follows (auto placement) once it is switched ON in 작업전.
+        # cable and follows (auto placement) once it is switched ON in 전도면.
         # V274: 신호확인필요 moves too; OFF / 양단신호 안맞음 stays.
         self.b.conn.execute("UPDATE cores SET signal='off' WHERE core_index=3");self.b.conn.commit()
         a=self.a();a.conn.execute("UPDATE cores SET signal='off' WHERE core_index=3");a.conn.commit();a.close()
@@ -108,7 +108,7 @@ class CopyDragTests(unittest.TestCase):
 
     def test_copy_shares_and_keeps_numbers(self):
         # V274 (user): the moved copy is not re-placed: a core switched on later
-        # goes to the same number, and it shares the cut cable's 내역 (작업전).
+        # goes to the same number, and it shares the cut cable's 내역 (전도면).
         self.b.conn.execute("UPDATE cores SET signal='off' WHERE core_index=3");self.b.conn.commit()
         a=self.a();a.conn.execute("UPDATE cores SET signal='off' WHERE core_index=3");a.conn.commit();a.close()
         n1=self.e(op='cable_copy_to',view='during',cable=self.k1,end=self.na,to=self.nn)['new_cable']
@@ -177,7 +177,7 @@ class CopyDragTests(unittest.TestCase):
         print('PASS all OFF -> moved without cores + tells the user')
 
     def test_unknown_moves_and_signal_shown(self):
-        # V274 (user): 신호확인필요 cores move as well; the 작업전 signal of the cut
+        # V274 (user): 신호확인필요 cores move as well; the 전도면 signal of the cut
         # core (ON on the cut cable itself) is shown on the moved copy.
         self.b.conn.execute("UPDATE cores SET signal=''");self.b.conn.execute("UPDATE cores SET signal='on' WHERE cable_id=? AND core_index=2",(self.k2,));self.b.conn.commit()
         a=self.a();a.conn.execute("UPDATE cores SET signal=''");a.conn.commit();a.close()

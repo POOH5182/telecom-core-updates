@@ -5,7 +5,7 @@ and the old 기설 ↔ 절단 link at that 함체 is dropped. Saved drawings are
 once when the 작업도면 opens (backup + one undo step); new edits do it at once.
 Three live cables (no cut one) stay a 충돌 (the program cannot guess).
 
-작업전 (user's 다·라 drawing): same 코어ID typed on each cable is 끊김 until
+전도면 (user's 다·라 drawing): same 코어ID typed on each cable is 끊김 until
 joined. 「같은 코어ID 끊김 잇기」 joins every 함체 with exactly two such cables;
 a 함체 with three (다: 0002 / 36C / 144C) offers pair buttons instead."""
 import os
@@ -119,7 +119,7 @@ class BeforeSameIdTests(unittest.TestCase):
         def put_all():
             for c in (self.c0,self.c36,self.c144,self.c72):
                 r=b.core(c,5);b._write_core(c,5,['900005','회선',r['status1'],r['status2'],'on'])
-        # through the HTML page's save path (작업전), like the user's input
+        # through the HTML page's save path (전도면), like the user's input
         if one_step:self.app.work_view_apply('before','엑셀표 일괄 입력',lambda st:put_all())
         else:
             for c in (self.c0,self.c36,self.c144,self.c72):
@@ -173,7 +173,7 @@ class BeforeSameIdTests(unittest.TestCase):
     def test_program_store_edits_unchanged(self):
         r=self.b.core(self.c144,5);self.b.update_core(self.c144,5,['900005','',r['status1'],r['status2'],''])
         r=self.b.core(self.c72,5);self.b.update_core(self.c72,5,['900005','',r['status1'],r['status2'],''])
-        self.assertIsNone(self.link(self.ra,self.c144),'only HTML 작업전 edits join (field rules elsewhere stay)')
+        self.assertIsNone(self.link(self.ra,self.c144),'only HTML 전도면 edits join (field rules elsewhere stay)')
 
     def test_browser_buttons(self):
         node=shutil.which('node')
@@ -225,7 +225,7 @@ function check(c,m){if(!c){console.log('FAIL '+m);process.exit(1)}}
   await pg.click('[data-sp]');await pg.waitForTimeout(150);
   check(sent.some(b=>b.includes('same_id_pick')),'pair sends same_id_pick');
   await pg.evaluate(()=>{setView('during');renderAll()});
-  check(await pg.$('#sameJoin')===null,'button only in 작업전');
+  check(await pg.$('#sameJoin')===null,'button only in 전도면');
   check(!errors.length,'page errors: '+errors.join(' | '));
   console.log('ALLOK');await browser.close();
 })();

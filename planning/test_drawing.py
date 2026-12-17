@@ -5,7 +5,7 @@ build_test_drawing(store_type, folder, name) writes a NEW drawing only:
   folder/scenarios/<name>/gis.sqlite3        (임시도면 = 시스템 기준)
   folder/scenarios/<name>/before.sqlite3     (전도면 = 현장반영)
 Nothing else is touched. 후도면 is made by the program on the first edit in
-작업중·작업후 (that is part of the test).
+전+후도면·후도면 (that is part of the test).
 
 Cases (see TEST_DRAWING_CASES): 신호 ON/OFF/확인필요/오류/예외, 빈 코어 신호,
 시스템과 내역 다름, 연결 다름, 연결됨·내역 다름, 현장 신규 케이블, 시스템에만
@@ -52,7 +52,7 @@ TEST_DRAWING_CASES=(
 
 # Short test order shown in the page right after the drawing opens.
 TEST_DRAWING_STEPS=(
-    ('작업전 보기 (키 1)','함체 위 빨간 이름표 「시스템≠」가 보이는지 · 오른쪽 「확인 필요」 목록 보기'),
+    ('전도면 보기 (키 1)','함체 위 빨간 이름표 「시스템≠」가 보이는지 · 오른쪽 「확인 필요」 목록 보기'),
     ('함체B 누르기','K-002 4번 「연결 다름」 → 현장값으로 확정'),
     ('함체A 누르기','K-002 2번 「내역 다름」 → 시스템값 또는 직접 입력'),
     ('함체D 누르기','K-005 5번 ↔ K-006 7번 「연결됨·내역 다름」 → 경로 내역 맞추기'),
@@ -60,7 +60,7 @@ TEST_DRAWING_STEPS=(
     ('오류코어','K-001 3번·22번 T-103 중복 → 22번 지우면 오류가 사라지는지'),
     ('신호','K-001 1~8번 ON·OFF·확인필요·오류, 20번(ID 없음) ON → 신호 바꿔 보기'),
     ('케이블 비교','K-현장1 「현장 신규」, K-007 「시스템에만 있음」이 보이는지'),
-    ('1차작업 (절단)','작업중에서 함체A↔함체B 신설 케이블 → T-101~108 옮기기 (번호 바꾸면 코어절체)'),
+    ('1차작업 (절단)','전+후도면에서 함체A↔함체B 신설 케이블 → T-101~108 옮기기 (번호 바꾸면 코어절체)'),
     ('1차 후 · 점검','차수 단계 「1차 후」 → 「점검」에서 K-002 끊긴 코어가 0인지'),
     ('2차작업 (철거)','함체D↔함체F 신설 → T-201~205 옮기기 → 「철거 (최종)」에서 K-006이 사라지는지'),
 )
@@ -246,7 +246,7 @@ def branch_test_tsv():
 
 
 def build_branch_test_drawing(store_type,folder,name=None):
-    """New 작업전 (현장반영) drawing made from the 10 함체 tables. Never overwrites."""
+    """New 전도면 (현장반영) drawing made from the 10 함체 tables. Never overwrites."""
     folder=Path(folder);name=name or branch_test_name()
     main=folder/(name+'.sqlite3');scenario=folder/'scenarios'/name
     if main.exists() or scenario.exists():raise ValueError('같은 이름의 테스트 도면이 이미 있습니다. 잠시 후 다시 누르세요.')

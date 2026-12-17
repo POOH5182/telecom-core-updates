@@ -61,7 +61,7 @@ function check(c,m){if(!c){console.log('FAIL '+m);process.exit(1)}}
   pg.on('pageerror',e=>errors.push(String(e)));
   await pg.route('**/api/**',async route=>{const req=route.request(),name=req.url().split('/api/')[1].split('?')[0];
     const b=req.postData()?JSON.parse(req.postData()):null;if(name==='edit')edits.push(b);
-    await route.fulfill({status:200,contentType:'application/json',body:JSON.stringify(name==='edit'?{ok:true,where:'작업전'}:{ok:true})})});
+    await route.fulfill({status:200,contentType:'application/json',body:JSON.stringify(name==='edit'?{ok:true,where:'전도면'}:{ok:true})})});
   await pg.route('http://local.test/',r=>r.fulfill({status:200,contentType:'text/html; charset=utf-8',body:html}));
   pg.on('dialog',d=>d.accept());
   await pg.goto('http://local.test/');await pg.waitForTimeout(600);

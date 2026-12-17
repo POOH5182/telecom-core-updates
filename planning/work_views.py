@@ -1,14 +1,14 @@
-"""V208: one 작업도면 with three views (작업전 / 작업중 / 작업후) in HTML.
+"""V208: one 작업도면 with three views (전도면 / 전+후도면 / 후도면) in HTML.
 
 The app already keeps two drawings for a job: 현장반영 (before.sqlite3) and
 후도면 (after.sqlite3, a copy of 현장반영 with the new routes). This module puts
 them on one drawing and keeps, for every core slot (cable id + number), the
-작업전 assignment (현장반영) and the 작업후 assignment (후도면) side by side:
+전도면 assignment (현장반영) and the 후도면 assignment (후도면) side by side:
 
 - a cable has one role: 기설 / 철거 / 절단 / 신설
-- 작업전 shows 기설 + 철거·절단 with the 작업전 assignment
-- 작업후 shows 기설 + 신설 with the 작업후 assignment
-- 작업중 shows everything; a 기설 slot whose number changed is 코어절체
+- 전도면 shows 기설 + 철거·절단 with the 전도면 assignment
+- 후도면 shows 기설 + 신설 with the 후도면 assignment
+- 전+후도면 shows everything; a 기설 slot whose number changed is 코어절체
   (5번: 5 → 3), not an error. Unchanged slots are 유지.
 
 Duplicate / error checks run inside each view only, with the app's existing
@@ -17,7 +17,7 @@ rules (completion_report, error_core_summary). Nothing here writes a drawing.
 
 
 WORK_VIEW_FILE='도면_작업도면_전중후.html'
-WORK_VIEW_MODES=(('before','작업전'),('during','작업중'),('after','작업후'))
+WORK_VIEW_MODES=(('before','전도면'),('during','전+후도면'),('after','후도면'))
 WORK_VIEW_REMOVED=('철거','절단')
 WORK_VIEW_VISIBLE={'before':('기설','철거','절단'),'during':('기설','철거','절단','신설'),'after':('기설','신설')}
 WORK_VIEW_CHANGED=('코어절체','해제','신규배정')
@@ -57,7 +57,7 @@ def work_view_node_role(before_status,after_status,has_after=True):
 
 
 def work_view_state(role,before_id,after_id):
-    """What happens to one core slot between 작업전 and 작업후."""
+    """What happens to one core slot between 전도면 and 후도면."""
     b=str(before_id or '').strip();a=str(after_id or '').strip()
     if role=='신설':return '신설' if a else ''
     if role in WORK_VIEW_REMOVED:return role if b else ''
@@ -108,7 +108,7 @@ def _work_view_phases(store,core):
 
 def work_view_data(before,after,work=None):
     """Both drawings as one 작업도면. before/after are Store objects; after may
-    be None (후도면 not made yet: 작업후 then shows the 현장반영 assignment)."""
+    be None (후도면 not made yet: 후도면 then shows the 현장반영 assignment)."""
     has_after=after is not None
     b_cables={str(c['id']):dict(c) for c in before.cables()}
     a_cables={str(c['id']):dict(c) for c in after.cables()} if has_after else {}
@@ -123,7 +123,7 @@ def work_view_data(before,after,work=None):
         role=work_view_node_role(bn['status'] if bn else None,an['status'] if an else None,has_after)
         nodes.append(dict(id=nid,role=role,row=an or bn,rows=dict(before=bn,after=an)))
     cables=[];cores={}
-    # V259: cables made by Ctrl+dragging a 절단 cable (작업중 = 절단 모양 + 노란 ★)
+    # V259: cables made by Ctrl+dragging a 절단 cable (전+후도면 = 절단 모양 + 노란 ★)
     moved=set();copied=set()
     if has_after:
         try:
@@ -135,7 +135,7 @@ def work_view_data(before,after,work=None):
             copy_of={str(v.get('copy')):str(k) for k,v in copies.items() if isinstance(v,dict)}
         except Exception:moved=set();copied=set();copy_of={}
     else:copy_of={}
-    # V274: a moved copy made before V274 shows the cut core's 작업전 signal when its own is blank
+    # V274: a moved copy made before V274 shows the cut core's 전도면 signal when its own is blank
     copy_sig={}
     for cp,orig in copy_of.items():
         if cp in a_cables and orig in b_cables:
@@ -144,7 +144,7 @@ def work_view_data(before,after,work=None):
     # V273: 양단신호 안맞음 (자동) per view
     sys_before={};h_before={};h_after={}
     x_before=work_view_signal_mismatch(before,system=sys_before,half=h_before)
-    # V337: splice links per number (작업전) -> 0~1 = 경로 끝, 2+ = 중간 (최종확인 대기는 양 끝 신호만 봐요)
+    # V337: splice links per number (전도면) -> 0~1 = 경로 끝, 2+ = 중간 (최종확인 대기는 양 끝 신호만 봐요)
     deg_before={}
     try:
         for r in before.conn.execute('SELECT cable1_id,core1_index,cable2_id,core2_index FROM splices'):
@@ -193,7 +193,7 @@ def work_view_data(before,after,work=None):
                 counts=work_view_counts(cables,cores,work,issues),during=work_view_during_status(nodes,cables,cores,work_view_exc_notes(before),work_view_confirmed(before)))
 
 
-# V276 (user 2026-12-15): 작업중 현황 = 진행 % + 완료·미완료·신호없음, 미완료 코어는 이유별로.
+# V276 (user 2026-12-15): 전+후도면 현황 = 진행 % + 완료·미완료·신호없음, 미완료 코어는 이유별로.
 # V285 (user): 신호확인필요(시스템상 끊김 포함)는 미완료 이유가 아니라 현황의 따로 칸 「예외 · 신호확인필요」.
 WORK_DURING_REASONS=(('mix','양단 안맞음','한쪽 ON·한쪽 OFF거나 양쪽이 안 이어져 있어요'),
                      ('wait','아직 안 옮김','절단·철거 케이블에만 있고 신설에 안 들어갔어요'),
@@ -210,7 +210,7 @@ def _during_sig(value):
 
 
 # V283 (user 2026-12-15): 에러코어 = 임시로 미완료·오류(확인 필요)에서 빼는 코어 신호.
-# 최종 마무리는 신호없음(OFF)이어야 해서, 에러코어가 남아 있으면 작업중 현황이 100%가 안 돼요.
+# 최종 마무리는 신호없음(OFF)이어야 해서, 에러코어가 남아 있으면 전+후도면 현황이 100%가 안 돼요.
 ERRCORE='errcore'
 
 
@@ -221,7 +221,7 @@ def is_errcore(value):
 def work_view_drop_errcore(issues,cores):
     """V283: 확인 필요 목록 (충돌·오류·끊김) leaves out numbers marked 에러코어.
     An issue goes away when every number it names is 에러코어 on its side
-    (끊김 of 작업후 = the 작업전 signal of the cut core)."""
+    (끊김 of 후도면 = the 전도면 signal of the cut core)."""
     def sig(cable,n,field):
         for r in cores.get(cable,()):
             if r.get('n')==n:return r.get(field)
@@ -236,7 +236,7 @@ def work_view_drop_errcore(issues,cores):
     return issues
 
 
-# V305 (user): 예외 코어에 왜 예외인지 사유. 작업전 도면 workflow_state에 {코어ID 키 또는 #케이블#번호: 사유}.
+# V305 (user): 예외 코어에 왜 예외인지 사유. 전도면 workflow_state에 {코어ID 키 또는 #케이블#번호: 사유}.
 EXC_NOTE_KEY='work_view_exc_notes'
 
 
@@ -260,8 +260,8 @@ def work_view_exc_note_set(store,key,note):
     return '예외 사유 저장' if note else '예외 사유 지움'
 
 
-# V306 (user 2026-12-17): 작업전 미완료 안에서 최종확인. 양쪽 신호 ON인 코어를 사용자가 「최종확인」하면 작업전 완료.
-# 작업전 도면 workflow_state에 {코어ID 키: {at: 시각}}. 신호가 ON이 아니게 바뀌면 확인은 저절로 안 셈 (다시 미완료).
+# V306 (user 2026-12-17): 전도면 미완료 안에서 최종확인. 양쪽 신호 ON인 코어를 사용자가 「최종확인」하면 전도면 완료.
+# 전도면 workflow_state에 {코어ID 키: {at: 시각}}. 신호가 ON이 아니게 바뀌면 확인은 저절로 안 셈 (다시 미완료).
 CONFIRM_KEY='work_view_confirmed'
 
 
@@ -288,8 +288,8 @@ def work_view_confirm_set(store,keys,on):
 
 
 def work_view_during_status(nodes,cables,cores,exc_notes=None,confirmed=None):
-    """V276 작업중 현황. Work cores = core IDs on 철거·절단 cables (작업전) plus cores of
-    기설 cables touching a 철거 함체. Signal comes from 작업전 (same ID anywhere).
+    """V276 전+후도면 현황. Work cores = core IDs on 철거·절단 cables (전도면) plus cores of
+    기설 cables touching a 철거 함체. Signal comes from 전도면 (same ID anywhere).
     OFF -> 신호없음 (not counted in %). Others are 완료 or 미완료 with reasons
     (codes of WORK_DURING_REASONS). Read-only; works on work_view_data parts."""
     by_cable={c['id']:c for c in cables}
@@ -337,13 +337,13 @@ def work_view_during_status(nodes,cables,cores,exc_notes=None,confirmed=None):
         it['sig']=sig
         if sig in ('off','errcore','exc'):continue
         if sig=='':
-            # V285: 신호를 아직 모름 → 예외(신호확인필요). OFF면 신호없음, ON이면 작업후 연결 여부로 완료/미완료.
+            # V285: 신호를 아직 모름 → 예외(신호확인필요). OFF면 신호없음, ON이면 후도면 연결 여부로 완료/미완료.
             it['chk']=True
             if key in sysb:it['sys']=sysb[key];it['why'].append('시스템상 끊김 · '+sysb[key])
             continue
         if sig=='mismatch':add(it,'mix',xb.get(key,''))
         if it.get('extra'):
-            if sig!='mismatch':add(it,'brk','작업전에 끝까지 안 이어져 있어요 · '+it['extra'])
+            if sig!='mismatch':add(it,'brk','전도면에 끝까지 안 이어져 있어요 · '+it['extra'])
             continue
         if key not in placed:add(it,'wait');continue
         x=xa.get(key,'')
@@ -367,7 +367,7 @@ def work_view_during_status(nodes,cables,cores,exc_notes=None,confirmed=None):
             found=True;add(item(key,name,c['id'],r['n'],r.get('ad') or r.get('bd') or ''),'node',why)
         if not found:add(item('#'+c['id'],'',c['id'],None,''),'node',why)
     # V297 (user: 확인필요에서 보류 보내면 현황 보류에 나와야 해요): 보류·예외로 정한 코어는 철거·절단 케이블에
-    # 없어도 (기설 케이블의 끊김 등) 현황에 나와요. 작업후 칸에 정한 것도 셈.
+    # 없어도 (기설 케이블의 끊김 등) 현황에 나와요. 후도면 칸에 정한 것도 셈.
     for c in cables:
         for r in cores.get(c['id'],()):
             for side,field,name_f,det_f in (('b','sb','b','bd'),('a','sa','a','ad')):
@@ -377,10 +377,10 @@ def work_view_during_status(nodes,cables,cores,exc_notes=None,confirmed=None):
                 name=r.get(name_f) or r.get('b') or r.get('a') or ''
                 key=work_view_key(name) or '#'+c['id']+'#'+str(r['n'])
                 it=ids.get(key) or item(key,name,c['id'],r['n'],r.get(det_f) or r.get('bd') or '')
-                # 작업후 칸의 보류·예외는 작업전 신호가 아직 없을 때만 (작업전에서 ON/OFF로 정했으면 그게 우선)
+                # 후도면 칸의 보류·예외는 전도면 신호가 아직 없을 때만 (전도면에서 ON/OFF로 정했으면 그게 우선)
                 if side=='a' and it['sig'] in ('on','off','mismatch'):continue
                 if it['sig'] not in ('errcore','exc') and (mark=='errcore' or it['sig']!='errcore'):it['sig']=mark
-                # 작업후 칸에만 정했으면 작업후 칸을 고쳐요 (작업전도 같으면 작업전을 고치면 같이 바뀜)
+                # 후도면 칸에만 정했으면 후도면 칸을 고쳐요 (전도면도 같으면 전도면을 고치면 같이 바뀜)
                 if it['cable']==c['id'] and it['n']==r['n'] and side=='a' and not c.get('in_before'):it['side']='a'
     for key,it in ids.items():
         note=(exc_notes or {}).get(key) or (exc_notes or {}).get('#'+str(it['cable'])+'#'+str(it['n']))
@@ -404,9 +404,9 @@ def work_view_during_status(nodes,cables,cores,exc_notes=None,confirmed=None):
     order={code:i for i,(code,_,_) in enumerate(WORK_DURING_REASONS)}
     rows.sort(key=lambda it:({'undone':0,'chk':1,'hold':2,'exc':3,'done':4,'off':5}[it['state']],min([order[c] for c in it['reasons']] or [9]),str(it['id'])))
     total=len(rows)-off-exc;undone=total-done-chk-hold
-    # V306 (user): 작업전 현황 = 완료(최종확인한 코어) · 미완료(신호확인필요·보류·양단 안맞음 등 전부) · 신호없음 · 예외.
+    # V306 (user): 전도면 현황 = 완료(최종확인한 코어) · 미완료(신호확인필요·보류·양단 안맞음 등 전부) · 신호없음 · 예외.
     # 미완료 중 양쪽 신호 ON(안맞음 아님)은 bsub 'ready' → 목록 맨 위, 「최종확인」 누르면 완료.
-    # V315 (user): 작업전은 작업코어(철거·절단 케이블의 코어ID)만 셈. V321 (user): 시스템상 끊김 코어(끝까지 안 이어진
+    # V315 (user): 전도면은 작업코어(철거·절단 케이블의 코어ID)만 셈. V321 (user): 시스템상 끊김 코어(끝까지 안 이어진
     # 기설 코어)도 미완료에 나와요 (나중에 보류·예외로 뺄 수 있음). 완료 = 최종확인한 코어만: 양쪽 ON뿐 아니라
     # 신호없음·예외도 미완료에서 「최종확인」을 받아야 완료. bsig = 칸별 상태 (ready·off·exc = 최종확인 대기).
     conf=confirmed or {};bdone=bready=bhold=boff=bexc=btotal=0
@@ -463,7 +463,7 @@ def work_view_signal_mismatch(store,live_only=False,system=None,half=None):
     한쪽 ON, 반대편은 아직 입력 안 함 -> 양단신호 안맞음 아님): ON + blank is not a
     mismatch; half (dict) gets {slot: [kind, text]}: 'wait' for a blank number
     whose core is ON elsewhere, 'part' for an ON number with blanks left.
-    live_only (작업후): 철거·절단 cables do not count."""
+    live_only (후도면): 철거·절단 cables do not count."""
     found={}
     if store is None:return found
     try:
@@ -559,8 +559,8 @@ def work_view_signal_opposite(store,slot,signal):
 
 
 def work_view_issues(cables,cores):
-    """Problems inside each view only. A slot that differs between 작업전 and
-    작업후 is never an issue by itself (that is 코어절체)."""
+    """Problems inside each view only. A slot that differs between 전도면 and
+    후도면 is never an issue by itself (that is 코어절체)."""
     issues={'before':[],'after':[],'broken':[]}
     for view,field,error in (('before','b','eb'),('after','a','ea')):
         for cable in cables:
@@ -585,7 +585,7 @@ def work_view_issues(cables,cores):
         for r in cores.get(cable['id'],()):
             key=work_view_key(r['b'])
             if key and key not in after_ids and key not in broken:
-                broken[key]=dict(kind='끊김',cable=cable['id'],n=[r['n']],id=r['b'],text=f"{cable['role']} 케이블의 코어인데 작업후 경로가 없음")
+                broken[key]=dict(kind='끊김',cable=cable['id'],n=[r['n']],id=r['b'],text=f"{cable['role']} 케이블의 코어인데 후도면 경로가 없음")
     issues['broken']=list(broken.values())
     return issues
 
@@ -673,7 +673,7 @@ def work_view_phase_add(store,name):
 
 
 def work_view_layout(store,view='during'):
-    """V215: {node id: [x, y]} placed only for this view (작업중)."""
+    """V215: {node id: [x, y]} placed only for this view (전+후도면)."""
     try:value=state(store).get('work_view_layout',{}).get(view,{})
     except Exception:return {}
     out={}
@@ -684,7 +684,7 @@ def work_view_layout(store,view='during'):
 
 
 def work_view_set_layout(store,view,node_id,point):
-    """V215: place one facility for one view only (point None = follow 작업전 again)."""
+    """V215: place one facility for one view only (point None = follow 전도면 again)."""
     value=state(store);layout=value.setdefault('work_view_layout',{});places=layout.setdefault(view,{})
     if point is None:places.pop(str(node_id),None)
     else:places[str(node_id)]=[round(point[0]),round(point[1])]
@@ -693,8 +693,8 @@ def work_view_set_layout(store,view,node_id,point):
 
 
 def work_view_positions(rows,during=None):
-    """V215: where a facility sits in each view. 작업전 = 현장반영 position,
-    작업후 = 후도면 position, 작업중 = its own place or else the 작업전 one.
+    """V215: where a facility sits in each view. 전도면 = 현장반영 position,
+    후도면 = 후도면 position, 전+후도면 = its own place or else the 전도면 one.
     A missing side falls back to the other drawing."""
     b=rows.get('before');a=rows.get('after')
     bp=[b['x'],b['y']] if b else None;ap=[a['x'],a['y']] if a else None
@@ -869,7 +869,7 @@ def work_view_field_undo(store,log_id):
     """V237: 되돌리기 one 변경 기록 entry: put the 코어ID·내역 / 연결 and the
     확정 records back as they were. Refused (nothing changes) when the end was
     changed again afterwards. Returns (entry, [(slot, after, before)]) so the
-    작업후 drawing can follow 코어ID·내역 changes."""
+    후도면 drawing can follow 코어ID·내역 changes."""
     value=state(store);log=value.get(FIELD_LOG_KEY);log=log if isinstance(log,list) else []
     entry=next((x for x in log if isinstance(x,dict) and x.get('id')==log_id),None)
     if entry is None:raise ValueError('그 변경 기록을 찾지 못했어요. 새로 고친 뒤 다시 누르세요.')
@@ -914,7 +914,7 @@ def work_view_field_undo(store,log_id):
     return entry,texts
 
 
-# V255 현장선번 덮어쓰기 모드 (HTML 작업전): while the mode is on, connecting
+# V255 현장선번 덮어쓰기 모드 (HTML 전도면): while the mode is on, connecting
 # a core that is already joined cuts its old link(s) and joins the new pair at
 # once. 코어ID·내역 are never changed (each cable number keeps its own), so the
 # path may show 「연결됨·내역 다름」 until 「경로 내역 맞추기」. Every change is
@@ -965,7 +965,7 @@ def work_view_overwrite_range(store,node,left,right,start,end):
     return [((left,n),(right,n)) for n in range(start,end+1) if store.core(left,n) and store.core(right,n)]
 
 
-# V258 작업중: 절단·철거 케이블 한쪽 끝을 Ctrl+끌어서 다른 함체에 놓으면 (먼 끝 -> 그 함체)
+# V258 전+후도면: 절단·철거 케이블 한쪽 끝을 Ctrl+끌어서 다른 함체에 놓으면 (먼 끝 -> 그 함체)
 # 신설 케이블을 만들고 규격·번호·코어ID·내역·신호를 그대로 복사해요 (후도면에만).
 # 먼 끝의 접속은 새 케이블로 옮기고, 끌어 온 끝에서 이어져 있던 케이블이 이미 같은
 # 함체로 복사돼 있으면 거기서 같은 번호끼리 다시 이어요. 원래 케이블은 절단으로 남고
@@ -975,19 +975,19 @@ CABLE_COPY_KEY='work_view_cable_copies'
 
 def work_view_cable_copy_to(store,cable_id,end_node,to_node,before=None):
     """Returns (new cable id, splices moved at the far end, joins made at to_node).
-    V272/V274: cores that are 신호 ON or 신호확인필요 in 작업전 (not OFF /
+    V272/V274: cores that are 신호 ON or 신호확인필요 in 전도면 (not OFF /
     양단신호 안맞음, see work_view_copy_on) move to the copy with their far-end joins; the others stay on the cut
     cable. A core switched ON later follows through 신설 자동 배치. before =
-    the 작업전 Store (None: the 후도면 signal is used).
+    the 전도면 Store (None: the 후도면 signal is used).
     """
     cable_id=str(cable_id);end_node=str(end_node);to_node=str(to_node)
     c=store.cable(cable_id)
-    if not c:raise ValueError('그 케이블이 작업후 도면에 없어요.')
+    if not c:raise ValueError('그 케이블이 후도면에 없어요.')
     if str(c['status'] or '') not in WORK_VIEW_REMOVED:raise ValueError('절단·철거 케이블만 끌어서 옮길 수 있어요.')
     n1,n2=str(c['n1id']),str(c['n2id'])
     if end_node not in (n1,n2):raise ValueError('케이블 끝을 다시 잡아 주세요.')
     far=n2 if end_node==n1 else n1
-    if not store.node(to_node):raise ValueError('놓은 함체가 작업후 도면에 없어요.')
+    if not store.node(to_node):raise ValueError('놓은 함체가 후도면에 없어요.')
     if to_node in (n1,n2):raise ValueError('원래 붙어 있던 함체에는 놓을 수 없어요. 다른 함체에 놓으세요.')
     # V259 (user): a cut cable is moved only once. A second drag is refused while
     # its moved copy still exists (Ctrl+Z or deleting the copy allows it again).
@@ -1009,7 +1009,7 @@ def work_view_cable_copy_to(store,cable_id,end_node,to_node,before=None):
     on=work_view_copy_on(store,before,cable_id,rows)
     rows=[r for r in rows if int(r[0]) in on]
     # V274 (user: 절단 케이블 5번을 ON으로 했는데 옮긴 케이블엔 신호가 안 보임): the
-    # signal entered on the cut cable in 작업전 goes with the core to the copy.
+    # signal entered on the cut cable in 전도면 goes with the core to the copy.
     if before is not None:
         try:b_sig={int(x[0]):str(x[1] or '') for x in before.conn.execute('SELECT core_index,signal FROM cores WHERE cable_id=?',(cable_id,))}
         except Exception:b_sig={}
@@ -1055,7 +1055,7 @@ def work_view_copy_take_back(store,before,cable_id):
 
 
 def work_view_copy_on(store,before,cable_id,rows):
-    """Core numbers of the cut cable that move with the copy (작업전 기준).
+    """Core numbers of the cut cable that move with the copy (전도면 기준).
     V272: 신호 ON only. V274 (user: 신호확인필요, 신호ON인 코어들은 코어 자동연결):
     ON or 신호확인필요; OFF and 양단신호 안맞음 (also ON+OFF on the same 코어ID)
     stay on the cut cable. A number with no 코어ID moves only when it is ON."""
@@ -1330,11 +1330,11 @@ def work_view_bulk_preview(store,node_id,table):
     return dict(columns=parsed['columns'],rows=rows,counts=counts,total=work_view_bulk_summary(states),revision=store.data_revision())
 
 
-# V240 함체 표로 작업전도면 만들기 (HTML 「표로 만들기」 탭): 함체 이름 + 그 함체의
+# V240 함체 표로 전도면 만들기 (HTML 「표로 만들기」 탭): 함체 이름 + 그 함체의
 # 엑셀표 (V238 형식). 함체가 없으면 만들고, 표의 케이블ID가 도면에 없으면 규격대로
 # 만들어 반대쪽은 「끝 미정」 자리로 둔다. 다른 함체 표에 같은 케이블ID가 나오면
 # 끝 미정 자리를 그 함체로 옮겨 두 함체를 잇는다. 그다음 줄마다 V238 규칙으로
-# 코어ID·코어명·연결을 넣는다. 함체를 하나씩 넣으면 작업전도면이 이어진다.
+# 코어ID·코어명·연결을 넣는다. 함체를 하나씩 넣으면 전도면이 이어진다.
 BUILD_LOG_KEY='work_view_build_log'
 BUILD_LOG_LIMIT=40
 BUILD_OPEN_NAME='끝 미정'
@@ -1727,7 +1727,7 @@ def work_view_build_undo(store,log_id):
 
 
 def work_view_same_id_join(store):
-    """V265 「같은 코어ID 끊김 잇기」 (작업전): every 함체 where one real 코어ID
+    """V265 「같은 코어ID 끊김 잇기」 (전도면): every 함체 where one real 코어ID
     sits on exactly two cables, both not joined there, gets them joined (the
     program's normal 연결, one undo step with the caller's action). 3+ cables
     are left for the user to pick. Returns (joined, skipped texts, picks)."""
@@ -1775,7 +1775,7 @@ def work_view_same_id_pick(store,node,core_id,a,b,who=''):
 
 
 def work_view_same_id_auto_pairs(store,node_ids=None,core_keys=None):
-    """V265 (user chose 「입력하면 자동으로 잇기」): 작업전 함체 where one real
+    """V265 (user chose 「입력하면 자동으로 잇기」): 전도면 함체 where one real
     코어ID is on exactly two cables, both free there -> (node, a, b). 3+
     cables stay 끊김 for the user to pick. Numbers the user disconnected by
     hand (autoSameNumberExcluded, not a deletion mark) are never rejoined."""
@@ -1811,7 +1811,7 @@ def work_view_same_id_auto_apply(store,pairs):
 
 
 def work_view_same_id_auto(store):
-    """Run at the end of an HTML 작업전 edit (same transaction and undo group)."""
+    """Run at the end of an HTML 전도면 edit (same transaction and undo group)."""
     if completion_kind(store)!='before' or getattr(store,'_same_id_auto_running',False):return 0
     label=str(getattr(store,'_history_label','') or '')
     # undo steps, 작업정책 and deletes never join by themselves
@@ -1829,7 +1829,7 @@ def work_view_same_id_auto(store):
 
 
 def work_view_breaks(store):
-    """V245 끊긴 코어 (작업전): at one 함체, (a) the same real 코어ID arrives on two
+    """V245 끊긴 코어 (전도면): at one 함체, (a) the same real 코어ID arrives on two
     cables but is not joined there, or (b) a core arrives on a cable but the
     함체's last 표 (표로 만들기) does not list that 선번 and it is not joined there.
     [{kind '끊김', cable, n, id, node, name, text}]."""
@@ -1916,7 +1916,7 @@ def work_view_linked_mismatch(store):
     """V226: connected paths whose numbers carry different 코어ID·내역.
     In 현장반영 the user connects both ends as they really are even when the
     내역 differ; this marks every number of such a path until the 내역 are
-    settled (in 작업중·작업후). {cable#n: number of different values}."""
+    settled (in 전+후도면·후도면). {cable#n: number of different values}."""
     if store is None:return {}
     parent={};joined=set()
     def find(x):
@@ -1947,7 +1947,7 @@ def work_view_linked_mismatch(store):
 
 
 def work_view_linked_mismatch_paths(store,limit=2000):
-    """V304 (user: 작업후 현황에 불일치정리): the same 연결됨·내역 다름 paths as
+    """V304 (user: 후도면 현황에 불일치정리): the same 연결됨·내역 다름 paths as
     work_view_linked_mismatch, one entry per connected path so 현황 can count
     and list them: [{slots:[[cable,n,core_id,detail],...], values:[[id,detail],...]}]."""
     if store is None:return []
@@ -2081,7 +2081,7 @@ def work_view_node_locked(row):
 def work_view_document(scene,meta):
     import html as _html
     data=dict(scene,meta=meta)
-    title=_html.escape('작업도면 전·중·후 · '+str(meta.get('name') or ''))
+    title=_html.escape('작업도면 · '+str(meta.get('name') or ''))
     return share_view_inject(WORK_VIEW_TEMPLATE).replace('__TITLE__',title).replace('__DATA__',html_view_json(data))
 
 
@@ -2466,7 +2466,7 @@ __SHARE_CSS__
     <nav class="apptabs" id="appTabs" style="display:none"><button class="apptab on" id="tabWork" title="지금 보고 있는 HTML 작업도면">▦ 작업도면 <small>HTML</small></button><button class="apptab" id="tabPick" title="내 도면 목록에서 다른 도면을 고릅니다">📂 도면 목록</button><button class="apptab share" id="tabShare" title="이 도면을 다른 사람과 같이 써요 · 지금 쓰는 사람 · 고친 기록 (누가·언제·무엇을)">👥 공유</button><button class="apptab" id="tabApp" title="기존 프로그램 화면(전체 기능)을 앞으로 가져옵니다">▭ 기존 프로그램</button><button class="apptab test" id="tabTest" title="여러 경우가 담긴 연습용 도면을 새로 만들어 엽니다 (지금 도면은 그대로)">🧪 테스트 도면</button><button class="apptab test" id="tabTestBranch" title="함체 10개 · 3분기·4분기 · 중간 통과 · 고리 · 끊긴 코어 3개가 있는 예시 도면을 「표로 만들기」 규칙으로 새로 만들어 엽니다 (지금 도면은 그대로)">🧪 분기 예시 (10함체)</button><span class="hint">전체 기능이 필요하면 「기존 프로그램」 탭 · 기존 창은 닫아도 숨겨지기만 해요</span><button class="apptab test" id="tabUpd" title="누르면 업데이트 확인 창이 열려요 · 지금 버전·새 버전·바뀐 내용을 보고 바로 업데이트">⟳ 업데이트 확인</button><button class="apptab test" id="tabIcon" title="바탕화면에 「통신코어도면」 아이콘을 (다시) 만듭니다 · 누르면 검은 창 없이 업데이트 확인 후 이 화면이 바로 열려요">🖥 바탕화면 아이콘</button><button class="apptab quit" id="tabQuit" title="저장하고 프로그램을 끝냅니다 (기존 프로그램 포함)">⏻ 프로그램 종료</button></nav>
     <div class="brand">
       <svg width="30" height="30" viewBox="0 0 30 30" fill="none" stroke="#9cc0ff" stroke-width="1.8"><circle cx="7" cy="7" r="4"/><circle cx="23" cy="7" r="4"/><circle cx="7" cy="23" r="4"/><circle cx="23" cy="23" r="4"/><path d="M11 7h8M7 11v8M23 11v8M11 23h8"/></svg>
-      <div><b>작업도면 · 전·중·후</b><small id="ver"></small></div>
+      <div><b>작업도면</b><small id="ver"></small></div>
     </div>
     <div class="file"><span class="name" id="fname"></span><span class="when" id="when"></span></div>
     <div class="actions">
@@ -2475,7 +2475,7 @@ __SHARE_CSS__
       <button class="btn-top" id="showApp" style="display:none" title="기존 프로그램 화면을 앞으로 가져옵니다 (전체 기능)">기존 화면</button>
       <button class="btn-top kind" id="switchKind" style="display:none" title="프로그램에서 열린 도면을 현장반영 ↔ 후도면으로 바꿉니다"></button>
       <label class="search"><span style="color:#8ea3c4">⌕</span><input id="q" placeholder="코어ID · 케이블 · 함체 찾기"></label>
-      <button class="btn-top" id="copyAll" title="작업전·작업후 배정이 다른 칸을 엑셀에 붙여 넣을 수 있게 복사">절체 목록 복사</button>
+      <button class="btn-top" id="copyAll" title="전도면·후도면 배정이 다른 칸을 엑셀에 붙여 넣을 수 있게 복사">절체 목록 복사</button>
       <button class="btn-top" id="allBoxes" style="display:none" title="도면 전체의 코어 연결 번호 상자를 한꺼번에 봐요 · 상자를 끌어 옮기면 그 자리에 고정되고, 케이블을 누를 때도 같은 자리에 나와요">전체 연결 상자</button>
       <button class="btn-top" id="allBoxReset" style="display:none" title="이 도면에서 끌어 옮긴 상자 위치를 모두 지우고 자동 자리로 돌려요">상자 위치 초기화</button>
       <button class="btn-top" id="fit">전체 보기</button>
@@ -2507,7 +2507,7 @@ __SHARE_HTML__
 "use strict";
 let D=JSON.parse(document.getElementById('data').textContent);
 const M=D.meta||{};
-const VIEWS=[['before','작업전','기설 + 철거 표시','#1565c0'],['during','작업중','기설 · 철거 · 신설 모두','#7c3aed'],['after','작업후','기설 + 신설 (철거 숨김)','#15803d']];
+const VIEWS=[['before','전도면','기설 + 철거 표시','#1565c0'],['after','후도면','기설 + 신설 (철거 숨김)','#15803d'],['during','전+후도면','기설 · 철거 · 신설 모두','#7c3aed']];
 const VISIBLE={before:['기설','철거','절단'],during:['기설','철거','절단','신설'],after:['기설','신설']};
 const ROLE_C={'기설':'#1565c0','철거':'#424242','절단':'#d32f2f','신설':'#f59e0b','신설완료':'#1565c0','철거대기':'#64748b'};
 const STATE_C={'유지':'#94a3b8','코어절체':'#7c3aed','해제':'#64748b','신규배정':'#0d9488','신설':'#f59e0b','철거':'#424242','절단':'#d32f2f'};
@@ -2520,8 +2520,8 @@ const esc=s=>String(s==null?'':s).replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;'
 function el(t,a,p){const e=document.createElementNS(svgNS,t);for(const k in a)if(a[k]!==undefined&&a[k]!==null)e.setAttribute(k,a[k]);if(p)p.appendChild(e);return e}
 let nodes,cables,cores,issues,counts,N,C;
 function setData(d){D=Object.assign({},D,d);nodes=D.nodes||[];cables=D.cables||[];cores=D.cores||{};issues=D.issues||{};counts=D.counts||{};
-  // V223 one drawing: before the 작업후 file exists it starts as a copy of 작업전,
-  // so 작업중·작업후 can already edit everything; the first edit prepares it.
+  // V223 one drawing: before the 후도면 file exists it starts as a copy of 전도면,
+  // so 전+후도면·후도면 can already edit everything; the first edit prepares it.
   if(!D.has_after)for(const x of [...nodes,...cables])if(x.edit&&x.edit.before&&!x.edit.after)x.edit.after=x.edit.before;
   for(const id in cores)(cores[id]||[]).forEach(r=>r._c=id);
   N=Object.fromEntries(nodes.map(n=>[n.id,n]));C=Object.fromEntries(cables.map(c=>[c.id,c]))}
@@ -2530,18 +2530,18 @@ const LIVE=!!M.live;let editN=null,busy=false;
 let view=(()=>{try{const v=localStorage.getItem('workview.mode');return VISIBLE[v]?v:'during'}catch(e){return 'during'}})();
 let sel={kind:null,id:null},query='',hits=new Set(),hitCores=new Set(),focusRows=new Set(),onlyChanged=false;
 
-/* V260 (user): 옮긴 절단 케이블 (Ctrl+끌기) = 작업전·작업중·작업후 모두 절단 모양 + 노란 ★ */
+/* V260 (user): 옮긴 절단 케이블 (Ctrl+끌기) = 전도면·후도면·전+후도면 모두 절단 모양 + 노란 ★ */
 /* V261 (user): 다시 그려도 깜빡임이 처음부터 시작하지 않게, 모든 경로가 같은 시계(1초)에 맞춰 깜빡여요. */
 const BLINK_MS=1000,blinkPhase=()=>`animation-delay:-${(performance.now()%BLINK_MS)/1000}s`;
 const movedCut=c=>!stage&&!!c.moved&&c.role==='신설';
-// V264 (user): the moved cut cable exists only in 작업중/작업후, never in 작업전.
+// V264 (user): the moved cut cable exists only in 전+후도면/후도면, never in 전도면.
 const shown=c=>stage?stageRole(c)!==null:VISIBLE[view].includes(c.role)&&!(view==='before'&&movedCut(c));
 const nodeShown=n=>stage?stageNode(n):view==='during'||(view==='before'?n.role!=='신설':n.role!=='철거');
-/* V224 작업차수 단계 보기: 작업전 → 1차 중 → 1차 후(=2차 전) → … → 철거(최종).
+/* V224 작업차수 단계 보기: 전도면 → 1차 중 → 1차 후(=2차 전) → … → 철거(최종).
    A cable's 차수 = its own 차수, else the earliest 차수 of its cores; none = the
    last 차수. 신설 appears from its 차수; 철거·절단 stay drawn as 「철거 대기」 after
    their 차수 until the last 「철거」 step (the field removes them all at the end).
-   A core slot shows its 작업후 value once its 차수 (core 차수 first) is done. */
+   A core slot shows its 후도면 value once its 차수 (core 차수 first) is done. */
 let stage=null;
 const pshort=n=>{n=String(n||'').trim();return n.endsWith('작업')&&n.slice(0,-2).trim()?n.slice(0,-2).trim():n};
 function stageNames(){const names=((D.phase||{}).names||[]),used=new Set(cables.flatMap(c=>c.phases||[]));let last=-1;names.forEach((n,i)=>{if(used.has(pshort(n)))last=i});return names.slice(0,last+1)}
@@ -2567,19 +2567,19 @@ const stageKey=s=>s?(s.final?'f':`${s.i}${s.m==='during'?'d':'a'}`):'';
 function stageText(){if(!stage)return '';const ns=stageNames().map(pshort);
   if(stage.final)return '철거 (최종) · 모든 차수 끝 · 철거 케이블을 한 번에 없앤 모습';
   const n=ns[stage.i],next=ns[stage.i+1];
-  return stage.m==='during'?`${n} 작업중 · ${n} 철거·신설 표시 · ${n} 이후 차수는 아직 안 보임`:`${n} 작업후${next?' = '+next+' 작업전':''} · ${n} 신설은 기설처럼 · 철거 케이블은 「철거 대기」로 남김`}
+  return stage.m==='during'?`${n} 전+후도면 · ${n} 철거·신설 표시 · ${n} 이후 차수는 아직 안 보임`:`${n} 후도면${next?' = '+next+' 전도면':''} · ${n} 신설은 기설처럼 · 철거 케이블은 「철거 대기」로 남김`}
 /* V226 차수 점검: conflicts of this 차수 + what earlier 차수 left untidy */
 function slotPhase(cable,n){const c=C[cable],r=(cores[cable]||[]).find(x=>x.n===n);let q=r?phaseIdx(r.ph):null;if(q===null)q=c?cablePhase(c):0;return q}
 function stageCheck(){const now=[],left=[];if(!stage||stage.final)return {now,left};const i=stage.i;
   (issues.after||[]).forEach(x=>{const q=Math.min(...(x.n||[0]).map(n=>slotPhase(x.cable,n)));const item={cable:x.cable,n:x.n,id:x.id,text:`${x.kind} · ${x.text}`};if(q===i)now.push(item);else if(q<i)left.push(item)});
-  (issues.broken||[]).forEach(x=>{const c=C[x.cable];if(c&&cablePhase(c)<i)left.push({cable:x.cable,n:x.n,id:x.id,text:'철거 케이블에 남은 코어 · 작업후 경로 없음'})});
+  (issues.broken||[]).forEach(x=>{const c=C[x.cable];if(c&&cablePhase(c)<i)left.push({cable:x.cable,n:x.n,id:x.id,text:'철거 케이블에 남은 코어 · 후도면 경로 없음'})});
   Object.keys((D.mismatch||{}).after||{}).forEach(k=>{const [cable,n]=[k.slice(0,k.lastIndexOf('#')),+k.slice(k.lastIndexOf('#')+1)];if(!C[cable])return;const q=slotPhase(cable,n),r=(cores[cable]||[]).find(x=>x.n===n)||{};
     const item={cable,n:[n],id:r.a||r.b||'',text:'연결됨·내역 다름 · 경로 내역 맞추기 필요'};if(q===i)now.push(item);else if(q<i)left.push(item)});
   return {now,left}}
 function renderStageCheck(){const k=stageCheck(),ns=stageNames().map(pshort),i=stage?stage.i:0;sel={kind:null,id:null};draw();
   const item=(x,j)=>`<button data-sk="${j}"><i style="--c:#b91c1c"></i><span><span class="t">${esc(x.id||'-')} · ${esc(cableName(C[x.cable]||{}))} ${esc((x.n||[]).join(','))}번</span><span class="d">${esc(x.text)}</span></span></button>`;
   const all=[...k.now,...k.left];
-  $('side').innerHTML=`<div class="side-h"><div class="crumb">차수 점검</div><div class="title-row"><h2>${esc(ns[i]||'')} ${stage&&stage.m==='after'?'작업후':'작업중'}</h2></div></div>
+  $('side').innerHTML=`<div class="side-h"><div class="crumb">차수 점검</div><div class="title-row"><h2>${esc(ns[i]||'')} ${stage&&stage.m==='after'?'후도면':'전+후도면'}</h2></div></div>
    <div class="list"><div class="crumb" style="margin:4px 2px 8px">${esc(ns[i]||'')} 코어 충돌 · ${k.now.length}개</div>${k.now.length?k.now.map((x,j)=>item(x,j)).join(''):'<div class="ed-note">이번 차수 코어끼리·기존 코어와 겹치는 것이 없어요.</div>'}
    ${i>0?`<div class="crumb" style="margin:14px 2px 8px">앞 차수(${esc(ns.slice(0,i).join('·'))}) 정리 안 된 코어 · ${k.left.length}개</div>${k.left.length?k.left.map((x,j)=>item(x,k.now.length+j)).join(''):'<div class="ed-note">앞 차수 코어가 모두 정리됐어요.</div>'}`:''}</div>`;
   $('side').querySelectorAll('[data-sk]').forEach(b=>b.onclick=()=>{const x=all[+b.dataset.sk],c=C[x.cable];if(!c)return;select('cable',c.id);focusRows=new Set((x.n||[]).map(n=>c.id+'#'+n));renderSide();if(c.mid)focusOn(c.mid[0],c.mid[1])});
@@ -2597,7 +2597,7 @@ function stepStage(d){const list=stageList();if(!list.length){toast('작업차�
 function renderStages(){const box=$('stages');if(!box)return;const list=stageList();
   if(!list.length){box.style.display='none';return}box.style.display='flex';
   const cur=stageKey(stage),un=cables.filter(c=>(c.role==='신설'||c.role==='철거'||c.role==='절단')&&cableUnphased(c)).length;
-  box.innerHTML=`<b>차수 단계</b><button class="stg${!stage&&view==='before'?' on':''}" data-k="">작업전</button>`+list.map(x=>`<span class="ar">▸</span><button class="stg${x.k===cur?' on':''}${x.final?' fin':''}" data-k="${x.k}">${esc(x.t)}</button>`).join('')+
+  box.innerHTML=`<b>차수 단계</b><button class="stg${!stage&&view==='before'?' on':''}" data-k="">전도면</button>`+list.map(x=>`<span class="ar">▸</span><button class="stg${x.k===cur?' on':''}${x.final?' fin':''}" data-k="${x.k}">${esc(x.t)}</button>`).join('')+
     (un?`<span class="warn" title="차수가 없는 신설·철거 케이블은 마지막 차수로 봐요">차수 없음 ${un}개 → 마지막 차수</span>`:'')+
     (stage&&!stage.final?`<button class="stg chk" id="stageChk" title="이번 차수 충돌과 앞 차수 정리 상태">점검${(()=>{const k=stageCheck();return k.now.length+k.left.length?` <b class="cnt">${k.now.length+k.left.length}</b>`:' ✓'})()}</button>`:'')+`<small>[ ] 키로 이동</small>`;
   const sc=$('stageChk');if(sc)sc.onclick=renderStageCheck;
@@ -2605,7 +2605,7 @@ function renderStages(){const box=$('stages');if(!box)return;const list=stageLis
 const cableName=c=>(c.spec||'')+(c.cable_id?' ('+c.cable_id+')':'');
 const ends=c=>`${(N[c.a]||{}).name||'?'} ↔ ${(N[c.b]||{}).name||'?'}`;
 function idOf(r){return stage?(slotDone(r)?r.a:r.b):view==='before'?r.b:r.a}
-function issueList(v){return v==='before'?(issues.before||[]):v==='after'?(issues.after||[]):[...(issues.before||[]).map(x=>({...x,v:'작업전'})),...(issues.after||[]).map(x=>({...x,v:'작업후'}))]}
+function issueList(v){return v==='before'?(issues.before||[]):v==='after'?(issues.after||[]):[...(issues.before||[]).map(x=>({...x,v:'전도면'})),...(issues.after||[]).map(x=>({...x,v:'후도면'}))]}
 function badSlots(){const s=new Set();issueList(view).forEach(i=>(i.n||[]).forEach(n=>s.add(i.cable+'#'+n)));if(view!=='before')(issues.broken||[]).forEach(i=>s.add(i.cable+'#'+i.n[0]));return s}
 
 /* header */
@@ -2617,7 +2617,7 @@ function renderHeader(){
   const v=VIEWS.find(x=>x[0]===view);document.getElementById('app').style.setProperty('--vc',v[3]);
   $('views').innerHTML=VIEWS.map((x,i)=>`<button class="view${x[0]===view&&!stage?' on':''}" data-v="${x[0]}" style="--vc:${x[3]}"><span class="n">${i+1}</span>${x[1]} <small>${x[2]}</small></button>`).join('');
   $('views').querySelectorAll('button').forEach(b=>b.onclick=()=>setView(b.dataset.v));
-  const note=D.has_after?'한 도면 · 작업전·작업후에서 같이 쓰는 내용은 함께 바뀌어요':'한 도면 · 작업중·작업후에서 처음 고치면 작업후 배정이 자동으로 준비돼요';
+  const note=D.has_after?'한 도면 · 전도면·후도면에서 같이 쓰는 내용은 함께 바뀌어요':'한 도면 · 전+후도면·후도면에서 처음 고치면 후도면 배정이 자동으로 준비돼요';
   if(LIVE){const k=D.kind||M.kind,b=$('switchKind');b.style.display='';b.textContent=`열린 도면: ${k==='after'?'후도면':'현장반영'} ⇄`;b.title=`프로그램에서 ${k==='after'?'현장반영':'후도면'}(으)로 전환합니다 · 작업차수는 열린 도면 기준`}
   renderStages();
   $('strip').innerHTML=`<span>●</span>${stage?esc(stageText()):v[1]+' 보기 · '+esc(v[2])}<span class="right">${esc(note)} · ${esc(D.created||M.created||'')} 기준 · ${LIVE?'코어 줄을 눌러 바로 수정':'수정은 기존 프로그램에서'}</span>`;
@@ -2629,7 +2629,7 @@ function setView(v){view=v;stage=null;const wasAll=route&&route.all;if(route&&ro
 /* V218 shortcuts: the same keys as the program (Alt+1 함체, Alt+2 RN, Alt+3 가입자,
    Alt+` 케이블, Delete, Esc, Ctrl+Z/Y, Ctrl+F). 1·2·3 alone switch views; with Alt
    they no longer switch views. */
-const KEYS=[['1 · 2 · 3','작업전 · 작업중 · 작업후 보기'],['[ · ]','차수 단계 앞·뒤 (1차 중 → 1차 후 → 2차 중 …)'],['Alt+1','+ 함체 (빈 곳 누르기)'],['Alt+2','+ RN'],['Alt+3','+ 가입자'],['Alt+`','+ 케이블 (시설 두 개 누르기)'],
+const KEYS=[['1 · 2 · 3','전도면 · 전+후도면 · 후도면 보기'],['[ · ]','차수 단계 앞·뒤 (1차 중 → 1차 후 → 2차 중 …)'],['Alt+1','+ 함체 (빈 곳 누르기)'],['Alt+2','+ RN'],['Alt+3','+ 가입자'],['Alt+`','+ 케이블 (시설 두 개 누르기)'],
   ['Esc','한 칸씩 뒤로 (코어 경로 → 케이블 경로 → 선택 → 처음)'],['Shift+드래그','빈 곳을 끌어 함체 여러 개 고르기'],['Ctrl+클릭','함체를 하나씩 더하기·빼기 (여러 개 선택, Shift+클릭도 같아요) · 번호 상자도 같아요 (하나를 끌면 함께 옮겨져요)'],['코어 줄 → Shift+클릭','케이블 코어 목록에서 두 줄 사이 코어 모두 선택 · 경로 보라색 · 신호 한번에 바꾸기'],['G','격자 맞추기 켜기·끄기'],['Delete','선택한 함체·케이블 삭제 (여러 개 고르면 한 번에)'],['Ctrl+Z','실행취소 (보기의 도면)'],['Ctrl+Y','다시실행'],['Ctrl+F','찾기'],['F1 · ?','단축키 보기']];
 function toggleHelp(open){const h=$('help');const on=open===undefined?!h.classList.contains('open'):open;
   h.innerHTML=`<div class="box"><h3>단축키</h3><table>${KEYS.map(k=>`<tr><td>${k[0].split(' · ').map(x=>`<kbd>${esc(x)}</kbd>`).join(' ')}</td><td>${esc(k[1])}</td></tr>`).join('')}</table><div style="text-align:right;margin-top:12px"><button class="mini" id="helpClose">닫기 (Esc)</button></div></div>`;
@@ -2650,7 +2650,7 @@ async function deleteMany(){
   if(!ok.length){toast(`고른 시설이 ${targetName()}에 없어요`);return}
   const names=ok.map(id=>N[id].name||'(이름 없음)'),list=names.slice(0,8).join(', ')+(names.length>8?` 외 ${names.length-8}개`:'');
   const cn=cables.filter(c=>ok.includes(c.a)||ok.includes(c.b)).length;
-  if(!window.confirm(`시설 ${ok.length}개 (${list})와 연결된 케이블 ${cn}개를 도면에서 지울까요?${miss.length?`\n(${targetName()}에 없는 ${miss.length}개는 빼요)`:''}\n작업전·작업후 모든 보기에서 지워져요. Ctrl+Z 한 번으로 모두 되돌릴 수 있어요.`))return;
+  if(!window.confirm(`시설 ${ok.length}개 (${list})와 연결된 케이블 ${cn}개를 도면에서 지울까요?${miss.length?`\n(${targetName()}에 없는 ${miss.length}개는 빼요)`:''}\n전도면·후도면 모든 보기에서 지워져요. Ctrl+Z 한 번으로 모두 되돌릴 수 있어요.`))return;
   const res=await edit('delete_many',{ids:ok},`시설 ${ok.length}개를 지웠어요`);
   if(res&&res.ok){msel.clear();sel={kind:null,id:null};renderAll()}
 }
@@ -2659,7 +2659,7 @@ async function deleteSelected(){
   const x=sel.kind==='cable'?C[sel.id]:sel.kind==='node'?N[sel.id]:null;if(!x)return;
   if(!(x.edit||{})[target()]){toast(`이 ${sel.kind==='cable'?'케이블':'시설'}은 ${targetName()}에 없어요`);return}
   const what=sel.kind==='cable'?`케이블 ${cableName(x)}`:`시설 ${x.name} (연결된 케이블도 함께)`;
-  if(!window.confirm(`${what}을 도면에서 지울까요? 작업전·작업후 모든 보기에서 지워져요. Ctrl+Z로 되돌릴 수 있어요.`))return;
+  if(!window.confirm(`${what}을 도면에서 지울까요? 전도면·후도면 모든 보기에서 지워져요. Ctrl+Z로 되돌릴 수 있어요.`))return;
   const res=await edit('delete',{kind:sel.kind,id:x.id},'지웠어요');if(res&&res.ok){sel={kind:null,id:null};renderAll()}
 }
 /* V301 (사용자: ESC 누르면 한 칸씩 뒤로, 처음 상태까지). 한 번 누를 때 가장 나중에 생긴 것 하나만 끈다:
@@ -2713,18 +2713,18 @@ function cableStyleRole(c){
     if(r==='철거대기')return {color:'#64748b',dash:'6 6',w:4,op:.8};
     if(r==='신설완료')return {color:'#1565c0',dash:null,w:5,op:1};
   }
-  /* 2026-12-09 (V235): 작업중 철거·절단 = 작업전과 같은 모양 (점선 X) */
+  /* 2026-12-09 (V235): 전+후도면 철거·절단 = 전도면과 같은 모양 (점선 X) */
   if(view==='during'){
-    /* V259 (user): Ctrl+끌어 옮긴 절단 케이블 = 작업중에서도 절단 모양 (★만 노란색) */
+    /* V259 (user): Ctrl+끌어 옮긴 절단 케이블 = 전+후도면에서도 절단 모양 (★만 노란색) */
     if(r==='철거')return {color:'#424242',dash:null,w:4,op:1};
     if(r==='절단')return {color:'#d32f2f',dash:null,w:4,op:1};
-    /* V253 (user): 작업중에 그린 신설 케이블 = 점선 (프로그램 도면과 같은 긴 점선) */
+    /* V253 (user): 전+후도면에 그린 신설 케이블 = 점선 (프로그램 도면과 같은 긴 점선) */
     if(r==='신설')return {color:'#f59e0b',dash:NEW_DASH,cap:'butt',w:6,op:1};
     return {color:'#1565c0',dash:null,w:4,op:1};
   }
   if(r==='철거')return {color:'#424242',dash:null,w:4,op:1};
   if(r==='절단')return {color:'#d32f2f',dash:null,w:4,op:1};
-  /* V335 (user 2026-12-17): 작업후 신설 케이블도 작업중처럼 점선 */
+  /* V335 (user 2026-12-17): 후도면 신설 케이블도 전+후도면처럼 점선 */
   if(r==='신설')return {color:'#f59e0b',dash:NEW_DASH,cap:'butt',w:6,op:1};
   return {color:'#1565c0',dash:null,w:4,op:1};
 }
@@ -2970,7 +2970,7 @@ function routeBoxes(){
       if(i===0&&b.head){const h=el('tspan',{fill:BAD},tx);h.textContent=b.head}
       row.forEach((k,j)=>{const gk=(b.gray||[])[k],t=el('tspan',{fill:gk?'#94a3b8':b.bad[k]?BAD:'#1d4ed8',class:gk?'rt-gray':b.bad[k]?'rt-bad':null},tx);t.textContent=b.items[k]+(j<row.length-1||i<b.rows.length-1?', ':'')})})});
 }
-/* V290 (user: 작업전에서 케이블 클릭 때 나오는 네모박스를 끌어서 옮기고 그 위치가 고정되게 + 전체 코어경로
+/* V290 (user: 전도면에서 케이블 클릭 때 나오는 네모박스를 끌어서 옮기고 그 위치가 고정되게 + 전체 코어경로
    네모박스를 한꺼번에 보는 것, 그 기준으로 다른 케이블을 눌러도 같은 위치): each box has a key = enclosure +
    its cable + the cable it goes to (or 끊김); a drag stores its offset from the enclosure in the program
    settings per drawing, and every box view (one cable, one core, 전체 상자) puts that box there. */
@@ -3035,6 +3035,11 @@ function bindRoute(c){
 function applyGeo(){
   nodes.forEach(n=>{const p=(n.pos||{})[view];if(p){n.x=p[0];n.y=p[1]}});
   cables.forEach(c=>{const g=(c.geo||{})[view];if(g){c.d=g.d;c.mid=g.mid;c.lab=g.lab;c.marks=g.marks}});
+  /* V338 (user: 두 함체 사이 신설1조+철거1조 -> 전도면은 철거만, 후도면은 신설만 가운데에; 전+후도면은 둘 다 나란히):
+     parallel lines are spread only over the cables this view shows, so a hidden cable leaves no gap */
+  const grp={};cables.forEach(c=>{if(!shown(c))return;const k=[c.a,c.b].sort().join('|');(grp[k]=grp[k]||[]).push(c)});
+  Object.values(grp).forEach(list=>{list.sort((x,y)=>((x.pi||[0])[0])-((y.pi||[0])[0]));
+    list.forEach((c,i)=>{const pi=c.pi||[0,1];if(pi[1]===list.length&&pi[0]===i)return;const g=geoFor(c,view,[i,list.length]);if(g){c.d=g.d;c.mid=g.mid;c.lab=g.lab;c.marks=g.marks}})});
 }
 /* V220 작업차수 filter: only cables (and their facilities) of one phase stay bright */
 let phaseF=(()=>{try{return localStorage.getItem('workview.phase')||''}catch(e){return ''}})(),phaseNodes=new Set();
@@ -3216,7 +3221,7 @@ function traceNums(){
     const tx=el('text',{x,y,'dominant-baseline':'central','text-anchor':'middle','font-size':13,'font-weight':'bold',fill:'#fff','font-family':'var(--font)'},g);tx.textContent=t});
 }
 /* V253 철거 X·절단 ★ never hide behind the cable's name pill: a short cable
-   (under 300) had its only mark at the middle, exactly under the label, so 작업중
+   (under 300) had its only mark at the middle, exactly under the label, so 전+후도면
    showed no X. Keep the regular 150 spacing, skip marks under the label/badge or
    the facility symbols, and if none is left put one in each free stretch between
    a facility and the label (like the program drawing). */
@@ -3255,14 +3260,14 @@ svg.addEventListener('mousedown',e=>{
   const rb=LIVE&&e.button===0&&e.target&&e.target.closest?e.target.closest('g.route-box'):null;if(rb){startBoxDrag(rb,e);return}
   if(LIVE&&e.shiftKey&&e.button===0&&tool==='select'){const p=worldPoint(e);band={x:p.x,y:p.y,el:el('rect',{x:p.x,y:p.y,width:0,height:0,fill:'#2f5fc4','fill-opacity':.08,stroke:'#2f5fc4','stroke-width':1.5,'stroke-dasharray':'6 4'},world)};return}
   /* V258: pressing on a cable never pans (only the empty floor does). Ctrl+drag one end of a
-     절단·철거 cable in 작업중 onto another facility copies it as a 신설 cable. */
+     절단·철거 cable in 전+후도면 onto another facility copies it as a 신설 cable. */
   const cg=e.target&&e.target.closest?e.target.closest('g.cable'):null;
   if(cg){if(LIVE&&e.ctrlKey&&e.button===0&&view==='during'&&tool==='select'&&cg.dataset.id)startCopyDrag(C[cg.dataset.id],e);return}
   drag={x:e.clientX,y:e.clientY,vx:vb.x,vy:vb.y,moved:false};svg.classList.add('drag')});
 let copyDrag=null;
 function nodeAtPoint(p,skip){let best=null,bd=46;nodes.filter(nodeShown).forEach(n=>{if(skip.includes(n.id))return;const d=Math.hypot(n.x-p.x,n.y-p.y);if(d<bd){bd=d;best=n}});return best}
 function startCopyDrag(c,e){
-  if(!c||!(c.role==='절단'||c.role==='철거')){toast('작업중에서 절단·철거 케이블 끝을 Ctrl+끌면 다른 함체로 옮겨요');return}
+  if(!c||!(c.role==='절단'||c.role==='철거')){toast('전+후도면에서 절단·철거 케이블 끝을 Ctrl+끌면 다른 함체로 옮겨요');return}
   if(c.copied){toast('이 케이블은 이미 옮겼어요. 한 번만 옮길 수 있어요 (다시 하려면 Ctrl+Z나 옮긴 케이블 삭제)');return}
   e.preventDefault();const p=worldPoint(e),A=N[c.a],Bn=N[c.b];if(!A||!Bn)return;
   const end=Math.hypot(p.x-A.x,p.y-A.y)<=Math.hypot(p.x-Bn.x,p.y-Bn.y)?c.a:c.b,far=end===c.a?c.b:c.a,F=N[far];
@@ -3346,17 +3351,17 @@ function renderDash(){
   const k=counts,st=k.states||{},ro=k.roles||{};let body,foot;
   const iss=issueList(view).length;
   if(view==='before'){
-    /* V291 (user): 작업전 현황 = 완료 · 미완료 / 절단절체 · 코어절체 / 신호확인필요 · 신호없음 / 보류 · 예외 */
+    /* V291 (user): 전도면 현황 = 완료 · 미완료 / 절단절체 · 코어절체 / 신호확인필요 · 신호없음 / 보류 · 예외 */
     body=statusBody(`철거·절단 케이블 ${(ro['철거']||0)+(ro['절단']||0)}개 · 기설 ${ro['기설']||0}개`,true);
   }else if(view==='during'){
-    /* V276 (user): 작업중도 작업후처럼 진행 % · 완료 · 미완료 · 신호없음, 미완료는 이유별로 */
+    /* V276 (user): 전+후도면도 후도면처럼 진행 % · 완료 · 미완료 · 신호없음, 미완료는 이유별로 */
     const g=D.during||{},br=g.by_reason||{};
     body=statusBody('',false)+`
      <div class="dr-h">미완료 이유 <span class="d">누르면 목록 · 코어를 누르면 도면에 경로</span></div>
      <div class="dr-list">${(g.reasons||[]).map(r=>`<button class="dr-it${br[r.code]?'':' zero'}" data-kpi="d:r:${r.code}" style="--c:${DUR_C[r.code]||'#64748b'}" title="${esc(r.text)}"><span class="dot"></span>${esc(r.name)}<b>${br[r.code]||0}</b></button>`).join('')}</div>`;
   }else{
     const t=k.after_total||0,d=k.after_done||0;
-    body=`<div class="rate"><span class="big">${pct(d,t)}</span><span class="of">작업후 연결 완료 · ${t}개 중 ${d}개</span></div>
+    body=`<div class="rate"><span class="big">${pct(d,t)}</span><span class="of">후도면 연결 완료 · ${t}개 중 ${d}개</span></div>
      <div class="bar"><i style="width:${t?100*d/t:0}%;background:var(--ok)"></i><i style="width:${t?100*(t-d)/t:0}%;background:var(--need)"></i></div>
      <div class="kpis"><div class="kpi" data-kpi="undone" style="--c:var(--need)"><span>미완료</span><b>${t-d}<small>코어</small></b></div>
      <div class="kpi" data-kpi="broken" style="--c:#b71c1c"><span>끊긴 코어</span><b>${k.broken||0}<small>코어</small></b></div>
@@ -3401,7 +3406,7 @@ function renderDash(){
       $('dash').querySelectorAll('[data-kl].on,[data-wc].on').forEach(x=>x.classList.remove('on'));b.classList.add('on');wcPick=i;kpiPick=null;
       blinkCore(it.id,view==='before'||!it.after?'before':(view==='after'?'after':'during'))})}
 }
-/* V276 작업중 미완료 이유 색·이름, 이유(칸)를 누르면 그 코어들 케이블이 깜빡여요 */
+/* V276 전+후도면 미완료 이유 색·이름, 이유(칸)를 누르면 그 코어들 케이블이 깜빡여요 */
 const DUR_C={sig:'#0284c7',mix:'#ea580c',wait:'#a16207',brk:'#b91c1c',dest:'#7c3aed',node:'#424242'};
 function durName(code){const r=((D.during||{}).reasons||[]).find(x=>x.code===code);return r?r.name:code}
 var durBlink=false;
@@ -3412,11 +3417,11 @@ function duringBlink(key){
   toast(set.size?`미완료 코어가 있는 케이블 ${set.size}개를 깜빡여요`:'해당 코어가 없어요')}
 /* V291 (user) 현황 칸: 완료 = 신호 ON + 끝까지 연결 · 미완료 = 신호 ON인데 연결 덜 됨 · 신호확인필요 = 신호 아직 모름
    · 신호없음 = OFF · 보류 = 다 안 이어졌는데 확인필요에서 보류로 넘긴 것 (신호를 ON/OFF로 정하면 알아서 다시 감)
-   · 예외 = 미완료에서 따로 지정한 코어 (진행 %에서 빠짐). 작업전에는 절단절체 · 코어절체 칸도. */
+   · 예외 = 미완료에서 따로 지정한 코어 (진행 %에서 빠짐). 전도면에는 절단절체 · 코어절체 칸도. */
 function statusBody(sub,before){
   const g=D.during||{},t=g.total||0,d=g.done||0,un=g.undone||0,k=counts;
   const tile=(key,c,name,n,title)=>`<div class="kpi" data-kpi="${key}" style="--c:${c}"${title?` title="${esc(title)}"`:''}><span>${name}</span><b>${n}<small>코어</small></b></div>`;
-  /* V306 (user): 작업전 = 완료(최종확인) · 미완료(신호확인필요·보류 포함, 양쪽 ON은 맨 위에서 최종확인) · 절단절체 · 코어절체 · 신호없음 · 예외 */
+  /* V306 (user): 전도면 = 완료(최종확인) · 미완료(신호확인필요·보류 포함, 양쪽 ON은 맨 위에서 최종확인) · 절단절체 · 코어절체 · 신호없음 · 예외 */
   if(before){const tt=g.btotal||0,bc=g.bcomplete||0,bu=g.bundone||0,br=g.bready||0,bh=g.bhold||0;
     /* V321 (user): 완료 = 최종확인한 코어만 (양쪽 ON·신호없음·예외 모두 미완료에서 최종확인) · 미완료 = 나머지 (보류·시스템상 끊김 포함)
        보류·예외·신호없음 칸 = 그 상태 코어 수 (최종확인 전·후 모두) */
@@ -3426,7 +3431,7 @@ function statusBody(sub,before){
      ${tile('d:hold','#a16207','보류',bh,'보류로 넘긴 코어 (미완료에 포함) · 고르면 사유 적고 예외로')}${tile('d:exc','#7c3aed','예외',g.bexc||0,'예외로 지정한 코어 · 미완료에서 최종확인하면 완료')}
      ${tile('d:off','#64748b','신호없음',g.boff||0,'신호 OFF 코어 · 미완료에서 최종확인하면 완료')}</div>
      ${br?`<div class="err-note" style="background:#f0fdf4;color:#166534">최종확인을 기다리는 코어 <b>${br}개</b> (양쪽 ON · 신호없음 · 예외). 미완료를 누르면 맨 위에 있어요.</div>`:tt&&bc===tt?'<div class="err-note ok">✓ 작업코어가 모두 완료됐어요.</div>':''}`}
-  return `<div class="rate"><span class="big">${pct(d,t)}</span><span class="of">${before?'진행':'작업중 진행'} · 옮길 코어 ${t}개 중 ${d}개 완료${sub?' · '+sub:''}</span></div>
+  return `<div class="rate"><span class="big">${pct(d,t)}</span><span class="of">${before?'진행':'전+후도면 진행'} · 옮길 코어 ${t}개 중 ${d}개 완료${sub?' · '+sub:''}</span></div>
      <div class="bar"><i style="width:${t?100*d/t:0}%;background:var(--ok)"></i><i style="width:${t?100*(g.chk||0)/t:0}%;background:#0284c7"></i><i style="width:${t?100*(g.hold||0)/t:0}%;background:#a16207"></i><i style="width:${t?100*un/t:0}%;background:var(--need)"></i></div>
      <div class="kpis">${tile('d:done','var(--ok)','완료',d,'신호 ON이고 코어 연결이 끝까지 된 코어')}${tile('d:undone','var(--need)','미완료',un,'신호 ON인데 코어 연결이 아직 덜 된 코어')}
      ${before?`<div class="kpi" data-kpi="m:절단절체" style="--c:#d32f2f"><span>절단절체</span><b>${k.cut||0}<small>코어</small></b></div><div class="kpi" data-kpi="m:코어절체" style="--c:#2f5fc4"><span>코어절체</span><b>${k.transfer||0}<small>코어</small></b></div>`:''}
@@ -3434,7 +3439,7 @@ function statusBody(sub,before){
      ${tile('d:hold','#a16207','보류',g.hold||0,'다 안 이어졌는데 확인필요에서 보류로 넘긴 코어 · 신호를 ON/OFF로 정하면 알아서 완료·미완료·신호없음으로 가요')}${tile('d:exc','#7c3aed','예외',g.exc||0,'미완료에서 예외로 따로 지정한 코어 · 진행 %에서 빠져요')}</div>
      ${g.chk||g.hold?`<div class="err-note" style="background:#f0f9ff;color:#075985">신호확인필요·보류 코어는 신호 <b>ON/OFF</b>를 정하세요. ON이면 연결 대상(완료·미완료)으로, OFF면 신호없음으로 가요. 칸을 누르고 코어를 고르면 바로 정할 수 있어요.</div>`:t&&d===t?'<div class="err-note ok">✓ 옮길 코어가 모두 완료됐어요. 마무리할 수 있어요.</div>':''}`}
 /* V291 현황 목록에서 코어를 고르면 바로 정하는 버튼 (신호확인필요 → ON/OFF/보류, 미완료 → 예외, 보류 → ON/OFF, 예외 → 풀기) */
-/* V304 (user: 작업후 현황에 불일치정리): 고른 경로의 칸별 값 + 한 값으로 경로 전체 맞추기 */
+/* V304 (user: 후도면 현황에 불일치정리): 고른 경로의 칸별 값 + 한 값으로 경로 전체 맞추기 */
 function mmPaths(){return (D.mismatch||{}).paths||[]}
 function mmActs(it){
   const rows=(it.slots||[]).map(x=>`<div class="mm-sl"><span>${esc(cableName(C[x.cable]||{}))} ${x.n}번</span><b>${esc(x.id||'-')}</b><span class="d">${esc(x.det||'')}</span></div>`).join('');
@@ -3453,7 +3458,7 @@ function klActs(it){
   if(it&&it.mm)return mmActs(it);
   if(!LIVE||!it||!it.cable||!it.n||!kpiSel||!kpiSel.startsWith('d:'))return '';
   const st=it.state,B=(sg,label,title)=>`<button class="mini" data-ks="${sg}" title="${esc(title)}">${label}</button>`;let a=[];
-  /* V318/V321 (user): 작업전 미완료의 모든 코어에서 사유와 함께 예외로 지정 (보류에서도). 양쪽 ON·신호없음·예외는 최종확인 → 완료 */
+  /* V318/V321 (user): 전도면 미완료의 모든 코어에서 사유와 함께 예외로 지정 (보류에서도). 양쪽 ON·신호없음·예외는 최종확인 → 완료 */
   if(it.bv){const bs=it.bsig||'',und=st==='undone';
     const exGo=und&&bs!=='exc'?`<div class="kl-note"><input id="excNote" maxlength="300" placeholder="예외 사유 (예: 고객 해지 예정, 현장 확인 불가)" value="${esc(it.note||'')}"><button class="mini primary" id="excGo" title="사유와 함께 예외 코어로 지정해요 (미완료에서 최종확인하면 완료)">예외로 지정</button></div>`:'';
     const exSave=bs==='exc'?`<div class="kl-note"><input id="excNote" maxlength="300" placeholder="예외 사유" value="${esc(it.note||'')}"><button class="mini" id="excSave">사유 저장</button></div>`:'';
@@ -3469,7 +3474,7 @@ function klActs(it){
   /* V305 (user): 예외로 지정할 때 왜 예외인지 사유를 적어요. 예외 칸에서는 사유를 고칠 수 있어요. */
   const note=(st==='undone'||st==='exc')?`<div class="kl-note"><input id="excNote" maxlength="300" placeholder="예외 사유 (예: 고객 해지 예정, 현장 확인 불가)" value="${esc(it.note||'')}">${st==='undone'?'<button class="mini primary" id="excGo" title="사유와 함께 예외 코어로 지정해요">예외로 지정</button>':'<button class="mini" id="excSave">사유 저장</button>'}</div>`:'';
   return a.length||note?`<div class="kl-act"><b>${esc(it.id)}</b>${a.join('')}</div>${note}`:''}
-/* V306 (user): 작업전 미완료 안에서 최종확인. 양쪽 신호 ON 코어는 칸마다 내역을 보여 주고 같음/다름 표시 */
+/* V306 (user): 전도면 미완료 안에서 최종확인. 양쪽 신호 ON 코어는 칸마다 내역을 보여 주고 같음/다름 표시 */
 function cfSlots(it){const sl=it.bslots||[];if(!sl.length)return '';
   return `<div class="cf-sl">${sl.map(x=>`<div class="mm-sl"><span>${esc(cableName(C[x[0]]||{}))} ${x[1]}번</span><b style="color:${x[3]==='on'?'#d00000':x[3]==='off'?'#111':'#0284c7'}">${x[3]==='on'?'ON':x[3]==='off'?'OFF':x[3]==='mismatch'?'안맞음':x[3]==='errcore'?'보류':x[4]==='wait'?'확인필요':'-'}</b><span class="d">${esc(x[2]||'내역 없음')}</span></div>`).join('')}</div>`}
 function cfActs(it){
@@ -3484,9 +3489,9 @@ async function excNote(it,note){const res=await api('edit',{op:'exc_note',view:'
 /* V283 (user): 「확인 필요 목록 보기」 → 현황 칸 밑에 목록이 펼쳐지고 줄마다 바로 처리.
    끊김(같은 코어ID) = 잇기 · 중복 = 한 칸만 남기기 · 오류/끊김 = 신호 ON / 신호없음(OFF) 바로 정하기 (V289) */
 var issOpen=false,issRows=[],issPick=null;
-/* V300: 신호(ON/OFF/보류/예외)는 케이블이 작업전에 있으면 작업전 칸에 정해요 (현황은 작업전 신호 기준) */
+/* V300: 신호(ON/OFF/보류/예외)는 케이블이 전도면에 있으면 전도면 칸에 정해요 (현황은 전도면 신호 기준) */
 function sigSide(cable,side){const c=C[cable];return c&&c.in_before?'before':side||'after'}
-function issSide(i){return i.kind==='끊김'&&i.broken?'before':i.v==='작업후'?'after':i.v==='작업전'?'before':view==='after'?'after':'before'}
+function issSide(i){return i.kind==='끊김'&&i.broken?'before':i.v==='후도면'?'after':i.v==='전도면'?'before':view==='after'?'after':'before'}
 function issBox(){
   issRows=[...issueList(view),...(view==='after'?(issues.broken||[]).map(x=>({...x,broken:true})):[])];
   const max=300,rows=issRows.slice(0,max);
@@ -3506,7 +3511,7 @@ function issBox(){
     /* V288 (user): 줄에는 코어ID · 코어명 · 사유 세 가지만, 코어ID를 누르면 도면에 그 코어 경로 */
     const kc=i.kind==='끊김'?'#b71c1c':i.kind==='중복'?'#c62828':'#7b1fa2',side=issSide(i);
     const cr=(cores[i.cable]||[]).find(x=>x.n===nums[0])||{},name=(side==='after'?(cr.ad||cr.bd):(cr.bd||cr.ad))||'';
-    const why=(i.broken?'작업후 경로 없음':i.kind||'')+(i.text?' · '+i.text:'');
+    const why=(i.broken?'후도면 경로 없음':i.kind||'')+(i.text?' · '+i.text:'');
     return `<div class="iss-it${issPick===k?' on':''}"><div class="iss-row"><span class="iss-l">코어ID</span>${i.id?`<button class="iss-id" data-ia="trace" data-ik="${k}" title="눌러서 도면에 이 코어 경로 보기 (${esc(cableName(cb))} ${nums.join(',')}번)">${esc(i.id)}</button>`:'<b>(ID 없음)</b>'}</div>
       <div class="iss-row"><span class="iss-l">코어명</span><span>${name?esc(name):'-'}</span></div>
       <div class="iss-row"><span class="iss-l">사유</span><span class="iss-why" style="color:${kc}">${esc(why)}</span></div>
@@ -3541,10 +3546,10 @@ async function errAllOff(){
   finally{busy=false;renderAll();toast(`에러코어 ${ok}개를 신호없음(OFF)으로 바꿨어요`)}}
 /* V257 현황 숫자 칸을 누르면 그 코어 목록이 밑에 나와요 (사용자 요청). */
 var kpiSel=null,kpiItems=[];
-/* V320 (user: 현황에서 코어 상태에 따라 원하는 상태만 보기): 작업전 완료·미완료 목록 위 상태 버튼 (눌러서 켜고 끄기) */
+/* V320 (user: 현황에서 코어 상태에 따라 원하는 상태만 보기): 전도면 완료·미완료 목록 위 상태 버튼 (눌러서 켜고 끄기) */
 var kpiOnly={};
 const KSUB_T={ready:['양쪽 ON','#15803d'],diff:['코어내역 다름','#c2410c'],half:['한쪽만 ON','#0369a1'],off:['신호없음','#64748b'],exc:['예외','#7c3aed'],mix:['양단 안맞음','#ea580c'],sys:['시스템상 끊김','#b91c1c'],chk:['신호확인필요','#0284c7'],undone:['기타 미완료','#9f1239'],hold:['보류','#a16207'],'s:done':['완료','#15803d'],'s:undone':['미완료','#dc2626']};
-/* V321 (user): 모든 현황 칸에서 상태별 보기. 작업전 완료·미완료 = 상태별, 보류·예외·신호없음 = 완료/미완료, 작업중 = 상태·이유별 */
+/* V321 (user): 모든 현황 칸에서 상태별 보기. 전도면 완료·미완료 = 상태별, 보류·예외·신호없음 = 완료/미완료, 전+후도면 = 상태·이유별 */
 function kSub(it){if(it.bv)return (kpiSel==='d:hold'||kpiSel==='d:exc'||kpiSel==='d:off')?'s:'+it.state:(it.state==='done'&&it.bsig==='ready'&&!it.bsame)?'diff':(it.bsig||'undone');return it.state==='undone'&&(it.reasons||[]).length?'r:'+it.reasons[0]:it.state}
 function kSubT(k){if(KSUB_T[k])return KSUB_T[k];if(k.startsWith('r:'))return [durName(k.slice(2)),DUR_C[k.slice(2)]||'#64748b'];return [{done:'완료',undone:'미완료',chk:'신호확인필요',hold:'보류',exc:'예외',off:'신호없음'}[k]||k,'#475569']}
 function kSubBar(all){
@@ -3569,14 +3574,14 @@ function kpiCollect(key){
   else if(key==='undone'){const seen={};cables.forEach(c=>{if(c.role!=='기설'&&c.role!=='신설')return;(cores[c.id]||[]).forEach(x=>{if(!(x.a&&x.da===false))return;const k=x.a.toLowerCase();
     if(seen[k]){seen[k].slots.push({cable:c.id,n:x.n});return}out.push(seen[k]={id:x.a,cable:c.id,n:x.n,slots:[{cable:c.id,n:x.n}],text:x.ra||'미완료',trace:{id:x.a,view:'after'}})})})}
   else if(key.startsWith('d:')){const want=key.slice(2),bv=view==='before';
-    ((D.during||{}).rows||[]).forEach(it=>{const st=bv?it.bstate:it.state;if(bv&&!st)return;/* V321: 작업전 보류·예외·신호없음 칸 = 그 상태(bsig), 완료·미완료 = bstate */const hit=bv&&(want==='hold'||want==='exc'||want==='off')?it.bsig===want:st===want;if(want.startsWith('r:')?!(it.reasons||[]).includes(want.slice(2)):!hit)return;
+    ((D.during||{}).rows||[]).forEach(it=>{const st=bv?it.bstate:it.state;if(bv&&!st)return;/* V321: 전도면 보류·예외·신호없음 칸 = 그 상태(bsig), 완료·미완료 = bstate */const hit=bv&&(want==='hold'||want==='exc'||want==='off')?it.bsig===want:st===want;if(want.startsWith('r:')?!(it.reasons||[]).includes(want.slice(2)):!hit)return;
       out.push({id:it.id||'(코어 없음)',cable:it.cable,n:it.n,detail:it.detail||'',reasons:bv?[]:(it.reasons||[]),cables:it.cables||[],state:st,bv,bsub:it.bsub||'',bsig:it.bsig||'',bslots:it.bslots||[],bsame:it.bsame!==false,bconf:it.bconf||'',sys:it.sys||'',note:it.note||'',nkey:it.nkey||'',side:it.side==='a'?'after':'before',
         text:(it.reasons||[]).map(durName).join(', ')+((it.why||[]).length?' · '+it.why.join(' / '):''),trace:it.id?{id:it.id,view:view==='before'?'before':'during'}:null})})}
   else if(key==='mm'){mmPaths().forEach(g=>{const sl=g.slots||[],first=sl.find(x=>C[x[0]]&&shown(C[x[0]]))||sl[0]||[];
     const ids=[...new Set((g.values||[]).map(v=>v[0]).filter(Boolean))],dets=[...new Set((g.values||[]).map(v=>v[1]).filter(Boolean))];
     out.push({id:ids.join(' ≠ ')||'(ID 없음)',cable:first[0],n:first[1],mm:true,values:g.values||[],cables:[...new Set(sl.map(x=>x[0]))],
       slots:sl.map(x=>({cable:x[0],n:x[1],id:x[2],det:x[3]})),text:(ids.length>1?'코어ID 다름':'')+(dets.length>1?(ids.length>1?' · ':'')+'내역 다름':'')})})}
-  /* V306: 작업전 미완료 = 양쪽 신호 ON(최종확인 대기)을 맨 위로 */
+  /* V306: 전도면 미완료 = 양쪽 신호 ON(최종확인 대기)을 맨 위로 */
   if(key.startsWith('d:')&&view==='before'){const o={ready:0,off:1,exc:2,mix:3,sys:4,chk:5,undone:6,hold:7};out.sort((a,b)=>(a.state===b.state?0:a.state==='undone'?-1:1)||(o[a.bsig]??8)-(o[b.bsig]??8))}
   else if(key==='broken'){(issues.broken||[]).forEach(i=>out.push({id:i.id,cable:i.cable,n:(i.n||[])[0],text:i.text||'끊김'}))}
   else if(key.startsWith('r:')){const r=key.slice(2);cables.forEach(c=>{if(c.role===r&&vis(c))out.push({id:cableName(c),cable:c.id,n:null,text:ends(c)})})}
@@ -3587,13 +3592,13 @@ function kpiListBox(){
   const name=(document.querySelector(`[data-kpi="${kpiSel}"] span`)||{}).textContent||'';
   const label={'m:절단절체':'절단절체','m:코어절체':'코어절체','s:철거':'철거 칸','s:절단':'절단 칸','s:코어절체':'코어절체 (전→후 다름)','s:신규배정,해제':'새로 배정 / 해제','s:철거,절단':'철거·절단 칸','s:신설':'신설 배정','undone':'미완료','broken':'끊긴 코어','mm':'불일치 정리 (연결됨·내역 다름)','r:신설':'신설 케이블','r:기설':'기설 유지','d:done':view==='before'?'완료 (최종확인한 코어)':'완료','d:off':'신호없음 (OFF)','d:err':'에러코어 (마무리 전 OFF로)','d:chk':'신호확인필요 (코어를 고르면 ON/OFF/보류)','d:hold':'보류 (신호를 정하면 다시 가요)','d:exc':'예외','d:undone':view==='before'?'미완료 (최종확인 대기가 맨 위 · 보류·시스템상 끊김 포함)':'미완료 (코어를 고르면 예외로 지정)'}[kpiSel]||(kpiSel.startsWith('d:r:')?'미완료 · '+durName(kpiSel.slice(4)):name);
   const max=500,list=kpiItems.slice(0,max);
-  const allOff=LIVE&&kpiSel==='d:hold-x'&&kpiItems.some(it=>it.cable&&it.n)?`<button class="mini" id="errAllOff" title="이 에러코어들을 작업전 신호 OFF(신호없음)로 바꿔요 · Ctrl+Z로 되돌릴 수 있어요">전부 신호없음(OFF)으로</button>`:'';
+  const allOff=LIVE&&kpiSel==='d:hold-x'&&kpiItems.some(it=>it.cable&&it.n)?`<button class="mini" id="errAllOff" title="이 에러코어들을 전도면 신호 OFF(신호없음)로 바꿔요 · Ctrl+Z로 되돌릴 수 있어요">전부 신호없음(OFF)으로</button>`:'';
   return `<div class="kpi-list"><div class="kl-h"><b>${esc(label)}</b> <span class="d">${kpiItems.length}개</span>${allOff}<button class="mini" id="kpiClose">닫기 ✕</button></div>${kSubBar(allItems)}<div id="klAct">${kpiPick!=null?klActs(kpiItems[kpiPick]):''}</div>
     ${list.length?`<div class="wc-list">${list.map((it,i)=>{const cb=C[it.cable]||{},k=(it.slots||[]).length;
       const where=(it.slots||[]).map(sl=>`${cableName(C[sl.cable]||{})} ${sl.n}번`).join(' · ');
       if(it.mm)return `<button class="wc-it wc-multi${kpiPick===i?' on':''}" data-kl="${i}" title="${esc(where)}"><span class="t">${esc(it.id)}</span><span class="d">${it.cable?esc(cableName(cb))+' '+it.n+'번':''}</span><span class="st" style="--c:#9a3412">${esc(it.text||'내역 다름')}</span><span class="st" style="--c:#0e7490">경로 ${k}칸</span></button>`;
       if(it.reasons)return `<button class="wc-it dur-it${kpiPick===i?' on':''}" data-kl="${i}" title="${esc((it.detail?it.detail+' · ':'')+(it.text||''))}"><span class="t">${esc(it.id)}</span><span class="d">${it.cable?esc(cableName(cb))+(it.n?' '+it.n+'번':''):''}</span><span class="dur-2"><span class="d dt">${esc(it.detail||'내역 없음')}${it.note?` <span class="exc-why" title="예외 사유">· 사유: ${esc(it.note)}</span>`:''}</span>${it.reasons.map(r=>`<span class="st" style="--c:${DUR_C[r]||'#64748b'}">${esc(durName(r))}</span>`).join('')}${it.bv?`<span class="st" style="--c:${it.state==='done'?'var(--ok)':(KSUB_T[it.bsig]||[])[1]||'var(--need)'}">${it.state==='done'?'완료 · '+((KSUB_T[it.bsig]||[])[0]||''):({ready:'양쪽 ON · 최종확인 대기',off:'신호없음 · 최종확인 대기',exc:'예외 · 최종확인 대기'}[it.bsig]||(KSUB_T[it.bsig]||[])[0]||'미완료')}</span>${it.bsig==='ready'&&it.state==='done'&&!it.bsame?'<span class="st" style="--c:#c2410c" title="양쪽 신호는 맞췄고 완료로 넘겼어요 · 코어내역이 서로 달라서 나중에 확인하세요">코어내역 다름</span>':''}${it.bsig==='ready'&&it.state!=='done'?`<span class="st" style="--c:${it.bsame?'#15803d':'#c2410c'}">${it.bsame?'내역 같음':'내역 다름'}</span>`:''}`:!it.reasons.length?`<span class="st" style="--c:${it.state==='off'?'#64748b':it.state==='err'?SIG_C.errcore:it.state==='chk'?(it.sys?'#b91c1c':'#0284c7'):it.state==='hold'?'#a16207':it.state==='exc'?'#7c3aed':'var(--ok)'}">${it.state==='off'?'신호없음':it.state==='err'?'에러코어':it.state==='chk'?(it.sys?'시스템상 끊김':'신호확인필요'):it.state==='hold'?'보류':it.state==='exc'?'예외':'완료'}</span>`:''}</span></button>`;
-      const tags=(it.mixed?`<span class="st" style="--c:#7c3aed" title="작업전 ${esc(it.id)} → 작업후 ${esc(it.to||'')}">전→후 ${esc(it.to||'다름')}</span>`:'')+(k>1?`<span class="st" style="--c:#0e7490" title="${esc(where)}">같은 경로 ${k}칸</span>`:'');
+      const tags=(it.mixed?`<span class="st" style="--c:#7c3aed" title="전도면 ${esc(it.id)} → 후도면 ${esc(it.to||'')}">전→후 ${esc(it.to||'다름')}</span>`:'')+(k>1?`<span class="st" style="--c:#0e7490" title="${esc(where)}">같은 경로 ${k}칸</span>`:'');
       return `<button class="wc-it${it.mixed?' wc-mixed':''}${k>1?' wc-multi':''}${kpiPick===i?' on':''}" data-kl="${i}" title="${esc((where||'')+(it.text?' · '+it.text:''))}"><span class="t">${esc(it.id)}</span><span class="d">${it.cable?esc(cableName(cb))+(it.n?' '+it.n+'번':''):'도면에 없음'}</span>${tags}${!tags&&it.text?`<span class="d" style="margin-left:auto">${esc(String(it.text).slice(0,24))}</span>`:''}</button>`}).join('')}</div>${kpiItems.length>max?`<div class="d">처음 ${max}개만 보여요</div>`:''}`:'<div class="d" style="padding:6px 2px">해당 코어가 없어요.</div>'}</div>`}
 function kpiNum(key,slots){const u=kpiCollect(key).length;return `<b>${u}<small>코어${u!==slots?' · '+slots+'칸':''}</small></b>`}
 /* V263 (user): 현황표에서 코어를 눌러도 보던 화면·보기는 그대로, 경로만 깜빡여요. */
@@ -3606,15 +3611,15 @@ async function blinkCore(id,basis){
   try{const res=await api('trace',{view:basis,id});if(seq!==rowTraceSeq)return;
     if(res.ok&&res.value){traceResult=res.value;traceId=id;traceSet=new Set(res.value.cables||[]);draw();toast(`「${id}」 경로를 보라색으로 깜빡여요`)}
     else toast(res.error||'경로를 찾지 못했어요')}catch(e){toast('프로그램과 연결이 끊겼어요.')}}
-/* V257 작업코어 목록 (사용자 요청): 철거·절단 케이블의 코어 전부 (작업전 기준).
-   작업전 = 신호 있든 없든 전부, 작업중·작업후 = 신호 있는 코어는 후 경로에 들어갔는지,
+/* V257 작업코어 목록 (사용자 요청): 철거·절단 케이블의 코어 전부 (전도면 기준).
+   전도면 = 신호 있든 없든 전부, 전+후도면·후도면 = 신호 있는 코어는 후 경로에 들어갔는지,
    신호 없는 코어는 「신호없음」. */
 var wcOpen=true,wcList=[];
 function workCoresBox(){
   const by={};
   cables.forEach(c=>{if(c.role!=='철거'&&c.role!=='절단')return;(cores[c.id]||[]).forEach(r=>{const id=(r.b||'').trim();if(!id)return;const k=id.toLowerCase();
     const x=by[k]||(by[k]={id,from:{cable:c.id,n:r.n},on:false,det:r.bd||''});if(r.sb==='on')x.on=true;if(!x.det&&r.bd)x.det=r.bd})});
-  /* 들어감 = 작업후에 신설 케이블에 그 코어가 있음 (이어지는 기설 케이블은 원래 같은 ID라서 세지 않아요). */
+  /* 들어감 = 후도면에 신설 케이블에 그 코어가 있음 (이어지는 기설 케이블은 원래 같은 ID라서 세지 않아요). */
   const placed={};
   cables.forEach(c=>{if(c.role!=='신설')return;(cores[c.id]||[]).forEach(r=>{const id=(r.a||'').trim().toLowerCase();if(id&&!placed[id])placed[id]={cable:c.id,n:r.n,role:c.role}})});
   wcList=Object.keys(by).map(k=>Object.assign(by[k],{after:placed[k]||null})).sort((a,b)=>(b.on-a.on)||a.id.localeCompare(b.id,'ko',{numeric:true}));
@@ -3656,7 +3661,7 @@ function coreInfo(){
   const id=b?r.b:r.a||(d?r.b:''),det=b?r.bd:r.ad||(d?r.bd:''),sig=sigShow(r,b?'b':d?'d':'a');
   const chg=d&&r.b&&r.a&&r.b!==r.a?` <span class="lb">(전 ${esc(r.b)})</span>`:'';
   box.innerHTML=`<span class="lb">${esc(cableName(c))} ${r.n}번</span><span class="lb">코어ID</span><b>${id?esc(id):'-'}</b>${chg}<span class="lb">코어명</span><span>${det?esc(det):'-'}</span><span class="lb">신호</span>${sig||'<span>-</span>'}`}
-/* V255 현장선번 덮어쓰기 모드: 작업전에서 켜면 연결·범위 직결이 옛 연결을 끊고 새로 이어요. */
+/* V255 현장선번 덮어쓰기 모드: 전도면에서 켜면 연결·범위 직결이 옛 연결을 끊고 새로 이어요. */
 var overwriteOn=false;try{overwriteOn=localStorage.getItem('workview.overwrite')==='1'}catch(e){}
 function toggleOverwrite(){overwriteOn=!overwriteOn;try{localStorage.setItem('workview.overwrite',overwriteOn?'1':'0')}catch(e){}
   toast(overwriteOn?'현장선번 덮어쓰기를 켰어요. 연결하면 옛 연결은 끊기고 새로 이어져요 (코어ID·내역 그대로).':'현장선번 덮어쓰기를 껐어요.');renderTools();renderSide()}
@@ -3688,14 +3693,14 @@ function renderSide(){
     <h4 style="--c:#c62828">이 보기 안의 충돌 <span class="cnt">${list.length}</span></h4>
     ${sameJoinBar(list)}
     ${list.length?list.map((i,k)=>item(i,k)+samePick(i)).join(''):`<div class="ok">겹치거나 오류인 코어가 없습니다.</div>`}
-    ${view==='before'?'':`<h4 style="--c:#b71c1c">끊긴 코어 (철거됐는데 작업후 경로 없음) <span class="cnt">${broken.length}</span></h4>
-    ${broken.length?broken.map((i,k)=>item(i,list.length+k)).join(''):`<div class="ok">철거·절단 코어가 모두 작업후 경로에 있습니다.</div>`}`}
-    <div class="empty" style="padding:16px 8px">케이블을 누르면 칸마다 <b>작업전 → 작업후</b> 배정이 나옵니다.<br>숫자키 <b>1·2·3</b>으로 보기를 바꿀 수 있어요.</div>
+    ${view==='before'?'':`<h4 style="--c:#b71c1c">끊긴 코어 (철거됐는데 후도면 경로 없음) <span class="cnt">${broken.length}</span></h4>
+    ${broken.length?broken.map((i,k)=>item(i,list.length+k)).join(''):`<div class="ok">철거·절단 코어가 모두 후도면 경로에 있습니다.</div>`}`}
+    <div class="empty" style="padding:16px 8px">케이블을 누르면 칸마다 <b>전도면 → 후도면</b> 배정이 나옵니다.<br>숫자키 <b>1·2·3</b>으로 보기를 바꿀 수 있어요.</div>
    </div>`;
   $('side').querySelectorAll('[data-i]').forEach(b=>b.onclick=()=>goIssue(all[+b.dataset.i]));
   bindSameJoin();bindTabs();bindList($('side'));bindPhaseList();
 }
-/* V265 같은 코어ID 끊김 (작업전): 케이블 2개 = 「같은 코어ID 끊김 잇기」 한 번에,
+/* V265 같은 코어ID 끊김 (전도면): 케이블 2개 = 「같은 코어ID 끊김 잇기」 한 번에,
    3개 이상 = 이을 두 케이블을 골라 바로 연결 */
 function sameGroups(list){const g={};(list||[]).forEach(i=>{if(i.kind==='끊김'&&i.same){const k=i.node+'|'+i.id;if(!g[k])g[k]=i}});return Object.values(g)}
 function sameJoinBar(list){
@@ -3766,7 +3771,7 @@ async function runTrace(){dropRoute();
   finally{traceBusy=false;sel={kind:null,id:null};sideTab='trace';draw();renderSide()}
 }
 /* V231 코어 줄 클릭 -> 그 코어의 경로를 도면에 보라색으로 (케이블 창은 그대로).
-   작업중 보기에서 작업후 ID가 없는(철거) 칸은 작업전 ID로 작업전 도면에서 찾는다. */
+   전+후도면 보기에서 후도면 ID가 없는(철거) 칸은 전도면 ID로 전도면에서 찾는다. */
 let rowTrace=null,rowTraceSeq=0;
 /* V307 (user: 코어 하나 클릭 + Shift+클릭 = 그 사이 코어 모두 선택, 경로 표시, 신호 한번에) */
 let rsel=null,rAnchor=null;
@@ -3795,7 +3800,7 @@ function rowTracePanel(c){
   if(t.empty)body=`<div class="ed-note">${where} 칸은 이 보기에서 코어ID가 비어 있어서 경로가 없어요.</div>`;
   else if(t.busy)body=`<div class="ed-note">경로 찾는 중…</div>`;
   else if(t.error)body=`<div class="ed-note badtxt">${esc(t.error)}</div>`;
-  else if(v&&!v.found)body=`<div class="ed-note">「${esc(t.id)}」 코어를 ${t.basisView==='before'?'작업전(현장반영)':'후도면'}에서 찾지 못했어요.</div>`;
+  else if(v&&!v.found)body=`<div class="ed-note">「${esc(t.id)}」 코어를 ${t.basisView==='before'?'전도면(현장반영)':'후도면'}에서 찾지 못했어요.</div>`;
   else if(v){
     body=`<div class="tr-sum ${v.complete?'good':'bad'}">${v.complete?'한 경로로 이어져 있어요':'확인이 필요해요'} · 경로 ${v.groups.length}개 · 케이블 ${v.cables.length}개</div>
      ${v.issues.map(x=>`<div class="sub badtxt">${esc(x)}</div>`).join('')}
@@ -3835,7 +3840,7 @@ function doneCell(d,reason){return d===true?'<span class="done" style="color:var
 function mmSides(){return stage?['after']:view==='before'?['before']:view==='after'?['after']:['before','after']}
 function slotMismatch(c,r,side){return ((D.mismatch||{})[side]||{})[c.id+'#'+r.n]}
 function slotTags(c,r){const f=D.field||{},t=(f.slots||{})[c.id+'#'+r.n],out=[];
-  mmSides().forEach(sd=>{if(slotMismatch(c,r,sd))out.push(`<span class="st" style="--c:#9a3412" title="양끝은 연결돼 있지만 경로의 코어ID·내역이 서로 달라요 · 작업중·작업후에서 코어 줄을 눌러 「경로 내역 맞추기」">연결됨·내역 다름${mmSides().length>1?(sd==='before'?' (전)':' (후)'):''}</span>`)});
+  mmSides().forEach(sd=>{if(slotMismatch(c,r,sd))out.push(`<span class="st" style="--c:#9a3412" title="양끝은 연결돼 있지만 경로의 코어ID·내역이 서로 달라요 · 전+후도면·후도면에서 코어 줄을 눌러 「경로 내역 맞추기」">연결됨·내역 다름${mmSides().length>1?(sd==='before'?' (전)':' (후)'):''}</span>`)});
   if(t&&t.t)out.push(`<span class="st" style="--c:#b91c1c" title="시스템(임시도면)과 현장반영이 다른 말단 · 함체를 눌러 확정하세요">${esc(t.t)}</span>`);
   else if(t&&t.c)out.push(`<span class="st ghost" style="--c:#15803d">${esc(t.c)}</span>`);
   if(view!=='before'&&((D.auto||{}).slots||{})[c.id+'#'+r.n])out.push(`<span class="st" style="--c:#0e7490" title="신설 케이블 선번 자동 배치로 넣은 코어 · 직접 고치면 그 코어는 자동 배치에서 빠져요">자동 배치</span>`);
@@ -3847,7 +3852,7 @@ function stateTag(s){return s?`<span class="st${s==='유지'?' ghost':''}" style
 /* V283 (user): 에러코어 = 임시로 미완료·확인 필요에서 빼는 코어. 마무리하려면 신호없음(OFF)으로 바꿔야 해요. */
 const SIGNALS=[['','신호확인필요'],['on','ON'],['off','OFF'],['mismatch','양단 안맞음'],['errcore','보류'],['sysbrk','시스템상 끊김'],['wait','확인필요'],['exception','예외'],['error','오류']],SIG_PICK=['','on','off','mismatch','errcore','exception'],SIG_LONG={'':'신호확인필요 (기본)',on:'신호 ON (있음)',off:'신호 OFF (없음)',mismatch:'양단신호 안맞음',errcore:'보류 (다 안 이어짐 · 나중에 ON/OFF로 정하면 다시 가요)',sysbrk:'시스템상 끊김 (자동 · 끝까지 안 이어진 신호확인필요 코어)',exception:'예외 (미완료에서 따로 지정 · 진행 %에서 빠짐)',error:'신호 오류 (예전 값)'},SIG_C={on:'#d00000',off:'#111111',mismatch:'#ea580c',errcore:'#be185d',sysbrk:'#0369a1',wait:'#d97706',exception:'#64748b',error:'#6a1b9a'};
 function sigTag(v,why){return v&&SIG_C[v]?`<span class="sg${why?' sg-auto':''}" style="background:${SIG_C[v]}" title="${esc(why?(v==='sysbrk'?'시스템상 끊김 (자동): ':v==='wait'?'신호확인필요 (자동): ':'양단신호 안맞음 (자동): ')+why:SIG_LONG[v]||v)}">${esc((SIGNALS.find(x=>x[0]===v)||[,v])[1])}</span>`:''}
-/* side b=작업전 a=작업후 d=작업중. 자동 판정(xb/xa/xd)이 있으면 양단 안맞음으로 보여요. */
+/* side b=전도면 a=후도면 d=전+후도면. 자동 판정(xb/xa/xd)이 있으면 양단 안맞음으로 보여요. */
 /* V326 (user: 한쪽만 ON이면 양단 안맞음 아님, 반대쪽은 신호확인필요로 보여서 확인할 수 있게):
    h = ['wait', 이유] (이쪽 비어 있고 다른 쪽 ON) / ['part', 남은 곳] (이쪽 ON, 남은 쪽 있음) */
 function sigHalf(r,side){return (side==='b'?r.hb:side==='a'?r.ha:r.hd)||null}
@@ -3866,7 +3871,7 @@ function selCoreBar(c){
 }
 function rselHas(c,n){return !!(rsel&&rsel.cable===c.id&&n>=rsel.lo&&n<=rsel.hi)}
 function rselRows(c){return rsel&&rsel.cable===c.id?rowsFor(c).filter(r=>r.n>=rsel.lo&&r.n<=rsel.hi):[]}
-/* the side a range signal is written to: same as the 코어 고치기 box (작업중 = 작업전 for cables already there) */
+/* the side a range signal is written to: same as the 코어 고치기 box (전+후도면 = 전도면 for cables already there) */
 function rselSide(c){const s=editSides(c).map(x=>x[0]);if(!s.length)return '';if(view==='before')return 'before';if(view==='after')return 'after';return s.includes('before')?'before':s[0]}
 const RSEL_SIGS=[['','신호확인필요'],['on','신호 ON'],['off','신호 OFF'],['errcore','보류']];
 function rangeBar(c){
@@ -3874,7 +3879,7 @@ function rangeBar(c){
   const cnt={};rows.forEach(r=>{const v=side?(r[key]||''):'';cnt[v]=(cnt[v]||0)+1});
   const now=Object.entries(cnt).map(([k,v])=>`${esc((SIGNALS.find(x=>x[0]===k)||[k,k])[1])} ${v}`).join(' · ');
   const btns=side?RSEL_SIGS.map(x=>`<button class="mini${x[0]==='on'?' primary':''}" data-rsig="${x[0]}" title="${rsel.lo}번~${rsel.hi}번 ${rows.length}개 코어를 모두 「${x[1]}」(으)로 바꿔요 · Ctrl+Z로 되돌려요">${x[1]}</button>`).join(''):'<span class="d">이 보기에서는 이 케이블 신호를 바꿀 수 없어요</span>';
-  return `<div class="rsel-bar" id="rselBar"><span class="sc-l">범위 선택</span><span class="sc-t"><b>${rsel.lo}번 ~ ${rsel.hi}번</b> · 코어 ${rows.length}개${side?` · ${side==='before'?'작업전':'작업후'} 신호: ${now}`:''}</span><button class="mini" id="rselOff" title="범위 선택 해제 (Esc)">✕</button><div class="rs-b"><span class="sc-l" style="align-self:center">한번에 바꾸기</span>${btns}</div></div>`}
+  return `<div class="rsel-bar" id="rselBar"><span class="sc-l">범위 선택</span><span class="sc-t"><b>${rsel.lo}번 ~ ${rsel.hi}번</b> · 코어 ${rows.length}개${side?` · ${side==='before'?'전도면':'후도면'} 신호: ${now}`:''}</span><button class="mini" id="rselOff" title="범위 선택 해제 (Esc)">✕</button><div class="rs-b"><span class="sc-l" style="align-self:center">한번에 바꾸기</span>${btns}</div></div>`}
 function bindRangeBar(c){
   const off=$('rselOff');if(off)off.onclick=()=>{clearRowTrace();draw();renderCable(c)};
   $('side').querySelectorAll('[data-rsig]').forEach(b=>b.onclick=()=>rangeSignal(c,b.dataset.rsig));
@@ -3916,7 +3921,7 @@ function openSigMenu(c,n,td){
   const inR=rselHas(c,n),rows=inR?rselRows(c):(cores[c.id]||[]).filter(r=>r.n===n),key=side==='before'?'sb':'sa';
   const cur=rows.length===1?(rows[0][key]||''):null;
   const m=document.createElement('div');m.className='sigmenu';m.id='sigMenu';
-  m.innerHTML=`<div class="sm-h">${inR?`${rsel.lo}번~${rsel.hi}번 ${rows.length}개`:`${n}번`} 신호 · ${side==='before'?'작업전':'작업후'}</div>`+RSEL_SIGS.map(x=>`<button data-sms="${x[0]}" class="${cur===x[0]?'on':''}">${x[1]}</button>`).join('');
+  m.innerHTML=`<div class="sm-h">${inR?`${rsel.lo}번~${rsel.hi}번 ${rows.length}개`:`${n}번`} 신호 · ${side==='before'?'전도면':'후도면'}</div>`+RSEL_SIGS.map(x=>`<button data-sms="${x[0]}" class="${cur===x[0]?'on':''}">${x[1]}</button>`).join('');
   document.body.appendChild(m);const b=td.getBoundingClientRect(),h=m.offsetHeight,w=m.offsetWidth;
   m.style.left=Math.max(4,Math.min(innerWidth-w-4,b.left))+'px';m.style.top=(b.bottom+h+4<innerHeight?b.bottom+2:Math.max(4,b.top-h-2))+'px';
   m.querySelectorAll('[data-sms]').forEach(x=>x.onclick=e=>{e.stopPropagation();closeSigMenu();setSignals(c,rows,x.dataset.sms)});
@@ -3935,7 +3940,7 @@ function renderCable(c){
   if(view==='during'){
     body=rows.map(r=>{const k=c.id+'#'+r.n,same=r.s==='유지';
       const pair=same?esc(r.a):(r.b||r.a)?`${r.b?esc(r.b):'<span style="color:#cbd5e1">빈칸</span>'}<span class="arrow">→</span>${r.a?esc(r.a):(c.role==='철거'||c.role==='절단')?'<s>철거</s>':'<span style="color:#cbd5e1">빈칸</span>'}`:dash;
-      const err=[r.eb&&('작업전: '+r.eb),r.ea&&('작업후: '+r.ea)].filter(Boolean).join(' / ');
+      const err=[r.eb&&('전도면: '+r.eb),r.ea&&('후도면: '+r.ea)].filter(Boolean).join(' / ');
       const det=(r.bd&&r.ad&&r.bd!==r.ad&&!same)?`${esc(r.bd)}<span class="arrow">→</span>${esc(r.ad)}`:(r.ad||r.bd)?esc(r.ad||r.bd):dash;
       return `<tr data-row="${r.n}" class="${cls(k)}"><td class="no">${r.n}</td><td>${fiber(r.n)}</td><td class="sigc" title="눌러서 신호 바꾸기">${sigCell(r,'d')}</td><td>${stateTag(r.s)}${r.m?`<span class="sub" style="color:${METHOD_C[r.m]}">${esc(r.m)}</span>`:''}</td><td class="cid">${pair}${(r.ph||[]).map(p=>`<span class="ph-tag">${esc(p)}</span>`).join('')}${slotTags(c,r)}${err?`<span class="sub badtxt">${esc(err)}</span>`:''}</td><td class="det">${det}</td><td>${doneCell(r.da,r.ra)}</td></tr>`}).join('');
   }else{
@@ -3945,7 +3950,7 @@ function renderCable(c){
       return `<tr data-row="${r.n}" class="${cls(k)}"><td class="no">${r.n}</td><td>${fiber(r.n)}</td><td class="sigc" title="눌러서 신호 바꾸기">${sigCell(r,b?'b':'a')}</td><td>${tag||dash}</td><td class="cid">${id?esc(id):dash}${(r.ph||[]).map(p=>`<span class="ph-tag">${esc(p)}</span>`).join('')}${slotTags(c,r)}${err?`<span class="sub badtxt">${esc(err)}</span>`:''}</td><td class="det">${det?esc(det):dash}</td><td>${b?doneCell(r.db,r.rb):doneCell(r.da,r.ra)}</td></tr>`}).join('');
   }
   $('side').innerHTML=`<div class="side-h cable-h" data-cable="${esc(c.id)}"><div class="crumb">케이블 · ${esc(ends(c))}</div>
-   <div class="title-row"><h2>${esc(cableName(c))}</h2><span class="pill" style="--c:${ROLE_C[c.role]}">${esc(c.role)}</span>${movedCut(c)?'<span class="pill" style="--c:#ca8a04" title="작업중에서 절단 케이블 끝을 Ctrl+끌어 옮긴 케이블이에요 (작업중에는 절단 모양 + 노란 ★)">옮긴 절단</span>':''}${(c.phases||[]).map(p=>`<span class="pill" style="--c:#7c3aed">${esc(p)}</span>`).join('')}${autoMarksOn()&&isMain(c.id)?`<span class="pill" style="--c:${AUTO_MAIN_C}" title="자동 배치 때 이 케이블 코어를 먼저 넣고 번호를 지켜요">★ 메인</span>`:autoMarksOn()&&isAutoMain(c.id)?'<span class="pill" style="--c:#94a3b8" title="메인을 따로 안 정해서 가장 큰 용량 케이블을 메인으로 봐요">자동 메인</span>':''}${((D.field||{}).cables||{})[c.id]?`<span class="pill" style="--c:#b91c1c" title="시스템(임시도면)과 비교">${esc(D.field.cables[c.id])}</span>`:''}${infoBtn('cable')}</div>
+   <div class="title-row"><h2>${esc(cableName(c))}</h2><span class="pill" style="--c:${ROLE_C[c.role]}">${esc(c.role)}</span>${movedCut(c)?'<span class="pill" style="--c:#ca8a04" title="전+후도면에서 절단 케이블 끝을 Ctrl+끌어 옮긴 케이블이에요 (전+후도면에는 절단 모양 + 노란 ★)">옮긴 절단</span>':''}${(c.phases||[]).map(p=>`<span class="pill" style="--c:#7c3aed">${esc(p)}</span>`).join('')}${autoMarksOn()&&isMain(c.id)?`<span class="pill" style="--c:${AUTO_MAIN_C}" title="자동 배치 때 이 케이블 코어를 먼저 넣고 번호를 지켜요">★ 메인</span>`:autoMarksOn()&&isAutoMain(c.id)?'<span class="pill" style="--c:#94a3b8" title="메인을 따로 안 정해서 가장 큰 용량 케이블을 메인으로 봐요">자동 메인</span>':''}${((D.field||{}).cables||{})[c.id]?`<span class="pill" style="--c:#b91c1c" title="시스템(임시도면)과 비교">${esc(D.field.cables[c.id])}</span>`:''}${infoBtn('cable')}</div>
    <div class="meta"><div><span>규격</span><b>${esc(c.spec)}</b></div><div><span>LOT</span><b>${esc(c.lot||'-')}</b></div><div><span>사용 코어 (${VIEWS.find(x=>x[0]===view)[1]})</span><b>${used} / ${c.size||all.length}</b></div></div></div>
    <div class="split">${Object.entries(cnt).map(([k,v])=>`<span class="chip"><i style="--c:${STATE_C[k]}"></i>${esc(STATE_T[k]||k)} <b>${v}</b></span>`).join('')}
     ${view==='during'?`<span class="chip btn${onlyChanged?' on':''}" id="onlyChg">바뀐 칸만</span>`:''}${LIVE?`<button class="mini r" id="routeBtn" title="이 케이블의 사용 코어가 어디까지 가는지 도면에 표시">${route&&route.cable===c.id?'경로 끄기':'전체 경로'}</button>`:''}<button class="mini${LIVE?'':' r'}" id="copyOne">표 복사</button>${autoMarksOn()?`<button class="mini${isMain(c.id)?' primary':''}" id="mainBtn" title="자동 배치 때 메인 케이블 코어를 먼저 넣고, 번호가 겹치면 서브 쪽에서 틀어요">${isMain(c.id)?'★ 메인 풀기':'☆ 메인 케이블로'}</button>`:''}</div>
@@ -3957,7 +3962,7 @@ function renderCable(c){
    ${routePanel(c)}
    ${phaseRow(c)}
    ${pasteForm(c)}
-   <div class="side-f">${view==='during'?'같은 칸의 작업전·작업후 배정이 다르면 <b>코어절체</b>로 표시합니다 (에러 아님).':'충돌은 이 보기 안에서만 검사합니다 · 미완료에 마우스를 올리면 이유가 보입니다'}${LIVE?' · 코어 줄을 누르면 고칠 수 있어요 · 신호 칸을 누르면 바로 신호를 바꿔요 · 한 줄 누르고 Shift+클릭하면 그 사이 코어 신호를 한번에 바꿔요':''}</div>`;
+   <div class="side-f">${view==='during'?'같은 칸의 전도면·후도면 배정이 다르면 <b>코어절체</b>로 표시합니다 (에러 아님).':'충돌은 이 보기 안에서만 검사합니다 · 미완료에 마우스를 올리면 이유가 보입니다'}${LIVE?' · 코어 줄을 누르면 고칠 수 있어요 · 신호 칸을 누르면 바로 신호를 바꿔요 · 한 줄 누르고 Shift+클릭하면 그 사이 코어 신호를 한번에 바꿔요':''}</div>`;
   const oc=$('onlyChg');if(oc)oc.onclick=()=>{onlyChanged=!onlyChanged;renderCable(c)};
   bindInfo('cable',c);bindPaste(c);bindPhaseRow(c);bindRoute(c);
   const mb=$('mainBtn');if(mb)mb.onclick=()=>edit('auto_new',{what:'main',cable:c.id},isMain(c.id)?'메인 케이블을 풀었어요 · 자동 배치 다시 맞춤':'메인 케이블로 정했어요 · 자동 배치 다시 맞춤');
@@ -4126,12 +4131,12 @@ function renderNode(n){
 let tool='select',nodeDrag=null,justDragged=false,cableStart=null,newCable=null;
 const TOOLS=[['select','선택·이동','시설을 끌어서 옮겨요 (이 보기에서만)','Esc'],['hamche','+ 함체','빈 곳을 누르면 함체를 만들어요','Alt+1'],['rn','+ RN','빈 곳을 누르면 RN을 만들어요','Alt+2'],['sub','+ 가입자','빈 곳을 누르면 가입자를 만들어요','Alt+3'],['cable','+ 케이블','시설 두 개를 차례로 누르세요','Alt+`']];
 const target=()=>view==='before'?'before':'after';
-const targetName=()=>view==='before'?'작업전':'작업후';
+const targetName=()=>view==='before'?'전도면':'후도면';
 function renderTools(){
   if(!LIVE)return;const box=$('tools');box.style.display='flex';
   const hint=tool==='cable'&&cableStart?`${esc((N[cableStart]||{}).name||'')} 다음 시설을 누르세요`:esc(TOOLS.find(t=>t[0]===tool)[2]);
   const locked=!!(D.locks||{})[target()];
-  box.innerHTML=TOOLS.map(t=>`<button class="chip btn${t[0]===tool?' on':''}" data-t="${t[0]}" title="${esc(t[2])} (${t[3]})">${t[1]}<kbd>${t[3]}</kbd></button>`).join('')+`<button class="chip btn${locked?' lock-on':''}" id="allLock" title="${targetName()}의 함체 전체 잠금">${locked?'🔒 전체 잠김':'🔓 전체 잠금'}</button><span class="hint">${hint} · ${tool==='select'&&view==='during'?'작업중 배치로 저장 (도면 파일 위치는 그대로)':targetName()+'에 저장'}</span>`;
+  box.innerHTML=TOOLS.map(t=>`<button class="chip btn${t[0]===tool?' on':''}" data-t="${t[0]}" title="${esc(t[2])} (${t[3]})">${t[1]}<kbd>${t[3]}</kbd></button>`).join('')+`<button class="chip btn${locked?' lock-on':''}" id="allLock" title="${targetName()}의 함체 전체 잠금">${locked?'🔒 전체 잠김':'🔓 전체 잠금'}</button><span class="hint">${hint} · ${tool==='select'&&view==='during'?'전+후도면 배치로 저장 (도면 파일 위치는 그대로)':targetName()+'에 저장'}</span>`;
   $('allLock').insertAdjacentHTML('afterend',`<button class="chip btn${gridOn?' on':''}" id="gridBtn" title="함체를 40칸 격자에 맞춰 움직여요 (G로 켜기/끄기)">격자<kbd>G</kbd></button>${msel.size>1?`<span class="chip on" title="Ctrl+클릭·Shift+드래그로 고름 · 하나를 끌면 함께 옮겨져요 · Esc로 해제">${msel.size}개 선택</span><button class="chip btn" id="mselDel" title="고른 시설을 한 번에 지워요 (Delete)">🗑 ${msel.size}개 지우기<kbd>Del</kbd></button>`:''}`);
   if($('mselDel'))$('mselDel').onclick=deleteMany;
   $('gridBtn').onclick=toggleGrid;
@@ -4168,8 +4173,8 @@ function ppoint(p,t){const l=plens(p),target=Math.max(0,Math.min(1,t))*l[l.lengt
   return p[0]}
 function peven(p,sp){const total=plens(p).pop();if(total<=1)return [ppoint(p,.5)];const n=Math.max(1,Math.floor(total/Math.max(1,sp)));return Array.from({length:n},(_,k)=>ppoint(p,(k+.5)/n))}
 function psvg(p){return p.length===3?`M ${p[0][0]} ${p[0][1]} Q ${p[1][0]} ${p[1][1]} ${p[2][0]} ${p[2][1]}`:'M '+p.map(q=>q[0]+' '+q[1]).join(' L ')}
-function geoFor(c,v){
-  const ends=[c.a,c.b].sort(),a=(N[ends[0]].pos||{})[v],b=(N[ends[1]].pos||{})[v];if(!a||!b)return null;  /* same end order as the program (sorted ids) */const [i,n]=c.pi||[0,1],p=ppath(a[0],a[1],b[0],b[1],i,n);
+function geoFor(c,v,pi){
+  const ends=[c.a,c.b].sort(),a=(N[ends[0]].pos||{})[v],b=(N[ends[1]].pos||{})[v];if(!a||!b)return null;  /* same end order as the program (sorted ids) */const [i,n]=pi||c.pi||[0,1],p=ppath(a[0],a[1],b[0],b[1],i,n);
   return {d:psvg(p),mid:ppoint(p,.5),lab:ppoint(p,n===1?.5:.3+.4*i/Math.max(1,n-1)),marks:(c.role==='철거'||c.role==='절단')?peven(p,150):[]};
 }
 function moveLocal(id,x,y,v){
@@ -4198,7 +4203,7 @@ function sendMove(body,label){
 async function endNodeDrag(e){
   const d=nodeDrag;nodeDrag=null;const g=$('ghost');if(g)g.remove();
   if(!d.moved)return;justDragged=true;setTimeout(()=>justDragged=false,300);
-  const p=worldPoint(e),v=view,A=N[d.id],dx=p.x-A.x,dy=p.y-A.y,label=(v==='during'?'작업중 보기에서만':VIEWS.find(k=>k[0]===v)[1]+' 보기에서');
+  const p=worldPoint(e),v=view,A=N[d.id],dx=p.x-A.x,dy=p.y-A.y,label=(v==='during'?'전+후도면 보기에서만':VIEWS.find(k=>k[0]===v)[1]+' 보기에서');
   const items=d.group.filter(id=>N[id]).map(id=>({node:id,x:wvCoord(snapV(N[id].x+dx)),y:wvCoord(snapV(N[id].y+dy))}));
   items.forEach(i=>moveLocal(i.node,i.x,i.y,v));draw();renderSide();
   if(items.length===1)sendMove({op:'node_move',view:v,node:items[0].node,x:items[0].x,y:items[0].y,light:true},label+' 시설을 옮겼어요');
@@ -4232,14 +4237,14 @@ function renderNewCable(){
 }
 function infoForm(kind,x){
   if(!LIVE||!infoOpen)return'';const v=(x.edit||{})[target()];
-  if(!v)return `<div class="infoform"><div class="ed-note">이 ${kind==='cable'?'케이블':'시설'}은 ${targetName()}에 없어요. ${target()==='after'?'작업전':'작업후'} 보기에서 고치세요.</div></div>`;
+  if(!v)return `<div class="infoform"><div class="ed-note">이 ${kind==='cable'?'케이블':'시설'}은 ${targetName()}에 없어요. ${target()==='after'?'전도면':'후도면'} 보기에서 고치세요.</div></div>`;
   const rows=kind==='cable'?`<div class="if-row"><label>상태</label><div class="st-group">${statusButtons(v.status)}</div></div>
      <div class="if-row"><label>규격</label><select data-k="spec">${sizeOptions(v.spec)}</select></div>
      <div class="if-row"><label>케이블 ID</label><input data-k="cable_id" value="${esc(v.cable_id)}"></div>
      <div class="if-row"><label>LOT</label><input data-k="lot" value="${esc(v.lot)}"></div>`:
     `<div class="if-row"><label>이름</label><input data-k="name" value="${esc(v.name)}"></div>
      <div class="if-row"><label>상태</label><div class="st-group">${statusButtons(v.status)}</div></div>
-     ${view==='during'&&x.moved?`<div class="if-row"><label>배치</label><div><button type="button" class="mini" data-reset="1">작업중 배치 되돌리기 (작업전 위치로)</button></div></div>`:''}
+     ${view==='during'&&x.moved?`<div class="if-row"><label>배치</label><div><button type="button" class="mini" data-reset="1">전+후도면 배치 되돌리기 (전도면 위치로)</button></div></div>`:''}
      ${x.type==='hamche'?`<div class="if-row"><label>잠금</label><div><button type="button" class="mini${v.locked?' lock-on':''}" data-lock="1">${v.locked?'🔒 잠김 · 누르면 해제':'🔓 풀림 · 누르면 잠금'}</button></div></div>`:''}`;
   return `<div class="infoform if-open" id="infoBox"><div class="if-hd"><b>${kind==='cable'?'케이블':'시설'} 정보 고치기</b> <small>${targetName()}에 저장</small><button class="mini" data-infoclose="1" title="닫기">닫기 ✕</button></div>${rows}
     <div class="ed-b"><button class="mini danger" data-del="1">${kind==='cable'?'케이블':'시설'} 삭제</button><span class="ed-msg" data-msg="1"></span><button class="mini primary" data-save="1">저장</button></div></div>`;
@@ -4264,12 +4269,12 @@ function bindInfo(kind,x){
     }else await edit('node_info',{node:x.id,name:val('name'),status},'시설 정보를 저장했어요',msg);
   };
   const rs=box.querySelector('[data-reset]');
-  if(rs)rs.onclick=()=>edit('node_move',{node:x.id,x:0,y:0,reset:true},'작업중 배치를 되돌렸어요',msg);
+  if(rs)rs.onclick=()=>edit('node_move',{node:x.id,x:0,y:0,reset:true},'전+후도면 배치를 되돌렸어요',msg);
   const lk=box.querySelector('[data-lock]');
   if(lk)lk.onclick=()=>edit('node_lock',{node:x.id,locked:!v.locked},v.locked?'함체 잠금을 풀었어요':'함체를 잠갔어요',msg);
   box.querySelector('[data-del]').onclick=async()=>{
     const what=kind==='cable'?`케이블 ${cableName(x)}`:`시설 ${x.name} (연결된 케이블도 함께)`;
-    if(!window.confirm(`${what}을 도면에서 지울까요? 작업전·작업후 모든 보기에서 지워져요. Ctrl+Z로 되돌릴 수 있어요.`))return;
+    if(!window.confirm(`${what}을 도면에서 지울까요? 전도면·후도면 모든 보기에서 지워져요. Ctrl+Z로 되돌릴 수 있어요.`))return;
     const res=await edit('delete',{kind,id:x.id},'지웠어요',msg);if(res&&res.ok){sel={kind:null,id:null};renderAll()}
   };
 }
@@ -4324,7 +4329,7 @@ function bulkTable(p){
   return `<table class="bk-table"><thead>${head}</thead><tbody>${body}</tbody></table>`;
 }
 document.addEventListener('keydown',e=>{if(e.key==='Escape'){const m=$('bulkModal');if(m&&m.classList.contains('open')){e.stopPropagation();m.classList.remove('open')}}},true);
-/* V240 표로 작업전도면 만들기: 함체 이름 + 그 함체 엑셀표 → 함체·케이블 자동, 같은 케이블ID로 잇기 */
+/* V240 표로 전도면 만들기: 함체 이름 + 그 함체 엑셀표 → 함체·케이블 자동, 같은 케이블ID로 잇기 */
 let bdName='',bdText='',bdPrev=null,bdStatus=null,bdSeq=0,bdMsg='',bdBad=false;
 /* V241 엑셀 같은 칸: bdGrid = rows of cells (row 1 = 제목). bdText stays the tab text of it. */
 const BD_MIN_R=500,BD_MIN_C=6;let bdGrid=[];
@@ -4359,7 +4364,7 @@ function bdSyncText(){bdText=bdRows().map(r=>r.join('\t')).join('\n')}
 function bdCol(j){let n='',k=j+1;while(k){const m=(k-1)%26;n=String.fromCharCode(65+m)+n;k=Math.floor((k-1)/26)}return n}
 function bdGridHtml(){return gHtml(bdGrid,'bdGrid')}
 const BD_ACT={'새로':['새 케이블','#00a843'],'이음':['이어짐','#1565c0'],'있음':['이미 있음','#64748b'],'나눔':['케이블 나눔','#7c3aed']};
-/* V252 신설 케이블 선번 자동 배치: 작업중에서 신설 케이블을 그리면 작업전 신호 ON
+/* V252 신설 케이블 선번 자동 배치: 전+후도면에서 신설 케이블을 그리면 전도면 신호 ON
    코어 중 철거·절단 케이블에 있는 코어를 새 케이블 빈 번호에 넣고 양끝을 이어요. */
 /* V270 (user): 메인 케이블 · 틀기 함체. 자동 배치는 메인(없으면 가장 큰 용량) 먼저, 기설 함체는 같은 선번,
    양쪽 번호가 다르면 「여기서 틀기」 함체에서만 틀고 나머지는 직결. */
@@ -4367,7 +4372,7 @@ const AUTO_MAIN_C='#b45309',AUTO_TURN_C='#ea580c';
 function isMain(id){return((D.auto||{}).main||[]).includes(id)}
 function isAutoMain(id){return!((D.auto||{}).main||[]).length&&(D.auto||{}).auto_main===id}
 function isTurn(id){return((D.auto||{}).turn||[]).includes(id)}
-/* V331 (user): 작업중·작업후 함체 설정 「중접함체」: 중접 안 되는 코어 빼고 같은 번호끼리 모두 중접, 내역 없으면 임시코어. */
+/* V331 (user): 전+후도면·후도면 함체 설정 「중접함체」: 중접 안 되는 코어 빼고 같은 번호끼리 모두 중접, 내역 없으면 임시코어. */
 const MID_C='#0f766e';
 function midOf(id){return((D.mid||{}).nodes||{})[id]||null}
 function isMid(id){return!!midOf(id)}
@@ -4404,8 +4409,8 @@ function autoPanel(){
   const item=(p,k)=>{const cb=C[p.cable]||{},t=AUTO_K[p.kind]||['확인','#b45309'];return `<button data-au="${k}"><i style="--c:${t[1]}"></i><span><span class="t">${esc(p.id||'(ID 없음)')} · ${esc(cableName(cb))} ${p.n}번 <span class="st ghost" style="--c:${t[1]}">${t[0]}</span></span><span class="d">${esc(p.text)}</span></span></button>`};
   const onoff=a.on===false;
   return `<div class="list" id="autoBox">
-   <div class="ed-note" style="margin:4px 2px 8px"><b>작업중</b>에서 신설 케이블을 그리면, 작업전 도면에서 <b>신호 ON·신호확인필요</b>인 코어 중 철거·절단 케이블에 있는 코어를 새 케이블 빈 번호에 넣고 양끝 함체에서 이어요.<br>코어는 최대한 직결(같은 번호)로 넣고, 번호를 트는 함체는 최소로 해요. 직접 넣은 코어는 건드리지 않아요.<br>전도면이 바뀌면 다음 저장 때 다시 맞춰요. 넣은 칸에는 <span class="st" style="--c:#0e7490">자동 배치</span> 이름표가 붙어요. Ctrl+Z로 되돌릴 수 있어요.</div>
-   ${a.no_after?'<div class="ed-note" style="margin:6px 2px">아직 작업후 도면이 없어요. 작업중에서 신설 케이블을 그리면 바로 시작해요.</div>':''}
+   <div class="ed-note" style="margin:4px 2px 8px"><b>전+후도면</b>에서 신설 케이블을 그리면, 전도면에서 <b>신호 ON·신호확인필요</b>인 코어 중 철거·절단 케이블에 있는 코어를 새 케이블 빈 번호에 넣고 양끝 함체에서 이어요.<br>코어는 최대한 직결(같은 번호)로 넣고, 번호를 트는 함체는 최소로 해요. 직접 넣은 코어는 건드리지 않아요.<br>전도면이 바뀌면 다음 저장 때 다시 맞춰요. 넣은 칸에는 <span class="st" style="--c:#0e7490">자동 배치</span> 이름표가 붙어요. Ctrl+Z로 되돌릴 수 있어요.</div>
+   ${a.no_after?'<div class="ed-note" style="margin:6px 2px">아직 후도면이 없어요. 전+후도면에서 신설 케이블을 그리면 바로 시작해요.</div>':''}
    ${a.error?`<div class="bd-msg bad">${esc(a.error)}</div>`:''}
    <div class="meta" style="margin:6px 0"><div><span>자동 배치</span><b>${onoff?'꺼짐':'켜짐'}</b></div><div><span>넣은 코어</span><b>${a.placed||0}</b></div><div><span>직접 넣음</span><b>${a.manual||0}</b></div><div><span>신설 케이블</span><b>${a.new_cables||0}</b></div></div>
    <div class="ed-b"><span class="ed-msg" data-msg="au"></span>${onoff?'<button class="mini primary" data-auw="on">자동 배치 켜기</button>':`<button class="mini" data-auw="off">자동 배치 끄기</button><button class="mini primary" data-auw="run" title="지금 도면 기준으로 다시 맞춰요">지금 다시 배치${a.pending?' ('+a.pending+')':''}</button>`}</div>
@@ -4414,7 +4419,7 @@ function autoPanel(){
    <h4 style="--c:#c62828">못 넣은 코어 <span class="cnt">${main.length}</span></h4>
    ${main.length?main.map((p,k)=>item(p,k)).join(''):'<div class="ok">넣지 못한 코어가 없어요.</div>'}
    ${mixed.length?`<h4 style="--c:#9a3412">내역 달라도 전도면 연결대로 이은 코어 <span class="cnt">${mixed.length}</span></h4>
-   <div class="ed-note" style="margin:2px 2px 6px">현장선번조사로 양끝 코어ID·내역이 서로 달라도 작업전 접속 그대로 신설 케이블에 이었어요. 양끝 내역은 그대로 두고, 코어에 <span class="st" style="--c:#9a3412">연결됨·내역 다름</span> 이름표가 붙어요. 내역은 나중에 코어 줄을 눌러 「경로 내역 맞추기」로 맞추세요.</div>
+   <div class="ed-note" style="margin:2px 2px 6px">현장선번조사로 양끝 코어ID·내역이 서로 달라도 전도면 접속 그대로 신설 케이블에 이었어요. 양끝 내역은 그대로 두고, 코어에 <span class="st" style="--c:#9a3412">연결됨·내역 다름</span> 이름표가 붙어요. 내역은 나중에 코어 줄을 눌러 「경로 내역 맞추기」로 맞추세요.</div>
    <details${mixed.length<=8?' open':''}><summary class="sub" style="cursor:pointer;margin:4px 2px">목록 보기</summary>${mixed.map((p,k)=>{const cb=C[p.cable]||{};return `<button data-aum="${k}"><i style="--c:#9a3412"></i><span><span class="t">${esc(p.id||'(ID 없음)')} · ${esc(cableName(cb))} ${p.n}번 <span class="st ghost" style="--c:#9a3412">내역 다름</span></span><span class="d">경로의 코어ID: ${esc((p.ids||[]).join(' / '))}</span></span></button>`}).join('')}</details>`:''}
    <h4 style="--c:#64748b">신설 케이블을 기다리는 코어 <span class="cnt">${wait.length}</span></h4>
    ${wait.length?`<details${wait.length<=8?' open':''}><summary class="sub" style="cursor:pointer;margin:4px 2px">목록 보기</summary>${wait.map((p,k)=>item(p,main.length+k)).join('')}</details>`:'<div class="ok">철거·절단 케이블의 신호 ON 코어가 모두 새 경로에 있어요.</div>'}
@@ -4449,7 +4454,7 @@ function bindAuto(){
 }
 function buildPanel(){
   const p=bdPrev,c=p&&p.counts||{},t=p&&p.total||{},st=bdStatus||{};
-  if(view!=='before')return `<div class="list"><div class="ed-note" style="margin:6px 2px">표로 만들기는 <b>작업전</b> 보기에서 써요. 숫자키 <b>1</b>을 누르거나 위 「작업전」을 고르세요.</div></div>`;
+  if(view!=='before')return `<div class="list"><div class="ed-note" style="margin:6px 2px">표로 만들기는 <b>전도면</b> 보기에서 써요. 숫자키 <b>1</b>을 누르거나 위 「전도면」을 고르세요.</div></div>`;
   const chips=p?Object.keys(BULK_ST).filter(k=>c[k]).map(k=>`<span class="bk-chip" style="--c:${BULK_ST[k][1]}">${BULK_ST[k][0]} ${c[k]}줄</span>`).join(''):'';
   const cols=p?p.columns.map(x=>{const a=BD_ACT[x.action];return `<div class="bd-col${x.error?' bad':''}"><b>${esc(x.col)}열</b> ${esc(x.name||x.title)}${x.spec?` <small>${esc(x.spec)}</small>`:''} ${a?`<span class="bk-chip" style="--c:${a[1]}">${a[0]}${(x.action==='이음'||x.action==='나눔')&&x.other?(x.pass_==='out'?' → ':' ← ')+esc(x.other):''}</span>`:''}${x.pass_?`<span class="bk-chip" style="--c:#7c3aed">중간 통과 · ${x.pass_==='in'?'들어오는 쪽':'나가는 쪽'}${x.pass_==='in'?' · 그냥 지나감 '+(x.passed||0)+'코어':''}</span>`:''}${x.error?`<div class="bk-warn bad">${esc(x.error)}</div>`:x.warn?`<div class="bk-warn">${esc(x.warn)}</div>`:''}</div>`}).join(''):'';
   const issue=i=>`<div class="bd-issue ${esc(i.kind)}">${esc(i.text)}</div>`;
@@ -4459,7 +4464,7 @@ function buildPanel(){
   const left=(st.issues||[]).map(i=>`<button data-bdn="${esc(i.node)}"><i style="--c:${i.kind==='warn'?'#b45309':'#c62828'}"></i><span><span class="t">${esc(i.name)}</span><span class="d">${esc(i.text)}</span></span></button>`).join('');
   const log=(st.log||[]).map(x=>`<div class="bk-log${x.undone?' undone':''}"><span><b>${esc(x.name||'')}</b> ${x.created?'새 함체':'기존 함체'} · ${x.rows}줄 · 새 케이블 ${x.made||0} · 이음 ${x.joined||0}${(x.issues||[]).length?` · 확인 ${(x.issues||[]).length}건`:''}<br><small>${esc(String(x.time||'').replace('T',' '))} · ${esc(x.who||'')}${x.undone?' · 되돌림':''}</small></span>${x.undone?'':`<button class="mini" data-bdu="${esc(x.id)}">되돌리기</button>`}</div>`).join('');
   return `<div class="list" id="buildBox">
-   <div class="ed-note" style="margin:4px 2px 8px">함체 이름을 쓰고, 그 함체 엑셀표를 <b>1행 제목부터</b> 복사해 Ctrl+V 하세요.<br>A 코어ID · B 코어명 · C부터 1행 「케이블ID/규격」(예 100000232939/72C), 아래 선번<br>함체·케이블이 없으면 새로 만들고, 다른 함체 표에 같은 케이블ID가 나오면 두 함체를 이어요. 함체를 하나씩 넣으면 작업전도면이 쭉 이어집니다.<br><b>중간 통과</b>(케이블이 이 함체를 그냥 지나감)는 같은 케이블ID를 두 칸(들어오는 쪽, 나가는 쪽)으로 쓰세요. 표에서 다른 케이블과 연결한 코어만 여기서 갈라지고, 나머지 코어는 그대로 지나가요.</div>
+   <div class="ed-note" style="margin:4px 2px 8px">함체 이름을 쓰고, 그 함체 엑셀표를 <b>1행 제목부터</b> 복사해 Ctrl+V 하세요.<br>A 코어ID · B 코어명 · C부터 1행 「케이블ID/규격」(예 100000232939/72C), 아래 선번<br>함체·케이블이 없으면 새로 만들고, 다른 함체 표에 같은 케이블ID가 나오면 두 함체를 이어요. 함체를 하나씩 넣으면 전도면이 쭉 이어집니다.<br><b>중간 통과</b>(케이블이 이 함체를 그냥 지나감)는 같은 케이블ID를 두 칸(들어오는 쪽, 나가는 쪽)으로 쓰세요. 표에서 다른 케이블과 연결한 코어만 여기서 갈라지고, 나머지 코어는 그대로 지나가요.</div>
    <div class="if-row"><label>함체 이름</label><div><input data-k="bdname" maxlength="60" placeholder="예: 강남1함체" value="${esc(bdName)}"></div></div>
    ${bdGridHtml()}
    <div class="bd-gtools"><small>엑셀에서 복사해 아무 칸에 Ctrl+V · 칸을 눌러 바로 고치기 · Enter 아래 칸 · Tab 옆 칸</small><button class="mini" data-act="bdrow">+ 줄</button><button class="mini" data-act="bdcolm">+ 열</button></div>
@@ -4493,7 +4498,7 @@ async function buildCheck(){
 }
 function buildShow(){
   const m=$('bulkModal');if(!m||!bdPrev)return;
-  m.innerHTML=`<div class="box bk-box"><h3>표로 만들기 미리보기 · ${esc(bdPrev.name)} · 작업전</h3>
+  m.innerHTML=`<div class="box bk-box"><h3>표로 만들기 미리보기 · ${esc(bdPrev.name)} · 전도면</h3>
     <p class="sub"><span class="bk-chg-key">파란 칸</span>은 넣으면 바뀌는 선번, <b style="color:#c62828">빨간 줄</b>은 이미 다른 코어ID가 있어 막은 줄, <b style="color:#b45309">주황 줄</b>은 확인이 필요한 줄이에요 (둘 다 넣지 않음).</p>
     <div class="bk-wrap">${bulkTable(Object.assign({},bdPrev,{columns:bdPrev.columns.filter(x=>x.cable)}))}</div>
     <div class="ed-b" style="margin-top:10px"><button class="mini" id="bkClose">닫기 (Esc)</button><button class="mini primary" id="bkSave2">도면에 넣기</button></div></div>`;
@@ -4502,7 +4507,7 @@ function buildShow(){
 async function buildSave(){
   if(!bdPrev)return;const rows=bdRows();
   const res=await edit('node_build',{name:bdName,table:rows},'표를 넣었어요',null);
-  if(res&&res.ok){const r=res.result||{};toast((r.text||'표를 넣었어요')+' · 작업전 저장');bdPrev=null;bdText='';bdGrid=[];bdName='';bdMsg=r.text||'';bdBad=false;
+  if(res&&res.ok){const r=res.result||{};toast((r.text||'표를 넣었어요')+' · 전도면 저장');bdPrev=null;bdText='';bdGrid=[];bdName='';bdMsg=r.text||'';bdBad=false;
     const n=N[r.node];if(n)focusOn(n.x,n.y);sideTab='build';sel={kind:null,id:null};renderSide();buildLoad()}
 }
 function bindBuild(){
@@ -4528,8 +4533,8 @@ function bindBuild(){
 }
 /* V286 선번조사결과입력 탭 (V238 함체 「엑셀표 일괄 입력」을 옮김, user 2026-12-15).
    V334 (user 2026-12-17): 코어ID·코어명 칸 없음. 열 제목 = 그 함체에서 케이블이 가는 「방향 함체」
-   (작업전 케이블마다 한 열, 고를 수 있음), + 열로 더 넣기, 제목을 끌어서 열 순서 바꾸기.
-   한 줄에 선번 2개 = 그 두 코어 연결. 어느 보기에서 넣어도 작업전에 저장. */
+   (전도면 케이블마다 한 열, 고를 수 있음), + 열로 더 넣기, 제목을 끌어서 열 순서 바꾸기.
+   한 줄에 선번 2개 = 그 두 코어 연결. 어느 보기에서 넣어도 전도면에 저장. */
 let svName='',svNode='',svGrid=[],svDirs=[],svDirNode='',svPrev=null,svLog=null,svLogNode='',svSeq=0,svMsg='',svBad=false;
 const SV_MIN_R=200;
 function svFind(name){const k=String(name||'').trim().toLowerCase();if(!k)return[];
@@ -4537,7 +4542,7 @@ function svFind(name){const k=String(name||'').trim().toLowerCase();if(!k)return
 function svResolve(){
   if(svNode&&N[svNode]&&(N[svNode].edit||{}).before&&String(N[svNode].name||'').trim()===svName.trim())return N[svNode];
   const f=svFind(svName);svNode=f.length===1?f[0].id:'';return f.length===1?f[0]:null}
-/* 이 함체에 붙은 작업전 케이블 = 고를 수 있는 방향 */
+/* 이 함체에 붙은 전도면 케이블 = 고를 수 있는 방향 */
 function svCables(n){return n?cables.filter(c=>(c.a===n.id||c.b===n.id)&&(c.edit||{}).before):[]}
 function svDirName(c,n){return ((N[c.a===n.id?c.b:c.a]||{}).name||'끝 미정')+' 방향'}
 function svDirsFor(n){
@@ -4562,33 +4567,33 @@ function svTable(){
   return [['코어ID','코어명',...svDirs.map(d=>d?'@@'+d:'')],...rows.map(r=>['','',...r])]}
 function surveyBtn(n){
   if(!LIVE||!(n.edit||{}).before)return'';
-  return `<div class="ed-note" style="margin:6px 2px;display:flex;gap:6px;align-items:center;flex-wrap:wrap"><button class="mini primary" id="svOpen" title="이 함체 이름이 들어간 「선번조사결과입력」 탭을 엽니다">📋 선번조사결과입력</button><span>현장에서 조사한 선번을 방향 함체별로 넣어요 (작업전에 저장)</span></div>`}
+  return `<div class="ed-note" style="margin:6px 2px;display:flex;gap:6px;align-items:center;flex-wrap:wrap"><button class="mini primary" id="svOpen" title="이 함체 이름이 들어간 「선번조사결과입력」 탭을 엽니다">📋 선번조사결과입력</button><span>현장에서 조사한 선번을 방향 함체별로 넣어요 (전도면에 저장)</span></div>`}
 function bindSurveyBtn(n){const b=$('svOpen');if(b)b.onclick=()=>surveyOpen(n)}
 function surveyOpen(n){
   if(svNode!==n.id){svPrev=null;svMsg='';svBad=false}
   svName=String(n.name||'');svNode=n.id;sideTab='survey';editN=null;sel={kind:null,id:null};focusRows=new Set();draw();renderSide();
   const f=$('svGrid')&&$('svGrid').querySelector('input[data-r="0"][data-c="0"]');if(f)f.focus()}
 function svLogHtml(){
-  return (svLog||[]).map(x=>`<div class="bk-log${x.undone?' undone':''}"><span><b>${x.rows}줄</b> · 연결 ${(x.total||{}).splices||0}개${x.skipped?` · 건너뜀 ${x.skipped}줄`:''}<br><small>${esc(String(x.time||'').replace('T',' '))} · ${esc(x.view==='before'?'작업전':'작업후')} · ${esc(x.who||'')}${x.undone?' · 되돌림 '+esc(String(x.undone).replace('T',' ')):''}</small></span>${x.undone?'':`<button class="mini" data-svu="${esc(x.id)}">되돌리기</button>`}</div>`).join('')}
+  return (svLog||[]).map(x=>`<div class="bk-log${x.undone?' undone':''}"><span><b>${x.rows}줄</b> · 연결 ${(x.total||{}).splices||0}개${x.skipped?` · 건너뜀 ${x.skipped}줄`:''}<br><small>${esc(String(x.time||'').replace('T',' '))} · ${esc(x.view==='before'?'전도면':'후도면')} · ${esc(x.who||'')}${x.undone?' · 되돌림 '+esc(String(x.undone).replace('T',' ')):''}</small></span>${x.undone?'':`<button class="mini" data-svu="${esc(x.id)}">되돌리기</button>`}</div>`).join('')}
 function surveyPanel(){
   const p=svPrev,c=p&&p.counts||{},t=p&&p.total||{},n=svResolve(),many=svFind(svName).length;
   svDirsFor(n);
   const names=[...new Set(nodes.filter(x=>(x.edit||{}).before&&x.name).map(x=>String(x.name)))].sort();
   const who=!svName.trim()?'<small>도면에서 함체를 누르고 「📋 선번조사결과입력」을 눌러도 이름이 들어가요</small>'
-    :n?`<small style="color:#166534">✓ 작업전 도면의 「${esc(n.name)}」 <button class="mini" data-act="svgo" style="padding:1px 8px;width:auto;display:inline-block;margin-left:4px">도면에서 보기</button></small>`
+    :n?`<small style="color:#166534">✓ 전도면의 「${esc(n.name)}」 <button class="mini" data-act="svgo" style="padding:1px 8px;width:auto;display:inline-block;margin-left:4px">도면에서 보기</button></small>`
     :many>1?`<small style="color:#b45309">같은 이름 함체가 ${many}개예요. 도면에서 넣을 함체를 누르고 「📋 선번조사결과입력」을 누르세요.</small>`
-    :'<small style="color:#c62828">작업전 도면에 없는 이름이에요. 새 함체는 「표로 만들기」로 만드세요.</small>';
+    :'<small style="color:#c62828">전도면에 없는 이름이에요. 새 함체는 「표로 만들기」로 만드세요.</small>';
   const chips=p?Object.keys(BULK_ST).filter(k=>c[k]).map(k=>`<span class="bk-chip" style="--c:${BULK_ST[k][1]}">${BULK_ST[k][0]} ${c[k]}줄</span>`).join(''):'';
   const warn=p?p.columns.filter(x=>x.kind==='cable'&&(x.error||x.warn)).map(x=>`<div class="bk-warn${x.error?' bad':''}">${esc(x.title)} 열 · ${esc(x.error||x.warn)}</div>`).join(''):'';
   const log=svLogNode===svNode?svLogHtml():'';
   return `<div class="list" id="svBox">
-   <div class="ed-note" style="margin:4px 2px 8px">현장에서 조사한 선번을 넣어요. 어느 보기에서 넣어도 <b>작업전</b>(지금 현장 상태)에 저장되고, 작업중·작업후는 자동으로 따라와요.<br>열 제목 = 이 함체에서 케이블이 <b>가는 방향 함체</b>예요. 한 줄에 두 방향 선번을 쓰면 그 두 코어가 연결돼요.<br>「+ 열」로 열을 더 넣고, 제목(⠿)을 끌어서 순서를 바꿀 수 있어요. 엑셀에서 선번만 복사해 1행 칸에 Ctrl+V 해도 돼요.</div>
+   <div class="ed-note" style="margin:4px 2px 8px">현장에서 조사한 선번을 넣어요. 어느 보기에서 넣어도 <b>전도면</b>(지금 현장 상태)에 저장되고, 전+후도면·후도면는 자동으로 따라와요.<br>열 제목 = 이 함체에서 케이블이 <b>가는 방향 함체</b>예요. 한 줄에 두 방향 선번을 쓰면 그 두 코어가 연결돼요.<br>「+ 열」로 열을 더 넣고, 제목(⠿)을 끌어서 순서를 바꿀 수 있어요. 엑셀에서 선번만 복사해 1행 칸에 Ctrl+V 해도 돼요.</div>
    <div class="if-row"><label>함체 이름</label><div><input data-k="svname" list="svNames" maxlength="60" placeholder="예: 강남1함체" value="${esc(svName)}"><datalist id="svNames">${names.map(x=>`<option value="${esc(x)}">`).join('')}</datalist>${who}</div></div>
    ${n?svGridHtml(n):''}
    ${n?`<div class="bd-gtools"><small>칸을 눌러 바로 고치기 · Enter 아래 칸 · Tab 옆 칸 · 제목 끌기 = 열 순서</small><button class="mini" data-act="svrow">+ 줄</button><button class="mini" data-act="svcolm">+ 열</button></div>`:''}
    ${svMsg?`<div class="bd-msg${svBad?' bad':''}">${esc(svMsg)}</div>`:''}
    ${n?`<div class="ed-b"><span class="ed-msg" data-msg="sv"></span><button class="mini" data-act="svclear">지우기</button><button class="mini primary" data-act="svcheck">미리보기</button></div>`:''}
-   ${p?`<div class="bd-prev"><div class="sp-h">미리보기 · 「${esc((N[svNode]||{}).name||svName)}」 · 작업전</div>
+   ${p?`<div class="bd-prev"><div class="sp-h">미리보기 · 「${esc((N[svNode]||{}).name||svName)}」 · 전도면</div>
      <div class="bk-sum">${chips}<span class="bk-tot">저장하면 새 연결 ${t.splices||0}개${t.unspliced?` · 연결 해제 ${t.unspliced}개`:''}</span></div>${warn}
      <div class="ed-b"><button class="mini" data-act="svshow">표 크게 보기</button><button class="mini primary" data-act="svsave"${c.change?'':' disabled'}>저장 (바뀜 ${c.change||0}줄${(c.conflict||0)+(c.error||0)?' · 확인 줄은 빼고':''})</button></div></div>`:''}
    ${log?`<div class="sp-h">이 함체에 넣은 기록 · 하나씩 되돌리기</div>${log}`:''}
@@ -4605,7 +4610,7 @@ function svPrevTable(p){
   return `<table class="bk-table"><thead>${head}</thead><tbody>${body}</tbody></table>`}
 function svShow(){
   const m=$('bulkModal');if(!m||!svPrev)return;const c=svPrev.counts||{};
-  m.innerHTML=`<div class="box bk-box"><h3>선번조사결과입력 미리보기 · ${esc((N[svNode]||{}).name||'')} · 작업전</h3>
+  m.innerHTML=`<div class="box bk-box"><h3>선번조사결과입력 미리보기 · ${esc((N[svNode]||{}).name||'')} · 전도면</h3>
     <p class="sub"><span class="bk-chg-key">파란 칸</span>은 저장하면 새로 연결되는 선번, <b style="color:#b45309">주황 줄</b>은 확인이 필요한 줄이에요 (저장 안 함). 칸 아래 작은 글씨는 그 코어의 지금 코어ID예요.</p>
     <div class="bk-wrap">${svPrevTable(svPrev)}</div>
     <div class="ed-b" style="margin-top:10px"><button class="mini" id="bkClose">닫기 (Esc)</button><button class="mini primary" id="bkSave2"${c.change?'':' disabled'}>저장 (바뀜 ${c.change||0}줄)</button></div></div>`;
@@ -4633,7 +4638,7 @@ async function svSave(){
   if(!svPrev||!(svPrev.counts||{}).change||!svNode)return;const id=svNode,table=svTable();
   const box=$('svBox'),msg=box&&box.querySelector('[data-msg="sv"]');
   const res=await edit('node_bulk',{view:'before',node:id,table},'선번조사결과를 저장했어요',msg);
-  if(res&&res.ok){svPrev=null;svGrid=[];svMsg=(res.result||'')+' · 작업전 저장';svBad=false;svLog=null;sideTab='survey';sel={kind:null,id:null};renderSide();svLoadLog()}
+  if(res&&res.ok){svPrev=null;svGrid=[];svMsg=(res.result||'')+' · 전도면 저장';svBad=false;svLog=null;sideTab='survey';sel={kind:null,id:null};renderSide();svLoadLog()}
 }
 function svMoveCol(from,to){
   if(from===to||from<0||to<0)return;svFill();
@@ -4750,8 +4755,8 @@ async function edit(op,body,done,msgEl){
 /* V209 editing (only when opened from the program) */
 function editSides(c){
   const out=[];
-  if(c.in_before&&(view==='before'||view==='during'))out.push(['before','작업전','작업전에 저장 · 작업후 칸이 같으면 같이 바뀜','b','bd']);
-  if((D.has_after?c.in_after:c.in_before)&&(view==='after'||view==='during'))out.push(['after','작업후','작업후에 저장 · 작업전 칸이 같으면 같이 바뀜','a','ad']);
+  if(c.in_before&&(view==='before'||view==='during'))out.push(['before','전도면','전도면에 저장 · 후도면 칸이 같으면 같이 바뀜','b','bd']);
+  if((D.has_after?c.in_after:c.in_before)&&(view==='after'||view==='during'))out.push(['after','후도면','후도면에 저장 · 전도면 칸이 같으면 같이 바뀜','a','ad']);
   return out;
 }
 function editBox(c){
@@ -4763,13 +4768,13 @@ function editBox(c){
      <input data-side="${s[0]}" data-f="id" value="${esc(r[s[3]])}" placeholder="코어ID (비우면 배정 해제)">
      <input data-side="${s[0]}" data-f="detail" value="${esc(r[s[4]])}" placeholder="내역">
      <select data-side="${s[0]}" data-f="signal" title="신호확인필요(기본) · ON=있음 · OFF=없음 · 양단신호 안맞음">${SIGNALS.filter(x=>SIG_PICK.includes(x[0])||(r[sigKey(s)]||'')===x[0]).map(x=>`<option value="${x[0]}"${(r[sigKey(s)]||'')===x[0]?' selected':''}>${SIG_LONG[x[0]]}</option>`).join('')}</select><small>${s[2]}</small>${r[s[0]==='before'?'xb':'xa']?`<small class="sig-auto" style="color:#ea580c">⚠ 양단신호 안맞음 (자동): ${esc(r[s[0]==='before'?'xb':'xa'])}</small>`:''}</div>`).join(''):
-     '<div class="ed-note">이 보기에서는 이 케이블을 고칠 수 없어요. 작업전·작업중·작업후 중 이 케이블이 있는 보기로 바꾸세요.</div>';
+     '<div class="ed-note">이 보기에서는 이 케이블을 고칠 수 없어요. 전도면·후도면·전+후도면 중 이 케이블이 있는 보기로 바꾸세요.</div>';
   const pid=view==='before'?r.b:(r.a||r.b),P=D.phase||{names:[]};
   const phase=pid?`<div class="ed-row"><span class="ed-l" style="--c:#7c3aed">차수</span><select id="edPhase" style="grid-column:2/-1">${phaseOptions((P.core||{})[pid]||'','케이블 차수 따름')}</select><small>코어 ${esc(pid)} · 이 코어가 지나가는 모든 케이블에 표시${P.names.length?'':' · 차수가 없으면 「+ 차수」로 만드세요'}</small></div>`:'';
   const mm=sides.filter(sd=>slotMismatch(c,r,sd[0]));
   const align=mm.map(sd=>`<div class="ed-row"><span class="ed-l" style="--c:#9a3412">맞추기</span><input data-al="${sd[0]}" data-f="id" value="${esc(r[sd[3]])}" placeholder="경로 전체에 넣을 코어ID"><input data-al="${sd[0]}" data-f="detail" value="${esc(r[sd[4]])}" placeholder="내역"><button class="mini" data-alg="${sd[0]}" title="이 코어와 연결된 경로 전체(${sd[1]})의 코어ID·내역을 하나로 맞춰요">${sd[1]} 경로 내역 맞추기</button></div>`).join('');
   const tid=[r.b,r.a].find(x=>String(x||'').startsWith('임시-'));
-  const temp=tid?`<div class="ed-row"><span class="ed-l" style="--c:#0d9488">임시</span><input id="tmpId" placeholder="${esc(tid)}의 실제 코어ID"><input id="tmpDet" placeholder="실제 내역 (비우면 그대로)"><button class="mini" id="tmpGo" title="같은 임시번호가 붙은 칸 전체(작업전·작업후)를 한 번에 바꿔요">실제 코어ID로 확정</button></div>`:'';
+  const temp=tid?`<div class="ed-row"><span class="ed-l" style="--c:#0d9488">임시</span><input id="tmpId" placeholder="${esc(tid)}의 실제 코어ID"><input id="tmpDet" placeholder="실제 내역 (비우면 그대로)"><button class="mini" id="tmpGo" title="같은 임시번호가 붙은 칸 전체(전도면·후도면)를 한 번에 바꿔요">실제 코어ID로 확정</button></div>`:'';
   return `<div class="editbox"><div class="ed-h"><b>${editN}번 코어 고치기</b><span>${esc(cableName(c))}</span></div>${body}${align}${phase}${temp}
     <div class="ed-b"><span class="ed-msg" id="edMsg"></span><button class="mini" id="edCancel">닫기</button>${sides.length?'<button class="mini primary" id="edSave">저장 (Enter)</button>':''}</div></div>`;
 }
@@ -4832,7 +4837,7 @@ async function reload(quiet){if(!LIVE||busy||movesPending)return;try{const res=a
 /* V229 테스트 도면: a NEW practice drawing with many cases; the open drawing stays. */
 function showTestGuide(){let g=null;try{g=JSON.parse(localStorage.getItem('workview.testguide')||'null');localStorage.removeItem('workview.testguide')}catch(e){}
   if(!g||!g.name)return;const h=$('help');
-  h.innerHTML=`<div class="box" style="max-width:min(640px,94vw);max-height:86vh;overflow:auto"><h3>🧪 테스트 도면 · ${esc(g.name)}</h3><p class="sub">${g.kind==='branch'?'함체 10개 표를 「표로 만들기」로 하나씩 넣어 만든 작업전 도면이에요. 오른쪽 「표로 만들기」 탭에 끊긴 코어와 넣은 표 기록이 있어요.':'순서대로 해 보세요. 지금 도면(현장반영)만 만들어져 있고, 작업중·작업후는 1차작업을 할 때 자동으로 생겨요.'}</p><ol>${(g.steps||[]).map(s=>`<li><b>${esc(s[0])}</b> · ${esc(s[1])}</li>`).join('')}</ol><h3 style="font-size:13px">들어 있는 경우</h3><ol>${(g.cases||[]).map(s=>`<li><b>${esc(s[0])}</b> · ${esc(s[1])}</li>`).join('')}</ol><div style="text-align:right;margin-top:8px"><button class="mini" id="helpClose">닫기 (Esc)</button></div></div>`;
+  h.innerHTML=`<div class="box" style="max-width:min(640px,94vw);max-height:86vh;overflow:auto"><h3>🧪 테스트 도면 · ${esc(g.name)}</h3><p class="sub">${g.kind==='branch'?'함체 10개 표를 「표로 만들기」로 하나씩 넣어 만든 전도면이에요. 오른쪽 「표로 만들기」 탭에 끊긴 코어와 넣은 표 기록이 있어요.':'순서대로 해 보세요. 지금 도면(현장반영)만 만들어져 있고, 전+후도면·후도면는 1차작업을 할 때 자동으로 생겨요.'}</p><ol>${(g.steps||[]).map(s=>`<li><b>${esc(s[0])}</b> · ${esc(s[1])}</li>`).join('')}</ol><h3 style="font-size:13px">들어 있는 경우</h3><ol>${(g.cases||[]).map(s=>`<li><b>${esc(s[0])}</b> · ${esc(s[1])}</li>`).join('')}</ol><div style="text-align:right;margin-top:8px"><button class="mini" id="helpClose">닫기 (Esc)</button></div></div>`;
   h.classList.add('open');$('helpClose').onclick=()=>toggleHelp(false);
   if(g.kind==='branch'&&view==='before'){sideTab='build';sel={kind:null,id:null};renderSide();buildLoad()}}
 async function makeTestDrawing(kind){
@@ -4928,7 +4933,7 @@ function clip(text,label){
   if(navigator.clipboard&&window.isSecureContext)navigator.clipboard.writeText(text).then(done,fallback);else fallback();
 }
 function copyRows(list,label,filter){
-  const out=[['케이블','규격','구간','케이블 상태','번호','작업전 코어ID','작업후 코어ID','칸 상태','분배','작업후 연결'].join('\t')];
+  const out=[['케이블','규격','구간','케이블 상태','번호','전도면 코어ID','후도면 코어ID','칸 상태','분배','후도면 연결'].join('\t')];
   list.forEach(c=>(cores[c.id]||[]).forEach(r=>{
     if(filter&&!filter(r,c))return;
     out.push([c.cable_id||c.id,c.spec,ends(c),c.role,r.n,r.b,r.a,STATE_T[r.s]||r.s,r.m,r.da===true?'완료':r.da===false?'미완료':''].map(v=>String(v==null?'':v).replace(/[\t\n]/g,' ')).join('\t'));

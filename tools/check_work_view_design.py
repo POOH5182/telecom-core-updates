@@ -4,7 +4,7 @@ Facilities keep their meaning colours (status fill/outline, 신설 dash, 절단 
 철거 cross) and get a thick status ring on a white halo with the name as a white
 card UNDER the symbol. RN/가입자 have no glossy shading (user: 깔끔하게).
 Cable labels are pills filled with the status colour (V235: 철거·절단 look the
-same in 작업중 as in 작업전; only stage 철거 대기 keeps a dashed outline). Every script in the page must still parse."""
+same in 전+후도면 as in 전도면; only stage 철거 대기 keeps a dashed outline). Every script in the page must still parse."""
 import re
 import subprocess
 import shutil
@@ -30,13 +30,13 @@ class DesignTests(unittest.TestCase):
         self.assertIn("fill:n.border||'#1565c0'",t,'status colour bar on the name card')
         self.assertIn("if(v.shape==='circle_x')el('circle',{cx:x,cy:y,r:r-ring/2,fill:'url(#nodeGloss)'}",t,'gloss only on 함체, never on RN/가입자')
         self.assertNotIn("points:n.poly,fill:'url(#nodeGloss)'",t,'no shading on 가입자 shapes')
-        self.assertIn("stroke-dasharray':rem",t,'철거 facility keeps its dashed ring in 작업중')
+        self.assertIn("stroke-dasharray':rem",t,'철거 facility keeps its dashed ring in 전+후도면')
         print('PASS ring badge facilities: status colours kept, name card below, no shading on RN/subscriber')
 
     def test_cable_label_and_meanings(self):
         t=page()
         self.assertIn("fill:open?'#fff':lc",t,'status-filled cable label pill')
-        self.assertIn("'stroke-dasharray':open?'4 3':null",t,'removed/cut labels stay dashed in 작업중')
+        self.assertIn("'stroke-dasharray':open?'4 3':null",t,'removed/cut labels stay dashed in 전+후도면')
         for mark in ("polygon',{points:star(","'#ff1744'","stroke:rr==='철거대기'?'#64748b'"):self.assertIn(mark,t)
         self.assertIn("y:n.y+72",t,'route end labels sit under the name card')
         print('PASS cable label pills and cut/removed marks unchanged')

@@ -1,9 +1,9 @@
 """V208: 작업도면 전·중·후 (HTML, read-only).
 
-One drawing made from 현장반영 (작업전) + 후도면 (작업후). Every core slot keeps
+One drawing made from 현장반영 (전도면) + 후도면 (후도면). Every core slot keeps
 both assignments, so renumbering a 기설 cable (1.2.5.6.7 -> 1.2.3.4.5) shows as
 코어절체 / 새로 배정 / 해제, never as an error. Duplicate checks run inside each
-view only; 철거 cores with no 작업후 path are listed as 끊긴 코어. Making the page
+view only; 철거 cores with no 후도면 path are listed as 끊긴 코어. Making the page
 never writes either drawing file."""
 import json
 import os
@@ -111,11 +111,11 @@ class WorkViewTests(unittest.TestCase):
         self.assertEqual((rows[3]['s'],rows[4]['s']),('신규배정','신규배정'))
         self.assertEqual((rows[6]['s'],rows[7]['s']),('해제','해제'))
         before_issues=data['issues']['before'];after_issues=data['issues']['after']
-        self.assertEqual(before_issues,[],'작업전 has no duplicate: renumbering is not an error')
+        self.assertEqual(before_issues,[],'전도면 has no duplicate: renumbering is not an error')
         dup=[i for i in after_issues if i['kind']=='중복']
         self.assertEqual(len(dup),1);self.assertEqual((dup[0]['cable'],dup[0]['n'],dup[0]['id']),(self.k,[1,8],'X1'))
         broken=data['issues']['broken']
-        self.assertEqual([(i['id'],i['cable']) for i in broken],[('R2',self.r)],'R1 moved to 신설 S, R2 has no 작업후 path')
+        self.assertEqual([(i['id'],i['cable']) for i in broken],[('R2',self.r)],'R1 moved to 신설 S, R2 has no 후도면 path')
         self.assertEqual(data['counts']['states']['코어절체'],1)
         self.assertEqual(data['counts']['broken'],1)
         print('PASS renumbered existing cable shows core transfer, duplicates checked per view, broken cores listed')
@@ -139,7 +139,7 @@ class WorkViewTests(unittest.TestCase):
         self.assertNotEqual(cables[self.r]['d'],cables[self.s]['d'],'철거 and 신설 between the same nodes run side by side')
         self.assertEqual({r['n']:r for r in data['cores'][self.k]}[9]['b'],'</script><b>x')
         self.assertEqual({r['n']:r for r in data['cores'][self.k]}[3]['m'],'코어절체')
-        self.assertTrue(data['has_after']);self.assertEqual(data['meta']['modes'][1][1],'작업중')
+        self.assertTrue(data['has_after']);self.assertEqual(data['meta']['modes'][1][1],'전+후도면')
         self.assertEqual(data['meta']['version'],code['APP_VERSION_LABEL'])
         print('PASS work drawing page joins field + after drawings, escapes text, stays offline and never writes')
 
@@ -296,7 +296,7 @@ class WorkEditTests(WorkViewTests):
         e=lambda **kw:app.work_view_edit(kw)
         self.after.update_node_pos(self.nb,500,40);self.after.conn.commit()
         scene=app.work_view_live_scene();node={n['id']:n for n in scene['nodes']}[self.nb]
-        self.assertEqual(node['pos'],{'before':[300,0],'during':[300,0],'after':[500,40]},'during follows 작업전 until placed')
+        self.assertEqual(node['pos'],{'before':[300,0],'during':[300,0],'after':[500,40]},'during follows 전도면 until placed')
         r=e(op='node_move',view='during',node=self.nb,x=700,y=600)
         node={n['id']:n for n in r['scene']['nodes']}[self.nb]
         self.assertEqual(node['pos'],{'before':[300,0],'during':[700,600],'after':[500,40]});self.assertTrue(node['moved'])
@@ -340,10 +340,10 @@ class WorkEditTests(WorkViewTests):
         self.before.close()
         try:
             app.work_view_edit({'op':'node_info','view':'before','node':self.nb,'name':'전-바뀜','status':'기설'})
-            self.assertEqual(self.after.node(self.nb)['name'],'전-바뀜','V223: shared name follows into 작업후')
+            self.assertEqual(self.after.node(self.nb)['name'],'전-바뀜','V223: shared name follows into 후도면')
             r=app.work_view_history({'view':'before'});self.assertIn('현장반영',r['where']);self.assertIn('함께',r['result'])
             check=code['Store'](self.folder/'before.sqlite3')
-            try:self.assertEqual(check.node(self.nb)['name'],'B-바뀜','작업전 undo goes to the field file')
+            try:self.assertEqual(check.node(self.nb)['name'],'B-바뀜','전도면 undo goes to the field file')
             finally:check.close()
             self.assertEqual(self.after.node(self.nb)['name'],'B-바뀜','the mirrored change is undone too')
         finally:self.before=code['Store'](self.folder/'before.sqlite3')
@@ -406,7 +406,7 @@ class WorkEditTests(WorkViewTests):
         self.before.close()
         try:
             nid=e(op='node_add',view='before',name='기설 함체',type='hamche',x=500,y=60)['result']
-            self.assertEqual(self.after.node(nid)['name'],'기설 함체','made in 작업전 -> in 작업후 too, same id')
+            self.assertEqual(self.after.node(nid)['name'],'기설 함체','made in 전도면 -> in 후도면 too, same id')
             cid=e(op='cable_add',view='before',a=self.nb,b=nid,status='기설',spec='12C',cable_id='G',lot='')['result']
             self.assertEqual(len(self.after.cores(cid)),12,'기설 cable copied with its cores')
             sid=e(op='cable_add',view='before',a=self.nb,b=nid,status='신설',spec='12C',cable_id='',lot='')['result']
@@ -414,7 +414,7 @@ class WorkEditTests(WorkViewTests):
             check=field()
             try:
                 self.assertIsNotNone(check.node(nid));self.assertIsNotNone(check.cable(cid))
-                self.assertIsNone(check.cable(sid),'신설 lives in 작업후 only')
+                self.assertIsNone(check.cable(sid),'신설 lives in 후도면 only')
             finally:check.close()
             # core 1: X1 on both sides -> follows; core 5: X5 before / X7 after (코어절체) -> stays
             e(op='core_paste',view='before',cable=self.k,start=1,lines=[['Y1','새']])
@@ -449,7 +449,7 @@ class WorkEditTests(WorkViewTests):
             check=code['Store'](self.folder/'after.sqlite3')
             try:self.assertEqual(check.node(self.nb)['name'],'B2')
             finally:check.close()
-            self.assertEqual(self.before.node(self.nb)['name'],'B2','shared rename reaches the open 작업전 too')
+            self.assertEqual(self.before.node(self.nb)['name'],'B2','shared rename reaches the open 전도면 too')
             page=app.work_view_text(live='T')
             self.assertIn('x.edit.after=x.edit.before',page);self.assertIn('모든 보기에서 지워져요',page)
         finally:self.after=code['Store'](self.folder/'after.sqlite3')
@@ -497,7 +497,7 @@ class WorkEditTests(WorkViewTests):
             check=code['Store'](self.folder/'before.sqlite3')
             try:self.assertEqual((check.core(self.k,1)['core_id'],check.core(self.k,1)['detail']),('X1-NEW','새 내역'))
             finally:check.close()
-            self.assertEqual(self.after.core(self.k,1)['core_id'],'X1-NEW','작업후 slot was the same, so it follows')
+            self.assertEqual(self.after.core(self.k,1)['core_id'],'X1-NEW','후도면 slot was the same, so it follows')
             self.assertEqual(app.work_view_live_scene()['field']['slots'][f'{self.k}#1']['c'],'확정: 직접 입력')
             with self.assertRaises(ValueError):app.work_view_edit({'op':'field_fix','view':'before','node':self.nb,'keys':['nope#1'],'what':'detail'})
             page=app.work_view_text(live='T')
@@ -517,7 +517,7 @@ class WorkEditTests(WorkViewTests):
             self.assertIn('2칸',r['result'])
             self.assertEqual((self.after.core(self.s,2)['core_id'],self.after.core(self.k,9)['core_id'],self.after.core(self.k,9)['detail']),('OPT-77','OPT-77','실내역'))
             check=code['Store'](self.folder/'before.sqlite3')
-            try:self.assertEqual(check.core(self.k,9)['core_id'],'OPT-77','작업전 has the same 임시 core, it follows')
+            try:self.assertEqual(check.core(self.k,9)['core_id'],'OPT-77','전도면 has the same 임시 core, it follows')
             finally:check.close()
             self.assertEqual(r['scene']['field']['temp']['OPT-77']['temp'],'임시-0007')
             for bad in (dict(temp='X1',id='Y'),dict(temp='임시-0007',id=''),dict(temp='임시-9999',id='Z')):
@@ -573,7 +573,7 @@ class WorkEditTests(WorkViewTests):
             r=app.work_view_trace({'view':'after','id':'R1'})['value']
             self.assertTrue(r['found']);self.assertIn(self.s,r['cables']);self.assertTrue(r['groups'] and r['groups'][0]['paths'][0][0]['cable_id'])
             b=app.work_view_trace({'view':'before','id':'R2'})['value']
-            self.assertTrue(b['found']);self.assertEqual(b['cables'],[self.r],'작업전 traces the saved field file')
+            self.assertTrue(b['found']);self.assertEqual(b['cables'],[self.r],'전도면 traces the saved field file')
             self.assertFalse(app.work_view_trace({'view':'after','id':'NOPE'})['value']['found'])
             with self.assertRaises(ValueError):app.work_view_trace({'view':'after','id':' '})
         finally:self.before=code['Store'](self.folder/'before.sqlite3')

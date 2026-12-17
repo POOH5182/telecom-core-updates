@@ -1,10 +1,10 @@
-"""V255: 현장선번 덮어쓰기 모드 (HTML 작업전) + 코어 정보 줄.
+"""V255: 현장선번 덮어쓰기 모드 (HTML 전도면) + 코어 정보 줄.
 
 - With the mode on, connecting a core that is already joined cuts its old
   link(s) and joins the new pair; 코어ID·내역 stay as they are.
 - 번호 범위 직결 works the same way.
 - One 변경 기록 entry per action with its own 되돌리기 (old links come back).
-- Without the mode the old guard stays; the mode is 작업전 only.
+- Without the mode the old guard stays; the mode is 전도면 only.
 - Clicking a core row shows 코어ID · 코어명 · 신호 under the tool bar."""
 import json
 import shutil

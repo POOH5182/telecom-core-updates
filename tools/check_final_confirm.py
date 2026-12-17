@@ -1,6 +1,6 @@
-"""V306/V314/V315/V318/V320/V321: 작업전 미완료 안에서 최종확인 (user 2026-12-17).
+"""V306/V314/V315/V318/V320/V321: 전도면 미완료 안에서 최종확인 (user 2026-12-17).
 
-작업전 현황: 미완료 = 최종확인 안 한 코어 전부 (신호확인필요·보류·양단 안맞음 포함).
+전도면 현황: 미완료 = 최종확인 안 한 코어 전부 (신호확인필요·보류·양단 안맞음 포함).
 양쪽 신호 ON 코어는 미완료 목록 맨 위 -> 「최종확인」 -> 완료, 완료에서 「확정 풀기」.
 내역 같음/다름 표시. 신호가 ON이 아니게 바뀌면 확인은 저절로 안 셈.
 Prints stay ASCII (Windows console)."""
@@ -125,7 +125,7 @@ function check(c,m){if(!c){console.log('FAIL '+m);process.exit(1)}}
   await pg.route('http://local.test/',r=>r.fulfill({status:200,contentType:'text/html; charset=utf-8',body:html}));
   await pg.goto('http://local.test/');
   await pg.evaluate(()=>{select(null,null);setView('before')});
-  /* V314 (user): 작업전 현황 = 완료·미완료 / 보류·예외 / 신호없음 */
+  /* V314 (user): 전도면 현황 = 완료·미완료 / 보류·예외 / 신호없음 */
   const keys=await pg.$$eval('#dash .kpis [data-kpi]',a=>a.map(x=>x.dataset.kpi));
   check(JSON.stringify(keys)===JSON.stringify(['d:done','d:undone','d:hold','d:exc','d:off']),'before tiles order: '+JSON.stringify(keys)+' '+errors.join('|'));
   const un=await pg.$('#dash [data-kpi="d:undone"]');check(un,'undone tile');

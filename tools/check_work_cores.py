@@ -1,7 +1,7 @@
 """V257: 현황 카드의 작업코어 목록, 숫자 칸 누르면 코어 목록, 격자 40칸 기본 켜짐.
 
-- 작업전: every core ID on 철거·절단 cables, 신호 ON or 「신호없음」.
-- 작업중·작업후: 신호 ON cores show 들어감 (new path) / 아직; others 「신호없음」.
+- 전도면: every core ID on 철거·절단 cables, 신호 ON or 「신호없음」.
+- 전+후도면·후도면: 신호 ON cores show 들어감 (new path) / 아직; others 「신호없음」.
 - Grid snapping is on from the start (40) and a new facility lands on the grid."""
 import json
 import shutil

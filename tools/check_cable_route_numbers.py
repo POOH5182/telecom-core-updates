@@ -1,6 +1,6 @@
 """V278/V279: 케이블을 누르면 경로의 함체마다 케이블별 번호 상자(1~4, 7 / 25~28, 9) + 연결 화살표.
 
-작업전: K(12C) A-B, R(36C) B-C, T(12C) B-D. K 1~4 -> R 25~28, K 7 -> R 9, K 5~6 -> T 5~6.
+전도면: K(12C) A-B, R(36C) B-C, T(12C) B-D. K 1~4 -> R 25~28, K 7 -> R 9, K 5~6 -> T 5~6.
 Clicking K on the map runs 전체 경로 by itself: each enclosure shows a number box per cable
 and an arrow K box -> R box / T box, the view does not move, Escape clears it."""
 import json

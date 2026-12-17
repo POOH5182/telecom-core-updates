@@ -1,6 +1,6 @@
 """V247: 분기 예시 (10함체) test drawing + 표로 만들기 중간 통과.
 
-- One press makes a NEW 작업전 drawing from the 10 함체 tables with the
+- One press makes a NEW 전도면 drawing from the 10 함체 tables with the
   「표로 만들기」 rules (3분기 at 나, 4분기 at 다, 고리 라/자 -> 차, twisted numbers).
 - 중간 통과: the same cable ID in two columns of one 표 = the cable goes on
   through that 함체; cores not joined to another cable in the 표 pass n <-> n.

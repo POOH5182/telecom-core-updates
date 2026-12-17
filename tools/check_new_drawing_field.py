@@ -2,7 +2,7 @@
 
 A brand-new drawing is empty, so it used to count as 임시도면 (gis) and the
 page said "임시도면 단계라 작업도면으로 볼 수 없어요 ... 기존 프로그램에서 계속".
-- empty drawing -> becomes 현장반영 (작업전) by itself, picker reason ''
+- empty drawing -> becomes 현장반영 (전도면) by itself, picker reason ''
 - a real 임시도면 (with data) -> reason tells to press 「현장반영으로 전환」 (no
   기존 프로그램 hint); the switch runs copy_gis_to_field right away without
   showing the old window

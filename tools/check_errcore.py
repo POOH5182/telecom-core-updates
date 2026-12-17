@@ -1,5 +1,5 @@
 """V283: 에러코어 (core signal errcore) + 확인 필요 목록 바로 처리.
-- 에러코어 = 미완료·확인 필요에서 빠짐, 완료도 아님 (작업중 현황 에러코어 칸, OFF로 바꿔야 마무리)
+- 에러코어 = 미완료·확인 필요에서 빠짐, 완료도 아님 (전+후도면 현황 에러코어 칸, OFF로 바꿔야 마무리)
 - 자동 배치·복사에서 OFF처럼 그대로 둠
 Prints stay ASCII (Windows console)."""
 import json
@@ -41,7 +41,7 @@ class ErrCore(unittest.TestCase):
         self.assertEqual((st['total'],st['hold'],st['exc'],st['undone'],st['chk']),(3,1,1,1,1))
 
     def test_hold_outside_work_cables(self):
-        """V297: 보류 set on a 기설 cable (확인 필요 끊김) still shows in 현황 보류; 작업후 side too."""
+        """V297: 보류 set on a 기설 cable (확인 필요 끊김) still shows in 현황 보류; 후도면 side too."""
         cables=[cable('CUT','절단'),cable('OLD','기설')]
         o=core(2,'X-2','X-2','');o['sa']='errcore'
         cores={'CUT':[core(1,'U-1','U-1','on')],'OLD':[core(1,'B-1','B-1','errcore',s='유지'),o,core(3,'','','errcore')]}
@@ -51,7 +51,7 @@ class ErrCore(unittest.TestCase):
 
     def test_off_after_hold_goes_to_no_signal(self):
         """V300: 기설 cable core not fully joined: blank = 확인필요, 보류 = hold, OFF = 신호없음 (not back to 확인필요);
-        a stale 작업후 보류 does not beat a 작업전 OFF."""
+        a stale 후도면 보류 does not beat a 전도면 OFF."""
         cables=[cable('CUT','절단'),cable('OLD','기설')]
         def k(sig,sa=''):
             c=core(1,'B-1','B-1',sig,s='유지');c['ks']='같은 코어ID가 끊긴 채로 2조각이에요';c['sa']=sa;return c
@@ -69,7 +69,7 @@ class ErrCore(unittest.TestCase):
         self.assertEqual(r['#']['note'],'빈 코어')
 
     def test_system_break_goes_to_check(self):
-        """V285: 신호 모름 = 예외(신호확인필요), 시스템상 끊김 표시; OFF = 신호없음; ON = 작업후 연결로 완료/미완료."""
+        """V285: 신호 모름 = 예외(신호확인필요), 시스템상 끊김 표시; OFF = 신호없음; ON = 후도면 연결로 완료/미완료."""
         cables=[cable('CUT','절단'),cable('NEW','신설','A','C',False)]
         c=core(1,'S-1','S-1','');c['kb']='같은 코어ID가 끊긴 채로 2조각이에요'
         cores={'CUT':[c,core(2,'S-2','S-2','off'),core(3,'S-3','S-3','on'),core(4,'S-4','S-4','on')],'NEW':[core(3,'','S-3',s='신설',da=True)]}
@@ -100,7 +100,7 @@ class ErrCore(unittest.TestCase):
 
 
 class ErrCoreApp(_wc.WorkCoresTests):
-    """Real program edits (FakeApp): 신호 에러코어 is accepted and shows in 작업중 현황."""
+    """Real program edits (FakeApp): 신호 에러코어 is accepted and shows in 전+후도면 현황."""
     test_page=None;test_browser=None
 
     def during(self):
@@ -177,8 +177,8 @@ function check(c,m){if(!c){console.log('FAIL '+m);process.exit(1)}}
     await pg.click('#dash .kpi-list [data-kl="0"]');await pg.waitForSelector('#excNote');await pg.fill('#excNote','고객 해지 예정');await pg.screenshot({path:process.env.EC_SHOT.replace('.png','-exc.png')});
     await pg.evaluate(X=>{const it=D.during.rows.find(r=>r.id==='UN9');it.state='exc';it.reasons=[];it.note='고객 해지 예정';kpiSel='d:exc';kpiPick=null;renderAll()},X);await pg.screenshot({path:process.env.EC_SHOT.replace('.png','-exclist.png')});calls.length=0}
   await pg.evaluate(()=>{setView('before');kpiSel=null;renderAll()});t=await pg.innerText('#dash');
-  /* V306 (user): 작업전 = 완료 · 미완료(신호확인필요·보류 포함) · 절단절체 · 코어절체 · 신호없음 · 예외 */
-  /* V314 (user): 작업전 = 완료 · 미완료 / 보류 · 예외 / 신호없음 (절단절체·코어절체 칸 없음) */
+  /* V306 (user): 전도면 = 완료 · 미완료(신호확인필요·보류 포함) · 절단절체 · 코어절체 · 신호없음 · 예외 */
+  /* V314 (user): 전도면 = 완료 · 미완료 / 보류 · 예외 / 신호없음 (절단절체·코어절체 칸 없음) */
   for(const w of ['완료','미완료','보류','예외','신호없음'])check(t.includes(w),'before tile '+w+': '+t);
   check(!(await pg.$('#dash [data-kpi="d:chk"]'))&&!(await pg.$('#dash [data-kpi="m:절단절체"]')),'before: chk inside undone, no cut tiles');
   check(!t.includes('철거 칸'),'old tiles gone');

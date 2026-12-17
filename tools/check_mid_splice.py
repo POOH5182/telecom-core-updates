@@ -1,4 +1,4 @@
-"""V331: 중접함체 (작업중·작업후 함체 설정).
+"""V331: 중접함체 (전+후도면·후도면 함체 설정).
 
 - 「↔ 중접함체로」 joins the two through cables number for number.
 - Skipped: two different 코어ID, a number already joined elsewhere here,
@@ -68,7 +68,7 @@ class MidTests(unittest.TestCase):
         t=self.row(L,4)['core_id'];self.assertTrue(t.startswith('임시-'),t);self.assertEqual(self.row(R,4)['core_id'],t)
         self.assertTrue(self.spliced(self.nm,(L,12),(R,12)))
         ids={self.row(L,n)['core_id'] for n in (4,7,8,9,10,11,12)};self.assertEqual(len(ids),7,'one temp core per number')
-        self.assertEqual(self.before.core(L,4)['core_id'],'','작업전 never changes')
+        self.assertEqual(self.before.core(L,4)['core_id'],'','전도면 never changes')
         m=r['scene']['mid']['nodes'][self.nm]
         self.assertEqual(m['pairs'],[[L,R]]);self.assertEqual(m['done'],9)
         whys={x[3] for x in m['skip']};self.assertIn('코어ID 다름',whys);self.assertIn('다른 번호와 연결됨',whys)
@@ -114,7 +114,7 @@ class MidTests(unittest.TestCase):
         a=self.after()
         try:self.assertIn(t,wf.mid_temp_ids(a))
         finally:a.close()
-        # the 작업전 now asks for one more ON core: it may take a 중접 임시 number
+        # the 전도면 now asks for one more ON core: it may take a 중접 임시 number
         for n in range(1,13):
             if n==4:continue
             b.conn.execute("UPDATE cores SET core_id=?,signal='on' WHERE cable_id=? AND core_index=?",(f'ON{n}',c,n))
@@ -163,7 +163,7 @@ class MidTests(unittest.TestCase):
         res=self.e(op='mid_splice',view='during',what='set',node=self.nm)
         with tempfile.TemporaryDirectory() as d:
             d=Path(d);(d/'page.html').write_text(page_text,encoding='utf-8')
-            (d/'answer.json').write_text(json.dumps({'ok':True,'scene':res['scene'],'result':res['result'],'where':'작업후'},ensure_ascii=False),encoding='utf-8')
+            (d/'answer.json').write_text(json.dumps({'ok':True,'scene':res['scene'],'result':res['result'],'where':'후도면'},ensure_ascii=False),encoding='utf-8')
             js=d/'run.js';js.write_text(BROWSER_JS.replace('NODE_ID',json.dumps(self.nm)),encoding='utf-8')
             r=subprocess.run([node,str(js),str(d)],capture_output=True,text=True,timeout=120,encoding='utf-8')
             if os.environ.get('MID_SHOT'):
@@ -177,7 +177,7 @@ class MidTests(unittest.TestCase):
 
 
 class PassThroughTests(unittest.TestCase):
-    """V335 (user): 작업후에 신설 1조 + 기설 1조인 함체는 직결 (기설 번호), 틀기는 반대편.
+    """V335 (user): 후도면에 신설 1조 + 기설 1조인 함체는 직결 (기설 번호), 틀기는 반대편.
     그 함체에서 「번호 범위 직결」 = 기설 기준으로 신설 코어를 옮겨서 맞춤."""
     def setUp(self):
         self.temp=tempfile.TemporaryDirectory();self.folder=Path(self.temp.name)

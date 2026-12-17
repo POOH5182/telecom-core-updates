@@ -1,6 +1,6 @@
-"""V331: 중접함체 (HTML 작업도면 · 작업중/작업후 함체 설정).
+"""V331: 중접함체 (HTML 작업도면 · 전+후도면/후도면 함체 설정).
 
-User (2026-12-17): 「작업중/후에서 함체설정중 중접함체 설정할수있게. 그 함체는
+User (2026-12-17): 「전+후도면/후도면에서 함체설정중 중접함체 설정할수있게. 그 함체는
 중접안되는 코어들빼고 다 중접시켜주면됨. 내역없는건 임시코어로해서 중접」.
 
 - A 함체 marked 중접함체 joins its through cables number for number (1↔1,
@@ -13,10 +13,10 @@ User (2026-12-17): 「작업중/후에서 함체설정중 중접함체 설정할
   hand (끊기) in this 함체 — 「다시 중접」 joins those too.
 - Both numbers empty (내역 없음) → a new 임시코어 joins them. One side with
   an ID → the ID goes through to the other side (normal 연결 rule).
-- After every 작업중·작업후 edit the marked 함체 are joined again (new cable,
+- After every 전+후도면·후도면 edit the marked 함체 are joined again (new cable,
   freed numbers), after the 신설 자동 배치. A 임시코어 made here, still
   without signal ON, is a free number for the 자동 배치 (it takes the place).
-- Everything is written to 작업후 (후도면); 풀기 keeps the joins (Ctrl+Z
+- Everything is written to 후도면 (후도면); 풀기 keeps the joins (Ctrl+Z
   undoes the whole step).
 State: 후도면 workflow_state 'project' -> 'mid_splice'.
 
@@ -261,7 +261,7 @@ def mid_text(summary):
 def mid_setting(before,after,what,node,pair=None):
     """함체 panel: set (중접함체로) / unset (풀기) / pair (두 케이블 고르기) / redo (다시 중접)."""
     node=str(node or '').strip()
-    if not node or not after.node(node):raise ValueError('작업후 도면에 없는 함체예요. 함체를 다시 고르세요.')
+    if not node or not after.node(node):raise ValueError('후도면에 없는 함체예요. 함체를 다시 고르세요.')
     if str(after.node(node)['type'] or 'hamche')!='hamche':raise ValueError('중접함체는 함체에서만 정할 수 있어요.')
     st=mid_state(after);marks=st['nodes']
     if what=='unset':
@@ -289,7 +289,7 @@ def mid_setting(before,after,what,node,pair=None):
 
 
 def mid_conform_range(before,after,node,left,right,start=None,end=None):
-    """V335 (user): 작업중·작업후 「번호 범위 직결」 between a 기설 and a 신설 cable:
+    """V335 (user): 전+후도면·후도면 「번호 범위 직결」 between a 기설 and a 신설 cable:
     the 기설 cannot move, so the 신설 cores move to the 기설 numbers (swap, far end
     re-turns), then same numbers join (empty -> 임시코어). None when the two
     cables are not 기설+신설 (normal 직결)."""

@@ -193,7 +193,7 @@ function check(c,m){if(!c){console.log('FAIL '+m);process.exit(1)}}
   const box=await pg.innerText('#svBox');check(box.includes('이 함체에 넣은 기록')&&box.includes('되돌리기'),'log entry: '+box);
   await pg.screenshot({path:path.join(dir,'shot3.png')});
   await pg.evaluate(()=>{setView('during');sel={kind:null,id:null};sideTab='survey';renderSide()});
-  check(!!(await pg.$('#svBox')),'tab works in 작업중 view');
+  check(!!(await pg.$('#svBox')),'tab works in 전+후도면 view');
   check(errors.length===0,'page errors: '+errors.join(' | '));
   await browser.close();console.log('ALLOK');
 })().catch(e=>{console.log('FAIL '+e);process.exit(1)});

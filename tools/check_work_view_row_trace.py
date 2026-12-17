@@ -2,7 +2,7 @@
 
 Before V231 the HTML cable panel only opened the edit box for the clicked row;
 the path was shown only from the 코어 추적 tab. Now the row click also traces the
-row's core (작업중: 작업후 ID, or the 작업전 ID on the 작업전 drawing when the
+row's core (전+후도면: 후도면 ID, or the 전도면 ID on the 전도면 drawing when the
 slot was removed), keeps the cable panel open, lists the steps in a 「코어 경로」
 box and glows every cable of the path. 경로 끄기 / Esc / another view clear it.
 V233: the purple path glow blinks (CSS animation traceBlink) so it is easier to see."""
@@ -44,7 +44,7 @@ class RowTraceTests(unittest.TestCase):
             self.assertIn(mark,page)
         for mark in ("class:'trace-blink'",'@keyframes traceBlink','.trace-blink{animation:traceBlink'):
             self.assertIn(mark,page,'V233 blinking path')
-        self.assertIn("r.a?{id:r.a,view:'during'}:{id:r.b||'',view:'before'}",page,'removed slot traces the 작업전 ID')
+        self.assertIn("r.a?{id:r.a,view:'during'}:{id:r.b||'',view:'before'}",page,'removed slot traces the 전도면 ID')
         print('PASS core row click traces that core (panel stays, purple glow)')
 
     def test_browser_click_shows_path(self):
@@ -68,7 +68,7 @@ class RowTraceTests(unittest.TestCase):
             print('SKIP chromium not available');return
         self.assertEqual(r.returncode,0,(r.stdout+r.stderr)[-1500:])
         self.assertIn('ALLOK',r.stdout,r.stdout[-1500:])
-        print('PASS browser: core row click shows the path box and blinking purple glow; 철거 slot uses the 작업전 ID')
+        print('PASS browser: core row click shows the path box and blinking purple glow; 철거 slot uses the 전도면 ID')
 
 
 BROWSER_JS=r"""

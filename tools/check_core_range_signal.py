@@ -97,7 +97,7 @@ function check(c,m){if(!c){console.log('FAIL '+m);process.exit(1)}}
   await pg.route('**/api/**',async route=>{const req=route.request(),name=req.url().split('/api/')[1].split('?')[0];
     let res={ok:true};const b=JSON.parse(req.postData()||'{}');
     if(name==='trace')res=answers[b.id]||{ok:false,error:'no answer'};
-    if(name==='edit'){edits.push(b);res={ok:true,result:b.ns.length+'개 코어 신호 ON',where:'작업전',scene:null}}
+    if(name==='edit'){edits.push(b);res={ok:true,result:b.ns.length+'개 코어 신호 ON',where:'전도면',scene:null}}
     await route.fulfill({status:200,contentType:'application/json',body:JSON.stringify(res)})});
   await pg.route('http://local.test/',r=>r.fulfill({status:200,contentType:'text/html; charset=utf-8',body:html}));
   await pg.goto('http://local.test/');

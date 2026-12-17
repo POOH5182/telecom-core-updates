@@ -1,4 +1,4 @@
-"""V270: 작업후 코어 자동배분 기준 (메인 케이블 · 용량 큰 순 · 틀기 함체).
+"""V270: 후도면 코어 자동배분 기준 (메인 케이블 · 용량 큰 순 · 틀기 함체).
 
 User (2026-12-14): 코어가 최대한 직결, 선번이 틀어지는 함체는 최소.
 - 메인 케이블 first; with none marked the biggest capacity is main.
@@ -119,7 +119,7 @@ class TurnTests(Base):
     def test_turn_node(self):
         n1,_=self.new_cable(self.nm,self.np,'72C');n2,r=self.new_cable(self.np,self.nb,'72C')
         self.assertEqual((self.num(n1,'S7'),self.num(n2,'S7')),([7],[7]),'same number straight through')
-        # V335 (user): M and B have one 신설 + one 기설 in 작업후 (1:1) -> both straight, the
+        # V335 (user): M and B have one 신설 + one 기설 in 후도면 (1:1) -> both straight, the
         # turn goes to P between the two 신설 cables
         self.assertEqual((self.num(n1,'T1'),self.num(n2,'T1')),([3],[5]),'1:1 ends straight, turn at P')
         self.assertTrue(self.spliced(self.nb,(n2,5),(self.k2,5)))

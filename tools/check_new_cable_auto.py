@@ -1,9 +1,9 @@
-"""V252: 신설 케이블 선번 자동 배치 (HTML 작업도면 · 작업중).
+"""V252: 신설 케이블 선번 자동 배치 (HTML 작업도면 · 전+후도면).
 
-- Drawing a 신설 cable in 작업중 places every 작업전 신호 ON core of the
+- Drawing a 신설 cable in 전+후도면 places every 전도면 신호 ON core of the
   철거·절단 cable it replaces onto free numbers (same number first) and joins
   both ends; OFF cores are not placed.
-- 작업전 changes re-plan: a core turned OFF goes back to the cut cable.
+- 전도면 changes re-plan: a core turned OFF goes back to the cut cable.
 - What the user did by hand is kept: a core already on a 신설 cable is left,
   a placed number the user clears is not placed again (until 다시 자동으로).
 - Ctrl+Z after drawing undoes the cable and the placement together; deleting
@@ -69,8 +69,8 @@ class AutoTests(unittest.TestCase):
         self.assertEqual(got[3],'','OFF core is not placed')
         self.assertTrue(self.spliced(self.nm,(self.k1,1),(new,1)));self.assertTrue(self.spliced(self.nb,(new,1),(self.k2,1)))
         self.assertTrue(self.spliced(self.nm,(self.k1,2),(new,2)),'terminal end at B: joined only at M')
-        cut=self.ids(self.x);self.assertEqual((cut[1],cut[2],cut[3]),('','','OFF3'),'moved off the cut cable in 작업후 only')
-        self.assertEqual(self.before.core(self.x,1)['core_id'],'ON1','작업전 never changes')
+        cut=self.ids(self.x);self.assertEqual((cut[1],cut[2],cut[3]),('','','OFF3'),'moved off the cut cable in 후도면 only')
+        self.assertEqual(self.before.core(self.x,1)['core_id'],'ON1','전도면 never changes')
         rep=r['scene']['auto'];self.assertTrue(rep['on']);self.assertEqual(rep['placed'],3)
         self.assertEqual(rep['slots'].get(f'{new}#1'),'ON1')
         data=r['scene'];self.assertFalse([i for i in data['issues']['broken'] if i['id'] in ('ON1','ON2','ON4')])
@@ -80,7 +80,7 @@ class AutoTests(unittest.TestCase):
         new,_=self.new_cable()
         sig(self.before,self.x,2,'off');sig(self.before,self.k1,2,'off')
         r=self.e(op='cable_info',view='before',cable=self.k2,status='기설',spec='12C',cable_id='K2-새이름',lot='')
-        got=self.ids(new);self.assertEqual(got[2],'','ON2 turned OFF in 작업전 -> taken back')
+        got=self.ids(new);self.assertEqual(got[2],'','ON2 turned OFF in 전도면 -> taken back')
         self.assertEqual(self.ids(self.x)[2],'ON2','cut cable gets it back');self.assertTrue(self.spliced(self.nm,(self.k1,2),(self.x,2)))
         self.assertIn('되돌림',r['note'])
         # V274: ON on one side + OFF on the other = 양단신호 안맞음 -> stays
@@ -91,7 +91,7 @@ class AutoTests(unittest.TestCase):
         print('PASS before-drawing changes re-plan the placement (OFF -> back, ON -> placed)')
 
     def test_off_core_gives_its_place(self):
-        # V274 (user): a 신호 OFF core leaves in 작업후, so its number on the 신설
+        # V274 (user): a 신호 OFF core leaves in 후도면, so its number on the 신설
         # cable is free for another core; 신호확인필요 cores are placed too.
         new,_=self.new_cable('4C')
         self.assertEqual([self.ids(new)[n] for n in (1,2,3,4)],['ON1','ON2','','ON4'])
@@ -160,7 +160,7 @@ class AutoTests(unittest.TestCase):
         a=code['Store'](self.folder/'after.sqlite3');a.conn.execute("INSERT OR REPLACE INTO meta VALUES('active_scenario','after')");a.conn.commit();a.close()
         new,r=self.new_cable()
         got=self.ids(new)
-        self.assertEqual(got[5],'SYS5','mixed 내역: placed by the 작업전 splice path')
+        self.assertEqual(got[5],'SYS5','mixed 내역: placed by the 전도면 splice path')
         self.assertEqual(got[6],'SYS6','blank cut core joined to an ON core: placed too')
         self.assertTrue(self.spliced(self.nm,(self.k1,5),(new,5)));self.assertTrue(self.spliced(self.nb,(new,5),(self.k2,5)))
         self.assertEqual(self.ids(self.k2)[5],'FLD5','each end keeps its own 내역')

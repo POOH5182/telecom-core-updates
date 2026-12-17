@@ -1,4 +1,4 @@
-"""V276: 작업중 현황 = 진행 % + 완료/미완료/신호없음, 미완료 이유 6가지.
+"""V276: 전+후도면 현황 = 진행 % + 완료/미완료/신호없음, 미완료 이유 6가지.
 Prints stay ASCII (Windows console)."""
 import unittest
 from check_field_survey import wf
@@ -56,7 +56,7 @@ class DuringStatus(unittest.TestCase):
 
     def test_page_parts(self):
         page=wf.work_view_document(dict(nodes=[],cables=[],cores={},issues={},counts={},bounds=[0,0,100,100]),dict(name='t',version='x'))
-        for part in ('작업중 진행',"tile('d:done'","tile('d:undone'","tile('d:off'",'data-kpi="d:r:','function duringBlink','미완료 이유'):
+        for part in ('전+후도면 진행',"tile('d:done'","tile('d:undone'","tile('d:off'",'data-kpi="d:r:','function duringBlink','미완료 이유'):
             self.assertIn(part,page)
         self.assertEqual([c for c,_,_ in wf.WORK_DURING_REASONS],['mix','wait','brk','dest','node'])
 

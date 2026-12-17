@@ -1,10 +1,10 @@
-"""V253: 작업중 철거 케이블 X 표시가 이름표에 가려지지 않음.
+"""V253: 전+후도면 철거 케이블 X 표시가 이름표에 가려지지 않음.
 
-User: 작업전에서 철거케이블로 바꿨는데 작업중에서 그 케이블에 X 표시가 안 돼 있음.
+User: 전도면에서 철거케이블로 바꿨는데 전+후도면에서 그 케이블에 X 표시가 안 돼 있음.
 A cable shorter than 300 had one X at its middle, exactly under its name pill
 (drawn above the line), so it looked unmarked. Marks now skip the label/badge
 and facility symbols; if none is left, one X goes in each free stretch.
-Also (same version): 신설 cables in 작업중 draw as a long dashed line."""
+Also (same version): 신설 cables in 전+후도면 draw as a long dashed line."""
 import unittest
 
 from check_field_survey import wf
@@ -35,7 +35,7 @@ class RemovalMarks(unittest.TestCase):
         self.assertIn("['#f59e0b',NEW_DASH,'신설 (점선)',6]",t,'legend')
 
     def test_new_cable_dashed_after(self):
-        """V335 (user): 작업후 신설 케이블도 점선 (실선이던 것)."""
+        """V335 (user): 후도면 신설 케이블도 점선 (실선이던 것)."""
         t=page()
         body=t[t.index('function cableStyleRole(c)'):t.index('function cableBadge')]
         tail=body[body.rindex("if(r==='절단')"):]

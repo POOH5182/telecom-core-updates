@@ -1,5 +1,11 @@
 # Telecom Core updater project
 
+- V338 / 261217.34v (user: 작업전·작업중·작업후 -> 전도면·후도면·전+후도면, 이 순서; 두 함체 사이 신설1조+철거1조면
+  전도면은 철거만 가운데, 후도면은 신설만 가운데). All visible text in planning/*.py, app pyw and tools checks renamed
+  (작업전->전도면, 작업후->후도면, 작업중->전+후도면; view keys before/during/after unchanged; publish.yml step names
+  left as is). VIEWS order before, after, during (number keys follow VIEWS). applyGeo re-spreads parallel lines over
+  the cables shown in the view (geoFor(c,v,pi) override; keeps program geo when count/index unchanged).
+  check_view_names (node run of applyGeo). Note: check_work_cores fails locally on V337 baseline too (s:절단 tile).
 - V337 / 261217.33v (user: 한쪽 ON + 반대편 확인필요에 ON 넣었는데 기타 미완료; 내역 다르면 완료 + 코어내역다름 남기기).
   Cause: V329 per-number signals leave middle numbers blank, ready needed every slot ON. Rows get jb = splice links
   (작업전); ready = sig on and every END slot (jb<=1) of the ID is ON. sig on but not ready -> bsig 'half' (한쪽만 ON).
