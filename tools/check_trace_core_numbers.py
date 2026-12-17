@@ -1,4 +1,4 @@
-"""V265: 코어를 누르면 경로의 케이블마다 그 코어가 몇 번에 있는지 도면에 보라색 「N번」 배지.
+"""V265 (+V340 badge click -> that cable row + signal menu): 코어를 누르면 경로의 케이블마다 그 코어가 몇 번에 있는지 도면에 보라색 「N번」 배지.
 
 Before: 전도면 X1 = K 1번 -> R 3번. After: X1 = K 1번 -> S 5번.
 Row click in the cable panel and blinkCore (현황표) both show the badges, in 전도면,
@@ -88,7 +88,7 @@ function check(c,m){if(!c){console.log('FAIL '+m);process.exit(1)}}
   await pg.route('http://local.test/',r=>r.fulfill({status:200,contentType:'text/html; charset=utf-8',body:html}));
   await pg.goto('http://local.test/');
   const K=String(__K__),R=String(__R__),S=String(__S__);
-  const badges=()=>pg.evaluate("Object.fromEntries([...document.querySelectorAll('g.trace-num')].map(g=>[g.dataset.cable,g.textContent]))");
+  const badges=()=>pg.evaluate("Object.fromEntries([...document.querySelectorAll('g.trace-num')].map(g=>[g.dataset.cable,g.querySelector('text').textContent]))");
   const geo=()=>pg.evaluate("document.getElementById('world').getAttribute('transform')||''");
   /* 1) cable panel row click (전+후도면): K 1번, S 5번 */
   await pg.evaluate(k=>{setView('during');select('cable',k)},K);
@@ -115,6 +115,15 @@ function check(c,m){if(!c){console.log('FAIL '+m);process.exit(1)}}
     for(const id of Object.keys(want))check(b[id]===want[id],v+' blink badges: '+JSON.stringify(b));
     check(await geo()===g1,v+' blink keeps the view');
     await pg.screenshot({path:path.join(dir,'shot-'+v+'.png')});
+    if(v==='before'){
+      /* V340: clicking the purple 「3번」 opens cable R on row 3 with the signal menu, path and view kept */
+      await pg.dispatchEvent('g.trace-num[data-cable="'+R+'"]','click');
+      const st=await pg.evaluate("({sel:sel.kind+':'+sel.id,editN,row:!!document.querySelector('#side tr.editing[data-row=\\'3\\']'),menu:!!document.querySelector('.sigmenu'),path:traceSet.size,badges:document.querySelectorAll('g.trace-num').length})");
+      check(st.sel==='cable:'+R&&st.editN===3&&st.row&&st.menu&&st.path>0&&st.badges>0,'badge click goes to row 3 with signal menu: '+JSON.stringify(st));
+      check(await geo()===g1,'badge click keeps the view');
+      await pg.screenshot({path:path.join(dir,'shot-badge-click.png')});
+      await pg.evaluate('typeof closeSigMenu==="function"&&closeSigMenu();select(null,null)');
+    }
     await pg.evaluate('clearRowTrace();draw()');
   }
   check(errors.length===0,'page errors: '+errors.join(' | '));

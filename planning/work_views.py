@@ -3237,17 +3237,31 @@ let labRaf=0;function fixLabelsSoon(){if(labRaf)return;labRaf=requestAnimationFr
 /* V265 (user: 코어를 누르면 케이블마다 몇번에 배분됐는지 도면에 표시): every cable on
    the blinking core path gets a purple 「7번」 pill under its name label (V267: was right of it). Numbers come from
    the trace steps (nums: cable id -> core numbers); drawn on top, view/zoom untouched. */
+/* V340 (user: 보라색 3번을 누르면 케이블의 3번으로 이동해서 바로 신호변경): open that cable's panel on
+   that row (edit box + signal menu), keep the purple path and the screen (no setView/focus). */
+function goTraceNum(cid,n){
+  const c=C[cid];if(!c||n==null)return;
+  if(route&&route.cable!==cid){route=null;routeEnd=null;renderAllBtn()}
+  sel={kind:'cable',id:cid};focusRows=new Set();rsel=null;rAnchor={cable:cid,n};editN=n;
+  draw();renderSide();coreInfo();
+  const tr=$('side').querySelector(`tr[data-row="${n}"]`);if(!tr){toast(`${cableName(c)} ${n}번 줄이 이 보기 표에 없어요`);return}
+  tr.scrollIntoView({block:'center'});
+  const td=tr.querySelector('td.sigc');if(LIVE&&td)openSigMenu(c,n,td);
+  toast(`${cableName(c)} ${n}번 줄로 왔어요 · 신호를 골라 주세요`);
+}
 function traceNumText(list){const a=list.slice(0,4).join('·');return a+(list.length>4?'…':'')+'번'}
 function traceNums(){
   const nm=traceResult&&traceResult.nums;if(!nm||!traceSet.size)return;
-  const gT=el('g',{class:'trace-nums','pointer-events':'none'},world);
+  const gT=el('g',{class:'trace-nums'},world);
   cables.filter(shown).forEach(c=>{const list=traceSet.has(c.id)&&nm[c.id];if(!list||!list.length)return;
     // V267 (user): centred under the cable name (below the badge when there is one)
     const [x,ly]=c.lab||c.mid,t=traceNumText(list),w=Math.max(34,t.length*8+18),y=ly+(cableBadge(c)?30:11)+7+12;
     /* V316 (user: 코어 클릭 후 축소하면 케이블에 몇번 지나갔는지 안 보임 → 크게): same screen size as the name pill,
        scaled around the pill centre by fixLabels so it stays right under it */
-    const g=el('g',{class:'trace-num','data-cable':c.id,'data-x':x,'data-y':ly},gT);
-    el('rect',{x:x-w/2,y:y-12,width:w,height:24,rx:12,fill:'#7c3aed',stroke:'#fff','stroke-width':2.5},g);
+    const g=el('g',{class:'trace-num','data-cable':c.id,'data-x':x,'data-y':ly,style:'cursor:pointer'},gT);
+    g.addEventListener('mousedown',e=>e.stopPropagation());
+    g.addEventListener('click',e=>{e.stopPropagation();goTraceNum(c.id,list[0])});
+    el('title',{},el('rect',{x:x-w/2,y:y-12,width:w,height:24,rx:12,fill:'#7c3aed',stroke:'#fff','stroke-width':2.5},g)).textContent=`누르면 이 케이블 ${list[0]}번 줄로 가서 신호를 바꿀 수 있어요`;
     el('path',{d:`M ${x-5} ${y-11} L ${x} ${y-17} L ${x+5} ${y-11} Z`,fill:'#7c3aed'},g);
     const tx=el('text',{x,y,'dominant-baseline':'central','text-anchor':'middle','font-size':13,'font-weight':'bold',fill:'#fff','font-family':'var(--font)'},g);tx.textContent=t});
 }

@@ -1,5 +1,10 @@
 # Telecom Core updater project
 
+- V340 / 261218.01v (user: 미완료 코어 클릭 후 보라색 3번을 누르면 케이블 3번으로 이동해서 바로 신호변경).
+  g.trace-num is clickable now (no pointer-events none; mousedown/click stopPropagation; tooltip <title>
+  inside the rect so g textContent of the text stays 「N번」). goTraceNum(cid,n): sets sel/editN directly
+  (not select(), which clears the trace for another cable), draw+renderSide, scrolls tr[data-row=n] into
+  view and opens openSigMenu on its td.sigc. No setView/focus. check_trace_core_numbers.py clicks R's badge.
 - V339 / 261217.35v (user: 한쪽 OFF는 확인필요 안 뜸; 양단 OFF로 완료되면 후도면에서 그 코어 경로 전부 지워 빈 코어로).
   work_view_signal_mismatch half: groups with ON or OFF (not both) -> blank = wait, entered = part (text says ON/OFF);
   JS 「한쪽」 badge for on/off. work_view_off_clear(after,before,keys): IDs whose 전도면 signals have OFF and no
