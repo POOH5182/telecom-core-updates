@@ -2726,6 +2726,9 @@ tbody tr.rsel td.no{box-shadow:inset 3px 0 0 #7c3aed}
 .tools{left:50%;transform:translateX(-50%);top:16px;display:flex;gap:4px;align-items:center;padding:5px 6px;border-radius:999px;max-width:calc(100% - 660px);flex-wrap:wrap}
 .tools .hint{font-size:11.5px;color:var(--ink-3);padding:0 8px;white-space:nowrap}
 .tools .coreinfo{flex-basis:100%;font-size:12.5px;padding:2px 10px 3px;display:flex;gap:8px;align-items:center;flex-wrap:wrap}.tools .coreinfo:empty{display:none}.tools .coreinfo b{font-weight:700}.tools .coreinfo .lb{font-size:11px;color:var(--ink-3)}
+.tools .tb-grip{cursor:move;user-select:none;padding:2px 6px;color:var(--ink-3);font-size:15px;line-height:1;border-radius:8px}.tools .tb-grip:hover{background:rgba(148,163,184,.18);color:var(--ink)}
+.tools .tb-min{margin-left:2px;padding:2px 9px;font-weight:700}
+.tools.tb-moved{transform:none}.tools.tb-small{max-width:none}
 .tools .ow-on{background:#b91c1c!important;color:#fff!important;border-color:#b91c1c!important}
 .infoform{margin:8px 12px 0;border:1px solid var(--line);border-radius:10px;background:#fbfcfe;padding:8px 12px}
 .infoform summary{cursor:pointer;font-weight:700;font-size:12.5px;color:var(--ink-2)}
@@ -4609,8 +4612,30 @@ let tool='select',nodeDrag=null,justDragged=false,cableStart=null,newCable=null;
 const TOOLS=[['select','선택·이동','시설을 끌어서 옮겨요 (이 보기에서만)','Esc'],['hamche','+ 함체','빈 곳을 누르면 함체를 만들어요','Alt+1'],['rn','+ RN','빈 곳을 누르면 RN을 만들어요','Alt+2'],['sub','+ 가입자','빈 곳을 누르면 가입자를 만들어요','Alt+3'],['cable','+ 케이블','시설 두 개를 차례로 누르세요','Alt+`']];
 const target=()=>view==='before'?'before':'after';
 const targetName=()=>view==='before'?'전도면':'후도면';
+/* V355 (user): 가운데 도구 상자 ⠿ 손잡이로 끌어서 옮기기 (더블클릭 = 가운데로), – 버튼으로 최소화. 위치·최소화는 저장. */
+let toolsPos=null,toolsMin=false;
+try{toolsPos=JSON.parse(localStorage.getItem('workview.toolsPos')||'null');toolsMin=localStorage.getItem('workview.toolsMin')==='1'}catch(e){}
+function placeTools(box){
+  if(toolsPos&&box.parentElement){const P=box.parentElement,W=P.clientWidth,H=P.clientHeight,w=box.offsetWidth,h=box.offsetHeight;
+    const x=Math.max(0,Math.min(toolsPos.x,W-Math.min(w,W))),y=Math.max(0,Math.min(toolsPos.y,H-Math.min(h,H)));
+    box.classList.add('tb-moved');box.style.left=x+'px';box.style.top=y+'px';box.style.maxWidth=Math.max(240,Math.min(W-x-8,Math.max(420,W-660)))+'px'}
+  else{box.classList.remove('tb-moved');box.style.left='';box.style.top='';box.style.maxWidth=''}
+  box.classList.toggle('tb-small',toolsMin)}
+function saveToolsUi(){try{localStorage.setItem('workview.toolsPos',JSON.stringify(toolsPos));localStorage.setItem('workview.toolsMin',toolsMin?'1':'0')}catch(e){}}
+function bindToolsUi(box){
+  const g=box.querySelector('.tb-grip');
+  if(g){g.onmousedown=e=>{if(e.button!==0)return;e.preventDefault();e.stopPropagation();
+      const P=box.parentElement.getBoundingClientRect(),R=box.getBoundingClientRect(),dx=e.clientX-R.left,dy=e.clientY-R.top;
+      const mv=ev=>{toolsPos={x:ev.clientX-P.left-dx,y:ev.clientY-P.top-dy};placeTools(box)};
+      const up=()=>{document.removeEventListener('mousemove',mv);document.removeEventListener('mouseup',up);saveToolsUi()};
+      document.addEventListener('mousemove',mv);document.addEventListener('mouseup',up)};
+    g.ondblclick=e=>{e.stopPropagation();toolsPos=null;saveToolsUi();placeTools(box)}}
+  const m=box.querySelector('.tb-min');if(m)m.onclick=e=>{e.stopPropagation();toolsMin=!toolsMin;saveToolsUi();renderTools()};
+  placeTools(box)}
 function renderTools(){
   if(!LIVE)return;const box=$('tools');box.style.display='flex';
+  const grip='<span class="tb-grip" title="끌어서 옮기기 · 더블클릭하면 가운데로">⠿</span>';
+  if(toolsMin){box.innerHTML=grip+`<button class="chip btn tb-min" title="도구 상자 펼치기">🧰 도구 ▸</button>`;bindToolsUi(box);return}
   const hint=tool==='cable'&&cableStart?`${esc((N[cableStart]||{}).name||'')} 다음 시설을 누르세요`:esc(TOOLS.find(t=>t[0]===tool)[2]);
   const locked=!!(D.locks||{})[target()];
   box.innerHTML=TOOLS.map(t=>`<button class="chip btn${t[0]===tool?' on':''}" data-t="${t[0]}" title="${esc(t[2])} (${t[3]})">${t[1]}<kbd>${t[3]}</kbd></button>`).join('')+`<button class="chip btn${locked?' lock-on':''}" id="allLock" title="${targetName()}의 함체 전체 잠금">${locked?'🔒 전체 잠김':'🔓 전체 잠금'}</button><span class="hint">${hint} · ${tool==='select'&&view==='during'?'전+후도면 배치로 저장 (도면 파일 위치는 그대로)':targetName()+'에 저장'}</span>`;
@@ -4619,8 +4644,10 @@ function renderTools(){
   $('gridBtn').onclick=toggleGrid;
   $('allLock').onclick=toggleAllLock;
   if(view==='before'){$('gridBtn').insertAdjacentHTML('afterend',`<button class="chip btn${overwriteOn?' ow-on':''}" id="owBtn" title="켜면 이미 연결된 코어도 옛 연결을 끊고 새로 이어요. 코어ID·내역은 그대로예요.">${overwriteOn?'✎ 현장선번 덮어쓰기 중 (끄기)':'현장선번 덮어쓰기'}</button>`);$('owBtn').onclick=toggleOverwrite}
-  box.insertAdjacentHTML('beforeend','<div class="coreinfo" id="coreInfo"></div>');coreInfo();
+  box.insertAdjacentHTML('afterbegin',grip);
+  box.insertAdjacentHTML('beforeend','<button class="chip btn tb-min" title="도구 상자 최소화">–</button><div class="coreinfo" id="coreInfo"></div>');coreInfo();
   box.querySelectorAll('button[data-t]').forEach(b=>b.onclick=()=>setTool(b.dataset.t));
+  bindToolsUi(box);
 }
 function worldPoint(e){const pt=svg.createSVGPoint();pt.x=e.clientX;pt.y=e.clientY;return pt.matrixTransform(world.getScreenCTM().inverse())}
 function moveNodeDrag(e){

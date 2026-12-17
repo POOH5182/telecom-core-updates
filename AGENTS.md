@@ -1,5 +1,8 @@
 # Telecom Core updater project
 
+- V355 / 261218.16v (user: 가운데 도구 상자 들어서 옮기기 + 최소화). renderTools adds .tb-grip (drag, dblclick = centre)
+  and .tb-min (toolsMin -> only grip + 「🧰 도구 ▸」). toolsPos/toolsMin in localStorage workview.toolsPos/toolsMin;
+  placeTools clamps inside the canvas, class tb-moved drops the translateX. check_tools_drag (playwright).
 - V354 / 261218.15v (user: 후도면 현황 갈아엎기; 총합 = 전도면 완료 코어 중 신호없음 제외; 칸 완료·미완료·불일치정리; 미완료에서
   최종확인; 코어내역 상관없이 연결이 전도면과 같으면 최종확인 대기; 불일치정리는 완료여도 「정리완료」 전엔 남음; 전도면·후도면
   「작업코어 N 신호 ON…」 줄 없애기). work_view_after_status(before,after,during) -> scene afterst (app work_view_scene):

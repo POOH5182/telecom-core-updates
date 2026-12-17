@@ -129,6 +129,8 @@ jobs:
         run: python tools/check_trace_core_numbers.py
       - name: 함체 패널에 시설 안 접속·연결된 케이블 목록 없음 검증
         run: python tools/check_node_panel_trim.py
+      - name: 가운데 도구 상자 끌어서 옮기기·최소화 검증
+        run: python tools/check_tools_drag.py
       - name: 케이블 누르면 경로 함체마다 케이블별 번호 상자 + 연결 화살표(작업전·중·후) 검증
         run: python tools/check_cable_route_numbers.py
       - name: 작업후 현황 불일치 정리 칸(연결됨·내역 다름 경로 수, 목록, 경로 내역 맞추기) 검증
