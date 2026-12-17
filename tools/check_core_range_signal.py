@@ -4,6 +4,8 @@
 - HTML cable panel: click a core row, then Shift+click another row -> every row between
   them is marked (class rsel), a 「범위 선택」 bar shows N번 ~ M번 and buttons
   신호확인필요 / 신호 ON / 신호 OFF / 보류, and the paths of the chosen cores turn purple.
+- V324: clicking the 신호 cell of a row opens a small menu (신호확인필요/ON/OFF/보류) that changes
+  that core at once (or the whole range when the row is inside it), without the edit box.
 - One button = one edit op core_signals (one undo step) for every chosen number whose
   signal differs.
 """
@@ -113,6 +115,21 @@ function check(c,m){if(!c){console.log('FAIL '+m);process.exit(1)}}
   await pg.click('#rselBar [data-rsig="on"]');await pg.waitForTimeout(400);
   check(edits.length===1&&edits[0].op==='core_signals'&&edits[0].view==='before'&&edits[0].cable===K&&edits[0].signal==='on'&&edits[0].ns.join(',')==='3,4,5,6,7,8','one batch edit: '+JSON.stringify(edits));
   check(!!(await pg.$('#rselBar')),'range stays after the change');
+  /* V324 (user: 신호 칸을 눌러서 바로 신호 바꾸기): inside the range = whole range */
+  await pg.click('tr[data-row="5"] td.sigc');await pg.waitForTimeout(150);
+  check((await pg.innerText('#sigMenu')).includes('3번~8번 6개'),'signal menu on a range row covers the range');
+  await pg.click('#sigMenu [data-sms="off"]');await pg.waitForTimeout(300);
+  check(edits.length===2&&edits[1].signal==='off'&&edits[1].ns.join(',')==='3,4,5,6,7,8','range menu edit: '+JSON.stringify(edits[1]));
+  check(!(await pg.$('#sigMenu')),'menu closes after a pick');
+  // outside the range: just that one core, no edit box
+  await pg.keyboard.press('Escape');await pg.waitForTimeout(100);
+  await pg.click('tr[data-row="11"] td.sigc');await pg.waitForTimeout(150);
+  check(!(await pg.$('#side>.editbox')),'signal cell click does not open the edit box');
+  const mt=await pg.innerText('#sigMenu');check(mt.includes('11번')&&mt.includes('신호 ON')&&mt.includes('보류'),'one-core menu: '+mt);
+  await pg.keyboard.press('Escape');await pg.waitForTimeout(100);check(!(await pg.$('#sigMenu')),'Esc closes the menu');
+  await pg.click('tr[data-row="11"] td.sigc');await pg.waitForTimeout(100);
+  await pg.click('#sigMenu [data-sms="on"]');await pg.waitForTimeout(300);
+  check(edits.length===3&&edits[2].ns.join(',')==='11'&&edits[2].signal==='on'&&edits[2].view==='before','one-core edit: '+JSON.stringify(edits[2]));
   // Shift+click upward works too
   await pg.click('tr[data-row="10"]');await pg.click('tr[data-row="9"]',{modifiers:['Shift']});await pg.waitForTimeout(200);
   check((await pg.innerText('#rselBar')).includes('9번 ~ 10번'),'upward/next range');

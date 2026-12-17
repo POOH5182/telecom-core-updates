@@ -1,5 +1,9 @@
 # Telecom Core updater project
 
+- V324 / 261217.20v (user: 케이블 코어 표 신호 칸을 클릭해서 신호 바꾸기). Signal cells are td.sigc; a plain click (row onclick,
+  not Shift) opens #sigMenu (fixed popup, RSEL_SIGS) instead of the edit box; pick -> setSignals(c,rows,signal) = edit op
+  core_signals (one row, or rselRows when the row is inside the Shift range). rangeSignal now calls setSignals. Menu closes on
+  pick / outside mousedown / Esc (first escStep step) / renderCable. check_core_range_signal (browser part).
 - V323 / 261217.19v (user: 코어 경로 표시 중 케이블 클릭 = 케이블 정보만 (코어 정보 중복), 코어 클릭 때도 경로 강조
   + 나머지 흐리게). select(): another cable clears rowTrace/traceResult/traceSet/routeCore (clearRowTrace). draw(): rOff also
   when no route and a core path is shown (traceSet + traceResult/rowTrace/rsel) and the cable is off it. check_core_trace_focus.
