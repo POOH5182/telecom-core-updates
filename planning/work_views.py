@@ -3271,7 +3271,7 @@ let labRaf=0;function fixLabelsSoon(){if(labRaf)return;labRaf=requestAnimationFr
    the blinking core path gets a purple 「7번」 pill under its name label (V267: was right of it). Numbers come from
    the trace steps (nums: cable id -> core numbers); drawn on top, view/zoom untouched. */
 /* V340 (user: 보라색 3번을 누르면 케이블의 3번으로 이동해서 바로 신호변경): open that cable's panel on
-   that row (edit box + signal menu), keep the purple path and the screen (no setView/focus). */
+   that row (edit box; V346: no auto signal menu), keep the purple path and the screen (no setView/focus). */
 function goTraceNum(cid,n){
   const c=C[cid];if(!c||n==null)return;
   if(route&&route.cable!==cid){route=null;routeEnd=null;renderAllBtn()}
@@ -3279,8 +3279,8 @@ function goTraceNum(cid,n){
   draw();renderSide();coreInfo();
   const tr=$('side').querySelector(`tr[data-row="${n}"]`);if(!tr){toast(`${cableName(c)} ${n}번 줄이 이 보기 표에 없어요`);return}
   tr.scrollIntoView({block:'center'});
-  const td=tr.querySelector('td.sigc');if(LIVE&&td)openSigMenu(c,n,td);
-  toast(`${cableName(c)} ${n}번 줄로 왔어요 · 신호를 골라 주세요`);
+  /* V346 (user): no automatic signal menu; the row is selected, the 신호 칸 opens it as usual */
+  toast(`${cableName(c)} ${n}번 줄로 왔어요`);
 }
 function traceNumText(list){const a=list.slice(0,4).join('·');return a+(list.length>4?'…':'')+'번'}
 function traceNums(){

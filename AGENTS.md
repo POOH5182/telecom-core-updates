@@ -1,5 +1,7 @@
 # Telecom Core updater project
 
+- V346 / 261218.07v (user: 보라색 3번 누르면 신호선택창 바로 뜨는 것 안 뜨게). goTraceNum no longer calls
+  openSigMenu; it only selects/scrolls to the row. check_trace_core_numbers.py asserts no .sigmenu.
 - V345 / 261218.06v (user: 보기 중복 못 고르고 하나씩 누를 때마다 그걸로 필터). kSubBar chips single-select: a chip
   replaces the pick, the same chip again (or 전체) = all. check_final_confirm.
 - V344 / 261218.05v (user: 연결상자 열린 상태에서 상자 클릭 -> 케이블 코어내역 띄우고 상자 안 코어 노란색). pickBox sets

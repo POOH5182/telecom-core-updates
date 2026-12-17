@@ -119,7 +119,7 @@ function check(c,m){if(!c){console.log('FAIL '+m);process.exit(1)}}
       /* V340: clicking the purple 「3번」 opens cable R on row 3 with the signal menu, path and view kept */
       await pg.dispatchEvent('g.trace-num[data-cable="'+R+'"]','click');
       const st=await pg.evaluate("({sel:sel.kind+':'+sel.id,editN,row:!!document.querySelector('#side tr.editing[data-row=\\'3\\']'),menu:!!document.querySelector('.sigmenu'),path:traceSet.size,badges:document.querySelectorAll('g.trace-num').length})");
-      check(st.sel==='cable:'+R&&st.editN===3&&st.row&&st.menu&&st.path>0&&st.badges>0,'badge click goes to row 3 with signal menu: '+JSON.stringify(st));
+      check(st.sel==='cable:'+R&&st.editN===3&&st.row&&!st.menu&&st.path>0&&st.badges>0,'badge click goes to row 3, no signal menu (V346): '+JSON.stringify(st));
       check(await geo()===g1,'badge click keeps the view');
       await pg.screenshot({path:path.join(dir,'shot-badge-click.png')});
       await pg.evaluate('typeof closeSigMenu==="function"&&closeSigMenu();select(null,null)');
