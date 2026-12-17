@@ -1,5 +1,12 @@
 # Telecom Core updater project
 
+- V350 / 261218.11v (user: 선번조사결과입력대로 선번 싹 바꾸기, 내역은 케이블에 그대로 연결만; 내역 달라도 양단 신호 맞으면 완료 +
+  「내역다름」 표기, 「코어내역 다름」 -> 「내역다름」). Page sends replace:true (route node_bulk preview + op node_bulk).
+  work_view_survey_replace(store,node,parsed): refuses column errors / 확인 rows; deletes every splice at the node touching
+  a listed cable (raw DELETE), re-adds 2-선번 rows with work_view_raw_link (no ID/temp change), refuses a slot still linked
+  to an unlisted cable; returns results, removed pairs, made. work_view_survey_preview = same on a copy (+removed, block).
+  Op logs into the bulk log (replace True) so node_bulk_undo restores the old links. Completion: per-ID bsame (V306/V339)
+  already gives ready + 내역다름 after 최종확인. check_node_bulk.test_survey_replace_links_only.
 - V349 / 261218.10v (user: lotno 있으면 기본 표시 케이블 규격 옆에 =111= 처럼). draw() cable pill: lotTag=' =LOT='
   when c.lot (scene cable lot), text=(spec||cableName)+lotTag, hover full=cableName+lotTag. check_zoom_labels.
 - V348 / 261218.09v (user: 코어번호 표시 옆에 신호표시, on/off만, 없으면 표시 안 함). traceNums adds

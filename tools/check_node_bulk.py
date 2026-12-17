@@ -103,9 +103,30 @@ class NodeBulkTests(unittest.TestCase):
         bad=self.app.work_view_node_bulk(dict(view='before',node=self.nb,table=[['코어ID','코어명','@@'+self.s+'x'],['','','1']]))['value']
         self.assertTrue([c for c in bad['columns'] if c['kind']=='cable'][0]['error'])
 
+    def test_survey_replace_links_only(self):
+        # V344: replace=True -> the 함체's links of the listed cables become exactly the table; 코어ID·내역 untouched
+        s=self.app.store
+        for n in range(1,13):code['workflow'].work_view_raw_link(s,self.nb,(self.k,n),(self.r,n))
+        s.conn.commit()
+        before=[(r['core_id'],r['detail']) for r in s.conn.execute('SELECT core_id,detail FROM cores ORDER BY cable_id,core_index')]
+        t=[['코어ID','코어명','@@'+self.k,'@@'+self.r],['','','1','2'],['','','2','1']]+[['','',str(n),str(n)] for n in range(5,13)]
+        p=self.app.work_view_node_bulk(dict(view='before',node=self.nb,table=t,replace=True))['value']
+        self.assertEqual((p['counts']['change'],p['counts']['same'],p['made'],len(p['removed'])),(2,8,2,4),p)
+        res=self.app.work_view_edit(dict(op='node_bulk',view='before',node=self.nb,table=t,replace=True));self.assertTrue(res['ok'],res)
+        links={(r['cable1_id'],r['core1_index'],r['cable2_id'],r['core2_index']) for r in s.conn.execute('SELECT * FROM splices WHERE node_id=?',(self.nb,))}
+        self.assertEqual(len(links),10)
+        self.assertIsNone(s.splice_for(self.nb,self.k,3));self.assertEqual(code['workflow'].work_view_field_partner(s,self.nb,(self.k,1)),[self.r,2])
+        after=[(r['core_id'],r['detail']) for r in s.conn.execute('SELECT core_id,detail FROM cores ORDER BY cable_id,core_index')]
+        self.assertEqual(before,after)
+        log=self.app.work_view_node_bulk(dict(view='before',node=self.nb))['value']['log']
+        self.app.work_view_edit(dict(op='node_bulk_undo',view='before',id=log[0]['id']))
+        self.assertEqual(s.conn.execute('SELECT COUNT(*) FROM splices WHERE node_id=?',(self.nb,)).fetchone()[0],12)
+        bad=self.app.work_view_node_bulk(dict(view='before',node=self.nb,table=[t[0],['','','1','40']],replace=True))['value']
+        self.assertTrue(bad['block'] or bad['counts']['error'])
+
     def test_page_has_form(self):
         html=code['workflow'].WORK_VIEW_TEMPLATE
-        for mark in ('function surveyPanel','선번조사결과입력','bulkCells','node_bulk_undo','id="bulkModal"','표 크게 보기',"view:'before'",'svMoveCol','방향 고르기'):
+        for mark in ('function surveyPanel','선번조사결과입력','bulkCells','node_bulk_undo','id="bulkModal"','표 크게 보기',"view:'before'",'svMoveCol','방향 고르기','replace:true','표대로 연결 바꾸기'):
             self.assertIn(mark,html)
         self.assertNotIn('function bulkForm',html);self.assertNotIn('id="bulkBox"',html)
 
@@ -119,8 +140,8 @@ class NodeBulkTests(unittest.TestCase):
         empty=self.app.work_view_node_bulk(dict(view='before',node=self.nb))
         nums=[['1','3',''],['2','5',''],['','7','4']]
         table=[['코어ID','코어명','@@'+self.k,'@@'+self.r,'@@'+self.s]]+[['','']+r for r in nums]
-        preview=self.app.work_view_node_bulk(dict(view='before',node=self.nb,table=table))
-        saved=self.app.work_view_edit(dict(op='node_bulk',view='before',node=self.nb,table=table))
+        preview=self.app.work_view_node_bulk(dict(view='before',node=self.nb,table=table,replace=True))
+        saved=self.app.work_view_edit(dict(op='node_bulk',view='before',node=self.nb,table=table,replace=True))
         after=self.app.work_view_node_bulk(dict(view='before',node=self.nb))
         text='\n'.join('\t'.join(r) for r in nums)
         with tempfile.TemporaryDirectory() as d:
@@ -189,7 +210,7 @@ function check(c,m){if(!c){console.log('FAIL '+m);process.exit(1)}}
   await pg.screenshot({path:path.join(dir,'shot2.png')});
   await pg.click('[data-act="svsave"]');
   await pg.waitForFunction("document.querySelector('[data-svu]')",null,{timeout:5000});
-  const e=calls.find(c=>c[0]==='edit');check(e&&e[1].op==='node_bulk'&&e[1].node===NB&&e[1].view==='before'&&e[1].table.length===4,'save call: '+JSON.stringify(e));
+  const e=calls.find(c=>c[0]==='edit');check(e&&e[1].op==='node_bulk'&&e[1].node===NB&&e[1].view==='before'&&e[1].replace===true&&e[1].table.length===4,'save call: '+JSON.stringify(e));
   const box=await pg.innerText('#svBox');check(box.includes('이 함체에 넣은 기록')&&box.includes('되돌리기'),'log entry: '+box);
   await pg.screenshot({path:path.join(dir,'shot3.png')});
   await pg.evaluate(()=>{setView('during');sel={kind:null,id:null};sideTab='survey';renderSide()});

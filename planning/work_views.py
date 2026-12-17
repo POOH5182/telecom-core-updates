@@ -1272,6 +1272,69 @@ def work_view_bulk_apply(store,node_id,items):
     return results
 
 
+# V344 선번조사결과입력 = 그 함체의 표에 나온 케이블 연결을 표대로 통째로 바꾸기 (user 2026-12-17):
+# 코어ID·내역은 그대로, 연결만. 표의 케이블이 닿는 이 함체의 기존 연결은 모두 지우고 표의 두 칸 줄만 다시 잇는다.
+def work_view_survey_replace(store,node_id,parsed):
+    """Inside the caller's store.action. Returns (results, removed pairs, made count)."""
+    node_id=str(node_id)
+    bad=[c for c in parsed['columns'] if c.get('kind')=='cable' and c.get('error')]
+    if bad:raise ValueError('열 제목을 먼저 고치세요: '+'; '.join(f"{c['title']} · {c['error']}" for c in bad)[:300])
+    cables={str(c['cable']) for c in parsed['columns'] if c.get('kind')=='cable' and c.get('cable')}
+    if not cables:raise ValueError('방향(케이블)을 고른 열이 없어요.')
+    errs=[it for it in parsed['items'] if it.get('error')]
+    if errs:raise ValueError('확인 필요 줄을 고친 뒤 저장하세요: '+'; '.join(f"{it['row']-1}행 {it['error']}" for it in errs)[:300])
+    old=[r for r in store.conn.execute('SELECT * FROM splices WHERE node_id=?',(node_id,)) if str(r['cable1_id']) in cables or str(r['cable2_id']) in cables]
+    key=lambda a,b:tuple(sorted(((str(a[0]),int(a[1])),(str(b[0]),int(b[1])))))
+    old_pairs={key((r['cable1_id'],r['core1_index']),(r['cable2_id'],r['core2_index'])) for r in old}
+    for r in old:
+        store.conn.execute('DELETE FROM splices WHERE node_id=? AND cable1_id=? AND core1_index=? AND cable2_id=? AND core2_index=?',
+                           (r['node_id'],r['cable1_id'],r['core1_index'],r['cable2_id'],r['core2_index']))
+    results=[];new_pairs=set()
+    for it in parsed['items']:
+        slots=[(str(c),int(n)) for c,n in it['slots']]
+        if len(slots)!=2:results.append(dict(row=it['row'],ok=True,message='한 칸만 · 연결 안 함'));continue
+        for s in slots:
+            cable=store.cable(s[0])
+            if not cable or node_id not in (str(cable['n1id']),str(cable['n2id'])) or not store.core(*s):raise ValueError(f"{it['row']-1}행: 이 함체의 케이블·코어가 아니에요")
+        if slots[0][0]==slots[1][0]:raise ValueError(f"{it['row']-1}행: 같은 케이블끼리는 이을 수 없어요")
+        k=key(*slots)
+        if store.splice_for(node_id,*slots[0]) or store.splice_for(node_id,*slots[1]):raise ValueError(f"{it['row']-1}행: 이 코어는 표에 없는 다른 케이블과 이어져 있어요. 그 방향 열도 넣으세요")
+        work_view_raw_link(store,node_id,*slots);new_pairs.add(k)
+        results.append(dict(row=it['row'],ok=True,message='그대로' if k in old_pairs else '연결'))
+    removed=[]
+    for a,b in sorted(old_pairs-new_pairs):
+        try:ta=store._slot_title(*a)
+        except Exception:ta=f'{a[1]}번'
+        try:tb=store._slot_title(*b)
+        except Exception:tb=f'{b[1]}번'
+        removed.append(dict(a=list(a),b=list(b),text=f'{ta} ↔ {tb}'))
+    return results,removed,len(new_pairs-old_pairs)
+
+
+def work_view_survey_preview(store,node_id,table):
+    """검사만 (copy): rows 연결/그대로/확인 필요 + 끊기는 연결 목록."""
+    parsed=work_view_bulk_parse(store,node_id,table)
+    trial=type(store)(':memory:');error=''
+    try:
+        store.conn.backup(trial.conn);trial.create_schema()
+        try:
+            with trial.action('선번조사결과입력'):
+                results,removed,made=work_view_survey_replace(trial,node_id,parsed)
+                states=work_view_bulk_states(trial)
+        except ValueError as e:error=str(e);results=[];removed=[];made=0;states=[]
+    finally:trial.close()
+    by_row={r['row']:r for r in results};rows=[]
+    for it in parsed['items']:
+        res=by_row.get(it['row']) or dict(ok=False,message=it.get('error') or error or '확인 필요')
+        if it.get('error'):res=dict(ok=False,message=it['error'])
+        state='error' if not res['ok'] else ('change' if res['message']=='연결' else 'same')
+        cells=[dict(cable=s[0],n=s[1],before=['',''],after=['',''],changed=state=='change') for s in it['slots']]
+        rows.append(dict(row=it['row'],core_id='',detail='',cells=it['cells'],slots=cells,state=state,message=res['message']))
+    counts={k:sum(1 for r in rows if r['state']==k) for k in ('change','same','conflict','error')}
+    return dict(columns=parsed['columns'],rows=rows,counts=counts,total=work_view_bulk_summary(states),removed=removed,made=made,
+                block=error,replace=True,revision=store.data_revision())
+
+
 def _bulk_pk(store,table):
     cache=store.__dict__.setdefault('_bulk_pk_cache',{})
     if table not in cache:cache[table]=[r[1] for r in sorted((r for r in store.conn.execute(f'PRAGMA table_info({table})') if r[5]),key=lambda r:r[5])]
@@ -3569,7 +3632,7 @@ function klActs(it){
 function cfSlots(it){const sl=it.bslots||[];if(!sl.length)return '';
   return `<div class="cf-sl">${sl.map(x=>`<div class="mm-sl"><span>${esc(cableName(C[x[0]]||{}))} ${x[1]}번</span><b style="color:${x[3]==='on'?'#d00000':x[3]==='off'?'#111':'#0284c7'}">${x[3]==='on'?'ON':x[3]==='off'?'OFF':x[3]==='mismatch'?'안맞음':x[3]==='errcore'?'보류':x[4]==='wait'?'확인필요':'-'}</b><span class="d">${esc(x[2]||'내역 없음')}</span></div>`).join('')}</div>`}
 function cfActs(it){
-  const same=it.bsame,bs=it.bsig||'ready',kind=bs==='off'?'<span class="st" style="--c:#64748b">신호없음</span>':bs==='exc'?'<span class="st" style="--c:#7c3aed">예외</span>':'',tag=kind+(bs==='ready'?`<span class="st" style="--c:${same?'#15803d':'#c2410c'}">${same?'내역 같음':'내역 다름 · 나중에 확인'}</span>`:'');
+  const same=it.bsame,bs=it.bsig||'ready',kind=bs==='off'?'<span class="st" style="--c:#64748b">신호없음</span>':bs==='exc'?'<span class="st" style="--c:#7c3aed">예외</span>':'',tag=kind+(bs==='ready'?`<span class="st" style="--c:${same?'#15803d':'#c2410c'}">${same?'내역 같음':'내역다름 · 나중에 확인'}</span>`:'');
   const btn=!LIVE?'':it.state==='done'?`<button class="mini" id="cfGo" data-on="0" title="다시 미완료로 돌려요">확정 풀기</button>`:`<button class="mini primary" id="cfGo" data-on="1" title="확인했어요 · 완료로 넘겨요">최종확인</button>`;
   return `<div class="kl-act"><b>${esc(it.id)}</b>${tag}${it.bconf?`<span class="d">확인 ${esc(it.bconf)}</span>`:''}${btn}</div>${cfSlots(it)}`}
 async function cfSet(it,on){if(busy)return;busy=true;
@@ -3639,7 +3702,7 @@ async function errAllOff(){
 var kpiSel=null,kpiItems=[];
 /* V320 (user: 현황에서 코어 상태에 따라 원하는 상태만 보기): 전도면 완료·미완료 목록 위 상태 버튼 (눌러서 켜고 끄기) */
 var kpiOnly={};
-const KSUB_T={ready:['양쪽 ON','#15803d'],diff:['코어내역 다름','#c2410c'],half:['한쪽만 ON','#0369a1'],off:['신호없음','#64748b'],exc:['예외','#7c3aed'],mix:['양단 안맞음','#ea580c'],sys:['시스템상 끊김','#b91c1c'],chk:['신호확인필요','#0284c7'],undone:['기타 미완료','#9f1239'],hold:['보류','#a16207'],'s:done':['완료','#15803d'],'s:undone':['미완료','#dc2626']};
+const KSUB_T={ready:['양쪽 ON','#15803d'],diff:['내역다름','#c2410c'],half:['한쪽만 ON','#0369a1'],off:['신호없음','#64748b'],exc:['예외','#7c3aed'],mix:['양단 안맞음','#ea580c'],sys:['시스템상 끊김','#b91c1c'],chk:['신호확인필요','#0284c7'],undone:['기타 미완료','#9f1239'],hold:['보류','#a16207'],'s:done':['완료','#15803d'],'s:undone':['미완료','#dc2626']};
 /* V321 (user): 모든 현황 칸에서 상태별 보기. 전도면 완료·미완료 = 상태별, 보류·예외·신호없음 = 완료/미완료, 전+후도면 = 상태·이유별 */
 function kSub(it){if(it.bv)return (kpiSel==='d:hold'||kpiSel==='d:exc'||kpiSel==='d:off')?'s:'+it.state:(it.state==='done'&&it.bsig==='ready'&&!it.bsame)?'diff':(it.bsig||'undone');return it.state==='undone'&&(it.reasons||[]).length?'r:'+it.reasons[0]:it.state}
 function kSubT(k){if(KSUB_T[k])return KSUB_T[k];if(k.startsWith('r:'))return [durName(k.slice(2)),DUR_C[k.slice(2)]||'#64748b'];return [{done:'완료',undone:'미완료',chk:'신호확인필요',hold:'보류',exc:'예외',off:'신호없음'}[k]||k,'#475569']}
@@ -3688,7 +3751,7 @@ function kpiListBox(){
     ${list.length?`<div class="wc-list">${list.map((it,i)=>{const cb=C[it.cable]||{},k=(it.slots||[]).length;
       const where=(it.slots||[]).map(sl=>`${cableName(C[sl.cable]||{})} ${sl.n}번`).join(' · ');
       if(it.mm)return `<button class="wc-it wc-multi${kpiPick===i?' on':''}" data-kl="${i}" title="${esc(where)}"><span class="t">${esc(it.id)}</span><span class="d">${it.cable?esc(cableName(cb))+' '+it.n+'번':''}</span><span class="st" style="--c:#9a3412">${esc(it.text||'내역 다름')}</span><span class="st" style="--c:#0e7490">경로 ${k}칸</span></button>`;
-      if(it.reasons)return `<button class="wc-it dur-it${kpiPick===i?' on':''}" data-kl="${i}" title="${esc((it.detail?it.detail+' · ':'')+(it.text||''))}"><span class="t">${esc(it.id)}</span><span class="d">${it.cable?esc(cableName(cb))+(it.n?' '+it.n+'번':''):''}</span><span class="dur-2"><span class="d dt">${esc(it.detail||'내역 없음')}${it.note?` <span class="exc-why" title="예외 사유">· 사유: ${esc(it.note)}</span>`:''}</span>${it.reasons.map(r=>`<span class="st" style="--c:${DUR_C[r]||'#64748b'}">${esc(durName(r))}</span>`).join('')}${it.bv?`<span class="st" style="--c:${it.state==='done'?'var(--ok)':(KSUB_T[it.bsig]||[])[1]||'var(--need)'}">${it.state==='done'?'완료 · '+((KSUB_T[it.bsig]||[])[0]||''):({ready:'양쪽 ON · 최종확인 대기',off:'신호없음 · 최종확인 대기',exc:'예외 · 최종확인 대기'}[it.bsig]||(KSUB_T[it.bsig]||[])[0]||'미완료')}</span>${it.bsig==='ready'&&it.state==='done'&&!it.bsame?'<span class="st" style="--c:#c2410c" title="양쪽 신호는 맞췄고 완료로 넘겼어요 · 코어내역이 서로 달라서 나중에 확인하세요">코어내역 다름</span>':''}${it.bsig==='ready'&&it.state!=='done'?`<span class="st" style="--c:${it.bsame?'#15803d':'#c2410c'}">${it.bsame?'내역 같음':'내역 다름'}</span>`:''}`:!it.reasons.length?`<span class="st" style="--c:${it.state==='off'?'#64748b':it.state==='err'?SIG_C.errcore:it.state==='chk'?(it.sys?'#b91c1c':'#0284c7'):it.state==='hold'?'#a16207':it.state==='exc'?'#7c3aed':'var(--ok)'}">${it.state==='off'?'신호없음':it.state==='err'?'에러코어':it.state==='chk'?(it.sys?'시스템상 끊김':'신호확인필요'):it.state==='hold'?'보류':it.state==='exc'?'예외':'완료'}</span>`:''}</span></button>`;
+      if(it.reasons)return `<button class="wc-it dur-it${kpiPick===i?' on':''}" data-kl="${i}" title="${esc((it.detail?it.detail+' · ':'')+(it.text||''))}"><span class="t">${esc(it.id)}</span><span class="d">${it.cable?esc(cableName(cb))+(it.n?' '+it.n+'번':''):''}</span><span class="dur-2"><span class="d dt">${esc(it.detail||'내역 없음')}${it.note?` <span class="exc-why" title="예외 사유">· 사유: ${esc(it.note)}</span>`:''}</span>${it.reasons.map(r=>`<span class="st" style="--c:${DUR_C[r]||'#64748b'}">${esc(durName(r))}</span>`).join('')}${it.bv?`<span class="st" style="--c:${it.state==='done'?'var(--ok)':(KSUB_T[it.bsig]||[])[1]||'var(--need)'}">${it.state==='done'?'완료 · '+((KSUB_T[it.bsig]||[])[0]||''):({ready:'양쪽 ON · 최종확인 대기',off:'신호없음 · 최종확인 대기',exc:'예외 · 최종확인 대기'}[it.bsig]||(KSUB_T[it.bsig]||[])[0]||'미완료')}</span>${it.bsig==='ready'&&it.state==='done'&&!it.bsame?'<span class="st" style="--c:#c2410c" title="양쪽 신호는 맞췄고 완료로 넘겼어요 · 코어내역이 서로 달라서 나중에 확인하세요">내역다름</span>':''}${it.bsig==='ready'&&it.state!=='done'?`<span class="st" style="--c:${it.bsame?'#15803d':'#c2410c'}">${it.bsame?'내역 같음':'내역다름'}</span>`:''}`:!it.reasons.length?`<span class="st" style="--c:${it.state==='off'?'#64748b':it.state==='err'?SIG_C.errcore:it.state==='chk'?(it.sys?'#b91c1c':'#0284c7'):it.state==='hold'?'#a16207':it.state==='exc'?'#7c3aed':'var(--ok)'}">${it.state==='off'?'신호없음':it.state==='err'?'에러코어':it.state==='chk'?(it.sys?'시스템상 끊김':'신호확인필요'):it.state==='hold'?'보류':it.state==='exc'?'예외':'완료'}</span>`:''}</span></button>`;
       const tags=(it.mixed?`<span class="st" style="--c:#7c3aed" title="전도면 ${esc(it.id)} → 후도면 ${esc(it.to||'')}">전→후 ${esc(it.to||'다름')}</span>`:'')+(k>1?`<span class="st" style="--c:#0e7490" title="${esc(where)}">같은 경로 ${k}칸</span>`:'');
       return `<button class="wc-it${it.mixed?' wc-mixed':''}${k>1?' wc-multi':''}${kpiPick===i?' on':''}" data-kl="${i}" title="${esc((where||'')+(it.text?' · '+it.text:''))}"><span class="t">${esc(it.id)}</span><span class="d">${it.cable?esc(cableName(cb))+(it.n?' '+it.n+'번':''):'도면에 없음'}</span>${tags}${!tags&&it.text?`<span class="d" style="margin-left:auto">${esc(String(it.text).slice(0,24))}</span>`:''}</button>`}).join('')}</div>${kpiItems.length>max?`<div class="d">처음 ${max}개만 보여요</div>`:''}`:'<div class="d" style="padding:6px 2px">해당 코어가 없어요.</div>'}</div>`}
 function kpiNum(key,slots){const u=kpiCollect(key).length;return `<b>${u}<small>코어${u!==slots?' · '+slots+'칸':''}</small></b>`}
@@ -4675,18 +4738,22 @@ function surveyPanel(){
   const warn=p?p.columns.filter(x=>x.kind==='cable'&&(x.error||x.warn)).map(x=>`<div class="bk-warn${x.error?' bad':''}">${esc(x.title)} 열 · ${esc(x.error||x.warn)}</div>`).join(''):'';
   const log=svLogNode===svNode?svLogHtml():'';
   return `<div class="list" id="svBox">
-   <div class="ed-note" style="margin:4px 2px 8px">현장에서 조사한 선번을 넣어요. 어느 보기에서 넣어도 <b>전도면</b>(지금 현장 상태)에 저장되고, 전+후도면·후도면는 자동으로 따라와요.<br>열 제목 = 이 함체에서 케이블이 <b>가는 방향 함체</b>예요. 한 줄에 두 방향 선번을 쓰면 그 두 코어가 연결돼요.<br>「+ 열」로 열을 더 넣고, 제목(⠿)을 끌어서 순서를 바꿀 수 있어요. 엑셀에서 선번만 복사해 1행 칸에 Ctrl+V 해도 돼요.</div>
+   <div class="ed-note" style="margin:4px 2px 8px">현장에서 조사한 선번을 넣어요. 어느 보기에서 넣어도 <b>전도면</b>(지금 현장 상태)에 저장되고, 전+후도면·후도면는 자동으로 따라와요.<br>열 제목 = 이 함체에서 케이블이 <b>가는 방향 함체</b>예요. 한 줄에 두 방향 선번을 쓰면 그 두 코어가 연결돼요.<br>저장하면 이 함체에서 표의 케이블들 연결이 <b>표대로 통째로 바뀌어요</b> (표에 없는 연결은 끊김). 코어ID·내역은 그대로예요.<br>「+ 열」로 열을 더 넣고, 제목(⠿)을 끌어서 순서를 바꿀 수 있어요. 엑셀에서 선번만 복사해 1행 칸에 Ctrl+V 해도 돼요.</div>
    <div class="if-row"><label>함체 이름</label><div><input data-k="svname" list="svNames" maxlength="60" placeholder="예: 강남1함체" value="${esc(svName)}"><datalist id="svNames">${names.map(x=>`<option value="${esc(x)}">`).join('')}</datalist>${who}</div></div>
    ${n?svGridHtml(n):''}
    ${n?`<div class="bd-gtools"><small>칸을 눌러 바로 고치기 · Enter 아래 칸 · Tab 옆 칸 · 제목 끌기 = 열 순서</small><button class="mini" data-act="svrow">+ 줄</button><button class="mini" data-act="svcolm">+ 열</button></div>`:''}
    ${svMsg?`<div class="bd-msg${svBad?' bad':''}">${esc(svMsg)}</div>`:''}
    ${n?`<div class="ed-b"><span class="ed-msg" data-msg="sv"></span><button class="mini" data-act="svclear">지우기</button><button class="mini primary" data-act="svcheck">미리보기</button></div>`:''}
    ${p?`<div class="bd-prev"><div class="sp-h">미리보기 · 「${esc((N[svNode]||{}).name||svName)}」 · 전도면</div>
-     <div class="bk-sum">${chips}<span class="bk-tot">저장하면 새 연결 ${t.splices||0}개${t.unspliced?` · 연결 해제 ${t.unspliced}개`:''}</span></div>${warn}
-     <div class="ed-b"><button class="mini" data-act="svshow">표 크게 보기</button><button class="mini primary" data-act="svsave"${c.change?'':' disabled'}>저장 (바뀜 ${c.change||0}줄${(c.conflict||0)+(c.error||0)?' · 확인 줄은 빼고':''})</button></div></div>`:''}
+     <div class="bk-sum">${chips}<span class="bk-tot">저장하면 새 연결 ${p.made||0}개 · 끊는 연결 ${(p.removed||[]).length}개 · 코어ID·내역은 그대로</span></div>${warn}
+     ${p.block?`<div class="bk-warn bad">${esc(p.block)}</div>`:''}${svRemovedHtml(p,30)}
+     <div class="ed-b"><button class="mini" data-act="svshow">표 크게 보기</button><button class="mini primary" data-act="svsave"${svCanSave(p)?'':' disabled'}>표대로 연결 바꾸기</button></div></div>`:''}
    ${log?`<div class="sp-h">이 함체에 넣은 기록 · 하나씩 되돌리기</div>${log}`:''}
   </div>`;
 }
+function svCanSave(p){return !!p&&!p.block&&!((p.counts||{}).error)&&!!((p.counts||{}).change||(p.removed||[]).length)}
+function svRemovedHtml(p,max){const r=(p&&p.removed)||[];if(!r.length)return '';
+  return `<div class="sp-h" style="color:#c62828">표에 없어서 끊기는 연결 ${r.length}개</div>${r.slice(0,max).map(x=>`<div class="bd-issue error">✂ ${esc(x.text)}</div>`).join('')}${r.length>max?`<div class="bd-issue">… ${r.length-max}개 더 (표 크게 보기)</div>`:''}`}
 function svPrevTable(p){
   // 선번조사결과 미리보기: 코어ID·코어명 칸 없이 방향 열 + 상태 + 내용
   const cols=p.columns.filter(x=>x.kind==='cable');
@@ -4699,9 +4766,10 @@ function svPrevTable(p){
 function svShow(){
   const m=$('bulkModal');if(!m||!svPrev)return;const c=svPrev.counts||{};
   m.innerHTML=`<div class="box bk-box"><h3>선번조사결과입력 미리보기 · ${esc((N[svNode]||{}).name||'')} · 전도면</h3>
-    <p class="sub"><span class="bk-chg-key">파란 칸</span>은 저장하면 새로 연결되는 선번, <b style="color:#b45309">주황 줄</b>은 확인이 필요한 줄이에요 (저장 안 함). 칸 아래 작은 글씨는 그 코어의 지금 코어ID예요.</p>
-    <div class="bk-wrap">${svPrevTable(svPrev)}</div>
-    <div class="ed-b" style="margin-top:10px"><button class="mini" id="bkClose">닫기 (Esc)</button><button class="mini primary" id="bkSave2"${c.change?'':' disabled'}>저장 (바뀜 ${c.change||0}줄)</button></div></div>`;
+    <p class="sub"><span class="bk-chg-key">파란 칸</span>은 새로 연결되는 선번, 「그대로」는 지금도 이어진 연결, <b style="color:#b45309">주황 줄</b>은 확인이 필요한 줄이에요. 표에 없는 기존 연결은 저장하면 끊겨요. 코어ID·내역은 바뀌지 않아요.</p>
+    ${svPrev.block?`<div class="bk-warn bad">${esc(svPrev.block)}</div>`:''}
+    <div class="bk-wrap">${svPrevTable(svPrev)}</div>${svRemovedHtml(svPrev,500)}
+    <div class="ed-b" style="margin-top:10px"><button class="mini" id="bkClose">닫기 (Esc)</button><button class="mini primary" id="bkSave2"${svCanSave(svPrev)?'':' disabled'}>표대로 연결 바꾸기</button></div></div>`;
   m.classList.add('open');$('bkClose').onclick=()=>m.classList.remove('open');$('bkSave2').onclick=()=>{m.classList.remove('open');svSave()};
 }
 async function svLoadLog(){
@@ -4717,15 +4785,15 @@ async function svCheck(){
   const used=svGrid.length?svDirs.filter((d,j)=>!d&&svGrid.some(r=>String(r[j]||'').trim())):[];
   if(used.length){svMsg='선번을 넣은 열은 제목에서 방향 함체를 골라 주세요';svBad=true;renderSide();return}
   svMsg='검사 중…';svBad=false;renderSide();const id=n.id,seq=++svSeq;
-  try{const r=await api('node_bulk',{view:'before',node:id,table});if(seq!==svSeq||svNode!==id)return;
+  try{const r=await api('node_bulk',{view:'before',node:id,table,replace:true});if(seq!==svSeq||svNode!==id)return;
     if(!r.ok){svMsg=r.error||'검사하지 못했어요';svBad=true;renderSide();return}
     svPrev=r.value;svLog=r.value.log||svLog;svLogNode=id;svMsg='';renderSide();svShow();
   }catch(e){svMsg='프로그램과 연결이 끊겼어요';svBad=true;renderSide()}
 }
 async function svSave(){
-  if(!svPrev||!(svPrev.counts||{}).change||!svNode)return;const id=svNode,table=svTable();
+  if(!svCanSave(svPrev)||!svNode)return;const id=svNode,table=svTable();
   const box=$('svBox'),msg=box&&box.querySelector('[data-msg="sv"]');
-  const res=await edit('node_bulk',{view:'before',node:id,table},'선번조사결과를 저장했어요',msg);
+  const res=await edit('node_bulk',{view:'before',node:id,table,replace:true},'선번조사결과대로 연결을 바꿨어요',msg);
   if(res&&res.ok){svPrev=null;svGrid=[];svMsg=(res.result||'')+' · 전도면 저장';svBad=false;svLog=null;sideTab='survey';sel={kind:null,id:null};renderSide();svLoadLog()}
 }
 function svMoveCol(from,to){
@@ -4763,7 +4831,7 @@ function bindSurvey(){
   const sh=box.querySelector('[data-act="svshow"]');if(sh)sh.onclick=svShow;
   const sv=box.querySelector('[data-act="svsave"]');if(sv)sv.onclick=svSave;
   box.querySelectorAll('[data-svu]').forEach(b=>b.onclick=async()=>{
-    if(!window.confirm('이 입력으로 바뀐 연결을 모두 원래대로 되돌릴까요?'))return;
+    if(!window.confirm('이 선번조사결과 입력 전 연결로 모두 되돌릴까요?'))return;
     const res=await edit('node_bulk_undo',{view:'before',id:b.dataset.svu},'선번조사결과 입력을 되돌렸어요',box.querySelector('[data-msg="sv"]'));
     if(res&&res.ok){svLog=null;svLogNode='';sideTab='survey';sel={kind:null,id:null};renderSide();svLoadLog()}});
 }
