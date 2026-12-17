@@ -236,6 +236,13 @@ function check(c,m){if(!c){console.log('FAIL '+m);process.exit(1)}}
   await pg.evaluate(()=>select(null,null));
   check(await pg.evaluate("document.querySelectorAll('g.route-box').length")>0,'floor click keeps the route boxes');
   await pg.keyboard.press('Escape');await pg.keyboard.press('Escape');await pg.keyboard.press('Escape');
+    /* V311: boxes are under the 함체 layer; a core picked from a list (blinkCore) drops the cable route */
+  await pg.evaluate(k=>{select('cable',k);autoRoute(C[k])},K);
+  await pg.waitForFunction("route&&document.querySelectorAll('g.route-box').length>0",null,{timeout:5000}).catch(()=>{});
+  check(await pg.evaluate(()=>{const rb=document.querySelector('g.route-boxes'),nn=document.querySelector('g.node');return !!(rb&&nn&&(rb.compareDocumentPosition(nn)&Node.DOCUMENT_POSITION_FOLLOWING))}),'boxes drawn under the enclosures');
+  await pg.evaluate(()=>blinkCore('X1','before'));
+  check(await pg.evaluate("!route&&document.querySelectorAll('g.route-box').length===0"),'list core click drops the cable route');
+  await pg.evaluate("clearRowTrace();draw()");
     /* clicking another cable replaces the route */
   await pg.evaluate(v=>{select(null,null);setView('before')});
   await pg.evaluate(k=>{select('cable',k);autoRoute(C[k])},K);

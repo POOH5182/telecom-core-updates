@@ -2995,7 +2995,10 @@ function draw(){
         if(msel.size>1)toast(`함체 ${msel.size}개 선택 · 하나를 끌면 함께 옮겨져요 · Esc로 해제`);renderTools();return select(msel.size===1?'node':null,msel.size===1?[...msel][0]:null)}
       msel.clear();select('node',n.id)});
   });
-  fieldBadges();routeLabels();traceNums();routeBoxes();fixLabels();
+  fieldBadges();routeLabels();traceNums();routeBoxes();
+  /* V311 (user: 축소하면 연결상자가 함체 이름을 가림 -> 함체가 제일 위): number boxes go under the 함체 layer */
+  {const rb=world.querySelector('g.route-boxes');if(rb)world.insertBefore(rb,gN)}
+  fixLabels();
 }
 /* V308 (user: 도면을 축소하면 함체 이름·케이블 규격이 안 보임 → 함체도 좀 크게, 케이블은 규격만, 마우스 대면 ID).
    When zoomed out (more than one drawing unit per screen pixel) every cable pill and 함체 name card is scaled by
@@ -3240,7 +3243,7 @@ var durBlink=false;
 function duringBlink(key){
   if(!key||!key.startsWith('d:')||key==='d:done'||key==='d:off'||key==='d:err'||key==='d:chk'||key==='d:hold'||key==='d:exc'){if(durBlink){durBlink=false;traceSet=new Set();traceResult=null;draw()}return}
   const set=new Set();kpiCollect(key).forEach(it=>(it.cables||[]).forEach(c=>{if(C[c])set.add(c)}));
-  durBlink=true;traceResult=null;traceSet=set;draw();
+  dropRoute();durBlink=true;traceResult=null;traceSet=set;draw();
   toast(set.size?`미완료 코어가 있는 케이블 ${set.size}개를 깜빡여요`:'해당 코어가 없어요')}
 /* V291 (user) 현황 칸: 완료 = 신호 ON + 끝까지 연결 · 미완료 = 신호 ON인데 연결 덜 됨 · 신호확인필요 = 신호 아직 모름
    · 신호없음 = OFF · 보류 = 다 안 이어졌는데 확인필요에서 보류로 넘긴 것 (신호를 ON/OFF로 정하면 알아서 다시 감)
@@ -3409,8 +3412,11 @@ function kpiListBox(){
 function kpiNum(key,slots){const u=kpiCollect(key).length;return `<b>${u}<small>코어${u!==slots?' · '+slots+'칸':''}</small></b>`}
 /* V263 (user): 현황표에서 코어를 눌러도 보던 화면·보기는 그대로, 경로만 깜빡여요. */
 var kpiPick=null,wcPick=null;
+/* V311 (user: 케이블 경로가 빛나는 중에 미완료 목록 등에서 코어 하나 누르면 그 코어로 넘어가야 함): a core picked from a
+   list drops the cable route (glow + boxes) and shows only that core's path */
+function dropRoute(){if(route){route=null;routeEnd=null;routeCore=null;routeSeq++;if(typeof renderAllBtn==='function')renderAllBtn();draw()}}
 async function blinkCore(id,basis){
-  if(!LIVE||!id)return;const seq=++rowTraceSeq;
+  if(!LIVE||!id)return;dropRoute();const seq=++rowTraceSeq;
   try{const res=await api('trace',{view:basis,id});if(seq!==rowTraceSeq)return;
     if(res.ok&&res.value){traceResult=res.value;traceId=id;traceSet=new Set(res.value.cables||[]);draw();toast(`「${id}」 경로를 보라색으로 깜빡여요`)}
     else toast(res.error||'경로를 찾지 못했어요')}catch(e){toast('프로그램과 연결이 끊겼어요.')}}
@@ -3566,7 +3572,7 @@ function bindTrace(){
   const c=$('trClear');if(c)c.onclick=()=>{clearRowTrace();traceId='';draw();renderSide()};
   $('side').querySelectorAll('[data-tc]').forEach(li=>li.onclick=()=>{const cb=C[li.dataset.tc];if(!cb)return;if(!shown(cb))setView(cb.role==='신설'?'after':'before');select('cable',cb.id);if(cb.mid)focusOn(cb.mid[0],cb.mid[1])});
 }
-async function runTrace(){
+async function runTrace(){dropRoute();
   if(!traceId||traceBusy)return;traceBusy=true;rowTrace=null;rowTraceSeq++;renderSide();
   try{const res=await api('trace',{view,id:traceId});
     if(res.ok){traceResult=res.value;traceSet=new Set(res.value.cables||[])}else toast(res.error||'추적하지 못했어요');
@@ -3862,7 +3868,7 @@ function fixPanel(){
 async function fixGo(it){
   if(!it.shown||!N[it.node]){toast('이 시설은 현장 도면에 없어요 (시스템에만 있음)');return}
   if(view!=='before'||stage){view='before';stage=null;try{localStorage.setItem('workview.mode','before')}catch(e){}renderAll()}
-  const n=N[it.node];fixHi={node:it.node,key:it.key};clearRowTrace();traceSet=new Set(C[it.cable]?[it.cable]:[]);focusOn(n.x,n.y);draw();renderSide();
+  const n=N[it.node];fixHi={node:it.node,key:it.key};clearRowTrace();dropRoute();traceSet=new Set(C[it.cable]?[it.cable]:[]);focusOn(n.x,n.y);draw();renderSide();
   const id=it.fld.id||it.sys.id;if(!id)return;
   try{const r=await api('trace',{view:'before',id});if(!fixHi||fixHi.key!==it.key)return;
     if(r.ok&&r.value&&r.value.found){traceResult=r.value;traceSet=new Set([...(r.value.cables||[]),...traceSet]);draw();toast(`${it.cable_name} ${it.n}번 · 「${id}」 경로를 보라색으로 표시했어요`)}}

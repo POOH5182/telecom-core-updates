@@ -1,5 +1,8 @@
 # Telecom Core updater project
 
+- V312 / 261217.08v (user: 축소하면 연결상자가 함체 이름 가림 -> 함체 맨 위; 케이블 경로 빛나는 중 미완료 등에서 코어 누르면
+  추가로 빛나지 말고 그 코어로 넘어가기). draw(): g.route-boxes inserted before gN (node layer). dropRoute() (clears
+  route + draw) at blinkCore, duringBlink, runTrace, fixGo; cable-panel row click keeps the V280 one-core narrowing.
 - V311 / 261217.07v (user: 도면고르기에 삭제 없음 + 왜 열기 누르고 작업도면 보기 또 눌러야 함). Picker row 「🗑 삭제」 (not on the
   open drawing / local default telecom_core) -> confirm -> route delete_drawing (pyw work_view_delete_drawing). Cloud:
   CloudController.web_delete = same server 'delete' + cloud_deleted zip + archive_deleted, async; result in
