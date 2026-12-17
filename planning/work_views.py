@@ -3045,7 +3045,7 @@ function setView(v){view=v;stage=null;const wasAll=route&&route.all;if(route&&ro
    Alt+` 케이블, Delete, Esc, Ctrl+Z/Y, Ctrl+F). 1·2·3 alone switch views; with Alt
    they no longer switch views. */
 const KEYS=[['1 · 2 · 3','전도면 · 전+후도면 · 후도면 보기'],['[ · ]','차수 단계 앞·뒤 (1차 중 → 1차 후 → 2차 중 …)'],['Alt+1','+ 함체 (빈 곳 누르기)'],['Alt+2','+ RN'],['Alt+3','+ 가입자'],['Alt+`','+ 케이블 (시설 두 개 누르기)'],
-  ['Esc','한 칸씩 뒤로 (코어 경로 → 케이블 경로 → 선택 → 처음)'],['Shift+드래그','빈 곳을 끌어 함체 여러 개 고르기'],['Ctrl+클릭','함체를 하나씩 더하기·빼기 (여러 개 선택, Shift+클릭도 같아요) · 번호 상자도 같아요 (하나를 끌면 함께 옮겨져요)'],['코어 줄 → Shift+클릭','케이블 코어 목록에서 두 줄 사이 코어 모두 선택 · 경로 보라색 · 신호 한번에 바꾸기'],['G','격자 맞추기 켜기·끄기'],['Delete','선택한 함체·케이블 삭제 (여러 개 고르면 한 번에)'],['Ctrl+Z','실행취소 (보기의 도면)'],['Ctrl+Y','다시실행'],['Ctrl+F','찾기'],['F1 · ?','단축키 보기']];
+  ['Esc','한 칸씩 뒤로 (코어 경로 → 케이블 경로 → 선택 → 처음)'],['Shift+드래그','빈 곳을 끌어 함체 여러 개 고르기'],['Ctrl+클릭','함체를 하나씩 더하기·빼기 (여러 개 선택, Shift+클릭도 같아요) · 번호 상자도 같아요 (하나를 끌면 함께 옮겨져요)'],['코어 줄 → Shift+클릭','케이블 코어 목록에서 두 줄 사이 코어 모두 선택 · 경로 보라색 · 신호 한번에 바꾸기'],['방향키 ← ↑ → ↓','고른 함체·연결 상자를 한 칸씩 옮기기 (함체: 격자 켜짐 40 · 꺼짐 5, 상자: 5 · Shift를 같이 누르면 5배)'],['상자 끌기','연결된 상자와 가로·세로 일직선 근처면 딱 맞춰져요 (초록 안내선 · Alt 누르고 끌면 안 맞춤)'],['G','격자 맞추기 켜기·끄기'],['Delete','선택한 함체·케이블 삭제 (여러 개 고르면 한 번에)'],['Ctrl+Z','실행취소 (보기의 도면)'],['Ctrl+Y','다시실행'],['Ctrl+F','찾기'],['F1 · ?','단축키 보기']];
 function toggleHelp(open){const h=$('help');const on=open===undefined?!h.classList.contains('open'):open;
   h.innerHTML=`<div class="box"><h3>단축키</h3><table>${KEYS.map(k=>`<tr><td>${k[0].split(' · ').map(x=>`<kbd>${esc(x)}</kbd>`).join(' ')}</td><td>${esc(k[1])}</td></tr>`).join('')}</table><div style="text-align:right;margin-top:12px"><button class="mini" id="helpClose">닫기 (Esc)</button></div></div>`;
   h.classList.toggle('open',on);if(on)$('helpClose').onclick=()=>toggleHelp(false);}
@@ -3110,6 +3110,7 @@ document.addEventListener('keydown',e=>{
   if(low==='g'&&LIVE&&!e.altKey){toggleGrid();return}
   if(k==='Delete'&&LIVE){e.preventDefault();deleteSelected();return}
   if(k==='['||k===']'){stepStage(k===']'?1:-1);return}
+  if(/^Arrow(Left|Right|Up|Down)$/.test(k)&&!e.altKey){if(LIVE&&tool==='select'&&keyMove(k,e.shiftKey))e.preventDefault();return}
   const i=['1','2','3'].indexOf(k);if(i>=0)setView(VIEWS[i][0]);
 });
 
@@ -3428,13 +3429,57 @@ function startBoxDrag(g,e){
   const p=worldPoint(e),[cx,cy]=boxCenter(g);
   const group=boxSel.has(k)&&boxSel.size>1?[...document.querySelectorAll('g.route-box')].filter(x=>boxSel.has(x.dataset.key)).map(x=>{const c=boxCenter(x);return {g:x,k:x.dataset.key,n:N[x.dataset.node],cx:c[0],cy:c[1]}}).filter(x=>x.n):[{g,k,n,cx,cy}];
   group.forEach(x=>x.g.parentNode.appendChild(x.g));
-  boxDrag={g,k,n,p,cx,cy,dx:0,dy:0,moved:false,group}}
-window.addEventListener('mousemove',e=>{if(!boxDrag)return;const p=worldPoint(e),d=boxDrag;d.dx=p.x-d.p.x;d.dy=p.y-d.p.y;if(Math.hypot(d.dx,d.dy)>2)d.moved=true;
+  boxDrag={g,k,n,p,cx,cy,dx:0,dy:0,moved:false,group,targets:boxSnapTargets(group)}}
+window.addEventListener('mousemove',e=>{if(!boxDrag)return;const p=worldPoint(e),d=boxDrag;let dx=p.x-d.p.x,dy=p.y-d.p.y;if(Math.hypot(dx,dy)>2)d.moved=true;
+  const sn=d.moved&&!e.altKey?boxSnap(d,dx,dy):{dx,dy};d.dx=sn.dx;d.dy=sn.dy;boxGuide(d,sn);
   d.group.forEach(x=>x.g.setAttribute('transform',`translate(${d.dx} ${d.dy})`))});
-window.addEventListener('mouseup',()=>{if(!boxDrag)return;const d=boxDrag;boxDrag=null;justBanded=true;setTimeout(()=>justBanded=false,0);
+window.addEventListener('mouseup',()=>{if(!boxDrag)return;const d=boxDrag;boxDrag=null;boxGuide(null);justBanded=true;setTimeout(()=>justBanded=false,0);
   if(!d.moved){d.group.forEach(x=>x.g.removeAttribute('transform'));if(boxSel.size){boxSel.clear()}pickBox(d.k);return}
   d.group.forEach(x=>rbStore(x.k,[Math.round((x.cx+d.dx-x.n.x)*10)/10,Math.round((x.cy+d.dy-x.n.y)*10)/10]));draw();
   toast(d.group.length>1?`상자 ${d.group.length}개 위치를 저장했어요`:'상자 위치를 저장했어요 · 다른 케이블을 눌러도 이 자리에 나와요')});
+/* V357 (user: 연결상자 배치할 때 수평·수직으로 연결된 두 상자를 일직선으로 쉽게, 근처면 보정): while a box is
+   dragged its centre jumps onto the same row / column as the box it is joined to (within 14 screen px) or,
+   with less pull, any other box (8 px); a green dashed guide shows the line. Alt while dragging = no snap. */
+function boxSnapTargets(group){const ks=new Set(group.map(x=>x.k));
+  const mates=new Set(group.map(x=>{const [n,c,o]=x.k.split('|');return o&&o!=='끊김'?rbKey(n,o,c):''}));
+  return [...document.querySelectorAll('g.route-box')].filter(g=>!ks.has(g.dataset.key)).map(g=>{const c=boxCenter(g);return {x:c[0],y:c[1],mate:mates.has(g.dataset.key),key:g.dataset.key}})}
+function boxSnap(d,dx,dy){
+  let sc=1;try{sc=Math.abs(world.getScreenCTM().a)||1}catch(e){}
+  const x=d.cx+dx,y=d.cy+dy,better=(t,e,b)=>!b||(t.mate&&!b.mate)||(t.mate===b.mate&&e<b.e);let bx=null,by=null;
+  (d.targets||[]).forEach(t=>{const lim=(t.mate?14:8)/sc,ex=Math.abs(t.x-x),ey=Math.abs(t.y-y);
+    if(ex<lim&&better(t,ex,bx))bx={...t,e:ex};if(ey<lim&&better(t,ey,by))by={...t,e:ey}});
+  return {dx:bx?bx.x-d.cx:dx,dy:by?by.y-d.cy:dy,gx:bx,gy:by}}
+function boxGuide(d,sn){const old=$('boxGuide');if(old)old.remove();if(!d||!sn||(!sn.gx&&!sn.gy))return;
+  const g=el('g',{id:'boxGuide','pointer-events':'none'},world),x=d.cx+sn.dx,y=d.cy+sn.dy,st={stroke:'#16a34a','stroke-width':2,'stroke-dasharray':'7 5','stroke-opacity':.9};
+  if(sn.gx)el('line',{...st,class:'guide-v',x1:x,y1:Math.min(y,sn.gx.y)-40,x2:x,y2:Math.max(y,sn.gx.y)+40},g);
+  if(sn.gy)el('line',{...st,class:'guide-h',x1:Math.min(x,sn.gy.x)-60,y1:y,x2:Math.max(x,sn.gy.x)+60,y2:y},g)}
+/* V357 (user: 함체나 연결상자 키보드로 이동): arrow keys move the picked / Ctrl-selected boxes (5, Shift 25) or
+   the selected 함체 (Ctrl 여러 개 포함; 격자 켜짐 40칸, 꺼짐 5; Shift x5). The page moves at once and saves
+   once the keys rest (0.4 s), one save per burst. */
+let keyMoveT=null,keyMoveView='before';const keyMoveNodes=new Set(),keyMoveBoxes=new Map();
+function keyMove(k,big){
+  const ux=k==='ArrowLeft'?-1:k==='ArrowRight'?1:0,uy=k==='ArrowUp'?-1:k==='ArrowDown'?1:0;if(!ux&&!uy)return false;
+  const bks=boxSel.size?[...boxSel]:routePick?[routePick]:[];
+  if(bks.length&&document.querySelector('g.route-box')){const st=big?25:5,sv=rbSaved();let n=0;
+    bks.forEach(key=>{const nd=N[key.split('|')[0]];if(!nd)return;let off=sv[key];
+      if(!off){const g=document.querySelector(`g.route-box[data-key="${CSS.escape(key)}"]`);if(!g)return;const c=boxCenter(g);off=[c[0]-nd.x,c[1]-nd.y]}
+      const pos=[Math.round((off[0]+ux*st)*10)/10,Math.round((off[1]+uy*st)*10)/10];
+      try{prefs.route_boxes=prefs.route_boxes||{};const dd=prefs.route_boxes[M.name||'']=prefs.route_boxes[M.name||'']||{};dd[key]=pos}catch(e){}
+      keyMoveBoxes.set(key,pos);n++});
+    if(!n)return false;draw();keyMoveLater();return true}
+  const ids=(msel.size>1?[...msel]:sel.kind==='node'&&sel.id?[sel.id]:[]).filter(id=>N[id]);if(!ids.length)return false;
+  if(keyMoveNodes.size&&keyMoveView!==view){clearTimeout(keyMoveT);keyMoveSave()}keyMoveView=view;
+  const st=(gridOn?GRID:5)*(big?5:1);
+  ids.forEach(id=>{const n=N[id];moveLocal(id,wvCoord(snapV(n.x+ux*st)),wvCoord(snapV(n.y+uy*st)),view);keyMoveNodes.add(id)});
+  draw();keyMoveLater();return true}
+function keyMoveLater(){clearTimeout(keyMoveT);keyMoveT=setTimeout(keyMoveSave,400)}
+function keyMoveSave(){keyMoveT=null;
+  if(keyMoveBoxes.size){const n=keyMoveBoxes.size;keyMoveBoxes.forEach((pos,key)=>rbStore(key,pos));keyMoveBoxes.clear();toast(n>1?`상자 ${n}개 위치를 저장했어요`:'상자 위치를 저장했어요')}
+  if(keyMoveNodes.size){const v=keyMoveView,label=(v==='during'?'전+후도면 보기에서만':VIEWS.find(x=>x[0]===v)[1]+' 보기에서');
+    const items=[...keyMoveNodes].filter(id=>N[id]&&(N[id].pos||{})[v]).map(id=>({node:id,x:N[id].pos[v][0],y:N[id].pos[v][1]}));keyMoveNodes.clear();
+    if(!items.length)return;renderSide();
+    if(items.length===1)sendMove({op:'node_move',view:v,node:items[0].node,x:items[0].x,y:items[0].y,light:true},label+' 시설을 옮겼어요 (방향키)');
+    else sendMove({op:'nodes_move',view:v,items,light:true},label+` 시설 ${items.length}개를 옮겼어요 (방향키)`)}}
 async function showAllBoxes(force){
   if(!LIVE)return;if(route&&route.all&&!force){allWant=false;route=null;routeEnd=null;draw();renderAllBtn();return}
   allWant=true;

@@ -1,5 +1,13 @@
 # Telecom Core updater project
 
+- V357 / 261218.18v (user: 함체나 연결상자 키보드로 이동 + 연결상자 배치 때 수평·수직으로 연결된 두 상자 일직선 쉽게, 근처면 보정).
+  keydown Arrow* (LIVE, tool select, no Alt) -> keyMove(k,shift): boxes first (boxSel, else routePick; step 5, Shift 25;
+  local prefs.route_boxes offset, keyMoveBoxes) else nodes (msel>1 or sel node; step gridOn?40:5, Shift x5, snapV,
+  moveLocal in view). keyMoveLater 0.4 s -> keyMoveSave: rbStore per box / ONE node_move|nodes_move (keyMoveView).
+  Box drag: boxDrag.targets=boxSnapTargets(group) (other box centres, mate = rbKey(node,other,cable)); boxSnap snaps the
+  dragged box centre x/y to a target within 14px (mate) / 8px (others) screen, mate wins; #boxGuide green dashed
+  .guide-h/.guide-v while dragging; Alt = no snap. Help rows added. check_key_move_snap.py.
+
 - V356 / 261218.17v (user: 전도면 신호없음은 미완료에 먼저 있다가 최종확인하면 신호없음으로; 보류·신호없음 위치 바꿈; 예외 칸 없애고
   최종 칸 = 완료 미완료 / 신호없음 보류; 현황 밑으로도 늘리기). work_view_during_status: confirmed bsig off -> bstate 'off' (boffc),
   not done; bundone = btotal-bdone-boffc; rate = (bdone+boffc)/btotal. 신호없음 tile (d:off) lists bstate off only (확정 풀기);
