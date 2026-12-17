@@ -1,5 +1,10 @@
 # Telecom Core updater project
 
+- V343 / 261218.04v (user: 전체 연결상자 켠 상태에선 ESC 초기화면이 상자 켜진 상태; 다른 케이블 누르면 그것만, ESC로 다시
+  전체 상자; 끈 상태에선 끈 채로). allWant = user turned 전체 연결 상자 on (showAllBoxes sets true, the off toggle false).
+  escStep() wraps escStep0(): after one step back, allWant && !route -> showAllBoxes(true) (silent). Route step skips
+  route.all when allWant (Esc never turns all boxes off). showRoute same-cable toggle-off and setView also restore.
+  check_esc_step_back covers ON and OFF.
 - V342 / 261218.03v (user: 123 함체 중접함체인데 오른쪽 기설 기준이 아니라 왼쪽 신설 기준으로 중접 + 반대편 dfsdf 함체 자동
   연결 안 됨). Cause found by simulation (device offline): in 후도면 the 기설 number kept its old 작업전 splice to the
   철거 cable (cores the 자동 배치 skipped, e.g. OFF/mismatch) -> plan said 다른 케이블과 연결됨. mid_splice: _mid_live

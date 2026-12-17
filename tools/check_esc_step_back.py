@@ -1,10 +1,11 @@
-"""V301: Esc goes back one step at a time until the start state.
+"""V301/V343: Esc goes back one step at a time until the start state.
 
 User: "ESC 누르면 한 칸씩 뒤로 처음 상태로. 코어 눌러서 경로가 표시될 때 ESC 누르면 다시 경로 없이."
 Before V301 a core row click focused the edit box input, so Esc only closed the edit box
 (the purple core path stayed) and a second Esc removed the whole cable route first.
 Now escStep() removes only the newest thing per press: help -> drawing tool -> box pick ->
-core edit box + core path -> cable route -> multi select -> selection -> nothing."""
+core edit box + core path -> cable route -> multi select -> selection -> nothing.
+V343: when 전체 연결 상자 is ON the start state keeps those boxes (Esc restores them after another cable)."""
 import json
 import os
 import shutil
@@ -38,7 +39,8 @@ class EscStepTests(rt.RowTraceTests):
             print('SKIP playwright (node) not installed');return
         page_text=self.app.work_view_text(live='T')
         answers={json.dumps({'view':'during','id':'X1'},sort_keys=True):self.app.work_view_trace({'view':'during','id':'X1'}),
-                 json.dumps({'view':'during','cable':self.k},sort_keys=True):self.app.work_view_route({'view':'during','cable':self.k})}
+                 json.dumps({'view':'during','cable':self.k},sort_keys=True):self.app.work_view_route({'view':'during','cable':self.k}),
+                 json.dumps({'view':'during','all':True},sort_keys=True):self.app.work_view_route({'view':'during','all':True})}
         with tempfile.TemporaryDirectory() as d:
             d=Path(d);(d/'page.html').write_text(page_text,encoding='utf-8')
             (d/'answers.json').write_text(json.dumps(answers,ensure_ascii=False),encoding='utf-8')
@@ -89,6 +91,25 @@ function check(c,m){if(!c){console.log('FAIL '+m);process.exit(1)}}
   await pg.keyboard.press('Escape');
   check(await pg.evaluate("sel.kind===null"),'next Esc clears the selection');
   await pg.keyboard.press('Escape');
+  /* V343: 전체 연결 상자 ON = the start state. Another cable shows only its route, Esc brings all boxes back. */
+  await pg.click('#allBoxes');await pg.waitForFunction("route&&route.all",null,{timeout:5000});
+  await pg.evaluate(k=>{select('cable',k);showRoute(C[k])},K);await pg.waitForFunction(k=>route&&!route.all&&route.cable===k,K,{timeout:5000});
+  await pg.evaluate("document.activeElement&&document.activeElement.blur&&document.activeElement.blur()");
+  await pg.keyboard.press('Escape');
+  await pg.waitForFunction("route&&route.all",null,{timeout:5000}).catch(()=>{});
+  check(await pg.evaluate("!!(route&&route.all)"),'all ON: Esc after a cable brings all boxes back '+await pg.evaluate("JSON.stringify({r:route&&{all:route.all,c:route.cable},sel,editN,rt:!!rowTrace,ts:traceSet.size,tr:!!traceResult,rc:routeCore,allWant,rsel:!!rsel})"));
+  await pg.keyboard.press('Escape');await pg.waitForTimeout(200);
+  check(await pg.evaluate("sel.kind===null&&!!(route&&route.all)"),'all ON: next Esc clears selection, boxes stay');
+  await pg.keyboard.press('Escape');await pg.waitForTimeout(200);
+  check(await pg.evaluate("!!(route&&route.all)"),'all ON: Esc never turns the all boxes off');
+  /* all OFF: the start state has no boxes */
+  await pg.click('#allBoxes');
+  check(await pg.evaluate("route===null&&!allWant"),'button turns all boxes off');
+  await pg.evaluate(k=>{select('cable',k);showRoute(C[k])},K);await pg.waitForFunction(k=>route&&route.cable===k,K,{timeout:5000});
+  await pg.keyboard.press('Escape');await pg.waitForTimeout(300);
+  check(await pg.evaluate("route===null"),'all OFF: Esc after a cable leaves no boxes');
+  await pg.keyboard.press('Escape');await pg.waitForTimeout(200);
+  check(await pg.evaluate("route===null&&sel.kind===null"),'all OFF: start state without boxes');
   check(errors.length===0,'page errors: '+errors.join(' | '));
   await browser.close();console.log('ALLOK');
 })().catch(e=>{console.log("FAIL "+e);process.exit(1)});

@@ -2668,7 +2668,7 @@ function renderHeader(){
   renderStages();
   $('strip').innerHTML=`<span>●</span>${stage?esc(stageText()):v[1]+' 보기 · '+esc(v[2])}<span class="right">${esc(note)} · ${esc(D.created||M.created||'')} 기준 · ${LIVE?'코어 줄을 눌러 바로 수정':'수정은 기존 프로그램에서'}</span>`;
 }
-function setView(v){view=v;stage=null;const wasAll=route&&route.all;if(route&&route.view!==v){route=null;routeEnd=null}if(wasAll&&!route)setTimeout(()=>showAllBoxes(true),0);if(rowTrace&&rowTrace.view!==v)clearRowTrace();try{localStorage.setItem('workview.mode',v)}catch(e){}
+function setView(v){view=v;stage=null;const wasAll=route&&route.all;if(route&&route.view!==v){route=null;routeEnd=null}if((wasAll||allWant)&&!route)setTimeout(()=>showAllBoxes(true),0);if(rowTrace&&rowTrace.view!==v)clearRowTrace();try{localStorage.setItem('workview.mode',v)}catch(e){}
   if(sel.kind==='cable'&&C[sel.id]&&!shown(C[sel.id]))sel={kind:null,id:null};
   if(sel.kind==='node'&&N[sel.id]&&!nodeShown(N[sel.id]))sel={kind:null,id:null};
   runSearch();renderHeader();renderDash();renderLegend();draw();renderSide();renderFoot();renderTools();renderPhaseBar()}
@@ -2711,13 +2711,17 @@ async function deleteSelected(){
 /* V301 (사용자: ESC 누르면 한 칸씩 뒤로, 처음 상태까지). 한 번 누를 때 가장 나중에 생긴 것 하나만 끈다:
    도움말 -> 그리기 도구 -> 상자 고르기 -> 코어 고치기 칸+코어 경로(보라색) -> 케이블 전체 경로(번호 상자)
    -> 여러 함체 선택 -> 선택(함체·케이블) -> 처음 상태. 코어 경로를 끄면 케이블 전체 경로는 그대로 남는다. */
-function escStep(){
+/* V343 (사용자: 전체 연결 상자를 켠 상태에선 ESC 처음 화면 = 상자 켜진 상태. 다른 케이블 누르면 그 케이블 것만,
+   ESC로 돌아가면 다시 전체 상자. 끈 상태에선 끈 채로): allWant = 사용자가 「전체 연결 상자」를 켰는지.
+   ESC가 한 칸 뒤로 간 뒤 allWant인데 상자가 없으면 다시 켠다. 전체 상자 자체는 ESC로 끄지 않는다 (버튼으로만). */
+function escStep(){const r=escStep0();if(allWant&&!route&&LIVE)showAllBoxes(true);return r}
+function escStep0(){
   if(closeSigMenu())return 'sigmenu';
   if($('help').classList.contains('open')){toggleHelp(false);return 'help'}
   if(LIVE&&(tool!=='select'||cableStart||newCable)){setTool('select');return 'tool'}
   if(routePick||boxSel.size){routePick=null;boxSel.clear();draw();return 'box'}
   if(editN!=null||rsel||rowTrace||traceSet.size||traceResult||routeCore!=null){editN=null;clearRowTrace();durBlink=false;draw();renderSide();return 'core'}
-  if(route){route=null;routeEnd=null;draw();renderSide();renderAllBtn();return 'route'}
+  if(route&&!(route.all&&allWant)){route=null;routeEnd=null;draw();renderSide();renderAllBtn();return 'route'}
   if(msel.size){msel.clear();draw();renderTools();return 'msel'}
   if(sel.kind){select(null,null);return 'sel'}
   return ''
@@ -2790,7 +2794,7 @@ function cableBadge(c){
 }
 /* V222 케이블 전체 경로: where every used core of the chosen cable goes, and how
    many arrive at each end (program rules, read-only) */
-let route=null,routeEnd=null,routeBusy=false,routeSeq=0,routeCore=null;
+let route=null,routeEnd=null,routeBusy=false,routeSeq=0,routeCore=null,allWant=false;
 function routeLabels(){
   if(!route)return;const gR=el('g',{},world);
   route.ends.forEach(e=>{const n=N[e.node];if(!n||!nodeShown(n))return;
@@ -3051,17 +3055,18 @@ window.addEventListener('mouseup',()=>{if(!boxDrag)return;const d=boxDrag;boxDra
   d.group.forEach(x=>rbStore(x.k,[Math.round((x.cx+d.dx-x.n.x)*10)/10,Math.round((x.cy+d.dy-x.n.y)*10)/10]));draw();
   toast(d.group.length>1?`상자 ${d.group.length}개 위치를 저장했어요`:'상자 위치를 저장했어요 · 다른 케이블을 눌러도 이 자리에 나와요')});
 async function showAllBoxes(force){
-  if(!LIVE)return;if(route&&route.all&&!force){route=null;routeEnd=null;draw();renderAllBtn();return}
+  if(!LIVE)return;if(route&&route.all&&!force){allWant=false;route=null;routeEnd=null;draw();renderAllBtn();return}
+  allWant=true;
   const seq=++routeSeq;routeBusy=true;
   try{const r=await api('route',{view,all:true});if(seq!==routeSeq)return;if(!r.ok){toast(r.error||'상자를 만들지 못했어요');return}
-    route=r.value;route.view=view;route.all=true;routeEnd=null;routeCore=null;draw();renderAllBtn();
-    toast(`${route.summary} · 상자를 끌어 옮기면 그 자리에 고정돼요`)}catch(e){if(seq===routeSeq)toast('프로그램과 연결이 끊겼어요')}finally{if(seq===routeSeq)routeBusy=false}
+    if(!allWant&&force)return;route=r.value;route.view=view;route.all=true;routeEnd=null;routeCore=null;draw();renderAllBtn();
+    if(force)return;toast(`${route.summary} · 상자를 끌어 옮기면 그 자리에 고정돼요`)}catch(e){if(seq===routeSeq)toast('프로그램과 연결이 끊겼어요')}finally{if(seq===routeSeq)routeBusy=false}
 }
 function renderAllBtn(){const b=$('allBoxes');if(b){b.classList.toggle('on',!!(route&&route.all));b.textContent=route&&route.all?'연결 상자 끄기':'전체 연결 상자'}
   const r=$('allBoxReset');if(r)r.style.display=route&&route.all?'':'none'}
 function autoRoute(c){if(LIVE&&tool==='select'&&!(drag&&drag.moved)&&!(route&&route.cable===c.id))showRoute(c)}
 async function showRoute(c){
-  if(route&&route.cable===c.id){route=null;routeEnd=null;routeSeq++;draw();renderCable(c);return}
+  if(route&&route.cable===c.id){route=null;routeEnd=null;routeSeq++;draw();renderCable(c);if(allWant)showAllBoxes(true);return}
   const seq=++routeSeq;routeBusy=true;
   try{const r=await api('route',{view,cable:c.id});if(seq!==routeSeq)return;if(!r.ok){toast(r.error||'경로를 찾지 못했어요');return}
     if(!(sel.kind==='cable'&&sel.id===c.id))return;route=r.value;route.view=view;routeEnd=null;routeCore=null;renderAllBtn();toast(route.summary.split(' · 케이블 창')[0]);
