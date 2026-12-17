@@ -81,7 +81,7 @@ class NodeCopyTests(unittest.TestCase):
         html=W.WORK_VIEW_TEMPLATE
         for mark in ('function nodeCopyBox','data-ncopy','시스템 내역 복사','선번조사결과 복사','후도면 코어내역 복사',"api('node_copy'",'bindNodeCopy(n)'):
             self.assertIn(mark,html)
-        print('PASS page: copy buttons in the 함체 panel')
+        print('PASS page: copy buttons in the node panel')
 
     def test_browser_click_copies(self):
         node=shutil.which('node')
@@ -96,7 +96,7 @@ class NodeCopyTests(unittest.TestCase):
             r=subprocess.run([node,str(js),str(d)],capture_output=True,text=True,timeout=120,encoding='utf-8')
         if 'SKIPBROWSER' in r.stdout:print('SKIP chromium not available');return
         self.assertEqual(r.returncode,0,(r.stdout+r.stderr)[-1500:]);self.assertIn('ALLOK',r.stdout,r.stdout[-1500:])
-        print('PASS browser: 함체 panel copy buttons, click -> node_copy -> clipboard text')
+        print('PASS browser: node panel copy buttons, click -> node_copy -> clipboard text')
 
 
 BROWSER_JS=r"""
