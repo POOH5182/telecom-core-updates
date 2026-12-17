@@ -488,6 +488,37 @@ def work_view_signal_mismatch(store,live_only=False,system=None):
     return found
 
 
+def work_view_signal_opposite(store,slot,signal):
+    """V313 (user: 한쪽 ON인데 신호 없던 반대쪽에 OFF를 넣으면 반대쪽까지 OFF가 됨 ->
+    양단신호 안맞음으로): True when this number had no signal (신호확인필요) and the
+    new ON/OFF is the opposite of a signal already entered on the same core
+    (spliced path or the same real 코어ID). Then only this number is written,
+    so both ends keep their own value and show 양단신호 안맞음. A number that
+    already had a signal changes the normal way. Read-only."""
+    def code(v):
+        v=str(v or '').strip().lower();return v if v in ('on','off') else ''
+    new=code(signal)
+    if not new:return False
+    try:row=store.core(*slot)
+    except Exception:row=None
+    if not row or code(row['signal']):return False
+    if str(row['signal'] or '').strip().lower() not in ('','unknown','확인필요'):return False
+    want='off' if new=='on' else 'on'
+    try:others=set(store.component(tuple(slot)) or ())
+    except Exception:others=set()
+    cid=str(row['core_id'] or '').strip()
+    try:
+        for o in others-{tuple(slot)}:
+            r=store.core(*o)
+            if r and code(r['signal'])==want:return True
+        if cid and not cid.startswith('임시-'):
+            for table,owner,index in (('cores','cable_id','core_index'),('ports',"'PORT:'||node_id",'port_index')):
+                for r in store.conn.execute(f"SELECT {owner},{index},signal FROM {table} WHERE TRIM(COALESCE(core_id,''))=?",(cid,)):
+                    if (str(r[0]),int(r[1]))!=(str(slot[0]),int(slot[1])) and code(r[2])==want:return True
+    except Exception:return False
+    return False
+
+
 def work_view_issues(cables,cores):
     """Problems inside each view only. A slot that differs between 작업전 and
     작업후 is never an issue by itself (that is 코어절체)."""

@@ -157,6 +157,8 @@ jobs:
         run: python tools/check_cable_copy_drag.py
       - name: 코어 신호 4가지(신호확인필요·ON·OFF·양단신호 안맞음) + 한쪽 ON/한쪽 OFF·안 이어진 ON 코어 자동 양단신호 안맞음 검증
         run: python tools/check_signal_states.py
+      - name: 신호 없던 반대쪽에 반대 신호 넣으면 그 번호만 바뀌고 양단신호 안맞음 검증
+        run: python tools/check_signal_opposite.py
       - name: 작업중 현황 진행 % + 완료·미완료·신호없음, 미완료 이유 6가지(신호 미확정·양단 안맞음·아직 안 옮김·끊김·목적지 다름·철거 함체 기설) 검증
         run: python tools/check_during_status.py
       - name: 에러코어(임시로 미완료·확인 필요에서 빠짐, OFF로 바꿔야 마무리) + 확인 필요 목록 바로 처리 검증

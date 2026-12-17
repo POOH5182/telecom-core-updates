@@ -1,5 +1,10 @@
 # Telecom Core updater project
 
+- V313 / 261217.09v (user: 한쪽 ON, 신호 없던 반대쪽에 OFF 넣으면 반대쪽도 OFF가 됨 -> 양단신호 안맞음으로; 같은 곳에서
+  바꾸는 건 제외). work_view_signal_opposite(store,slot,signal): slot signal blank + new ON/OFF opposite of an
+  entered signal on its splice component or same real 코어ID. HTML op core_signal: then only_here writes that
+  number only (field_slot_write / _write_core, no propagation, no mix confirm), mirror too; V273 auto shows
+  양단신호 안맞음 on both ends. check_signal_opposite.py (fails without the fix).
 - V312 / 261217.08v (user: 축소하면 연결상자가 함체 이름 가림 -> 함체 맨 위; 케이블 경로 빛나는 중 미완료 등에서 코어 누르면
   추가로 빛나지 말고 그 코어로 넘어가기). draw(): g.route-boxes inserted before gN (node layer). dropRoute() (clears
   route + draw) at blinkCore, duringBlink, runTrace, fixGo; cable-panel row click keeps the V280 one-core narrowing.
