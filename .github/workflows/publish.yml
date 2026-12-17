@@ -161,6 +161,8 @@ jobs:
         run: python tools/check_errcore.py
       - name: 작업전 미완료 안에서 최종확인(신호확인필요·보류 포함, 양쪽 ON 맨 위, 내역 같음/다름, 완료·확정 풀기) 검증
         run: python tools/check_final_confirm.py
+      - name: 케이블 코어 목록 Shift+클릭 범위 선택 → 경로 표시 + 신호 한번에 바꾸기(한 번에 되돌리기) 검증
+        run: python tools/check_core_range_signal.py
       - name: 한 함체에 기설·절단·신설 3개 케이블 같은 코어ID → 충돌 아님, 기설↔신설 연결(저장된 도면은 열 때 한 번) 검증
         run: python tools/check_cut_takeover.py
       - name: 새 도면이 바로 HTML 작업도면(작업전)으로 열림, 임시도면은 HTML 버튼으로 바로 현장반영 전환 검증

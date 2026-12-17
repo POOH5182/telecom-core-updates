@@ -1,5 +1,11 @@
 # Telecom Core updater project
 
+- V307 / 261217.03v (user: 케이블에서 코어 하나 클릭 + Shift+클릭 = 그 경로 싹 다 선택, 신호 한번에). renderCable row click:
+  plain click sets rAnchor {cable,n} (+ editN as before); Shift+click on the same cable -> pickRange: rsel {cable,lo,hi},
+  editN null, rows class rsel, #rselBar (신호확인필요/ON/OFF/보류) above the table, traceRange unions trace cables of every
+  chosen ID into traceSet (cap 144). Button -> edit op core_signals {view,cable,ns,signal} = one undo step, mirror per slot
+  (same as core_signal). Side = rselSide (작업중: 작업전 when the cable is in_before). rsel cleared by clearRowTrace / Esc /
+  other selection. check_core_range_signal (value + browser).
 - V306 / 261217.02v (user: 미완료에 신호확인필요·보류 다 넣고 미완료 안에서 최종확인, 양쪽 신호 ON은 맨 위). 작업전 only:
   during_status(…, confirmed) adds per row bstate (done = both-ON and confirmed / undone / off / exc), bsub (ready = every
   작업전 slot of the ID ON, chk, hold, mix, undone), bslots [[cable,n,detail,sig]], bsame (distinct details <= 1), bconf;

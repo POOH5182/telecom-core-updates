@@ -2227,6 +2227,10 @@ td.det{font-size:11.5px;color:var(--ink-2);word-break:break-all}
 .list .ok{padding:10px 12px;border:1px dashed #b7dfc2;border-radius:8px;color:var(--ok);background:#f4fbf6;font-size:12px;margin-bottom:6px}
 .side-f{padding:9px 16px;border-top:1px solid var(--line-2);background:#fbfcfe;font-size:11.5px;color:var(--ink-3)}
 tbody tr.editing td{background:#e8f0ff}
+tbody tr.rsel td{background:#f3e8ff}tbody tr.rsel td.no{box-shadow:inset 3px 0 0 #7c3aed}
+.rsel-bar{position:sticky;top:0;z-index:4;margin:8px 8px 0;padding:7px 10px;border:1.5px solid #7c3aed;border-radius:10px;background:#faf5ff;display:flex;align-items:center;gap:6px;flex-wrap:wrap;font-size:12.5px;box-shadow:0 4px 10px -6px rgba(14,26,47,.35)}
+.rsel-bar .sc-l{font-size:11px;color:#7c3aed;font-weight:700;white-space:nowrap}.rsel-bar .sc-t{flex:1;min-width:120px}.rsel-bar .sc-t b{color:var(--navy)}
+.rsel-bar .rs-b{display:flex;gap:4px;flex-wrap:wrap;width:100%}.rsel-bar .rs-b .mini{flex:none}
 .phasebar{left:50%;transform:translateX(-50%);bottom:64px;display:flex;gap:4px;align-items:center;padding:5px 8px;border-radius:999px;max-width:calc(100% - 660px);flex-wrap:wrap}
 .phasebar b{font-size:11.5px;color:#6d28d9;margin-right:4px}
 .phasebar .chip.on{background:#7c3aed;border-color:#7c3aed;color:#fff}
@@ -2531,7 +2535,7 @@ function setView(v){view=v;stage=null;const wasAll=route&&route.all;if(route&&ro
    Alt+` 케이블, Delete, Esc, Ctrl+Z/Y, Ctrl+F). 1·2·3 alone switch views; with Alt
    they no longer switch views. */
 const KEYS=[['1 · 2 · 3','작업전 · 작업중 · 작업후 보기'],['[ · ]','차수 단계 앞·뒤 (1차 중 → 1차 후 → 2차 중 …)'],['Alt+1','+ 함체 (빈 곳 누르기)'],['Alt+2','+ RN'],['Alt+3','+ 가입자'],['Alt+`','+ 케이블 (시설 두 개 누르기)'],
-  ['Esc','한 칸씩 뒤로 (코어 경로 → 케이블 경로 → 선택 → 처음)'],['Shift+드래그','빈 곳을 끌어 함체 여러 개 고르기'],['Ctrl+클릭','함체를 하나씩 더하기·빼기 (여러 개 선택, Shift+클릭도 같아요) · 번호 상자도 같아요 (하나를 끌면 함께 옮겨져요)'],['G','격자 맞추기 켜기·끄기'],['Delete','선택한 함체·케이블 삭제'],['Ctrl+Z','실행취소 (보기의 도면)'],['Ctrl+Y','다시실행'],['Ctrl+F','찾기'],['F1 · ?','단축키 보기']];
+  ['Esc','한 칸씩 뒤로 (코어 경로 → 케이블 경로 → 선택 → 처음)'],['Shift+드래그','빈 곳을 끌어 함체 여러 개 고르기'],['Ctrl+클릭','함체를 하나씩 더하기·빼기 (여러 개 선택, Shift+클릭도 같아요) · 번호 상자도 같아요 (하나를 끌면 함께 옮겨져요)'],['코어 줄 → Shift+클릭','케이블 코어 목록에서 두 줄 사이 코어 모두 선택 · 경로 보라색 · 신호 한번에 바꾸기'],['G','격자 맞추기 켜기·끄기'],['Delete','선택한 함체·케이블 삭제'],['Ctrl+Z','실행취소 (보기의 도면)'],['Ctrl+Y','다시실행'],['Ctrl+F','찾기'],['F1 · ?','단축키 보기']];
 function toggleHelp(open){const h=$('help');const on=open===undefined?!h.classList.contains('open'):open;
   h.innerHTML=`<div class="box"><h3>단축키</h3><table>${KEYS.map(k=>`<tr><td>${k[0].split(' · ').map(x=>`<kbd>${esc(x)}</kbd>`).join(' ')}</td><td>${esc(k[1])}</td></tr>`).join('')}</table><div style="text-align:right;margin-top:12px"><button class="mini" id="helpClose">닫기 (Esc)</button></div></div>`;
   h.classList.toggle('open',on);if(on)$('helpClose').onclick=()=>toggleHelp(false);}
@@ -2559,7 +2563,7 @@ function escStep(){
   if($('help').classList.contains('open')){toggleHelp(false);return 'help'}
   if(LIVE&&(tool!=='select'||cableStart||newCable)){setTool('select');return 'tool'}
   if(routePick||boxSel.size){routePick=null;boxSel.clear();draw();return 'box'}
-  if(editN!=null||rowTrace||traceSet.size||traceResult||routeCore!=null){editN=null;clearRowTrace();durBlink=false;draw();renderSide();return 'core'}
+  if(editN!=null||rsel||rowTrace||traceSet.size||traceResult||routeCore!=null){editN=null;clearRowTrace();durBlink=false;draw();renderSide();return 'core'}
   if(route){route=null;routeEnd=null;draw();renderSide();renderAllBtn();return 'route'}
   if(msel.size){msel.clear();draw();renderTools();return 'msel'}
   if(sel.kind){select(null,null);return 'sel'}
@@ -3103,7 +3107,7 @@ function setDashW(w){document.documentElement.style.setProperty('--dash-w',dashC
 
 function select(k,id,rows){
   if(drag&&drag.moved)return;
-  if(!(k==='cable'&&sel.kind==='cable'&&sel.id===id))editN=null;
+  if(!(k==='cable'&&sel.kind==='cable'&&sel.id===id)){editN=null;if(rsel){rsel=null;rowTraceSeq++;traceSet=new Set()}rAnchor=null}
   if(route&&!(k==='cable'&&id===route.cable)&&!(route.all&&k!=='cable')){route=null;routeEnd=null;renderAllBtn()}
   sel={kind:k,id};focusRows=new Set(rows||[]);draw();renderSide();
 }
@@ -3515,7 +3519,9 @@ async function runTrace(){
 /* V231 코어 줄 클릭 -> 그 코어의 경로를 도면에 보라색으로 (케이블 창은 그대로).
    작업중 보기에서 작업후 ID가 없는(철거) 칸은 작업전 ID로 작업전 도면에서 찾는다. */
 let rowTrace=null,rowTraceSeq=0;
-function clearRowTrace(){rowTrace=null;rowTraceSeq++;traceSet=new Set();traceResult=null;routeCore=null}
+/* V307 (user: 코어 하나 클릭 + Shift+클릭 = 그 사이 코어 모두 선택, 경로 표시, 신호 한번에) */
+let rsel=null,rAnchor=null;
+function clearRowTrace(){rowTrace=null;rsel=null;rowTraceSeq++;traceSet=new Set();traceResult=null;routeCore=null}
 function rowTraceTarget(r){
   if(view==='during'&&!stage)return r.a?{id:r.a,view:'during'}:{id:r.b||'',view:'before'};
   return {id:idOf(r)||'',view};
@@ -3606,6 +3612,46 @@ function selCoreBar(c){
   const f=FIBER[(Math.max(1,r.n)-1)%12],b=view==='before',id=view==='during'?(r.a||r.b):(b?r.b:r.a),det=view==='during'?(r.ad||r.bd):(b?r.bd:r.ad),sg=sigShow(r,view==='during'?'d':b?'b':'a');
   return `<div class="selcore" id="selCore"><span class="sc-l">선택한 코어</span><span class="sc-t"><b>${r.n}번</b> · <span class="fc"><i style="--c:${f[1]}"></i>${f[0]}</span> · <b>${id?esc(id):'빈칸'}</b>${det?' · '+esc(det):''} ${sg}</span><button class="mini" id="selCoreGo" title="목록에서 이 줄로 가기">줄로 가기</button><button class="mini" id="selCoreOff" title="선택 해제">✕</button></div>`;
 }
+function rselHas(c,n){return !!(rsel&&rsel.cable===c.id&&n>=rsel.lo&&n<=rsel.hi)}
+function rselRows(c){return rsel&&rsel.cable===c.id?rowsFor(c).filter(r=>r.n>=rsel.lo&&r.n<=rsel.hi):[]}
+/* the side a range signal is written to: same as the 코어 고치기 box (작업중 = 작업전 for cables already there) */
+function rselSide(c){const s=editSides(c).map(x=>x[0]);if(!s.length)return '';if(view==='before')return 'before';if(view==='after')return 'after';return s.includes('before')?'before':s[0]}
+const RSEL_SIGS=[['','신호확인필요'],['on','신호 ON'],['off','신호 OFF'],['errcore','보류']];
+function rangeBar(c){
+  if(!LIVE||!rsel||rsel.cable!==c.id)return'';const rows=rselRows(c),side=rselSide(c),key=side==='before'?'sb':'sa';
+  const cnt={};rows.forEach(r=>{const v=side?(r[key]||''):'';cnt[v]=(cnt[v]||0)+1});
+  const now=Object.entries(cnt).map(([k,v])=>`${esc((SIGNALS.find(x=>x[0]===k)||[k,k])[1])} ${v}`).join(' · ');
+  const btns=side?RSEL_SIGS.map(x=>`<button class="mini${x[0]==='on'?' primary':''}" data-rsig="${x[0]}" title="${rsel.lo}번~${rsel.hi}번 ${rows.length}개 코어를 모두 「${x[1]}」(으)로 바꿔요 · Ctrl+Z로 되돌려요">${x[1]}</button>`).join(''):'<span class="d">이 보기에서는 이 케이블 신호를 바꿀 수 없어요</span>';
+  return `<div class="rsel-bar" id="rselBar"><span class="sc-l">범위 선택</span><span class="sc-t"><b>${rsel.lo}번 ~ ${rsel.hi}번</b> · 코어 ${rows.length}개${side?` · ${side==='before'?'작업전':'작업후'} 신호: ${now}`:''}</span><button class="mini" id="rselOff" title="범위 선택 해제 (Esc)">✕</button><div class="rs-b"><span class="sc-l" style="align-self:center">한번에 바꾸기</span>${btns}</div></div>`}
+function bindRangeBar(c){
+  const off=$('rselOff');if(off)off.onclick=()=>{clearRowTrace();draw();renderCable(c)};
+  $('side').querySelectorAll('[data-rsig]').forEach(b=>b.onclick=()=>rangeSignal(c,b.dataset.rsig));
+}
+function pickRange(c,a,b){
+  editN=null;rowTrace=null;routeCore=null;rsel={cable:c.id,lo:Math.min(a,b),hi:Math.max(a,b)};
+  renderCable(c);traceRange(c);
+  const n=rselRows(c).length;toast(`${rsel.lo}번~${rsel.hi}번 코어 ${n}개 선택 · 위 줄에서 신호를 한번에 바꿔요`)}
+async function traceRange(c){
+  const seq=++rowTraceSeq,want=new Map();
+  rselRows(c).forEach(r=>{const t=rowTraceTarget(r);if(t.id&&!want.has(t.id))want.set(t.id,t.view)});
+  traceResult=null;traceSet=new Set([c.id]);draw();
+  let k=0;
+  for(const [id,v] of want){if(++k>144)break;
+    try{const res=await api('trace',{view:v,id});if(seq!==rowTraceSeq)return;
+      if(res.ok&&res.value)(res.value.cables||[]).forEach(x=>traceSet.add(x))}catch(e){if(seq!==rowTraceSeq)return}
+    if(k%8===0)draw()}
+  if(seq===rowTraceSeq){draw();if(want.size)toast(`선택한 코어 ${want.size}개 경로를 보라색으로 표시했어요 · 케이블 ${traceSet.size}개`)}}
+async function rangeSignal(c,signal){
+  if(busy||!rsel)return;const side=rselSide(c),key=side==='before'?'sb':'sa';if(!side)return;
+  const ns=rselRows(c).filter(r=>(r[key]||'')!==signal).map(r=>r.n),label=(RSEL_SIGS.find(x=>x[0]===signal)||['',''])[1];
+  if(!ns.length){toast(`고른 코어가 모두 이미 「${label}」이에요`);return}
+  const body={op:'core_signals',view:side,cable:c.id,ns,signal};busy=true;
+  try{let res=await api('edit',body);
+    if(!res.ok&&res.confirm){if(!window.confirm(res.confirm))return;res=await api('edit',Object.assign(body,{confirm:true}))}
+    if(!res.ok){toast(res.error||'저장하지 못했어요');return}
+    const keep=rsel;applyScene(res.scene);rsel=keep;toast(`${keep.lo}번~${keep.hi}번 ${res.result||ns.length+'개'} · ${res.where} 저장 · Ctrl+Z로 되돌려요`)}
+  catch(e){toast('프로그램과 연결이 끊겼어요.')}
+  finally{busy=false;renderAll()}}
 function renderCable(c){
   const side0=$('side'),tw0=side0.querySelector('.table-wrap'),mk=side0.querySelector(':scope>.cable-h'),keep=mk&&mk.dataset.cable===c.id&&tw0?{t:tw0.scrollTop,s:side0.scrollTop}:null;
   const all=cores[c.id]||[],rows=rowsFor(c),bad=badSlots();
@@ -3613,7 +3659,7 @@ function renderCable(c){
   const fiber=n=>{const f=FIBER[(Math.max(1,n)-1)%12];return `<span class="fc"><i style="--c:${f[1]}"></i>${f[0]}</span>`};
   let head,body;
   /* V251 칸 순서 (사용자 지시): # · 색 · 신호 · 상태 · 코어ID · 코어내역 · 연결 */
-  const dash='<span style="color:#cbd5e1">-</span>',cls=k=>editN===+k.split('#').pop()?'editing':focusRows.has(k)||hitCores.has(k)?'hit':bad.has(k)?'bad':'';
+  const dash='<span style="color:#cbd5e1">-</span>',cls=k=>editN===+k.split('#').pop()?'editing':rselHas(c,+k.split('#').pop())?'rsel':focusRows.has(k)||hitCores.has(k)?'hit':bad.has(k)?'bad':'';
   const sigCell=(r,side)=>sigShow(r,side)||dash;
   head='<th>#</th><th>색</th><th>신호</th><th>상태</th><th>코어ID</th><th>코어내역</th><th>연결'+(view==='during'?'(후)':'')+'</th>';
   if(view==='during'){
@@ -3633,7 +3679,7 @@ function renderCable(c){
    <div class="meta"><div><span>규격</span><b>${esc(c.spec)}</b></div><div><span>LOT</span><b>${esc(c.lot||'-')}</b></div><div><span>사용 코어 (${VIEWS.find(x=>x[0]===view)[1]})</span><b>${used} / ${c.size||all.length}</b></div></div></div>
    <div class="split">${Object.entries(cnt).map(([k,v])=>`<span class="chip"><i style="--c:${STATE_C[k]}"></i>${esc(STATE_T[k]||k)} <b>${v}</b></span>`).join('')}
     ${view==='during'?`<span class="chip btn${onlyChanged?' on':''}" id="onlyChg">바뀐 칸만</span>`:''}${LIVE?`<button class="mini r" id="routeBtn" title="이 케이블의 사용 코어가 어디까지 가는지 도면에 표시">${route&&route.cable===c.id?'경로 끄기':'전체 경로'}</button>`:''}<button class="mini${LIVE?'':' r'}" id="copyOne">표 복사</button>${autoMarksOn()?`<button class="mini${isMain(c.id)?' primary':''}" id="mainBtn" title="자동 배치 때 메인 케이블 코어를 먼저 넣고, 번호가 겹치면 서브 쪽에서 틀어요">${isMain(c.id)?'★ 메인 풀기':'☆ 메인 케이블로'}</button>`:''}</div>
-   ${selCoreBar(c)}
+   ${selCoreBar(c)}${rangeBar(c)}
    ${editBox(c)}
    <div class="table-wrap"><table><thead><tr>${head}</tr></thead><tbody>${body}</tbody></table>${rows.length?'':'<div class="empty">보여 줄 칸이 없습니다.</div>'}</div>
    <div id="rowTraceSlot">${rowTracePanel(c)}</div>
@@ -3641,14 +3687,17 @@ function renderCable(c){
    ${infoForm('cable',c)}
    ${phaseRow(c)}
    ${pasteForm(c)}
-   <div class="side-f">${view==='during'?'같은 칸의 작업전·작업후 배정이 다르면 <b>코어절체</b>로 표시합니다 (에러 아님).':'충돌은 이 보기 안에서만 검사합니다 · 미완료에 마우스를 올리면 이유가 보입니다'}${LIVE?' · 코어 줄을 누르면 고칠 수 있어요':''}</div>`;
+   <div class="side-f">${view==='during'?'같은 칸의 작업전·작업후 배정이 다르면 <b>코어절체</b>로 표시합니다 (에러 아님).':'충돌은 이 보기 안에서만 검사합니다 · 미완료에 마우스를 올리면 이유가 보입니다'}${LIVE?' · 코어 줄을 누르면 고칠 수 있어요 · 한 줄 누르고 Shift+클릭하면 그 사이 코어 신호를 한번에 바꿔요':''}</div>`;
   const oc=$('onlyChg');if(oc)oc.onclick=()=>{onlyChanged=!onlyChanged;renderCable(c)};
   bindInfo('cable',c);bindPaste(c);bindPhaseRow(c);bindRoute(c);
   const mb=$('mainBtn');if(mb)mb.onclick=()=>edit('auto_new',{what:'main',cable:c.id},isMain(c.id)?'메인 케이블을 풀었어요 · 자동 배치 다시 맞춤':'메인 케이블로 정했어요 · 자동 배치 다시 맞춤');
-  if(LIVE){$('side').querySelectorAll('tr[data-row]').forEach(tr=>{tr.style.cursor='pointer';tr.onclick=()=>{editN=+tr.dataset.row;renderCable(c);coreInfo();const f=$('side').querySelector('.editbox input');if(f)f.focus({preventScroll:true});traceRow(c,editN)}});bindEdit(c);bindRowTrace(c)}
+  if(LIVE){$('side').querySelectorAll('tr[data-row]').forEach(tr=>{tr.style.cursor='pointer';tr.onmousedown=e=>{if(e.shiftKey)e.preventDefault()};tr.onclick=e=>{const n=+tr.dataset.row;
+    if(e.shiftKey&&rAnchor&&rAnchor.cable===c.id&&rAnchor.n!==n){pickRange(c,rAnchor.n,n);return}
+    rsel=null;rAnchor={cable:c.id,n};editN=n;renderCable(c);coreInfo();const f=$('side').querySelector('.editbox input');if(f)f.focus({preventScroll:true});traceRow(c,editN)}});bindEdit(c);bindRowTrace(c)}
   $('copyOne').onclick=()=>copyRows([c],'이 케이블 표');
   const sg=$('selCoreGo');if(sg)sg.onclick=()=>{const ed=$('side').querySelector('tr.editing');if(ed)ed.scrollIntoView({block:'center'})};
   const so=$('selCoreOff');if(so)so.onclick=()=>{editN=null;clearRowTrace();draw();renderCable(c)};
+  bindRangeBar(c);
   const side=$('side');
   if(keep){const tw=side.querySelector('.table-wrap');if(tw)tw.scrollTop=keep.t;side.scrollTop=keep.s;
     const ed=side.querySelector('tr.editing');if(ed)ed.scrollIntoView({block:'nearest'})}
