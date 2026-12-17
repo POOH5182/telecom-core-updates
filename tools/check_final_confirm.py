@@ -1,4 +1,4 @@
-"""V306/V314/V315/V318/V320: 작업전 미완료 안에서 최종확인 (user 2026-12-17).
+"""V306/V314/V315/V318/V320/V321: 작업전 미완료 안에서 최종확인 (user 2026-12-17).
 
 작업전 현황: 미완료 = 최종확인 안 한 코어 전부 (신호확인필요·보류·양단 안맞음 포함).
 양쪽 신호 ON 코어는 미완료 목록 맨 위 -> 「최종확인」 -> 완료, 완료에서 「확정 풀기」.
@@ -25,22 +25,23 @@ class StatusValue(unittest.TestCase):
         cores={'CUT':[core(1,'R-1','R-1','on',bd='A'),core(2,'C-2','C-2',''),core(3,'H-3','H-3','errcore'),core(4,'M-4','M-4','on'),
                       core(5,'F-5','F-5','off'),core(6,'D-6','D-6','on',bd='X'),core(7,'E-7','E-7','exception')],
                'OLD':[core(1,'R-1','R-1','on',s='유지',bd='A'),core(4,'M-4','M-4','off',s='유지'),core(6,'D-6','D-6','on',s='유지',bd='Y'),core(9,'Z-9','Z-9','errcore',s='유지')]}
+        k8=core(8,'S-8','S-8','',s='유지');k8['ks']='같은 코어ID가 끊긴 채로 2조각이에요';cores['OLD'].append(k8)
         st=wf.work_view_during_status([node('A'),node('B')],cables,cores,None,confirmed)
         return st,{r['id']:r for r in st['rows']}
 
     def test_before_states(self):
         st,r=self.rows()
-        self.assertEqual({k:r[k]['bstate'] for k in r},{'R-1':'undone','C-2':'undone','H-3':'hold','M-4':'undone','F-5':'off','D-6':'undone','E-7':'exc','Z-9':''})
-        self.assertEqual({k:r[k].get('bsub') for k in ('R-1','C-2','M-4','D-6')},{'R-1':'ready','C-2':'chk','M-4':'mix','D-6':'ready'})
+        self.assertEqual({k:r[k]['bstate'] for k in r},{'R-1':'undone','C-2':'undone','H-3':'undone','M-4':'undone','F-5':'undone','D-6':'undone','E-7':'undone','S-8':'undone','Z-9':''})
+        self.assertEqual({k:r[k].get('bsig') for k in r if k!='Z-9'},{'R-1':'ready','C-2':'chk','H-3':'hold','M-4':'mix','F-5':'off','D-6':'ready','E-7':'exc','S-8':'sys'})
         self.assertTrue(r['R-1']['bsame']);self.assertFalse(r['D-6']['bsame'])
-        self.assertEqual((st['btotal'],st['bdone'],st['bcomplete'],st['bundone'],st['bready'],st['bhold']),(7,0,2,5,2,1))
-        print('PASS before view: work cores only, done = confirmed+off+exc, undone holds chk/hold/mismatch, both-ON ready')
+        self.assertEqual((st['btotal'],st['bdone'],st['bcomplete'],st['bundone'],st['bready'],st['bhold'],st['boff'],st['bexc']),(8,0,0,8,4,1,1,1))
+        print('PASS before view: work cores + system breaks, everything undone until final confirm (ON/OFF/exception wait)')
 
     def test_confirmed_goes_done(self):
-        st,r=self.rows({'r-1':{'at':'x'},'m-4':{'at':'x'},'d-6':{'at':'y'}})
-        self.assertEqual(r['R-1']['bstate'],'done');self.assertEqual(r['D-6']['bstate'],'done')
+        st,r=self.rows({'r-1':{'at':'x'},'m-4':{'at':'x'},'d-6':{'at':'y'},'f-5':{'at':'z'}})
+        self.assertEqual(r['R-1']['bstate'],'done');self.assertEqual(r['D-6']['bstate'],'done');self.assertEqual(r['F-5']['bstate'],'done')
         self.assertEqual(r['M-4']['bstate'],'undone')   # not both ON -> confirmation does not count
-        self.assertEqual((st['bdone'],st['bcomplete'],st['bundone'],st['bready']),(2,4,3,0))
+        self.assertEqual((st['bdone'],st['bcomplete'],st['bundone'],st['bready'],st['boff']),(3,3,5,1,1))
         st0,_=self.rows()
         self.assertEqual((st['done'],st['undone'],st['chk'],st['hold']),(st0['done'],st0['undone'],st0['chk'],st0['hold']))
         print('PASS confirmed both-ON cores count as done; stale confirmation ignored; during view unchanged')
@@ -115,7 +116,7 @@ function check(c,m){if(!c){console.log('FAIL '+m);process.exit(1)}}
   const keys=await pg.$$eval('#dash .kpis [data-kpi]',a=>a.map(x=>x.dataset.kpi));
   check(JSON.stringify(keys)===JSON.stringify(['d:done','d:undone','d:hold','d:exc','d:off']),'before tiles order: '+JSON.stringify(keys)+' '+errors.join('|'));
   const un=await pg.$('#dash [data-kpi="d:undone"]');check(un,'undone tile');
-  check((await un.textContent()).includes('양쪽 ON'),'undone tile shows both-ON count: '+(await un.textContent()));
+  check((await un.textContent()).includes('확인 대기'),'undone tile shows waiting count: '+(await un.textContent()));
   await un.click();
   const rows=await pg.$$('#dash [data-kl]');check(rows.length===1,'one row: '+rows.length);
   const t=await rows[0].textContent();check(t.includes('Q-1')&&t.includes('최종확인 대기'),'row: '+t);
@@ -130,12 +131,16 @@ function check(c,m){if(!c){console.log('FAIL '+m);process.exit(1)}}
   await pg.click('#dash [data-kpi="d:done"]');const dr=await pg.$$('#dash [data-kl]');check(dr.length===1,'done row');
   await dr[0].click();const b=await pg.$('#cfGo');check(b&&(await b.textContent()).includes('확정 풀기'),'unconfirm button');
   /* V320: 상태 버튼으로 원하는 상태만 보기 */
-  await pg.evaluate(()=>{const r=D.during.rows[0];D.during.rows.push(Object.assign({},r,{id:'C-9',bstate:'undone',bsub:'chk',bconf:''}),Object.assign({},r,{id:'H-9',bstate:'hold',bsub:'',bconf:''}));kpiSel='d:undone';kpiPick=null;renderAll()});
+  await pg.evaluate(()=>{const r=D.during.rows[0];D.during.rows.push(Object.assign({},r,{id:'C-9',bstate:'undone',bsub:'chk',bsig:'chk',bconf:''}),Object.assign({},r,{id:'H-9',bstate:'undone',bsub:'hold',bsig:'hold',bconf:''}));kpiSel='d:undone';kpiPick=null;renderAll()});
   let chips=await pg.$$eval('#dash [data-ksub]',a=>a.map(x=>x.dataset.ksub));check(JSON.stringify(chips)===JSON.stringify(['chk','hold']),'chips: '+JSON.stringify(chips));
   check((await pg.$$('#dash [data-kl]')).length===2,'two rows before filter');
   await pg.click('#dash [data-ksub="hold"]');let ids=await pg.$$eval('#dash [data-kl] .t',a=>a.map(x=>x.textContent));
   check(JSON.stringify(ids)===JSON.stringify(['C-9']),'hold hidden: '+JSON.stringify(ids));
   await pg.click('#dash [data-ksub="*"]');check((await pg.$$('#dash [data-kl]')).length===2,'all again');
+  /* V321: 보류에서 사유 적고 예외로 */
+  const hi=await pg.$$eval('#dash [data-kl] .t',a=>a.map(x=>x.textContent).indexOf('H-9'));await pg.click('#dash [data-kl="'+hi+'"]');
+  check(await pg.$('#excGo')&&await pg.$('#excNote'),'hold row: exception with note');
+  await pg.evaluate(()=>{kpiSel='d:hold';kpiPick=null;renderAll()});check((await pg.$$('#dash [data-kl]')).length===1,'hold tile lists H-9');
   check(!errors.length,'errors: '+errors.join('|'));
   await pg.screenshot({path:path.join(dir,'shot-confirm-done.png')});
   console.log('ALLOK');await browser.close();

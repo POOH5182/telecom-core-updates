@@ -1,5 +1,10 @@
 # Telecom Core updater project
 
+- V322 / 261217.18v (user: 시스템상 끊김코어 미완료에, 모든 칸 상태별 보기, 보류에서 사유 적고 예외로, 예외·신호없음도
+  미완료에서 최종확인 받고 완료). 작업전 rows = work OR extra (ks); bsig ready/off/exc/hold/mix/sys/chk/undone; bstate done
+  only when confirmed and bsig in ready/off/exc, else undone. bcomplete = bdone; tiles hold/exc/off list by bsig (both states).
+  klActs before by bsig (cfActs for ready/off/exc/done, exGo everywhere undone except exc). kSubBar on every d: tile
+  (before: bsig or s:state for hold/exc/off; during: state or r:reason), hide set per tile+view. check_final_confirm.
 - V321 / 261217.17v (user: 절체상자 누르면 어느 케이블인지 표시, 연결선 양쪽 화살표). routeBoxes: picked box + mate ->
   g.route-pick-cable (path.rb-cable-hi glow on c.d, orange leader+dot, g.rb-cable-tag name pill at the anchor), under
   arrows/boxes; box lines get marker-start too (rtArrow / orange rtArrowOn when picked). check_cable_route_numbers.
