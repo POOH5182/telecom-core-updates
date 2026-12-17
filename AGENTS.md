@@ -1,5 +1,12 @@
 # Telecom Core updater project
 
+- V353 / 261218.14v (user: 함체마다 코어내역 엑셀로 뽑기 · 코어ID/코어내역/케이블ID/규격…; 전도면은 시스템상 + 선번조사결과 둘 다,
+  선번조사결과 = 신호/케이블ID/규격…). work_view_node_copy(store,node,mode system|survey|current) -> TSV (CRLF, header
+  「케이블ID/규격」 = cable_id or 방향 함체 + '/' + spec, 드랍 제외). Rows = splice pairs at the node (columns ordered as
+  node_cables) + unspliced cores with ID/내역 (survey: with a signal). system = links before 선번조사결과입력: snapshot
+  workflow_state 'node_system_links' taken once per node by op node_bulk replace (work_view_node_system_keep), else rebuilt
+  by reversing that node's replace log states. survey signal = labels of both numbers joined '/'. App route node_copy
+  (read-only; after/during -> current on 후도면). HTML nodeCopyBox/bindNodeCopy in renderNode. check_node_copy.py.
 - V352 / 261218.13v (user: 후도면 기설1-함체1-신설2-함체2-기설3, 함체2 중접 = 기설3 선번 중심 + 함체1 연결도 자동으로; 계속 안 됨).
   mid_splice: _mid_roles stashes the 작업전 load in roles['__B__']; _mid_live sets A['_roles']. _mid_route walks the 작업전
   joins from (base,n) along 철거·절단 cables to the 신설 cable's other 함체 and returns the 신설 number joined there in

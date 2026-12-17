@@ -1335,6 +1335,92 @@ def work_view_survey_preview(store,node_id,table):
                 block=error,replace=True,revision=store.data_revision())
 
 
+# V352 함체별 코어내역 엑셀 복사 (user 2026-12-17): 전도면 = 「시스템」 (코어ID · 코어내역 · 케이블ID/규격 …, 선번조사결과입력
+# 전의 연결) + 「선번조사결과」 (신호 · 케이블ID/규격 …, 지금 연결). 후도면 = 지금 코어내역. 붙여 넣으면 엑셀 칸에 바로 맞음.
+NODE_SYSTEM_LINKS_KEY='node_system_links'
+
+
+def _node_system_links(store):
+    row=store.conn.execute('SELECT value FROM workflow_state WHERE key=?',(NODE_SYSTEM_LINKS_KEY,)).fetchone()
+    try:value=json.loads(row[0]) if row else {}
+    except (TypeError,ValueError):value={}
+    return value if isinstance(value,dict) else {}
+
+
+def work_view_node_system_keep(store,node_id):
+    """처음 선번조사결과입력 직전에 그 함체의 연결(시스템 연결)을 한 번만 보관한다 (복사용, 도면은 안 바꿈)."""
+    node_id=str(node_id);value=_node_system_links(store)
+    if node_id in value:return False
+    value[node_id]=[[[str(r['cable1_id']),int(r['core1_index'])],[str(r['cable2_id']),int(r['core2_index'])]]
+                    for r in store.conn.execute('SELECT * FROM splices WHERE node_id=?',(node_id,))]
+    store.conn.execute('INSERT INTO workflow_state VALUES(?,?) ON CONFLICT(key) DO UPDATE SET value=excluded.value',(NODE_SYSTEM_LINKS_KEY,json.dumps(value,ensure_ascii=False)))
+    return True
+
+
+NODE_COPY_SIGNAL={'on':'ON','off':'OFF','mismatch':'양단 안맞음','errcore':'보류','exception':'예외','error':'오류'}
+
+
+def _copy_cell(v):
+    return str(v if v is not None else '').replace('\t',' ').replace('\r',' ').replace('\n',' ').strip()
+
+
+def work_view_node_copy(store,node_id,mode='system'):
+    """mode: system (전도면 시스템 = 선번조사결과입력 전 연결) / survey (신호 형식, 지금 연결) / current (지금 연결, 코어ID 형식).
+    Returns dict(tsv, rows, cables, surveyed)."""
+    node_id=str(node_id);node=store.node(node_id)
+    if not node:raise ValueError('이 함체는 이 보기의 도면에 없어요.')
+    cables=[c for c in store.node_cables(node_id) if str(c['spec'] or '').strip()!='드랍']
+    col={str(c['id']):i for i,c in enumerate(cables)}
+    key=lambda a,b:tuple(sorted(((str(a[0]),int(a[1])),(str(b[0]),int(b[1])))))
+    pairs={key((r['cable1_id'],r['core1_index']),(r['cable2_id'],r['core2_index'])) for r in store.conn.execute('SELECT * FROM splices WHERE node_id=?',(node_id,))}
+    entries=[x for x in work_view_bulk_log(store) if x.get('node')==node_id and x.get('replace') and not x.get('undone')]
+    kept=_node_system_links(store).get(node_id)
+    surveyed=bool(entries) or isinstance(kept,list)
+    if mode=='system' and isinstance(kept,list):
+        pairs={key(*p) for p in kept if isinstance(p,list) and len(p)==2}
+    elif mode=='system':
+        # 선번조사결과입력이 바꾼 연결을 최근 것부터 거꾸로 되돌려 시스템(조사 전) 연결을 만든다 (도면은 안 바꿈)
+        for x in reversed(entries):
+            for s in reversed([s for s in x.get('states',[]) if isinstance(s,dict) and s.get('t')=='splices']):
+                old,new=s.get('old'),s.get('new')
+                if new and str(new.get('node_id'))==node_id:pairs.discard(key((new['cable1_id'],new['core1_index']),(new['cable2_id'],new['core2_index'])))
+                if old and str(old.get('node_id'))==node_id:pairs.add(key((old['cable1_id'],old['core1_index']),(old['cable2_id'],old['core2_index'])))
+    cores={}
+    for c in cables:
+        for r in store.conn.execute('SELECT * FROM cores WHERE cable_id=? ORDER BY core_index',(str(c['id']),)):cores[(str(c['id']),int(r['core_index']))]=r
+    def get(slot,name):
+        r=cores.get(slot)
+        return str(r[name] or '').strip() if r is not None else ''
+    rows=[];used=set()
+    for a,b in sorted(pairs):
+        slots=sorted((s for s in (a,b) if s[0] in col),key=lambda s:col[s[0]])
+        if not slots:continue
+        used.update(slots);rows.append(slots)
+    for slot in sorted(cores):
+        if slot in used:continue
+        if mode=='survey':
+            if get(slot,'signal'):rows.append([slot])
+        elif get(slot,'core_id') or get(slot,'detail'):rows.append([slot])
+    out=[]
+    for slots in rows:
+        cells=['']*len(cables)
+        for s in slots:cells[col[s[0]]]=str(s[1])
+        if mode=='survey':
+            sig=[]
+            for s in slots:
+                v=get(s,'signal');t=NODE_COPY_SIGNAL.get(v,v)
+                if t and t not in sig:sig.append(t)
+            lead=['/'.join(sig)]
+        else:
+            ids=[get(s,'core_id') for s in slots];dets=[get(s,'detail') for s in slots]
+            lead=[next((v for v in ids if v),''),next((v for v in dets if v),'')]
+        out.append((tuple((int(v) if v else 10**9) for v in cells),lead+cells))
+    out.sort(key=lambda x:x[0])
+    head=['신호'] if mode=='survey' else ['코어ID','코어내역']
+    head+=[f"{_copy_cell(c['cable_id']) or _copy_cell(store.opposite_name(c,node_id))}/{_copy_cell(c['spec']) or str(c['size'])+'C'}" for c in cables]
+    lines=['\t'.join(_copy_cell(v) for v in head)]+['\t'.join(_copy_cell(v) for v in r) for _,r in out]
+    return dict(tsv='\r\n'.join(lines)+'\r\n',rows=len(out),cables=len(cables),surveyed=surveyed,node=str(node['name'] or ''))
+
 def _bulk_pk(store,table):
     cache=store.__dict__.setdefault('_bulk_pk_cache',{})
     if table not in cache:cache[table]=[r[1] for r in sorted((r for r in store.conn.execute(f'PRAGMA table_info({table})') if r[5]),key=lambda r:r[5])]
@@ -4274,8 +4360,9 @@ function renderNode(n){
    ${prioBox(n)}
    ${infoForm('node',n)}
    ${fieldForm(n)}
-   ${surveyBtn(n)}`;
-  bindInfo('node',n);bindField(n);bindSurveyBtn(n);
+   ${surveyBtn(n)}
+   ${nodeCopyBox(n)}`;
+  bindInfo('node',n);bindField(n);bindSurveyBtn(n);bindNodeCopy(n);
   bindMid(n);bindPrio(n);
   const tb=$('turnBtn');if(tb)tb.onclick=()=>edit('auto_new',{what:'turn',node:n.id},isTurn(n.id)?'틀기 함체를 풀었어요 · 자동 배치 다시 맞춤':'틀기 함체로 정했어요 · 자동 배치 다시 맞춤');
 }
@@ -4723,6 +4810,22 @@ function svTable(){
 function surveyBtn(n){
   if(!LIVE||!(n.edit||{}).before)return'';
   return `<div class="ed-note" style="margin:6px 2px;display:flex;gap:6px;align-items:center;flex-wrap:wrap"><button class="mini primary" id="svOpen" title="이 함체 이름이 들어간 「선번조사결과입력」 탭을 엽니다">📋 선번조사결과입력</button><span>현장에서 조사한 선번을 방향 함체별로 넣어요 (전도면에 저장)</span></div>`}
+/* V352 함체 코어내역 엑셀 복사 (user 2026-12-17): 전도면 = 시스템(코어ID·코어내역·케이블ID/규격…) + 선번조사결과(신호·케이블ID/규격…),
+   후도면·전+후도면 = 후도면 코어내역. 복사한 그대로 엑셀 A1에 붙여 넣으면 칸이 맞아요. */
+function nodeCopyBox(n){
+  if(!LIVE)return'';
+  const b=(m,t,tip)=>`<button class="mini" data-ncopy="${m}" title="${esc(tip)}">${t}</button>`;
+  const btns=view==='before'?b('system','📋 시스템 내역 복사','코어ID · 코어내역 · 케이블ID/규격 … (선번조사결과입력 전 시스템 연결)')+b('survey','📋 선번조사결과 복사','신호 · 케이블ID/규격 … (선번조사결과입력 후 지금 연결)')
+    :b('current','📋 후도면 코어내역 복사','코어ID · 코어내역 · 케이블ID/규격 … (후도면 지금 연결)');
+  return `<div class="ed-note ncopy" style="margin:6px 2px;display:flex;gap:6px;align-items:center;flex-wrap:wrap">${btns}<span>엑셀 A1에 붙여 넣으면 표가 돼요</span></div>`}
+function bindNodeCopy(n){document.querySelectorAll('#side [data-ncopy]').forEach(btn=>btn.onclick=async()=>{
+  const mode=btn.dataset.ncopy;btn.disabled=true;
+  try{const r=await api('node_copy',{view,node:n.id,mode});
+    if(!r.ok){toast(r.error||'복사하지 못했어요');return}
+    const v=r.value||{};if(!v.rows){toast(`${n.name}: 복사할 코어가 없어요`);return}
+    const name={system:'시스템 내역',survey:'선번조사결과',current:'후도면 코어내역'}[mode];
+    clip(v.tsv,`${n.name} ${name} ${v.rows}줄${mode==='survey'&&!v.surveyed?' (조사 입력 없음 · 지금 연결)':''}`);
+  }catch(e){toast('프로그램과 연결이 끊겼어요')}finally{btn.disabled=false}})}
 function bindSurveyBtn(n){const b=$('svOpen');if(b)b.onclick=()=>surveyOpen(n)}
 function surveyOpen(n){
   if(svNode!==n.id){svPrev=null;svMsg='';svBad=false}
