@@ -2088,7 +2088,9 @@ html,body{margin:0;height:100%}
 body{font-family:var(--font);color:var(--ink);background:var(--bg);font-size:13px;overflow:hidden;-webkit-font-smoothing:antialiased;letter-spacing:-.1px}
 button,input{font:inherit;color:inherit}
 button{cursor:pointer}
-.app{display:grid;grid-template-rows:auto auto 1fr auto;height:100vh}
+.app{display:flex;flex-direction:column;height:100vh;overflow:hidden}
+.app>*{flex:0 0 auto}
+.app>.body{flex:1 1 0;min-height:0}
 .mode-strip{background:linear-gradient(90deg,var(--vc,#315eac),color-mix(in srgb,var(--vc,#315eac) 70%,#0e1a2f));color:#fff;font-weight:700;font-size:12px;padding:5px 16px;letter-spacing:.2px;display:flex;gap:10px;align-items:center;transition:background .2s}
 .mode-strip .right{margin-left:auto;font-weight:500;opacity:.9}
 header.top{background:linear-gradient(180deg,#13223d 0%,var(--navy) 100%);box-shadow:0 1px 0 rgba(255,255,255,.04) inset,0 6px 18px -10px rgba(0,0,0,.5);position:relative;z-index:2;color:#fff;display:grid;grid-template-columns:auto 1fr auto;align-items:center;column-gap:24px;padding:10px 16px 0}

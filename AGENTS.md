@@ -1,5 +1,8 @@
 # Telecom Core updater project
 
+- V330 / 261217.26v (user: 다른 PC에서 위 헤더·작업전/중/후 칸이 너무 큼). Cause: V327 #shStrip made .app 5 children while
+  .app was grid-template-rows auto auto 1fr auto, so with the share strip shown the 1fr row was the header. .app is now a
+  flex column (.app>* flex none, .app>.body flex 1, min-height 0). Never go back to a fixed row count. check_header_layout.
 - V329 / 261217.25v (user: 한쪽에서만 ON 했는데 반대쪽까지 ON이 됨 -> 누른 케이블에서만; 반대쪽 잘못 조사해 OFF면 오류로
   잡아야 함). HTML ops core_signal / core_signals always write that number only (field_slot_write / _write_core),
   no path/same-ID propagation and no signal_mix_warning question; mirror writes the same number in the other file.
