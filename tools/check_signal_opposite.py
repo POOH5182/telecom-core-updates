@@ -37,6 +37,15 @@ class SignalOpposite(unittest.TestCase):
         self.assertIn((self.k1,1),found);self.assertIn((self.k2,1),found)
         print('PASS blank end + opposite signal -> only that end, both shown mismatch')
 
+    def test_on_stays_on_this_cable(self):
+        # V329 (user): ON on one cable does not reach the other end
+        with self.b.action('blank'):self.b.conn.execute("UPDATE cores SET signal='' WHERE core_index=1")
+        r=self.e(op='core_signal',view='before',cable=self.k1,n=1,signal='on');self.assertTrue(r['ok'],r)
+        self.assertEqual((self.sig(self.k1),self.sig(self.k2)),('on',''))
+        r=self.e(op='core_signals',view='before',cable=self.k2,ns=[1],signal='off');self.assertTrue(r['ok'],r)
+        self.assertEqual((self.sig(self.k1),self.sig(self.k2)),('on','off'))
+        print('PASS signal saved on the clicked cable only')
+
     def test_same_end_change_is_normal(self):
         self.assertFalse(wf.work_view_signal_opposite(self.b,(self.k1,1),'off'),'end that had a signal: normal change')
 

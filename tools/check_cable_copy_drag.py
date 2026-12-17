@@ -95,6 +95,8 @@ class CopyDragTests(unittest.TestCase):
             self.assertTrue(a.splice_for(self.ga,self.k1,3),'OFF core keeps its far-end join on the cut cable')
             self.assertFalse(a.splice_for(self.nn,n2,3),'OFF core not joined at the new facility')
         finally:a.close()
+        # V329: a signal is saved on that number only, so switch every end ON
+        for cab in (self.k0,self.k1):self.e(op='core_signal',view='before',cable=cab,n=3,signal='on')
         r=self.e(op='core_signal',view='before',cable=self.k2,n=3,signal='on')
         a=self.a()
         try:
@@ -119,6 +121,7 @@ class CopyDragTests(unittest.TestCase):
         finally:a.close()
         self.e(op='core_signal',view='before',cable=self.k1,n=3,signal='on')
         self.e(op='core_signal',view='before',cable=self.k0,n=3,signal='on')
+        self.e(op='core_signal',view='before',cable=self.k2,n=3,signal='on')
         a=self.a()
         try:
             self.assertEqual(str(a.core(n1,3)['core_id'] or ''),'C3','same number on the moved copy')

@@ -389,8 +389,9 @@ class WorkEditTests(WorkViewTests):
         finally:self.before=code['Store'](self.folder/'before.sqlite3')
         row={x['n']:x for x in app.work_view_live_scene()['cores'][self.k]}[2];self.assertEqual(row['sb'],'exception')
         with patch.object(wf,'signal_mix_warning',lambda store,slots,signal:'섞임'):
+            # V329: only this number changes, so no mix question any more
             r=e(op='core_signal',view='after',cable=self.k,n=2,signal='off')
-            self.assertEqual(r,{'ok':False,'confirm':'섞임'});self.assertNotEqual(self.after.core(self.k,2)['signal'],'off')
+            self.assertTrue(r['ok']);self.assertEqual(self.after.core(self.k,2)['signal'],'off')
         for bad in (dict(signal='zz',n=1),dict(signal='on',n=0),dict(signal='on',n=99)):
             with self.assertRaises(ValueError):e(op='core_signal',view='after',cable=self.k,confirm=True,**bad)
         with self.assertRaises(ValueError):e(op='core_signal',view='during',cable=self.k,n=1,signal='on')

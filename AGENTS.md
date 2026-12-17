@@ -1,5 +1,9 @@
 # Telecom Core updater project
 
+- V329 / 261217.25v (user: 한쪽에서만 ON 했는데 반대쪽까지 ON이 됨 -> 누른 케이블에서만; 반대쪽 잘못 조사해 OFF면 오류로
+  잡아야 함). HTML ops core_signal / core_signals always write that number only (field_slot_write / _write_core),
+  no path/same-ID propagation and no signal_mix_warning question; mirror writes the same number in the other file.
+  Auto placement/moves therefore need every end ON (tests updated). check_signal_opposite.test_on_stays_on_this_cable.
 - V328 / 261217.24v (user: 연결상자 클릭 -> 연결된 두 케이블만 강조, 양단 다른 색, 그 코어가 가는 방향의 케이블·상자도;
   전체연결상자에서 작업코어 아닌 연결은 회색). routeChain() (cached on route by routePick+routeCore) walks from the picked
   splice through the partner cable onward; draw() cable loop: with a pick, route-glow off, only chain cables not route-off.
