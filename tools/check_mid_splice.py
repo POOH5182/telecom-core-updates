@@ -175,6 +175,60 @@ class MidTests(unittest.TestCase):
         print('PASS browser: hamche panel mid-splice button, pill, map badge, skipped list')
 
 
+
+class PassThroughTests(unittest.TestCase):
+    """V335 (user): 작업후에 신설 1조 + 기설 1조인 함체는 직결 (기설 번호), 틀기는 반대편.
+    그 함체에서 「번호 범위 직결」 = 기설 기준으로 신설 코어를 옮겨서 맞춤."""
+    def setUp(self):
+        self.temp=tempfile.TemporaryDirectory();self.folder=Path(self.temp.name)
+        b=self.before=code['Store'](self.folder/'before.sqlite3')
+        b.conn.execute("INSERT OR REPLACE INTO meta VALUES('active_scenario','before')");b.conn.commit()
+        nz=b.add_node('Z',-300,0);self.nd=b.add_node('D',0,0);self.nm=b.add_node('M',300,0);ny=b.add_node('Y',600,0)
+        n2=b.add_node('U',0,-300);n3=b.add_node('W',0,300)
+        self.l=b.add_cable(nz,self.nd,'L','12C','기설');b.add_cable(n2,self.nd,'U','12C','기설');b.add_cable(n3,self.nd,'W','12C','기설')
+        self.c=b.add_cable(self.nd,self.nm,'C','12C','절단');self.r=b.add_cable(self.nm,ny,'R','12C','기설')
+        for cab,n in ((self.l,1),(self.c,1),(self.r,5)):
+            put(b,cab,n,'X');b.conn.execute("UPDATE cores SET signal='on' WHERE cable_id=? AND core_index=?",(cab,n))
+        join(b,self.nd,(self.l,1),(self.c,1));join(b,self.nm,(self.c,1),(self.r,5))
+        put(b,self.r,7,'Y');put(b,self.l,2,'Y')
+        b.backup_to(self.folder/'after.sqlite3')
+        a=code['Store'](self.folder/'after.sqlite3');a.conn.execute("INSERT OR REPLACE INTO meta VALUES('active_scenario','after')");a.conn.commit();a.close()
+        self.app=FakeApp(b,'before',self.folder)
+    def tearDown(self):
+        self.before.close();self.temp.cleanup()
+    def after(self):return code['Store'](self.folder/'after.sqlite3')
+    def e(self,**kw):return self.app.work_view_edit(kw)
+    def cid(self,cable,n):
+        a=self.after()
+        try:return str(a.core(cable,n)['core_id'] or '')
+        finally:a.close()
+    def spliced(self,node,x,y):
+        a=self.after()
+        try:return a.conn.execute('SELECT 1 FROM splices WHERE node_id=? AND ((cable1_id=? AND core1_index=? AND cable2_id=? AND core2_index=?) OR (cable1_id=? AND core1_index=? AND cable2_id=? AND core2_index=?))',(node,*x,*y,*y,*x)).fetchone() is not None
+        finally:a.close()
+
+    def test_auto_straight_at_pass_through(self):
+        n=self.e(op='cable_add',view='during',a=self.nd,b=self.nm,status='신설',spec='12C',cable_id='N',lot='')['result']
+        self.assertEqual(self.cid(n,5),'X','신설 takes the 기설 number at the 1:1 함체 M');self.assertEqual(self.cid(n,1),'')
+        self.assertTrue(self.spliced(self.nm,(n,5),(self.r,5)),'M straight');self.assertTrue(self.spliced(self.nd,(self.l,1),(n,5)),'turn at D')
+        print('PASS 1:1 enclosure gets the existing-cable number, the turn goes to the other end')
+
+    def test_range_straight_moves_new_cores(self):
+        n=self.e(op='cable_add',view='during',a=self.nd,b=self.nm,status='신설',spec='12C',cable_id='N',lot='')['result']
+        a=self.after()
+        try:
+            with a.action('hand'):
+                a.conn.execute("UPDATE cores SET core_id='Y' WHERE cable_id=? AND core_index=2",(n,))
+                a.conn.execute('INSERT INTO splices VALUES(?,?,?,?,?)',(self.nd,*sorted([(self.l,2),(n,2)])[0],*sorted([(self.l,2),(n,2)])[1]))
+        finally:a.close()
+        r=self.e(op='splice_range',view='during',node=self.nm,left=n,right=self.r,start=1,end=12)
+        self.assertIn('기설 번호 기준',r['result'])
+        self.assertEqual(self.cid(n,7),'Y','moved to the 기설 number');self.assertNotEqual(self.cid(n,2),'Y','not doubled')
+        self.assertTrue(self.spliced(self.nm,(n,7),(self.r,7)));self.assertTrue(self.spliced(self.nd,(self.l,2),(n,7)),'far end re-turned')
+        self.assertTrue(self.spliced(self.nm,(n,5),(self.r,5)))
+        print('PASS range straight at a new+existing enclosure moves new-cable cores to the existing numbers')
+
+
 BROWSER_JS=r"""
 const {chromium}=require('playwright');const fs=require('fs'),path=require('path');
 const dir=process.argv[2];const html=fs.readFileSync(path.join(dir,'page.html'),'utf8');

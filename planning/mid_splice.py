@@ -288,6 +288,47 @@ def mid_setting(before,after,what,node,pair=None):
     return text
 
 
+def mid_conform_range(before,after,node,left,right,start=None,end=None):
+    """V335 (user): 작업중·작업후 「번호 범위 직결」 between a 기설 and a 신설 cable:
+    the 기설 cannot move, so the 신설 cores move to the 기설 numbers (swap, far end
+    re-turns), then same numbers join (empty -> 임시코어). None when the two
+    cables are not 기설+신설 (normal 직결)."""
+    A=auto_new_load(after);roles=_mid_roles(before,A);bf=_mid_base(roles,str(left),str(right))
+    if not bf:return None
+    size=min(int(A['cables'][bf[0]].get('size') or 0),int(A['cables'][bf[1]].get('size') or 0))
+    try:lo=int(start) if start not in (None,'') else 1;hi=int(end) if end not in (None,'') else size
+    except (TypeError,ValueError):raise ValueError('시작 번호와 끝 번호를 숫자로 입력하세요.')
+    if lo>hi:lo,hi=hi,lo
+    if lo<1 or hi>size:raise ValueError(f'번호는 1~{size} 사이로 입력하세요.')
+    inside=lambda n:lo<=n<=hi
+    moved=0;joined=0;made=0;skipped=[];previous=getattr(after,'_same_number_only',False)
+    st=mid_state(after);temps=set(st['temps'])
+    for _ in range(50):
+        swaps=0;touched=set()
+        for n,a,b,why,m in _mid_plan_base(A,node,bf[0],bf[1],set()):
+            if why!='swap' or not inside(n) or {(b[0],m),(b[0],n)}&touched:continue
+            if _mid_swap(after,b[0],m,n):swaps+=1;moved+=1;touched|={(b[0],m),(b[0],n)}
+        if not swaps:break
+        A=auto_new_load(after)
+    for n,a,b,why,m in _mid_plan_base(A,node,bf[0],bf[1],set()):
+        if not inside(n) or why=='done':continue
+        if why:skipped.append(f'{n}번 {why}');continue
+        empty=not str(A['slots'][a].get('core_id') or '').strip() and not str(A['slots'][b].get('core_id') or '').strip()
+        after._same_number_only=True
+        try:after.connect(node,a,b,temporary=True)
+        except ValueError as error:skipped.append(f'{n}번 {error}');continue
+        finally:after._same_number_only=previous
+        joined+=1
+        row=after.core(*a);value=str((row['core_id'] if row else '') or '').strip()
+        if empty and value.startswith('임시-'):temps.add(value);made+=1
+    if made:st['temps']=sorted(temps);mid_save(after,st)
+    text=f'{joined}개 직결 ({_auto_cable_name(dict(cables={}),A,bf[0])} 기설 번호 기준)'
+    if moved:text+=f' · 신설 코어 {moved}개를 기설 번호로 옮김 (반대편 함체에서 틀어짐)'
+    if made:text+=f' · 임시코어 {made}개'
+    if skipped:text+=' · 건너뜀 '+'; '.join(skipped[:5])+(f' 외 {len(skipped)-5}개' if len(skipped)>5 else '')
+    return text
+
+
 def mid_report(before,after):
     """For the page: per 중접함체 pairs, joined count, skipped numbers."""
     if after is None:return dict(nodes={})

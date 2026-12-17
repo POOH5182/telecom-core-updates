@@ -119,9 +119,11 @@ class TurnTests(Base):
     def test_turn_node(self):
         n1,_=self.new_cable(self.nm,self.np,'72C');n2,r=self.new_cable(self.np,self.nb,'72C')
         self.assertEqual((self.num(n1,'S7'),self.num(n2,'S7')),([7],[7]),'same number straight through')
-        self.assertEqual((self.num(n1,'T1'),self.num(n2,'T1')),([3],[3]),'no turn 함체: main side (144C) number kept, turn at the sub end B')
-        self.assertTrue(self.spliced(self.nb,(n2,3),(self.k2,5)))
-        t=[x for x in r['scene']['auto']['turns'] if x['id']=='T1'];self.assertEqual([(x['node'],x['a'],x['b'],x['chosen']) for x in t],[(self.nb,3,5,False)])
+        # V335 (user): M and B have one 신설 + one 기설 in 작업후 (1:1) -> both straight, the
+        # turn goes to P between the two 신설 cables
+        self.assertEqual((self.num(n1,'T1'),self.num(n2,'T1')),([3],[5]),'1:1 ends straight, turn at P')
+        self.assertTrue(self.spliced(self.nb,(n2,5),(self.k2,5)))
+        t=[x for x in r['scene']['auto']['turns'] if x['id']=='T1'];self.assertEqual([(x['node'],x['a'],x['b'],x['chosen']) for x in t],[(self.np,3,5,False)])
         print('PASS no turn node: straight where possible, turn on the sub side, listed')
         r=self.e(op='auto_new',view='during',what='turn',node=self.np)
         self.assertEqual((self.num(n1,'T1'),self.num(n2,'T1')),([3],[5]),'turns only at the chosen 함체 P')

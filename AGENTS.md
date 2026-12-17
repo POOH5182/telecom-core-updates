@@ -1,5 +1,11 @@
 # Telecom Core updater project
 
+- V335 / 261217.31v (user: 작업후에 신설1조+기설1조 함체는 자동 직결인데 반대편 함체 기준으로 직결됨; 그 함체에서 직결 누르면
+  기설 기준으로 신설 코어를 옮겨야 하는데 이상함). new_cable_auto: pass_nodes = 함체 with exactly 2 live cables in 작업후
+  (no 철거·절단/드랍/loop) + marked 중접함체; end_info weight += 1e6 there unless the node is a user 틀기 함체 -> 신설 takes
+  the 기설 number, turn goes to the other end or a 신설-신설 middle (check_main_turn_allocation TurnTests updated).
+  splice_range in 작업중·작업후 with a 기설+신설 pair -> mid_conform_range (V332 swap logic for the range, no exclusions).
+  check_mid_splice.PassThroughTests.
 - V334 / 261217.30v (user: 선번조사결과입력에서 코어ID·코어명 칸 없애고, 케이블ID/규격 대신 그 함체에서 가는 방향 함체,
   열 추가 + 열 끌어서 순서 바꾸기). Page: svDirs (cable id per column, default = 작업전 cables at the node, reset
   when the node changes), svGrid = numbers only (SV_MIN_R 200), header <select data-dir> 「<opposite> 방향 · spec」,

@@ -419,6 +419,15 @@ def auto_new_plan(before,after):
     for r in runs:bundles.setdefault(_auto_unit_key(r),[]).append((_auto_unit_src(r)[1]-1)%UNIT)
     unit_pick={}
     biggest=max((c for c in set(A['cables']) if roles.get(c) not in WORK_VIEW_REMOVED),key=lambda c:_auto_prio(B,A,main,c),default=None)
+    # V335: 함체 with exactly two live cables in 작업후 (pass-through) and marked 중접함체
+    live_at={}
+    for cid,c in A['cables'].items():
+        n1=str(c['n1id']);n2=str(c['n2id'])
+        if n1==n2 or roles.get(cid) in WORK_VIEW_REMOVED or str(c.get('spec') or '').strip()=='드랍':continue
+        for nid in (n1,n2):live_at.setdefault(nid,set()).add(cid)
+    pass_nodes={nid for nid,cs in live_at.items() if len(cs)==2 and str((A['nodes'].get(nid) or {}).get('type') or 'hamche')=='hamche'}
+    try:pass_nodes|=set(mid_state(after)['nodes'])
+    except NameError:pass
     report=dict(on=not st['off'],placed=0,manual=0,skipped=0,problems=problems,waiting=0,new_cables=len(new),skip=sorted(skip),mixed=[],
                 main=sorted(c for c in main if c in A['cables'] or c in B['cables']),turn=sorted(n for n in turn if n in A['nodes'] or n in B['nodes']),
                 auto_main=None if any(c in A['cables'] or c in B['cables'] for c in main) else biggest,turns=[],units=[])
@@ -530,7 +539,12 @@ def auto_new_plan(before,after):
         def end_info(e):
             nid,s,p=e
             if p is not None and not p[0].startswith('PORT:'):
-                pr=_auto_prio(B,A,main,p[0]);return (p[1],None,0.01*(2*pr[0])+0.00001*pr[1])
+                pr=_auto_prio(B,A,main,p[0])
+                # V335 (user): 작업후에 신설 1조 + 기설 1조만 남는 함체 (또는 중접함체) = 직결 자리.
+                # The 신설 takes the 기설 number there; the turn goes to the other end.
+                w=0.01*(2*pr[0])+0.00001*pr[1]
+                if nid in pass_nodes and nid not in turn:w+=1e6  # a 틀기 함체 the user marked still wins
+                return (p[1],None,w)
             return (None,s[1],0.0)
         cands=[free_numbers(cid) for _,cid,_ in steps]
         tie=[0.0]+[0.015+0.00001*min(_auto_size(B,A,steps[i-1][1]),_auto_size(B,A,steps[i][1])) for i in range(1,len(steps))]
