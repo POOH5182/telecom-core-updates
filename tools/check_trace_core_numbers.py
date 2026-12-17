@@ -28,7 +28,7 @@ class TraceNumberTests(unittest.TestCase):
         a=self.after=code['Store'](self.folder/'after.sqlite3')
         a.conn.execute("INSERT OR REPLACE INTO meta VALUES('active_scenario','after')");a.conn.commit()
         self.s=a.add_cable(self.nb,self.nc,'S','12C','신설');put(a,self.r,3,'')
-        put(a,self.s,5,'X1');a.disconnect(self.nb,self.k,1);a.connect(self.nb,(self.k,1),(self.s,5))
+        put(a,self.s,5,'X1');a.conn.execute("UPDATE cores SET signal='on' WHERE cable_id=? AND core_index=5",(self.s,));a.conn.execute("UPDATE cores SET signal='off' WHERE cable_id=? AND core_index=1",(self.k,));a.conn.commit();a.disconnect(self.nb,self.k,1);a.connect(self.nb,(self.k,1),(self.s,5))
         self.app=FakeApp(self.after,'after',self.folder);self.app.cable_k=self.k
 
     def tearDown(self):
@@ -99,6 +99,9 @@ function check(c,m){if(!c){console.log('FAIL '+m);process.exit(1)}}
   let b=await badges();
   check(b[K]==='1번'&&b[S]==='5번','during row click badges: '+JSON.stringify(b)+' calls '+JSON.stringify(calls)+' err '+errors.join('|'));
   check(await geo()===g0,'row click keeps the view');
+  /* V347: signal pill next to the number: S 5번 ON (after side), K 1번 OFF, R none */
+  const sigs=await pg.evaluate("Object.fromEntries([...document.querySelectorAll('g.trace-num')].map(g=>[g.dataset.cable,(g.querySelector('g.trace-sig')||{dataset:{}}).dataset.sig||'']))");
+  check(sigs[S]==='ON'&&sigs[K]==='','signal pills (K uses its 전도면 signal here = none): '+JSON.stringify(sigs));
   /* V267: badge centred under the cable name label */
   const pos=await pg.evaluate(k=>{const c=cables.find(x=>x.id==k);const [lx,ly]=c.lab||c.mid;const r=document.querySelector(`g.trace-num[data-cable="${k}"] rect`);
     const x=+r.getAttribute('x')+(+r.getAttribute('width'))/2,y=+r.getAttribute('y');return {lx,ly,x,y}},K);
@@ -113,6 +116,9 @@ function check(c,m){if(!c){console.log('FAIL '+m);process.exit(1)}}
     await pg.waitForFunction("document.querySelectorAll('g.trace-num').length>0",null,{timeout:5000}).catch(()=>{});
     b=await badges();
     for(const id of Object.keys(want))check(b[id]===want[id],v+' blink badges: '+JSON.stringify(b));
+    if(v==='after'){const sg=await pg.evaluate("Object.fromEntries([...document.querySelectorAll('g.trace-num')].map(g=>[g.dataset.cable,(g.querySelector('g.trace-sig')||{dataset:{}}).dataset.sig||'']))");
+      check(sg[K]==='OFF'&&sg[S]==='ON','after view signal pills: '+JSON.stringify(sg))}
+    if(v==='before')check(await pg.evaluate("document.querySelectorAll('g.trace-sig').length")===0,'no signal -> no pill');
     check(await geo()===g1,v+' blink keeps the view');
     await pg.screenshot({path:path.join(dir,'shot-'+v+'.png')});
     if(v==='before'){

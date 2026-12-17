@@ -1,5 +1,9 @@
 # Telecom Core updater project
 
+- V348 / 261218.09v (user: 코어번호 표시 옆에 신호표시, on/off만, 없으면 표시 안 함). traceNums adds
+  g.trace-sig (data-sig ON/OFF, green #16a34a / gray #64748b) right of the number pill inside g.trace-num
+  (first rect/text stay the number). traceNumSig: before view sb, after sa, 전+후 rselSide(c) (same side the
+  signal menu edits). check_trace_core_numbers.py.
 - V347 / 261218.08v (user: 함체에서 시설안접속 없어도 되고 이 보기에서 연결된 케이블 없어도 됨). renderNode no longer
   renders spliceForm / the connected-cable list (bindSplice/bindList not called there; functions kept). check_node_panel_trim.
 - V346 / 261218.07v (user: 보라색 3번 누르면 신호선택창 바로 뜨는 것 안 뜨게). goTraceNum no longer calls

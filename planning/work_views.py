@@ -3296,7 +3296,18 @@ function traceNums(){
     g.addEventListener('click',e=>{e.stopPropagation();goTraceNum(c.id,list[0])});
     el('title',{},el('rect',{x:x-w/2,y:y-12,width:w,height:24,rx:12,fill:'#7c3aed',stroke:'#fff','stroke-width':2.5},g)).textContent=`누르면 이 케이블 ${list[0]}번 줄로 가서 신호를 바꿀 수 있어요`;
     el('path',{d:`M ${x-5} ${y-11} L ${x} ${y-17} L ${x+5} ${y-11} Z`,fill:'#7c3aed'},g);
-    const tx=el('text',{x,y,'dominant-baseline':'central','text-anchor':'middle','font-size':13,'font-weight':'bold',fill:'#fff','font-family':'var(--font)'},g);tx.textContent=t});
+    const tx=el('text',{x,y,'dominant-baseline':'central','text-anchor':'middle','font-size':13,'font-weight':'bold',fill:'#fff','font-family':'var(--font)'},g);tx.textContent=t;
+    /* V347 (user: 코어번호 옆에 신호표시, ON/OFF만, 없으면 표시 안 함): small pill right of the number */
+    const sg=traceNumSig(c,list[0]);
+    if(sg){const sw=sg==='ON'?30:36,sx=x+w/2+3,col=sg==='ON'?'#16a34a':'#64748b';
+      const sgG=el('g',{class:'trace-sig','data-sig':sg},g);
+      el('rect',{x:sx,y:y-10,width:sw,height:20,rx:10,fill:col,stroke:'#fff','stroke-width':2},sgG);
+      const st=el('text',{x:sx+sw/2,y,'dominant-baseline':'central','text-anchor':'middle','font-size':11,'font-weight':'bold',fill:'#fff','font-family':'var(--font)'},sgG);st.textContent=sg}});
+}
+function traceNumSig(c,n){
+  const r=(cores[c.id]||[]).find(x=>x.n===n);if(!r)return '';
+  const side=view==='before'?'before':view==='after'?'after':(rselSide(c)||'after'),v=String((side==='before'?r.sb:r.sa)||'');
+  return v==='on'?'ON':v==='off'?'OFF':'';
 }
 /* V253 철거 X·절단 ★ never hide behind the cable's name pill: a short cable
    (under 300) had its only mark at the middle, exactly under the label, so 전+후도면
