@@ -34,7 +34,7 @@ SHARE_CSS = r'''
 .sh-msg{min-height:18px;color:#334155;margin-top:6px}.sh-msg.bad{color:#b91c1c;font-weight:600}
 .sh-strip{display:none;align-items:center;gap:10px;background:#fff4e5;border-bottom:1px solid #f3c98b;color:#7a4300;padding:6px 16px;font-size:12.5px;font-weight:600}
 .sh-strip.on{display:flex}.sh-strip.free{background:#e8f7ee;border-color:#9fd8b4;color:#14532d}
-.sh-strip button{margin-left:4px}
+.sh-strip button{margin-left:6px;background:#16a34a;color:#fff;border:none;border-radius:7px;padding:5px 14px;font:inherit;font-weight:700;cursor:pointer}.sh-strip button:hover{background:#15803d}.sh-strip button:disabled{opacity:.6}
 .sh-nick{display:flex;gap:8px;align-items:center;background:#fff;border:1px solid #dbe3ee;border-radius:12px;padding:10px 14px;margin-bottom:14px}
 .sh-nick input{flex:0 1 220px;border:1px solid #dbe3ee;border-radius:7px;padding:6px 9px;font:inherit}
 .sh-nick small{color:#64748b}

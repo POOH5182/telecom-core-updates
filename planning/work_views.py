@@ -2477,6 +2477,7 @@ __SHARE_CSS__
   </div>
   <footer id="foot"></footer>
 </div>
+__SHARE_HTML__
 <script id="data" type="application/json">__DATA__</script>
 <script>
 "use strict";
@@ -4806,9 +4807,6 @@ function renderFoot(){
 }
 
 renderHeader();renderDash();renderLegend();renderFoot();draw();renderSide();renderTools();renderPhaseBar();fit();
-</script>
-__SHARE_HTML__
-<script>
 __SHARE_JS__
 /* V327 공유 도면: 보기 전용 띠 + 「✏ 편집 시작」 + 「👥 공유」 창. */
 (function(){
@@ -4825,7 +4823,7 @@ function shApply(st){
   if(st.mode==='view'){
     bar.className='sh-strip on'+(st.free?' free':'');
     bar.innerHTML=st.taking?'⏳ 최신 도면을 받아 편집을 시작하는 중…':(st.free
-      ?`✅ 「${esc(st.holder)}」님이 다 썼어요. 이제 편집할 수 있어요.<button class="btn-top" id="shTake">✏ 편집 시작</button>`
+      ?`✅ 「${esc(st.holder)}」님이 다 썼어요. 이제 편집할 수 있어요.<button id="shTake">✏ 편집 시작</button>`
       :`👁 보기 전용 · 「${esc(st.holder)}」님이 이 도면을 쓰고 있어요${st.lost?' (내 잠금 시간이 지나 넘어갔어요)':''}. 그분이 프로그램을 닫으면 여기서 「✏ 편집 시작」을 누를 수 있어요.<span style="margin-left:auto;font-weight:500;opacity:.8">${st.checked?esc(st.checked)+' 확인 · ':''}그분이 고친 내용은 자동으로 다시 불러와요</span>`);
     const t=document.getElementById('shTake');if(t)t.onclick=shTake;
     if(badge){badge.textContent='보기 전용 (공유)';badge.style.color='#fdba74';badge.style.borderColor='#9a5b1f';badge.title='다른 사람이 쓰고 있어서 고칠 수 없어요'}
