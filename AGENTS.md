@@ -1,5 +1,7 @@
 # Telecom Core updater project
 
+- V308 / 261217.04v (user: 케이블 눌러 연결상자 떠 있는데 빈 곳 누르면 다 꺼짐 -> 안 꺼지게). select(null,...) (floor click)
+  no longer clears route; another cable/함체, Esc chain, 경로 끄기 still do. check_cable_route_numbers.
 - V307 / 261217.03v (user: 케이블에서 코어 하나 클릭 + Shift+클릭 = 그 경로 싹 다 선택, 신호 한번에). renderCable row click:
   plain click sets rAnchor {cable,n} (+ editN as before); Shift+click on the same cable -> pickRange: rsel {cable,lo,hi},
   editN null, rows class rsel, #rselBar (신호확인필요/ON/OFF/보류) above the table, traceRange unions trace cables of every

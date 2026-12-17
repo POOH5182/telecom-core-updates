@@ -229,7 +229,14 @@ function check(c,m){if(!c){console.log('FAIL '+m);process.exit(1)}}
   const nb3=await pg.$eval(sel+' rect',r=>{const b=r.getBoundingClientRect();return {x:b.x+b.width/2,y:b.y+b.height/2}});
   check(Math.abs(nb3.x-nb2.x)<2&&Math.abs(nb3.y-nb2.y)<2,'cable click uses the saved spot: '+JSON.stringify([nb2,nb3]));
   await pg.click('#allBoxReset').catch(()=>{});await pg.evaluate("prefs.route_boxes={}");
-  /* clicking another cable replaces the route */
+  /* V307: an empty-floor click keeps the boxes of the clicked cable */
+  await pg.evaluate(()=>{select(null,null);setView('before')});
+  await pg.evaluate(k=>{select('cable',k);autoRoute(C[k])},K);
+  await pg.waitForFunction("route&&!route.all&&document.querySelectorAll('g.route-box').length>0",null,{timeout:5000}).catch(()=>{});
+  await pg.evaluate(()=>select(null,null));
+  check(await pg.evaluate("document.querySelectorAll('g.route-box').length")>0,'floor click keeps the route boxes');
+  await pg.keyboard.press('Escape');await pg.keyboard.press('Escape');await pg.keyboard.press('Escape');
+    /* clicking another cable replaces the route */
   await pg.evaluate(v=>{select(null,null);setView('before')});
   await pg.evaluate(k=>{select('cable',k);autoRoute(C[k])},K);
   await pg.waitForFunction("document.querySelectorAll('g.route-box').length>0",null,{timeout:5000}).catch(()=>{});

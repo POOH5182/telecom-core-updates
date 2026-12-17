@@ -3108,7 +3108,9 @@ function setDashW(w){document.documentElement.style.setProperty('--dash-w',dashC
 function select(k,id,rows){
   if(drag&&drag.moved)return;
   if(!(k==='cable'&&sel.kind==='cable'&&sel.id===id)){editN=null;if(rsel){rsel=null;rowTraceSeq++;traceSet=new Set()}rAnchor=null}
-  if(route&&!(k==='cable'&&id===route.cable)&&!(route.all&&k!=='cable')){route=null;routeEnd=null;renderAllBtn()}
+  /* V308 (user: 케이블 눌러 연결 상자가 떠 있을 때 빈 곳을 눌러도 꺼지지 않게): an empty-floor click (k null) keeps the
+     route boxes; another cable / a 함체 / Esc / 경로 끄기 still change or clear them */
+  if(route&&k!==null&&!(k==='cable'&&id===route.cable)&&!(route.all&&k!=='cable')){route=null;routeEnd=null;renderAllBtn()}
   sel={kind:k,id};focusRows=new Set(rows||[]);draw();renderSide();
 }
 function focusOn(x,y){vb.x=x-vb.w/2+170*vb.w/svg.getBoundingClientRect().width;vb.y=y-vb.h/2;applyView()}
