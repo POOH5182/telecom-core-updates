@@ -443,6 +443,10 @@ def auto_new_plan(before,after):
     # number holding a 신호 OFF core is free; placing a core there takes the OFF
     # core (and its joins) off, kept in the record so undo puts it back.
     off_free={slot for slot,row in A['slots'].items() if slot[0] in new_set and _auto_sig(row)=='off'}
+    # V331: a 임시코어 the 중접함체 made (no signal ON) is a free number too
+    try:mid_temps=mid_temp_ids(after)
+    except NameError:mid_temps=set()
+    off_free|={slot for slot,row in A['slots'].items() if slot[0] in new_set and str(row.get('core_id') or '').strip() in mid_temps and _auto_sig(row)!='on'}
     busy=set()
     for slot,row in A['slots'].items():
         if slot[0] in new_set and _auto_key(row.get('core_id')) and slot not in freed and slot not in off_free:busy.add(slot)
@@ -631,9 +635,12 @@ def _auto_place(store,item,A):
         store.conn.execute('DELETE FROM splices WHERE (cable1_id=? AND core1_index=?) OR (cable2_id=? AND core2_index=?)',(*s,*s))
         if any(str(v or '').strip() for v in row[:2]):
             cleared.append([s[0],s[1]]+[str(v or '') for v in row]);_auto_write(store,s,('','','','',''))
+    try:mid_temps=mid_temp_ids(store)
+    except NameError:mid_temps=set()
     for s in path:
         row=store.conn.execute('SELECT core_id,detail,status1,status2,signal FROM cores WHERE cable_id=? AND core_index=?',s).fetchone()
-        if row and _auto_sig(dict(signal=row[4]))=='off':
+        # V331: a 중접함체 임시코어 gives its place like a 신호 OFF core
+        if row and (_auto_sig(dict(signal=row[4]))=='off' or (str(row[0] or '').strip() in mid_temps and _auto_sig(dict(signal=row[4]))!='on')):
             # V274: a 신호 OFF core gives its place; its joins go with it
             for sp in store.conn.execute('SELECT node_id,cable1_id,core1_index,cable2_id,core2_index FROM splices WHERE (cable1_id=? AND core1_index=?) OR (cable2_id=? AND core2_index=?)',(*s,*s)).fetchall():
                 removed.append([str(sp[0]),str(sp[1]),int(sp[2]),str(sp[3]),int(sp[4])])

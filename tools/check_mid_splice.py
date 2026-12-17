@@ -1,0 +1,185 @@
+"""V331: 중접함체 (작업중·작업후 함체 설정).
+
+- 「↔ 중접함체로」 joins the two through cables number for number.
+- Skipped: two different 코어ID, a number already joined elsewhere here,
+  a number cut by hand (until 「다시 중접」).
+- Both numbers empty -> one new 임시코어 on both sides.
+- Later edits join again (a cut-by-hand number stays cut).
+- A 중접 임시코어 is a free number for the 신설 자동 배치.
+- 3+ cables -> pick the two; 풀기 keeps the joins."""
+import json
+import os
+import shutil
+import subprocess
+import tempfile
+import unittest
+from pathlib import Path
+
+from check_field_survey import code,wf
+from check_work_views import FakeApp,put
+
+
+def join(store,node,a,b):
+    store.conn.execute('INSERT INTO splices VALUES(?,?,?,?,?)',(node,*a,*b));store.conn.commit()
+
+
+class MidTests(unittest.TestCase):
+    def setUp(self):
+        self.temp=tempfile.TemporaryDirectory();self.folder=Path(self.temp.name)
+        b=self.before=code['Store'](self.folder/'before.sqlite3')
+        b.conn.execute("INSERT OR REPLACE INTO meta VALUES('active_scenario','before')");b.conn.commit()
+        self.na=b.add_node('A',0,0);self.nm=b.add_node('M',300,0);self.nb=b.add_node('B',600,0);self.nx=b.add_node('X',300,300)
+        self.l=b.add_cable(self.na,self.nm,'K1','12C','기설');self.r=b.add_cable(self.nm,self.nb,'K2','12C','기설')
+        put(b,self.l,1,'C1');put(b,self.r,1,'C1')      # same ID -> join
+        put(b,self.l,2,'C2');put(b,self.r,2,'OTHER')   # different -> skip
+        put(b,self.l,3,'C3')                           # one side -> ID goes through
+        put(b,self.l,5,'C5');put(b,self.r,6,'C5x')
+        self.cut=b.add_cable(self.na,self.nb,'CUT','12C','절단')
+        b.conn.execute("UPDATE cores SET core_id='ONX',signal='on' WHERE cable_id=? AND core_index=4",(self.cut,));b.conn.commit()
+        b.backup_to(self.folder/'after.sqlite3')
+        a=code['Store'](self.folder/'after.sqlite3');a.conn.execute("INSERT OR REPLACE INTO meta VALUES('active_scenario','after')")
+        join(a,self.nm,(self.l,5),(self.r,6))           # already joined elsewhere -> skip 5 and 6
+        a.close()
+        self.app=FakeApp(b,'before',self.folder)
+
+    def tearDown(self):
+        self.before.close();self.temp.cleanup()
+
+    def after(self):return code['Store'](self.folder/'after.sqlite3')
+    def e(self,**kw):return self.app.work_view_edit(kw)
+    def row(self,cable,n):
+        a=self.after()
+        try:return dict(a.core(cable,n))
+        finally:a.close()
+    def spliced(self,node,x,y):
+        a=self.after()
+        try:return a.conn.execute('SELECT 1 FROM splices WHERE node_id=? AND ((cable1_id=? AND core1_index=? AND cable2_id=? AND core2_index=?) OR (cable1_id=? AND core1_index=? AND cable2_id=? AND core2_index=?))',(node,*x,*y,*y,*x)).fetchone() is not None
+        finally:a.close()
+
+    def test_set_joins_all_but_skips(self):
+        r=self.e(op='mid_splice',view='during',what='set',node=self.nm)
+        self.assertTrue(r['ok'],r)
+        self.assertIn('중접',r['result'])
+        L,R=self.l,self.r
+        self.assertTrue(self.spliced(self.nm,(L,1),(R,1)))
+        self.assertFalse(self.spliced(self.nm,(L,2),(R,2)),'different core IDs are not joined')
+        self.assertTrue(self.spliced(self.nm,(L,3),(R,3)));self.assertEqual(self.row(R,3)['core_id'],'C3','ID goes through')
+        self.assertFalse(self.spliced(self.nm,(L,5),(R,5)));self.assertTrue(self.spliced(self.nm,(L,5),(R,6)),'existing join kept')
+        t=self.row(L,4)['core_id'];self.assertTrue(t.startswith('임시-'),t);self.assertEqual(self.row(R,4)['core_id'],t)
+        self.assertTrue(self.spliced(self.nm,(L,12),(R,12)))
+        ids={self.row(L,n)['core_id'] for n in (4,7,8,9,10,11,12)};self.assertEqual(len(ids),7,'one temp core per number')
+        self.assertEqual(self.before.core(L,4)['core_id'],'','작업전 never changes')
+        m=r['scene']['mid']['nodes'][self.nm]
+        self.assertEqual(m['pairs'],[[L,R]]);self.assertEqual(m['done'],9)
+        whys={x[3] for x in m['skip']};self.assertIn('코어ID 다름',whys);self.assertIn('다른 번호와 연결됨',whys)
+        print('PASS mid-splice node: same numbers joined, temp cores for empty, different IDs / joined numbers skipped')
+
+    def test_hand_cut_stays_and_redo(self):
+        self.e(op='mid_splice',view='during',what='set',node=self.nm)
+        self.e(op='splice_del',view='during',node=self.nm,cable=self.l,n=7)
+        self.assertFalse(self.spliced(self.nm,(self.l,7),(self.r,7)))
+        self.e(op='cable_info',view='during',cable=self.r,status='기설',spec='12C',cable_id='K2-b',lot='')
+        self.assertFalse(self.spliced(self.nm,(self.l,7),(self.r,7)),'cut by hand stays cut after other edits')
+        r=self.e(op='mid_splice',view='during',what='redo',node=self.nm)
+        self.assertTrue(self.spliced(self.nm,(self.l,7),(self.r,7)),'다시 중접 joins it again')
+        print('PASS hand cut kept on later edits, redo joins it again')
+
+    def test_new_cable_joins_later_and_pick(self):
+        r=self.e(op='mid_splice',view='during',what='set',node=self.nx)
+        self.assertIn('없어요',r['result'])
+        r=self.e(op='cable_add',view='during',a=self.nm,b=self.nx,status='신설',spec='12C',cable_id='',lot='')
+        m=r['scene']['mid']['nodes'][self.nx];self.assertEqual(m['pairs'],[],'one cable: nothing to join yet')
+        r=self.e(op='mid_splice',view='during',what='set',node=self.nm)
+        self.assertTrue(r['scene']['mid']['nodes'][self.nm]['need_pick'] or r['scene']['mid']['nodes'][self.nm]['pairs'])
+        new=[c for c in r['scene']['mid']['nodes'][self.nm]['cables'] if c not in (self.l,self.r)][0]
+        r=self.e(op='mid_splice',view='during',what='pair',node=self.nm,pair=[self.l,new])
+        self.assertTrue(self.spliced(self.nm,(self.l,1),(new,1)),'picked pair joined')
+        self.assertEqual(r['scene']['mid']['nodes'][self.nm]['pairs'],[[self.l,new]])
+        r=self.e(op='mid_splice',view='during',what='unset',node=self.nm)
+        self.assertNotIn(self.nm,r['scene']['mid']['nodes']);self.assertTrue(self.spliced(self.nm,(self.l,1),(new,1)),'풀기 keeps the joins')
+        print('PASS 3 cables -> pick two; unset keeps joins')
+
+    def test_before_view_refused(self):
+        with self.assertRaises(ValueError):self.e(op='mid_splice',view='before',what='set',node=self.nm)
+        print('PASS before view refuses the mid-splice setting')
+
+    def test_temp_is_free_for_auto(self):
+        b=self.before;c=self.cut
+        n1=self.e(op='cable_add',view='during',a=self.na,b=self.nm,status='신설',spec='12C',cable_id='N',lot='')['result']
+        n2=self.e(op='cable_add',view='during',a=self.nm,b=self.nb,status='신설',spec='12C',cable_id='N',lot='')['result']
+        r=self.e(op='mid_splice',view='during',what='pair',node=self.nm,pair=[n1,n2])
+        self.assertEqual(self.row(n1,4)['core_id'],'ONX','auto placed (straight through M)')
+        self.assertTrue(self.spliced(self.nm,(n1,4),(n2,4)))
+        t=self.row(n1,5)['core_id'];self.assertTrue(t.startswith('임시-'))
+        a=self.after()
+        try:self.assertIn(t,wf.mid_temp_ids(a))
+        finally:a.close()
+        # the 작업전 now asks for one more ON core: it may take a 중접 임시 number
+        for n in range(1,13):
+            if n==4:continue
+            b.conn.execute("UPDATE cores SET core_id=?,signal='on' WHERE cable_id=? AND core_index=?",(f'ON{n}',c,n))
+        b.conn.commit()
+        self.e(op='auto_new',view='during',what='run')
+        self.assertEqual(self.row(n1,5)['core_id'],'ON5','중접 임시코어 number taken by the 자동 배치')
+        self.assertTrue(self.spliced(self.nm,(n1,5),(n2,5)))
+        print('PASS mid-splice temp numbers are free for the new-cable auto placement')
+
+    def test_browser_panel(self):
+        node=shutil.which('node')
+        if not node:
+            print('SKIP node not installed');return
+        if subprocess.run([node,'-e',"require('playwright')"],capture_output=True,text=True).returncode:
+            print('SKIP playwright (node) not installed');return
+        page_text=self.app.work_view_text(live='T')
+        for mark in ('function midBox','function bindMid',"edit('mid_splice'"):self.assertIn(mark,page_text,mark)
+        res=self.e(op='mid_splice',view='during',what='set',node=self.nm)
+        with tempfile.TemporaryDirectory() as d:
+            d=Path(d);(d/'page.html').write_text(page_text,encoding='utf-8')
+            (d/'answer.json').write_text(json.dumps({'ok':True,'scene':res['scene'],'result':res['result'],'where':'작업후'},ensure_ascii=False),encoding='utf-8')
+            js=d/'run.js';js.write_text(BROWSER_JS.replace('NODE_ID',json.dumps(self.nm)),encoding='utf-8')
+            r=subprocess.run([node,str(js),str(d)],capture_output=True,text=True,timeout=120,encoding='utf-8')
+            if os.environ.get('MID_SHOT'):
+                for f in d.glob('shot*.png'):shutil.copy(f,Path(os.environ['MID_SHOT'])/f.name)
+        if 'SKIPBROWSER' in r.stdout:
+            print('SKIP chromium not available');return
+        self.assertEqual(r.returncode,0,(r.stdout+r.stderr)[-1500:])
+        self.assertIn('ALLOK',r.stdout,r.stdout[-1500:])
+        print('PASS browser: hamche panel mid-splice button, pill, map badge, skipped list')
+
+
+BROWSER_JS=r"""
+const {chromium}=require('playwright');const fs=require('fs'),path=require('path');
+const dir=process.argv[2];const html=fs.readFileSync(path.join(dir,'page.html'),'utf8');
+const answer=fs.readFileSync(path.join(dir,'answer.json'),'utf8');const NID=NODE_ID;
+function check(c,m){if(!c){console.log('FAIL '+m);process.exit(1)}}
+(async()=>{
+  let browser;try{browser=await chromium.launch()}catch(e){console.log('SKIPBROWSER');return}
+  const pg=await browser.newPage({viewport:{width:1500,height:900}});const errors=[],edits=[];
+  pg.on('pageerror',e=>errors.push(String(e)));
+  await pg.route('**/api/**',async route=>{const req=route.request(),name=req.url().split('/api/')[1].split('?')[0];
+    let body=JSON.stringify({ok:true});if(name==='edit'){edits.push(JSON.parse(req.postData()||'{}'));body=answer}
+    await route.fulfill({status:200,contentType:'application/json',body})});
+  await pg.route('http://local.test/',r=>r.fulfill({status:200,contentType:'text/html; charset=utf-8',body:html}));
+  await pg.goto('http://local.test/');
+  await pg.evaluate(id=>{setView('before');select('node',id)},NID);
+  check(!(await pg.$('#midSet')),'no button in before view '+errors.join('|'));
+  await pg.evaluate(id=>{setView('during');select('node',id)},NID);
+  check(await pg.$('#midSet'),'button in during view '+errors.join('|'));
+  await pg.click('#midSet');
+  await pg.waitForSelector('#midRedo',{timeout:5000}).catch(()=>{});
+  check(edits.length===1&&edits[0].op==='mid_splice'&&edits[0].what==='set'&&edits[0].node===NID,'edit body: '+JSON.stringify(edits));
+  const box=await pg.$eval('#midBox',e=>e.textContent);
+  check(box.includes('중접됨')&&box.includes('코어ID 다름'),'box text: '+box);
+  check((await pg.$eval('#side',e=>e.textContent)).includes('↔ 중접함체'),'pill');
+  check(await pg.$('svg .mid-mark'),'map badge');
+  await pg.evaluate(id=>{setView('after');select('node',id)},NID);
+  check(await pg.$('#midRedo'),'after view too');
+  check(!errors.length,'errors: '+errors.join('|'));
+  await pg.screenshot({path:path.join(dir,'shot-mid-panel.png')});
+  console.log('ALLOK');await browser.close();
+})();
+"""
+
+
+if __name__=='__main__':
+    unittest.main(verbosity=1)

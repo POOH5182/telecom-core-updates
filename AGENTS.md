@@ -1,5 +1,14 @@
 # Telecom Core updater project
 
+- V331 / 261217.27v (user: 작업중/후 함체설정에서 중접함체 -> 중접 안 되는 코어 빼고 다 중접, 내역 없으면 임시코어).
+  planning/mid_splice.py (bundled after new_cable_auto, version >= 331): 후도면 workflow_state project['mid_splice'] =
+  {nodes:{nid:{pairs}}, temps:[임시-N made here]}. mid_pairs: saved pair if both still active, else same cable_id pairs,
+  else the only 2 cables; 3+ -> need_pick (철거·절단 roles, 드랍, loops excluded). _mid_plan_node skips: joined
+  elsewhere here, auto-placed (auto_new records path), cancel/broken, two different real IDs, autoSameNumberExcluded
+  (hand 끊기; force=True for set/pair/redo ignores it). Joins via Store.connect(temporary=True). App op 'mid_splice'
+  (set/unset/pair/redo, view during/after only) -> work_view_apply('after'); run_auto re-runs mid_apply after the auto
+  placement on every non-light 후도면 edit. new_cable_auto: mid temps without signal ON are off_free (taken like OFF).
+  Scene data 'mid' (mid_report) -> JS midBox/bindMid in renderNode, .mid-mark badge. check_mid_splice.
 - V330 / 261217.26v (user: 다른 PC에서 위 헤더·작업전/중/후 칸이 너무 큼). Cause: V327 #shStrip made .app 5 children while
   .app was grid-template-rows auto auto 1fr auto, so with the share strip shown the 1fr row was the header. .app is now a
   flex column (.app>* flex none, .app>.body flex 1, min-height 0). Never go back to a fixed row count. check_header_layout.

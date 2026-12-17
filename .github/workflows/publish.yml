@@ -147,6 +147,8 @@ jobs:
         run: python tools/check_core_list_stays.py
       - name: 작업중 신설 케이블 선번 자동 배치(신호 ON만, 같은 번호 우선, 양끝 연결, 전도면 바뀌면 다시 맞춤, 직접 넣은 것 유지, 되돌리기) 검증
         run: python tools/check_new_cable_auto.py
+      - name: 작업중·작업후 중접함체(같은 번호 모두 중접, 중접 안 되는 코어 빼기, 내역 없으면 임시코어, 다시 중접, 자동 배치와 함께) 검증
+        run: python tools/check_mid_splice.py
       - name: 작업후 코어 자동배분 기준(메인 케이블 먼저, 용량 큰 순, 기설 같은 선번, 틀기 함체에서만 틀기, 12코어 유니트 통째로) 검증
         run: python tools/check_main_turn_allocation.py
       - name: 현장선번 덮어쓰기 모드(옛 연결 끊고 새로 잇기, 코어ID·내역 그대로, 되돌리기) + 코어 줄 누르면 코어ID·코어명·신호 표시 검증

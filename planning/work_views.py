@@ -3112,6 +3112,7 @@ function draw(){
       const tt=el('text',{x:bx+bw/2,y:by+10,'dominant-baseline':'central','text-anchor':'middle','font-size':11,'font-weight':'bold',fill:'#fff','font-family':'var(--font)'},bg);tt.textContent=t;
       const ti=document.createElementNS('http://www.w3.org/2000/svg','title');ti.textContent=(issues.before||[]).filter(i=>i.kind==='끊김'&&i.node===n.id).map(i=>i.text).join('\n');bg.appendChild(ti);
       bg.addEventListener('click',e=>{e.stopPropagation();const i=(issues.before||[]).find(i=>i.kind==='끊김'&&i.node===n.id);if(i)goIssue(i)})}
+    if(autoMarksOn()&&isMid(n.id)){const t='↔ 중접',bw=52,bx=x+22,by=y-44,mg=el('g',{class:'mid-mark'},g);el('rect',{x:bx,y:by,width:bw,height:20,rx:10,fill:MID_C,stroke:'#fff','stroke-width':2},mg);const mt=el('text',{x:bx+bw/2,y:by+10,'dominant-baseline':'central','text-anchor':'middle','font-size':11,'font-weight':'bold',fill:'#fff','font-family':'var(--font)'},mg);mt.textContent=t}
     if(autoMarksOn()&&isTurn(n.id)){const t='↻ 틀기',bw=52,bx=x-22-bw,by=y-44,tg=el('g',{class:'turn-mark'},g);el('rect',{x:bx,y:by,width:bw,height:20,rx:10,fill:AUTO_TURN_C,stroke:'#fff','stroke-width':2},tg);const tt=el('text',{x:bx+bw/2,y:by+10,'dominant-baseline':'central','text-anchor':'middle','font-size':11,'font-weight':'bold',fill:'#fff','font-family':'var(--font)'},tg);tt.textContent=t}
     if(n.role!=='기설'&&view==='during'){const bw=40;el('rect',{x:x-bw/2,y:y-58,width:bw,height:18,rx:9,fill:ROLE_C[n.role],stroke:'#fff','stroke-width':2},g);const bt=el('text',{x,y:y-49,'dominant-baseline':'central','text-anchor':'middle','font-size':10,'font-weight':'bold',fill:'#fff','font-family':'var(--font)'},g);bt.textContent=n.role}
     g.addEventListener('mousedown',e=>{if(!LIVE||tool!=='select'||e.button!==0||e.shiftKey)return;e.stopPropagation();
@@ -4084,7 +4085,8 @@ function bindFix(){
 function renderNode(n){
   const list=cables.filter(c=>shown(c)&&(c.a===n.id||c.b===n.id));
   $('side').innerHTML=`<div class="side-h"><div class="crumb">${esc(n.type_label||'시설')}</div>
-   <div class="title-row"><h2>${esc(n.name)}</h2><span class="pill" style="--c:${ROLE_C[n.role]||'#1565c0'}">${esc(n.role)}</span>${autoMarksOn()&&isTurn(n.id)?`<span class="pill" style="--c:${AUTO_TURN_C}">↻ 틀기 함체</span>`:''}${infoBtn('node')}</div></div>
+   <div class="title-row"><h2>${esc(n.name)}</h2><span class="pill" style="--c:${ROLE_C[n.role]||'#1565c0'}">${esc(n.role)}</span>${autoMarksOn()&&isTurn(n.id)?`<span class="pill" style="--c:${AUTO_TURN_C}">↻ 틀기 함체</span>`:''}${autoMarksOn()&&isMid(n.id)?`<span class="pill" style="--c:${MID_C}">↔ 중접함체</span>`:''}${infoBtn('node')}</div></div>
+   ${midBox(n)}
    ${autoMarksOn()&&n.type==='hamche'?`<div class="ed-note" style="margin:6px 2px;display:flex;gap:6px;align-items:center;flex-wrap:wrap"><button class="mini${isTurn(n.id)?' primary':''}" id="turnBtn">${isTurn(n.id)?'↻ 틀기 함체 풀기':'↻ 여기서 틀기'}</button><span>양쪽 번호가 다를 때 이 함체에서만 선번을 틀고, 나머지는 직결해요.</span></div>`:''}
    ${infoForm('node',n)}
    ${fieldForm(n)}
@@ -4093,6 +4095,7 @@ function renderNode(n){
    <div class="list"><div class="crumb" style="margin:4px 2px 8px">이 보기에서 연결된 케이블 ${list.length}개</div>
    ${list.map(c=>`<button data-c="${esc(c.id)}"><i style="--c:${ROLE_C[c.role]}"></i><span><span class="t">${esc(cableName(c))}</span><span class="d">${esc(c.role)} · ${esc((N[c.a===n.id?c.b:c.a]||{}).name||'')}</span></span></button>`).join('')}</div>`;
   bindInfo('node',n);bindField(n);bindSplice(n);bindSurveyBtn(n);bindList($('side'));
+  bindMid(n);
   const tb=$('turnBtn');if(tb)tb.onclick=()=>edit('auto_new',{what:'turn',node:n.id},isTurn(n.id)?'틀기 함체를 풀었어요 · 자동 배치 다시 맞춤':'틀기 함체로 정했어요 · 자동 배치 다시 맞춤');
 }
 
@@ -4341,6 +4344,36 @@ const AUTO_MAIN_C='#b45309',AUTO_TURN_C='#ea580c';
 function isMain(id){return((D.auto||{}).main||[]).includes(id)}
 function isAutoMain(id){return!((D.auto||{}).main||[]).length&&(D.auto||{}).auto_main===id}
 function isTurn(id){return((D.auto||{}).turn||[]).includes(id)}
+/* V331 (user): 작업중·작업후 함체 설정 「중접함체」: 중접 안 되는 코어 빼고 같은 번호끼리 모두 중접, 내역 없으면 임시코어. */
+const MID_C='#0f766e';
+function midOf(id){return((D.mid||{}).nodes||{})[id]||null}
+function isMid(id){return!!midOf(id)}
+function midBox(n){
+  if(!autoMarksOn()||n.type!=='hamche'||!(n.edit||{}).after)return'';
+  const m=midOf(n.id),nm=id=>C[id]?cableName(C[id]):'(케이블)';
+  if(!m)return`<div class="ed-note" id="midBox" style="margin:6px 2px;display:flex;gap:6px;align-items:center;flex-wrap:wrap"><button class="mini" id="midSet">↔ 중접함체로</button><span>중접 안 되는 코어만 빼고 같은 번호끼리 모두 이어요. 내역 없는 번호는 임시코어로 이어요.</span></div>`;
+  const cabs=(m.cables||[]).filter(id=>C[id]),pick=(k,cur)=>`<select data-mk="${k}">${cabs.map(id=>`<option value="${esc(id)}"${id===cur?' selected':''}>${esc(nm(id))}</option>`).join('')}</select>`;
+  const p0=(m.pairs||[])[0]||[cabs[0],cabs[1]];
+  const why={};(m.skip||[]).forEach(x=>{(why[x[3]]=why[x[3]]||[]).push(x)});
+  const skipList=Object.keys(why).map(w=>`<div style="margin:2px 0"><b>${esc(w)}</b> ${why[w].length}개 · ${why[w].slice(0,40).map(x=>x[1]+'번').join(', ')}${why[w].length>40?' …':''}</div>`).join('');
+  return`<div class="infoform" id="midBox" style="margin:6px 2px;padding:8px;border:1.5px solid ${MID_C};border-radius:10px">
+   <div style="display:flex;gap:6px;align-items:center;flex-wrap:wrap"><b style="color:${MID_C}">↔ 중접함체</b>
+    <button class="mini primary" id="midRedo" title="손으로 끊은 번호도 다시 이어요">다시 중접</button><button class="mini" id="midUnset">풀기</button></div>
+   ${m.need_pick?`<div class="bd-msg bad" style="margin:6px 0">케이블이 3개 이상이에요. 중접할 두 케이블을 골라 주세요.</div>`:''}
+   ${(m.pairs||[]).map(p=>`<div class="ed-note" style="margin:4px 0">${esc(nm(p[0]))} ↔ ${esc(nm(p[1]))} · 같은 번호끼리</div>`).join('')}
+   <div class="ed-note" style="margin:4px 0">중접됨 <b>${m.done||0}</b>개 · 중접 안 되는 코어 <b>${m.skip_n||0}</b>개</div>
+   ${skipList?`<details${m.skip_n<=12?' open':''}><summary class="sub" style="cursor:pointer;margin:4px 0">중접 안 되는 코어 보기</summary><div class="ed-note">${skipList}</div></details>`:''}
+   ${cabs.length>2||m.chosen?`<div class="sp-grid" style="margin-top:6px">${pick('a',p0[0])}${pick('b',p0[1])}<button class="mini" id="midPair">이 두 케이블 중접</button></div>`:''}
+   <div class="ed-msg" id="midMsg"></div></div>`;
+}
+function bindMid(n){
+  const box=$('midBox');if(!box)return;const msg=$('midMsg');
+  const go=(what,extra)=>edit('mid_splice',Object.assign({what,node:n.id},extra||{}),'중접함체',msg);
+  const s=$('midSet');if(s)s.onclick=()=>go('set');
+  const r=$('midRedo');if(r)r.onclick=()=>go('redo');
+  const u=$('midUnset');if(u)u.onclick=()=>{if(window.confirm('중접함체를 풀까요?\n이미 이어 둔 연결은 그대로 둬요. 연결까지 되돌리려면 Ctrl+Z를 누르세요.'))go('unset')};
+  const p=$('midPair');if(p)p.onclick=()=>{const a=box.querySelector('[data-mk="a"]').value,b=box.querySelector('[data-mk="b"]').value;if(a===b){if(msg){msg.textContent='서로 다른 두 케이블을 고르세요';msg.className='ed-msg bad'}return}go('pair',{pair:[a,b]})};
+}
 function autoMarksOn(){return LIVE&&view!=='before'}
 const AUTO_K={'부족':['코어 모자람','#c62828'],'확인':['확인 필요','#b45309'],'대기':['신설 케이블 기다림','#64748b']};
 function autoPanel(){
@@ -4627,6 +4660,7 @@ async function edit(op,body,done,msgEl){
   try{
     const res=await api('edit',Object.assign({op,view},body));
     if(res.ok&&typeof res.result==='string'&&/건너뜀|확인 필요/.test(res.result))done=res.result;
+    if(res.ok&&op==='mid_splice'&&typeof res.result==='string')done=res.result;
     if(!res.ok){if(res.confirm)return res;const t=res.error||'저장하지 못했어요';if(msgEl){msgEl.textContent=t;msgEl.className='ed-msg bad'}else toast(t);return res}
     applyScene(res.scene);if(sel.kind==='cable'&&!C[sel.id]||sel.kind==='node'&&!N[sel.id])sel={kind:null,id:null};
     renderAll();toast(done+' · '+res.where+' 저장'+(res.note?' · '+res.note:''));return res;
