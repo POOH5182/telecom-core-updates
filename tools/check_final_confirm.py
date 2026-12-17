@@ -153,7 +153,10 @@ function check(c,m){if(!c){console.log('FAIL '+m);process.exit(1)}}
   await pg.click('#dash [data-ksub="hold"]');let ids=await pg.$$eval('#dash [data-kl] .t',a=>a.map(x=>x.textContent));
   check(JSON.stringify(ids)===JSON.stringify(['H-9']),'only hold shown: '+JSON.stringify(ids));
   chips=await pg.$$eval('#dash [data-ksub]',a=>a.map(x=>x.dataset.ksub+(x.classList.contains('on')?'+':'')));check(JSON.stringify(chips)===JSON.stringify(['*','chk','hold+']),'chips after: '+JSON.stringify(chips));
-  await pg.click('#dash [data-ksub="chk"]');check((await pg.$$('#dash [data-kl]')).length===2,'two states picked');
+  /* V340: 하나씩만 · 다른 버튼 누르면 그걸로 바뀜 · 같은 버튼 다시 누르면 전체 */
+  await pg.click('#dash [data-ksub="chk"]');ids=await pg.$$eval('#dash [data-kl] .t',a=>a.map(x=>x.textContent));
+  check(JSON.stringify(ids)===JSON.stringify(['C-9']),'switch to chk only: '+JSON.stringify(ids));
+  await pg.click('#dash [data-ksub="chk"]');check((await pg.$$('#dash [data-kl]')).length===2,'same chip again = all');
   await pg.click('#dash [data-ksub="*"]');check((await pg.$$('#dash [data-kl]')).length===2,'all again');
   /* V321: 보류에서 사유 적고 예외로 */
   const hi=await pg.$$eval('#dash [data-kl] .t',a=>a.map(x=>x.textContent).indexOf('H-9'));await pg.click('#dash [data-kl="'+hi+'"]');

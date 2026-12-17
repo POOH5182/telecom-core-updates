@@ -3477,7 +3477,8 @@ function renderDash(){
   const kc=$('kpiClose');if(kc)kc.onclick=()=>{kpiSel=null;renderDash()};
   /* V325 (user): 처음엔 「전체」만 켜짐 · 상태 버튼을 누르면 그 상태만 보이고 (여러 개 가능), 「전체」를 누르면 다시 전부 */
   $('dash').querySelectorAll('[data-ksub]').forEach(b=>b.onclick=()=>{const k=b.dataset.ksub,hk=kpiSel+'|'+view,h=new Set(kpiOnly[hk]||[]);
-    if(k==='*')h.clear();else if(h.has(k))h.delete(k);else h.add(k);kpiOnly[hk]=[...h];kpiPick=null;renderDash()});
+    /* V340 (user: 중복 못 고르고 하나씩 누를 때마다 그걸로 필터): one state at a time; the same one again = 전체 */
+    const was=h.has(k)&&h.size===1;h.clear();if(k!=='*'&&!was)h.add(k);kpiOnly[hk]=[...h];kpiPick=null;renderDash()});
   if(kpiPick!=null&&kpiItems[kpiPick]&&kpiItems[kpiPick].mm)bindMmActs(kpiItems[kpiPick]);
   const wb=$('wcBox');if(wb){wb.addEventListener('toggle',()=>{wcOpen=wb.open});
     wb.querySelectorAll('[data-wc]').forEach(b=>b.onclick=()=>{const i=+b.dataset.wc,it=wcList[i];if(!it)return;
@@ -3634,7 +3635,7 @@ function kSubBar(all){
   if(!kpiSel||!kpiSel.startsWith('d:'))return '';
   const cnt={};all.forEach(it=>{const k=kSub(it);cnt[k]=(cnt[k]||0)+1});const keys=Object.keys(cnt).sort((a,b)=>{const o=Object.keys(KSUB_T);return (o.indexOf(a)+1||99)-(o.indexOf(b)+1||99)});
   /* V333 (user: 보기 버튼이 안 보임): 상태가 한 가지뿐이어도 항상 보여요 */if(!keys.length)return '';const only=(kpiOnly[kpiSel+'|'+view]||[]).filter(k=>cnt[k]);
-  return `<div class="ksub-bar"><span class="d">보기</span><button class="mini ksub${only.length?'':' on'}" data-ksub="*" style="--c:#1e3a8a" title="모든 상태 보기">전체 <b>${all.length}</b></button>${keys.map(k=>`<button class="mini ksub${only.includes(k)?' on':''}" data-ksub="${k}" style="--c:${kSubT(k)[1]}" title="눌러서 이 상태만 보기 (여러 개 고를 수 있어요)">${esc(kSubT(k)[0])} <b>${cnt[k]}</b></button>`).join('')}</div>`}
+  return `<div class="ksub-bar"><span class="d">보기</span><button class="mini ksub${only.length?'':' on'}" data-ksub="*" style="--c:#1e3a8a" title="모든 상태 보기">전체 <b>${all.length}</b></button>${keys.map(k=>`<button class="mini ksub${only.includes(k)?' on':''}" data-ksub="${k}" style="--c:${kSubT(k)[1]}" title="눌러서 이 상태만 보기 (다시 누르면 전체)">${esc(kSubT(k)[0])} <b>${cnt[k]}</b></button>`).join('')}</div>`}
 function kpiCollect(key){
   const out=[];const vis=c=>shown(c);
   if(key.startsWith('m:')){const m=key.slice(2),seen=new Set();

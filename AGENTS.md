@@ -1,5 +1,7 @@
 # Telecom Core updater project
 
+- V345 / 261218.06v (user: 보기 중복 못 고르고 하나씩 누를 때마다 그걸로 필터). kSubBar chips single-select: a chip
+  replaces the pick, the same chip again (or 전체) = all. check_final_confirm.
 - V344 / 261218.05v (user: 연결상자 열린 상태에서 상자 클릭 -> 케이블 코어내역 띄우고 상자 안 코어 노란색). pickBox sets
   sel to the box's cable WITHOUT select() (route/routePick stay), boxRows = boxNums(key) -> tr.boxhit (#fde68a), scrolls
   to it; cleared by Esc/floor (clearBoxRows) and by select(). check_cable_route_numbers.
