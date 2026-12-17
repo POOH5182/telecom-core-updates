@@ -3331,8 +3331,11 @@ function klActs(it){
   if(it&&it.mm)return mmActs(it);
   if(!LIVE||!it||!it.cable||!it.n||!kpiSel||!kpiSel.startsWith('d:'))return '';
   const st=it.state,B=(sg,label,title)=>`<button class="mini" data-ks="${sg}" title="${esc(title)}">${label}</button>`;let a=[];
-  if(it.bv&&(st==='done'||(st==='undone'&&it.bsub==='ready')))return cfActs(it);
-  if(it.bv&&st==='undone'&&(it.bsub==='chk'||it.bsub==='hold'))return `<div class="kl-act"><b>${esc(it.id)}</b>${it.bsub==='chk'?[B('on','신호 ON','연결해야 하는 코어로'),B('off','신호없음(OFF)','연결 안 해도 되는 코어로'),B('errcore','보류','다 안 이어진 코어 · 나중에 신호를 정하면 알아서 다시 가요')].join(''):[B('on','신호 ON','연결해야 하는 코어로'),B('off','신호없음(OFF)','연결 안 해도 되는 코어로')].join('')}</div>`;
+  /* V318 (user): 작업전 미완료의 모든 코어(양쪽 ON·신호확인필요·보류·안맞음)에서 사유와 함께 예외로 지정 */
+  const exGo=it.bv&&(st==='undone'||st==='hold')?`<div class="kl-note"><input id="excNote" maxlength="300" placeholder="예외 사유 (예: 고객 해지 예정, 현장 확인 불가)" value="${esc(it.note||'')}"><button class="mini primary" id="excGo" title="사유와 함께 예외 코어로 지정해요 (완료에 포함)">예외로 지정</button></div>`:'';
+  if(it.bv&&(st==='done'||(st==='undone'&&it.bsub==='ready')))return cfActs(it)+exGo;
+  if(it.bv&&st==='undone'&&it.bsub==='chk')return `<div class="kl-act"><b>${esc(it.id)}</b>${[B('on','신호 ON','연결해야 하는 코어로'),B('off','신호없음(OFF)','연결 안 해도 되는 코어로'),B('errcore','보류','다 안 이어진 코어 · 나중에 신호를 정하면 알아서 다시 가요')].join('')}</div>${exGo}`;
+  if(it.bv&&st==='hold')return `<div class="kl-act"><b>${esc(it.id)}</b>${[B('on','신호 ON','연결해야 하는 코어로'),B('off','신호없음(OFF)','연결 안 해도 되는 코어로')].join('')}</div>${exGo}`;
   if(st==='chk')a=[B('on','신호 ON','연결해야 하는 코어로'),B('off','신호없음(OFF)','연결 안 해도 되는 코어로'),B('errcore','보류','다 안 이어진 코어 · 나중에 신호를 정하면 알아서 다시 가요')];
   else if(st==='hold')a=[B('on','신호 ON','연결해야 하는 코어로'),B('off','신호없음(OFF)','연결 안 해도 되는 코어로')];
   else if(st==='undone')a=[B('off','신호없음(OFF)','신호가 없어요')];

@@ -1,4 +1,4 @@
-"""V306/V314/V315: 작업전 미완료 안에서 최종확인 (user 2026-12-17).
+"""V306/V314/V315/V318: 작업전 미완료 안에서 최종확인 (user 2026-12-17).
 
 작업전 현황: 미완료 = 최종확인 안 한 코어 전부 (신호확인필요·보류·양단 안맞음 포함).
 양쪽 신호 ON 코어는 미완료 목록 맨 위 -> 「최종확인」 -> 완료, 완료에서 「확정 풀기」.
@@ -121,6 +121,7 @@ function check(c,m){if(!c){console.log('FAIL '+m);process.exit(1)}}
   const t=await rows[0].textContent();check(t.includes('Q-1')&&t.includes('최종확인 대기'),'row: '+t);
   await rows[0].click();
   check(await pg.$('#cfGo'),'final confirm button');
+  check(await pg.$('#excGo')&&await pg.$('#excNote'),'V318: exception with note in before undone list');
   await pg.screenshot({path:path.join(dir,'shot-confirm-list.png')});
   await pg.click('#cfGo');
   await pg.waitForFunction("!document.querySelector('#cfGo')",null,{timeout:5000}).catch(()=>{});
