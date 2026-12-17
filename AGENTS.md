@@ -1,5 +1,8 @@
 # Telecom Core updater project
 
+- V305 / 261217.01v (user: 예외 지정할 때 왜 예외인지 내역). workflow_state EXC_NOTE_KEY on the 작업전 store {core key or
+  #cable#n: note}; work_view_exc_note_set + pyw op exc_note (view before). during_status(…, exc_notes) adds it.note/nkey.
+  klActs: undone -> #excNote + #excGo (note then core_signal exception), exc -> #excSave. List row shows 「사유: …」.
 - V304 / 261216.13v (user: 작업후 현황에 불일치정리 하나 — 현장조사 후 연결은 됐는데 양쪽 코어ID·내역 다른 것, 오류 아님).
   work_view_linked_mismatch_paths(store) = one entry per connected path {slots:[[cable,n,id,detail]],values}; scene
   mismatch.paths (after store, else before). 작업후 dash tile data-kpi="mm" 「불일치 정리 N경로」; list row = IDs joined ≠;

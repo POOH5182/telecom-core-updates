@@ -60,6 +60,14 @@ class ErrCore(unittest.TestCase):
             st=wf.work_view_during_status([node('A'),node('B')],cables,cores)
             self.assertEqual({x['id']:x for x in st['rows']}['B-1']['state'],want,(sig,sa))
 
+    def test_exception_note_in_status(self):
+        cables=[cable('CUT','절단')]
+        cores={'CUT':[core(1,'E-1','E-1','exception'),core(2,'','','exception')]}
+        st=wf.work_view_during_status([node('A'),node('B')],cables,cores,{'e-1':'고객 해지 예정','#CUT#2':'빈 코어'})
+        r={x['id'] or '#':x for x in st['rows']}
+        self.assertEqual(r['E-1']['note'],'고객 해지 예정');self.assertEqual(r['E-1']['nkey'],'e-1')
+        self.assertEqual(r['#']['note'],'빈 코어')
+
     def test_system_break_goes_to_check(self):
         """V285: 신호 모름 = 예외(신호확인필요), 시스템상 끊김 표시; OFF = 신호없음; ON = 작업후 연결로 완료/미완료."""
         cables=[cable('CUT','절단'),cable('NEW','신설','A','C',False)]
@@ -86,7 +94,7 @@ class ErrCore(unittest.TestCase):
 
     def test_page_parts(self):
         page=wf.work_view_document(dict(nodes=[],cables=[],cores={},issues={},counts={},bounds=[0,0,100,100]),dict(name='t',version='x'))
-        for part in ("['errcore','보류']","SIG_PICK=['','on','off','mismatch','errcore','exception']","tile('d:hold'","tile('d:exc'",'function klActs','function issBox','function bindIssBox',
+        for part in ("['errcore','보류']","SIG_PICK=['','on','off','mismatch','errcore','exception']","tile('d:hold'","tile('d:exc'",'function klActs','function excNote','id="excGo"','function issBox','function bindIssBox',
                      "data-ia","same_id_pick',{view:'before'",'function errAllOff','목록 닫기',"tile('d:chk'","['sysbrk','시스템상 끊김']"):
             self.assertIn(part,page)
 
@@ -107,6 +115,16 @@ class ErrCoreApp(_wc.WorkCoresTests):
         self.app.work_view_edit({'op':'core_signal','view':'before','cable':self.x,'n':3,'signal':'off','confirm':True})
         d=self.during();self.assertEqual(d['hold'],0)
         self.assertEqual({x['id']:x for x in d['rows']}['NOSIG3']['state'],'off')
+
+    def test_exc_note_saved(self):
+        r=self.app.work_view_edit({'op':'exc_note','view':'before','key':'nosig3','note':'현장 확인 불가'})
+        self.assertIn('scene',r)
+        self.assertEqual(wf.work_view_exc_notes(self.b),{'nosig3':'현장 확인 불가'})
+        self.app.work_view_edit({'op':'core_signal','view':'before','cable':self.x,'n':3,'signal':'exception','confirm':True})
+        rows={x['id']:x for x in self.during()['rows']}
+        self.assertEqual(rows['NOSIG3']['state'],'exc');self.assertEqual(rows['NOSIG3']['note'],'현장 확인 불가')
+        self.app.work_view_edit({'op':'exc_note','view':'before','key':'nosig3','note':''})
+        self.assertEqual(wf.work_view_exc_notes(self.b),{})
 
     def test_browser_issue_list(self):
         node_bin=shutil.which('node')
@@ -143,6 +161,17 @@ function check(c,m){if(!c){console.log('FAIL '+m);process.exit(1)}}
   t=await pg.textContent('#klAct');check(t.includes('신호 ON')&&t.includes('신호없음(OFF)')&&!(await pg.$('#klAct [data-ks="errcore"]')),'hold actions: '+t);
   await pg.click('#klAct [data-ks="on"]');await pg.waitForTimeout(200);
   c=calls.find(x=>x[0]==='edit'&&x[1].op==='core_signal');check(c&&c[1].signal==='on'&&c[1].view==='before'&&c[1].cable===X&&c[1].n===3,'hold->on call: '+JSON.stringify(calls));calls.length=0;
+  /* V305 예외 사유: 미완료 코어를 골라 사유 적고 예외로 지정 */
+  await pg.evaluate(X=>{D.during.rows.push({id:'UN9',cable:X,n:1,detail:'',reasons:['wait'],why:[],cables:[X],state:'undone',nkey:'un9'});D.during.undone=(D.during.undone||0)+1;kpiSel='d:undone';kpiPick=null;renderAll()},X);
+  await pg.click('#dash .kpi-list [data-kl="0"]');await pg.waitForSelector('#excNote',{timeout:5000});
+  await pg.fill('#excNote','고객 해지 예정');await pg.click('#excGo');await pg.waitForTimeout(300);
+  let en=calls.find(x=>x[0]==='edit'&&x[1].op==='exc_note'),es=calls.find(x=>x[0]==='edit'&&x[1].op==='core_signal'&&x[1].signal==='exception');
+  check(en&&en[1].key==='un9'&&en[1].note==='고객 해지 예정'&&es&&es[1].cable===X&&es[1].n===1,'exc note calls: '+JSON.stringify(calls));calls.length=0;
+  await pg.evaluate(X=>{const it=D.during.rows.find(r=>r.id==='UN9');it.state='exc';it.reasons=[];it.note='고객 해지 예정';kpiSel='d:exc';kpiPick=null;renderAll()},X);
+  t=await pg.innerText('#dash .kpi-list');check(t.includes('사유: 고객 해지 예정'),'exc list shows note: '+t);
+  if(process.env.EC_SHOT){await pg.evaluate(X=>{const it=D.during.rows.find(r=>r.id==='UN9');it.state='undone';it.reasons=['wait'];it.note='';kpiSel='d:undone';kpiPick=null;renderAll()},X);
+    await pg.click('#dash .kpi-list [data-kl="0"]');await pg.waitForSelector('#excNote');await pg.fill('#excNote','고객 해지 예정');await pg.screenshot({path:process.env.EC_SHOT.replace('.png','-exc.png')});
+    await pg.evaluate(X=>{const it=D.during.rows.find(r=>r.id==='UN9');it.state='exc';it.reasons=[];it.note='고객 해지 예정';kpiSel='d:exc';kpiPick=null;renderAll()},X);await pg.screenshot({path:process.env.EC_SHOT.replace('.png','-exclist.png')});calls.length=0}
   await pg.evaluate(()=>{setView('before');kpiSel=null;renderAll()});t=await pg.innerText('#dash');
   for(const w of ['완료','미완료','절단절체','코어절체','신호확인필요','신호없음','보류','예외'])check(t.includes(w),'before tile '+w+': '+t);
   check(!t.includes('철거 칸'),'old tiles gone');
