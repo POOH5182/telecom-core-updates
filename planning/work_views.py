@@ -397,7 +397,7 @@ def work_view_during_status(nodes,cables,cores,exc_notes=None,confirmed=None):
     total=len(rows)-off-exc;undone=total-done-chk-hold
     # V306 (user): 작업전 현황 = 완료(최종확인한 코어) · 미완료(신호확인필요·보류·양단 안맞음 등 전부) · 신호없음 · 예외.
     # 미완료 중 양쪽 신호 ON(안맞음 아님)은 bsub 'ready' → 목록 맨 위, 「최종확인」 누르면 완료.
-    conf=confirmed or {};bdone=bready=0
+    conf=confirmed or {};bdone=bready=bhold=0
     for it in rows:
         key=work_view_key(it['id']) if it.get('id') else ''
         sl=bslots.get(key,[]) if key else []
@@ -409,11 +409,13 @@ def work_view_during_status(nodes,cables,cores,exc_notes=None,confirmed=None):
         if it['sig']=='exc':it['bstate']='exc';continue
         ready=it['sig']=='on' and bool(sl) and all(x[3]=='on' for x in sl)
         if ready and key in conf:it['bstate']='done';it['bconf']=str((conf.get(key) or {}).get('at') or '');bdone+=1;continue
+        # V314 (user): 작업전 현황 = 완료·미완료 / 보류·예외 / 신호없음 → 보류는 다시 따로 칸 (미완료에서 빠짐)
+        if it['sig']=='errcore':it['bstate']='hold';bhold+=1;continue
         it['bstate']='undone'
         it['bsub']='ready' if ready else ('hold' if it['sig']=='errcore' else 'mix' if it['sig']=='mismatch' else 'chk' if it['sig']=='' else 'undone')
         if ready:bready+=1
     return dict(total=total,done=done,undone=undone,off=off,err=err,chk=chk,sys=sysn,hold=hold,exc=exc,finished=bool(total) and done==total,by_reason=by_reason,
-                bdone=bdone,bundone=total-bdone,bready=bready,
+                bdone=bdone,bundone=total-bdone-bhold,bready=bready,bhold=bhold,
                 reasons=[dict(code=c,name=n,text=t) for c,n,t in WORK_DURING_REASONS],rows=rows)
 
 
@@ -3283,12 +3285,12 @@ function statusBody(sub,before){
   const g=D.during||{},t=g.total||0,d=g.done||0,un=g.undone||0,k=counts;
   const tile=(key,c,name,n,title)=>`<div class="kpi" data-kpi="${key}" style="--c:${c}"${title?` title="${esc(title)}"`:''}><span>${name}</span><b>${n}<small>코어</small></b></div>`;
   /* V306 (user): 작업전 = 완료(최종확인) · 미완료(신호확인필요·보류 포함, 양쪽 ON은 맨 위에서 최종확인) · 절단절체 · 코어절체 · 신호없음 · 예외 */
-  if(before){const bd=g.bdone||0,bu=g.bundone||0,br=g.bready||0;
+  if(before){const bd=g.bdone||0,bu=g.bundone||0,br=g.bready||0,bh=g.bhold||0;
     return `<div class="rate"><span class="big">${pct(bd,t)}</span><span class="of">최종확인 · 옮길 코어 ${t}개 중 ${bd}개 완료${sub?' · '+sub:''}</span></div>
-     <div class="bar"><i style="width:${t?100*bd/t:0}%;background:var(--ok)"></i><i style="width:${t?100*br/t:0}%;background:#16a34a;opacity:.45"></i><i style="width:${t?100*(bu-br)/t:0}%;background:var(--need)"></i></div>
-     <div class="kpis">${tile('d:done','var(--ok)','완료',bd,'양쪽 신호 ON을 확인하고 최종확인한 코어 · 고르면 확정 풀기')}${tile('d:undone','var(--need)','미완료',bu+(br?`<small> · 양쪽 ON ${br}</small>`:''),'최종확인 안 한 코어 전부 (신호확인필요·보류·양단 안맞음 포함) · 양쪽 신호 ON 코어가 맨 위에 와요')}
-     <div class="kpi" data-kpi="m:절단절체" style="--c:#d32f2f"><span>절단절체</span><b>${k.cut||0}<small>코어</small></b></div><div class="kpi" data-kpi="m:코어절체" style="--c:#2f5fc4"><span>코어절체</span><b>${k.transfer||0}<small>코어</small></b></div>
-     ${tile('d:off','#64748b','신호없음',g.off||0,'신호 OFF · 연결 안 해도 돼요')}${tile('d:exc','#7c3aed','예외',g.exc||0,'미완료에서 예외로 따로 지정한 코어 · 진행 %에서 빠져요')}</div>
+     <div class="bar"><i style="width:${t?100*bd/t:0}%;background:var(--ok)"></i><i style="width:${t?100*br/t:0}%;background:#16a34a;opacity:.45"></i><i style="width:${t?100*bh/t:0}%;background:#a16207"></i><i style="width:${t?100*(bu-br)/t:0}%;background:var(--need)"></i></div>
+     <div class="kpis">${tile('d:done','var(--ok)','완료',bd,'양쪽 신호 ON을 확인하고 최종확인한 코어 · 고르면 확정 풀기')}${tile('d:undone','var(--need)','미완료',bu+(br?`<small> · 양쪽 ON ${br}</small>`:''),'최종확인 안 한 코어 (신호확인필요·양단 안맞음 포함) · 양쪽 신호 ON 코어가 맨 위에 와요')}
+     ${tile('d:hold','#a16207','보류',bh,'보류로 넘긴 코어 · 신호를 ON/OFF로 정하면 알아서 다시 가요')}${tile('d:exc','#7c3aed','예외',g.exc||0,'미완료에서 예외로 따로 지정한 코어 · 진행 %에서 빠져요')}
+     ${tile('d:off','#64748b','신호없음',g.off||0,'신호 OFF · 연결 안 해도 돼요')}</div>
      ${br?`<div class="err-note" style="background:#f0fdf4;color:#166534">양쪽 신호 ON 코어 <b>${br}개</b>가 최종확인을 기다려요. 미완료를 누르면 맨 위에 있어요.</div>`:t&&bd===t?'<div class="err-note ok">✓ 옮길 코어를 모두 최종확인했어요.</div>':''}`}
   return `<div class="rate"><span class="big">${pct(d,t)}</span><span class="of">${before?'진행':'작업중 진행'} · 옮길 코어 ${t}개 중 ${d}개 완료${sub?' · '+sub:''}</span></div>
      <div class="bar"><i style="width:${t?100*d/t:0}%;background:var(--ok)"></i><i style="width:${t?100*(g.chk||0)/t:0}%;background:#0284c7"></i><i style="width:${t?100*(g.hold||0)/t:0}%;background:#a16207"></i><i style="width:${t?100*un/t:0}%;background:var(--need)"></i></div>

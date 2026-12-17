@@ -1,5 +1,8 @@
 # Telecom Core updater project
 
+- V314 / 261217.10v (user: 작업전 현황 = 완료 미완료 / 보류 예외 / 신호없음). statusBody(before) tiles in that order;
+  m:절단절체·m:코어절체 tiles gone from 작업전. bstate 'hold' for signal errcore (bhold; bundone excludes it).
+  check_final_confirm (tile order), check_errcore before list.
 - V313 / 261217.09v (user: 한쪽 ON, 신호 없던 반대쪽에 OFF 넣으면 반대쪽도 OFF가 됨 -> 양단신호 안맞음으로; 같은 곳에서
   바꾸는 건 제외). work_view_signal_opposite(store,slot,signal): slot signal blank + new ON/OFF opposite of an
   entered signal on its splice component or same real 코어ID. HTML op core_signal: then only_here writes that
