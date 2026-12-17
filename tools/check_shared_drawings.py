@@ -232,7 +232,7 @@ def cloud_checks():
         ctl.send_next()
         assert archived == [A] and not ctl.access_lost
         assert ctl.calls[0][1]['session_id'] == ctl.lock_session
-    print('PASS close unlocks; lost share on save -> 삭제 보관함, account not locked; saves carry session id')
+    print('PASS close unlocks; lost share on save -> archived, account not locked; saves carry session id')
 
     # 무엇을 고쳤는지 (edit note from change labels)
     with tempfile.TemporaryDirectory() as temp:
