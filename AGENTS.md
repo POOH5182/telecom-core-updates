@@ -1,5 +1,10 @@
 # Telecom Core updater project
 
+- V339 / 261217.35v (user: 한쪽 OFF는 확인필요 안 뜸; 양단 OFF로 완료되면 후도면에서 그 코어 경로 전부 지워 빈 코어로).
+  work_view_signal_mismatch half: groups with ON or OFF (not both) -> blank = wait, entered = part (text says ON/OFF);
+  JS 「한쪽」 badge for on/off. work_view_off_clear(after,before,keys): IDs whose 전도면 signals have OFF and no
+  ON/mismatch -> every 후도면 number with that ID cleared (ID·내역·상태·신호) + its splices deleted. op core_confirm
+  (on) passes it as mirror on the after side (paired undo). check_off_clear.py.
 - V338 / 261217.34v (user: 작업전·작업중·작업후 -> 전도면·후도면·전+후도면, 이 순서; 두 함체 사이 신설1조+철거1조면
   전도면은 철거만 가운데, 후도면은 신설만 가운데). All visible text in planning/*.py, app pyw and tools checks renamed
   (작업전->전도면, 작업후->후도면, 작업중->전+후도면; view keys before/during/after unchanged; publish.yml step names

@@ -287,6 +287,35 @@ def work_view_confirm_set(store,keys,on):
     return (f'최종확인 {changed}개' if on else f'확정 풀기 {changed}개')
 
 
+def work_view_off_clear(after,before,keys):
+    """V339 (user: 양단 OFF면 그 코어가 가는 경로 전부 후도면에서 지워주면 돼): for each
+    최종확인 core ID whose 전도면 signals are OFF (no ON, at least one OFF), every
+    number with that ID in 후도면 becomes an empty core (ID·내역·신호 cleared, its
+    splices removed). Returns the number of cleared numbers."""
+    want=set()
+    for k in keys or ():
+        k=work_view_key(k)
+        if not k:continue
+        sig=set()
+        for r in before.conn.execute("SELECT core_id,signal FROM cores UNION ALL SELECT core_id,signal FROM ports"):
+            if work_view_key(r[0])==k:sig.add(str(r[1] or '').strip().lower())
+        if 'off' in sig and 'on' not in sig and 'mismatch' not in sig:want.add(k)
+    if not want:return 0
+    slots=[]
+    for r in after.conn.execute("SELECT cable_id,core_index,core_id FROM cores WHERE TRIM(COALESCE(core_id,''))<>''"):
+        if work_view_key(r[2]) in want:slots.append(('cores',str(r[0]),int(r[1])))
+    for r in after.conn.execute("SELECT node_id,port_index,core_id FROM ports WHERE TRIM(COALESCE(core_id,''))<>''"):
+        if work_view_key(r[2]) in want:slots.append(('ports',str(r[0]),int(r[1])))
+    for table,owner,n in slots:
+        if table=='cores':
+            after.conn.execute("UPDATE cores SET core_id='',detail='',status1='',status2='',signal='' WHERE cable_id=? AND core_index=?",(owner,n))
+            after.conn.execute('DELETE FROM splices WHERE (cable1_id=? AND core1_index=?) OR (cable2_id=? AND core2_index=?)',(owner,n,owner,n))
+        else:
+            after.conn.execute("UPDATE ports SET core_id='',detail='',status1='',status2='',signal='' WHERE node_id=? AND port_index=?",(owner,n))
+            after.conn.execute('DELETE FROM splices WHERE (cable1_id=? AND core1_index=?) OR (cable2_id=? AND core2_index=?)',('PORT:'+owner,n,'PORT:'+owner,n))
+    return len(slots)
+
+
 def work_view_during_status(nodes,cables,cores,exc_notes=None,confirmed=None):
     """V276 전+후도면 현황. Work cores = core IDs on 철거·절단 cables (전도면) plus cores of
     기설 cables touching a 철거 함체. Signal comes from 전도면 (same ID anywhere).
@@ -501,16 +530,18 @@ def work_view_signal_mismatch(store,live_only=False,system=None,half=None):
         signals={slots[m][1] for m in members}
         pieces={piece[m] for m in members}
         if 'on' in signals and 'off' in signals:why='한쪽은 신호 ON, 다른 쪽은 OFF예요'
-        elif 'on' in signals:
-            # V326: ON on one side, the others not entered yet -> 신호확인필요 there
+        elif signals&{'on','off'}:
+            # V326: ON on one side, the others not entered yet -> 신호확인필요 there.
+            # V339 (user: off는 동일하게 안 뜸): OFF on one side works the same way.
+            sv='on' if 'on' in signals else 'off';SV=sv.upper()
             if half is not None:
                 blank=[m for m in members if not m[0].startswith('PORT:') and slots[m][1] in ('','unknown','확인필요')]
-                ons=[m for m in members if not m[0].startswith('PORT:') and slots[m][1]=='on']
+                ons=[m for m in members if not m[0].startswith('PORT:') and slots[m][1]==sv]
                 if blank:
                     def where(ms):
                         t=[f'{titles.get(m[0],m[0])} {m[1]}번' for m in ms[:3]]
                         return ', '.join(t)+(f' 외 {len(ms)-3}곳' if len(ms)>3 else '')
-                    for m in blank:half[m]=['wait',f'같은 코어 다른 쪽({where(ons)})은 신호 ON이에요. 이쪽 신호를 확인하세요']
+                    for m in blank:half[m]=['wait',f'같은 코어 다른 쪽({where(ons)})은 신호 {SV}이에요. 이쪽 신호를 확인하세요']
                     for m in ons:half[m]=['part',f'신호 확인 남은 곳 {len(blank)}곳: {where(blank)}']
             if system is not None and len(pieces)>1:
                 for m in members:
@@ -3857,7 +3888,7 @@ function sigTag(v,why){return v&&SIG_C[v]?`<span class="sg${why?' sg-auto':''}" 
    h = ['wait', 이유] (이쪽 비어 있고 다른 쪽 ON) / ['part', 남은 곳] (이쪽 ON, 남은 쪽 있음) */
 function sigHalf(r,side){return (side==='b'?r.hb:side==='a'?r.ha:r.hd)||null}
 function sigOf(r,side){const x=side==='b'?r.xb:side==='a'?r.xa:r.xd,own=side==='b'?r.sb:side==='a'?r.sa:(r.sa||r.sb),h=sigHalf(r,side);if(own==='errcore'||own==='exception')return [own,''];if(x)return ['mismatch',x];if(!own&&h&&h[0]==='wait')return ['wait',h[1]];if(!own&&side!=='a'&&r.kb)return ['sysbrk',r.kb];return [side==='b'?r.sb:side==='a'?r.sa:(r.sa||r.sb),'']}
-function sigShow(r,side){const s=sigOf(r,side),h=sigHalf(r,side);return sigTag(s[0],s[1])+(s[0]==='on'&&h&&h[0]==='part'?`<span class="sg-half" title="${esc('한쪽만 ON · '+h[1])}">한쪽</span>`:'')}
+function sigShow(r,side){const s=sigOf(r,side),h=sigHalf(r,side);return sigTag(s[0],s[1])+((s[0]==='on'||s[0]==='off')&&h&&h[0]==='part'?`<span class="sg-half" title="${esc('한쪽만 '+s[0].toUpperCase()+' · '+h[1])}">한쪽</span>`:'')}
 function idCell(id,det,err,sig){return (id?esc(id):'<span style="color:#cbd5e1">-</span>')+sigTag(sig)+(det?`<span class="sub">${esc(det)}</span>`:'')+(err?`<span class="sub badtxt">${esc(err)}</span>`:'')}
 function rowsFor(c){
   let rows=cores[c.id]||[];
