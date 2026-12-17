@@ -1,5 +1,8 @@
 # Telecom Core updater project
 
+- V344 / 261218.05v (user: 연결상자 열린 상태에서 상자 클릭 -> 케이블 코어내역 띄우고 상자 안 코어 노란색). pickBox sets
+  sel to the box's cable WITHOUT select() (route/routePick stay), boxRows = boxNums(key) -> tr.boxhit (#fde68a), scrolls
+  to it; cleared by Esc/floor (clearBoxRows) and by select(). check_cable_route_numbers.
 - V343 / 261218.04v (user: 전체 연결상자 켠 상태에선 ESC 초기화면이 상자 켜진 상태; 다른 케이블 누르면 그것만, ESC로 다시
   전체 상자; 끈 상태에선 끈 채로). allWant = user turned 전체 연결 상자 on (showAllBoxes sets true, the off toggle false).
   escStep() wraps escStep0(): after one step back, allWant && !route -> showAllBoxes(true) (silent). Route step skips
