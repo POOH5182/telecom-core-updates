@@ -2714,7 +2714,8 @@ function cableStyleRole(c){
   }
   if(r==='철거')return {color:'#424242',dash:null,w:4,op:1};
   if(r==='절단')return {color:'#d32f2f',dash:null,w:4,op:1};
-  if(r==='신설')return {color:'#f59e0b',dash:null,w:6,op:1};
+  /* V335 (user 2026-12-17): 작업후 신설 케이블도 작업중처럼 점선 */
+  if(r==='신설')return {color:'#f59e0b',dash:NEW_DASH,cap:'butt',w:6,op:1};
   return {color:'#1565c0',dash:null,w:4,op:1};
 }
 function cableBadge(c){
@@ -3624,11 +3625,11 @@ function renderLegend(){
   const line=(c,dash,w)=>`<svg width="28" height="10"><line x1="1" y1="5" x2="27" y2="5" stroke="${c}" stroke-width="${w||4}" stroke-linecap="round"${dash?` stroke-dasharray="${dash}"`:''}/></svg>`;
   const items={before:[['#1565c0',null,'기설'],['#424242',null,'철거 ×'],['#d32f2f',null,'절단 ★']],
     during:[['#1565c0',null,'기설'],['#424242',null,'철거 ×'],['#d32f2f',null,'절단 ★'],['#f59e0b',NEW_DASH,'신설 (점선)',6]],
-    after:[['#1565c0',null,'기설'],['#f59e0b',null,'신설',6]]}[view];
+    after:[['#1565c0',null,'기설'],['#f59e0b',NEW_DASH,'신설 (점선)',6]]}[view];
   if(stage&&!stage.final)items.push(['#64748b','6 6','철거 대기 (마지막에 철거)']);
   if(view!=='before'&&cables.some(movedCut))items.push(['#d32f2f',null,'옮긴 절단 노란★']);
   const tog=`<button class="mini lg-tog" id="lgColor" title="선 색을 규격별 / 상태별로 바꿔요">색: ${colorMode==='spec'?'규격별':'상태별'} ⇄</button>`;
-  const specItems=SPEC_C.map(t=>`<span class="sw">${line(t[1])}${t[2]}</span>`).join('')+`<span class="sw" style="color:var(--ink-3)">· 철거 × · 절단 ★${view==='before'?'':view==='during'?' · 신설 굵은 점선':' · 신설 굵게'}</span>`;
+  const specItems=SPEC_C.map(t=>`<span class="sw">${line(t[1])}${t[2]}</span>`).join('')+`<span class="sw" style="color:var(--ink-3)">· 철거 × · 절단 ★${view==='before'?'':' · 신설 굵은 점선'}</span>`;
   $('legend').innerHTML=tog+'<span class="grp">선</span>'+(colorMode==='spec'?specItems:items.map(x=>`<span class="sw">${line(x[0],x[1],x[3])}${x[2]}</span>`).join(''))+
    `<span class="grp">· 칸 상태</span>`+['유지','코어절체','신규배정','해제'].map(s=>`<span class="sw"><span class="st" style="--c:${STATE_C[s]}">${STATE_T[s]}</span></span>`).join('')+
    `<span class="sw" style="color:var(--bad)">■ 빨간 줄 = 이 보기 안의 충돌</span>`+(view!=='after'?`<span class="sw"><span class="brk-key">끊김</span> 함체에서 끊긴 코어</span>`:'');

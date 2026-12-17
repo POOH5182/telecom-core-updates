@@ -1,5 +1,8 @@
 # Telecom Core updater project
 
+- V336 / 261217.32v (user: 작업후 신설케이블이 실선으로 표시되고 있음). cableStyleRole: final (non-during) 신설
+  branch now uses NEW_DASH + butt cap like 작업중 (stage '신설완료' stays solid blue). Legend after = 「신설 (점선)」,
+  spec-mode legend always 「신설 굵은 점선」. check_removal_marks.test_new_cable_dashed_after.
 - V335 / 261217.31v (user: 작업후에 신설1조+기설1조 함체는 자동 직결인데 반대편 함체 기준으로 직결됨; 그 함체에서 직결 누르면
   기설 기준으로 신설 코어를 옮겨야 하는데 이상함). new_cable_auto: pass_nodes = 함체 with exactly 2 live cables in 작업후
   (no 철거·절단/드랍/loop) + marked 중접함체; end_info weight += 1e6 there unless the node is a user 틀기 함체 -> 신설 takes
