@@ -2753,6 +2753,10 @@ function routeBoxes(){
   const gR=el('g',{class:'route-boxes'},world);
   const defs=el('defs',{},gR),mk=el('marker',{id:'rtArrow',viewBox:'0 0 10 10',refX:9,refY:5,markerWidth:7,markerHeight:7,orient:'auto-start-reverse'},defs);
   el('path',{d:'M0 0 L10 5 L0 10 Z',fill:'#1d4ed8'},mk);
+  /* V321 (user: 절체상자 연결선 양쪽 화살표): both ends of a box-to-box line get an arrow head; orange one for the picked line */
+  const mk2=el('marker',{id:'rtArrowOn',viewBox:'0 0 10 10',refX:9,refY:5,markerWidth:5,markerHeight:5,orient:'auto-start-reverse'},defs);
+  el('path',{d:'M0 0 L10 5 L0 10 Z',fill:'#f59e0b'},mk2);
+  const gPick=el('g',{class:'route-pick-cable','pointer-events':'none'},gR);
   const BAD='#dc2626';
   const probe=el('path',{d:'',fill:'none',stroke:'none','stroke-opacity':0},gR),len={};
   /* V281 (user: 코어연결 박스가 너무 복잡): boxes never overlap each other, the enclosures or the
@@ -2810,6 +2814,17 @@ function routeBoxes(){
   /* V292 (user): click a box -> that box and the box it connects to on the other cable stand out */
   const pick=routePick&&boxes.find(b=>b.key===routePick),pickSet=new Set(pick?[pick.key,...(pick.mate?[pick.mate.key]:[])]:[]);
   const allMode=!!(route&&route.all);
+  /* V321 (user: 절체상자 누르면 어느 케이블인지 표시): the picked box's cable and the partner box's cable glow
+     orange on the drawing, a solid orange line ties each box to its cable, and the cable gets a name tag there. */
+  if(pick)[pick,...(pick.mate?[pick.mate]:[])].forEach(b=>{const c=C[b.cable];if(!c)return;
+    const d=c.d||(N[c.a]&&N[c.b]?`M ${N[c.a].x} ${N[c.a].y} L ${N[c.b].x} ${N[c.b].y}`:'');
+    if(d){el('path',{class:'rb-cable-hi','data-cable':c.id,d,fill:'none',stroke:'#f59e0b','stroke-width':11,'stroke-opacity':.45,'stroke-linecap':'round','stroke-linejoin':'round'},gPick);
+      el('path',{d,fill:'none',stroke:'#f59e0b','stroke-width':3,'stroke-opacity':.95,'stroke-linecap':'round'},gPick)}
+    const [x,y]=edge(b,b.ax,b.ay);el('line',{x1:x,y1:y,x2:b.ax,y2:b.ay,stroke:'#f59e0b','stroke-width':2.4},gPick);
+    el('circle',{cx:b.ax,cy:b.ay,r:5,fill:'#f59e0b',stroke:'#fff','stroke-width':1.5},gPick);
+    const nm=cableName(c),tw=nm.length*7.4+14,tg=el('g',{class:'rb-cable-tag'},gPick);
+    el('rect',{x:b.ax-tw/2,y:b.ay+8,width:tw,height:20,rx:10,fill:'#f59e0b'},tg);
+    const t=el('text',{x:b.ax,y:b.ay+18,'dominant-baseline':'central','text-anchor':'middle','font-size':12,'font-weight':'bold',fill:'#fff','font-family':'var(--font)'},tg);t.textContent=nm});
   const gA=el('g',{'pointer-events':'none'},gR);
   boxes.forEach(b=>{const [x,y]=edge(b,b.ax,b.ay),col=b.stop?BAD:'#1d4ed8';if((!allMode||b.stop)&&Math.hypot(x-b.ax,y-b.ay)>8){el('line',{x1:x,y1:y,x2:b.ax,y2:b.ay,stroke:col,'stroke-width':1.2,'stroke-dasharray':'3 3','stroke-opacity':.7},gA);
     el('circle',{cx:b.ax,cy:b.ay,r:3.5,fill:col},gA)}});
@@ -2840,7 +2855,7 @@ function routeBoxes(){
     return [edge(A,first[0],first[1]),...mid,edge(B,last[0],last[1])]};
   const along=(b,toNode)=>{const out=[],K=Math.max(2,Math.ceil(b.t/25));for(let i=0;i<=K;i++){const t=b.t*(toNode?1-i/K:i/K),g=b.G.at(t);out.push([g.x,g.y])}return out};
   arrows.forEach(([A,B,n])=>{const a=R(A),b=R(B);let pts;
-    const on=pickSet.has(A.key),dim=pick&&!on,sty={fill:'none',stroke:on?'#f59e0b':'#1d4ed8','stroke-width':on?3.2:1.6,'stroke-opacity':dim?.18:.85,'stroke-linejoin':'round','marker-end':'url(#rtArrow)'};
+    const on=pickSet.has(A.key),dim=pick&&!on,sty={fill:'none',stroke:on?'#f59e0b':'#1d4ed8','stroke-width':on?3.2:1.6,'stroke-opacity':dim?.18:.85,'stroke-linejoin':'round','marker-end':on?'url(#rtArrowOn)':'url(#rtArrow)','marker-start':on?'url(#rtArrowOn)':'url(#rtArrow)'};
     /* V299 (user: 연결선이 케이블 그려진 방향과 다름): one cable view uses the cable shape too, like 전체 연결 상자 */
     {pts=cableShape(A,B,n);
       el('path',{...sty,d:'M '+pts.map(p=>p.join(' ')).join(' L ')},on?gR:gA);return}

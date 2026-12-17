@@ -205,9 +205,15 @@ function check(c,m){if(!c){console.log('FAIL '+m);process.exit(1)}}
   const pk=await pg.evaluate(()=>[...document.querySelectorAll('g.route-box.route-pick')].map(g=>g.dataset.cable).sort());
   check(JSON.stringify(pk)===JSON.stringify([K,R].sort()),'picked box + partner: '+JSON.stringify(pk));
   check(await pg.evaluate(()=>[...document.querySelectorAll('g.route-box:not(.route-pick)')].every(g=>(g.getAttribute('style')||'').includes('opacity:.3'))),'other boxes fade');
+  /* V321: the picked box's cable + partner cable glow with a name tag; lines have arrows at both ends */
+  const hi=await pg.evaluate(()=>[...document.querySelectorAll('g.route-pick-cable path.rb-cable-hi')].map(p=>p.dataset.cable).sort());
+  check(JSON.stringify(hi)===JSON.stringify([K,R].sort()),'picked cables glow: '+JSON.stringify(hi));
+  check(await pg.evaluate("document.querySelectorAll('g.route-pick-cable g.rb-cable-tag').length")===2,'cable name tags on picked cables');
+  check(await pg.evaluate(()=>[...document.querySelectorAll('g.route-boxes path[marker-end]')].every(p=>p.getAttribute('marker-start'))),'box lines have arrows at both ends');
   await pg.screenshot({path:path.join(dir,'shot-pick.png')});
   await pg.keyboard.press('Escape');
   check(await pg.evaluate("document.querySelectorAll('g.route-box.route-pick').length")===0,'Escape clears the pick');
+  check(await pg.evaluate("document.querySelectorAll('g.route-pick-cable path').length")===0,'Escape clears the cable glow');
   check(await pg.evaluate("route&&route.all"),'Escape first only clears the pick');
   /* V294: Ctrl+click two boxes, drag one -> both move and both spots are saved */
   const two=await pg.evaluate(()=>[...document.querySelectorAll('g.route-box')].filter(g=>g.dataset.node===String(N[cables.find(c=>c.id===String(__R__)).b].id)).slice(0,2).map(g=>g.dataset.key));

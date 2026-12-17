@@ -1,5 +1,8 @@
 # Telecom Core updater project
 
+- V321 / 261217.17v (user: 절체상자 누르면 어느 케이블인지 표시, 연결선 양쪽 화살표). routeBoxes: picked box + mate ->
+  g.route-pick-cable (path.rb-cable-hi glow on c.d, orange leader+dot, g.rb-cable-tag name pill at the anchor), under
+  arrows/boxes; box lines get marker-start too (rtArrow / orange rtArrowOn when picked). check_cable_route_numbers.
 - V320 / 261217.16v (user: 현황에서 코어 상태에 따라 원하는 상태만 보기). 작업전 d:done/d:undone list: kSubBar chips
   (data-ksub, kSub(it) = cf/exc/off or bsub/hold) toggle hidden states per tile (kpiHide[kpiSel]); 「전체」 resets.
   check_final_confirm browser part.
