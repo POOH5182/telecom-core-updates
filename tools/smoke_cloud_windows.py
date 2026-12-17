@@ -109,6 +109,9 @@ class Server:
                     self.fail=None
                     raise cloud.CloudError('Synthetic lost acknowledgement','network')
                 return copy.deepcopy(row)
+            if action in ('lock','unlock','shares','share','unshare','people','set_nickname'):
+                # V327: behaves like a server without the shared-drawing upgrade.
+                raise cloud.CloudError('UNKNOWN_ACTION','P0001')
             raise AssertionError(action)
 
 

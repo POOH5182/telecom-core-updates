@@ -93,7 +93,13 @@ def cloud_http(path, body=None, token=None):
                     'DRAWING_DELETED': '삭제된 도면입니다. 이 PC의 작업은 삭제 보관함에 보존됩니다.',
                     'APPROVAL_REQUIRED': '관리자 승인이 필요하거나 사용이 차단됐습니다.',
                     'GOOGLE_LOGIN_REQUIRED': 'Google 계정으로 다시 로그인해 주세요.',
-                    'ADMIN_REQUIRED': '관리자 권한이 필요합니다.'}
+                    'ADMIN_REQUIRED': '관리자 권한이 필요합니다.',
+                    'DRAWING_LOCKED': '다른 사람이 이 도면을 쓰고 있습니다.',
+                    'OWNER_REQUIRED': '도면 주인만 할 수 있어요.',
+                    'SHARE_USER_NOT_FOUND': '승인된 사용자를 찾지 못했어요. 상대가 먼저 로그인하고 관리자 승인을 받아야 해요.',
+                    'DRAWING_NOT_SAVED': '도면이 아직 서버에 저장되지 않았어요. 잠시 뒤 다시 누르세요.',
+                    'NICKNAME_TOO_LONG': '별칭은 30자까지 쓸 수 있어요.',
+                    'UNKNOWN_ACTION': '서버가 아직 공유 기능 준비가 안 됐어요 (서버 업데이트 필요).'}
         raise CloudError(friendly.get(message, message[:250]), code) from None
     except (urllib.error.URLError, TimeoutError, OSError):
         raise CloudError('서버에 연결할 수 없습니다. PC의 작업 내용은 보존됩니다.', 'network') from None
@@ -472,6 +478,39 @@ def cloud_sqlite_copy(source, destination):
             dst.commit()
 
 
+def cloud_edit_note(stores, since):
+    """V327: 「무엇을 고쳤는지」 for the shared-drawing edit record: the change
+    labels (변경 기록) made after `since`, e.g. '코어 수정 ×3 · 케이블 추가'."""
+    seen, labels, newest = set(), [], since or ''
+    for store in stores:
+        try:
+            if isinstance(store, (str, Path)):
+                path = Path(store)
+                if not path.is_file():
+                    continue
+                conn = sqlite3.connect(path.resolve().as_uri() + '?mode=ro', uri=True)
+                try:
+                    rows = conn.execute('SELECT id,label,created_at FROM history_groups WHERE undone=0 AND created_at>? ORDER BY rowid', (since or '',)).fetchall()
+                finally:
+                    conn.close()
+            else:
+                rows = store.execute('SELECT id,label,created_at FROM history_groups WHERE undone=0 AND created_at>? ORDER BY rowid', (since or '',)).fetchall()
+        except sqlite3.Error:
+            continue
+        for gid, label, created in rows:
+            if gid in seen:
+                continue
+            seen.add(gid)
+            labels.append(str(label or '수정').strip() or '수정')
+            newest = max(newest, str(created or ''))
+    counts = {}
+    for label in labels:
+        counts[label] = counts.get(label, 0) + 1
+    parts = [label + (' ×' + str(n) if n > 1 else '') for label, n in counts.items()]
+    text = ' · '.join(parts[:8]) + (' 외 ' + str(len(parts) - 8) + '가지' if len(parts) > 8 else '')
+    return text[:600], newest
+
+
 def cloud_bundle(store, scenario_folder):
     with tempfile.TemporaryDirectory() as temp:
         folder = Path(temp)
@@ -525,6 +564,15 @@ def cloud_unpack(data):
 
 
 class CloudController:
+    # V327 공유 도면 defaults (set per program run in __init__).
+    lock_session = ''
+    lock_supported = None
+    lock_state = None
+    lock_at = 0
+    lock_release = None
+    open_refused = None
+    web_shares = False
+
     def __init__(self, app, session, namespace, root_home):
         self.app, self.session, self.ns = app, session, namespace
         self.root_home = Path(root_home)
@@ -564,6 +612,14 @@ class CloudController:
         self.web_delete_state = None
         self.web_catalog_at = 0
         self.web_catalog_error = ''
+        # V327 공유 도면: one editor at a time. This program run's lock id; the
+        # server lock lasts 3 minutes and is renewed while the drawing is open.
+        self.lock_session = str(uuid.uuid4())
+        self.lock_supported = None
+        self.lock_state = None
+        self.lock_at = 0
+        self.lock_release = None
+        self.open_refused = None
         self.tick_id = self.app.after(2000,self.tick)
 
     def persist(self):
@@ -616,8 +672,23 @@ class CloudController:
         self.status.set(text)
         self.status_label.configure(fg='#155e42' if text.startswith('클라우드 저장 완료') else '#a03c16')
 
+    def view_only(self, drawing_id=None):
+        """V327: '' when this PC may edit the open drawing, else who is using it."""
+        state = self.lock_state
+        if not state or state.get('mode') != 'view' or state.get('id') != (drawing_id or self.current):
+            return ''
+        return state.get('holder') or '다른 사용자'
+
+    def edit_block(self):
+        holder = self.view_only()
+        if not holder:
+            return ''
+        return '「'+holder+'」님이 이 도면을 쓰고 있어서 지금은 보기만 할 수 있어요. 그분이 프로그램을 닫으면 「✏ 편집 시작」을 누르세요.'
+
     def capture(self):
         if not self.current:
+            return
+        if self.view_only():
             return
         if not self.editable_idle():
             raise CloudError('진행 중인 편집을 마친 뒤 동기화합니다.')
@@ -634,9 +705,11 @@ class CloudController:
             entry['synced_signature']=signature
             self.persist()
             return
+        stores=[self.app.store.conn]+[self.app.scenario_path(k) for k in ('before','after')]
+        note,since=cloud_edit_note(stores,entry.get('note_since') or entry.get('opened_at') or '')
         request={'id':self.current,'name':entry['name'],'base_revision':entry.get('base_revision',0),
-                 'operation_id':str(uuid.uuid4()),'sha256':digest,
-                 'payload':base64.b64encode(data).decode(),'_signature':signature}
+                 'operation_id':str(uuid.uuid4()),'sha256':digest,'note':note,
+                 'payload':base64.b64encode(data).decode(),'_signature':signature,'_note_since':since}
         cloud_json(path,request)
         self.status.set('PC 저장 완료 · 클라우드 동기화 대기')
 
@@ -661,7 +734,7 @@ class CloudController:
         self.status.set('클라우드에 저장하는 중…')
         if hasattr(self,'sync_errors'):self.sync_errors.pop(drawing_id,None)
         def work():
-            return self.session.call('save',**{k:v for k,v in request.items() if not k.startswith('_')})
+            return self.session.call('save',session_id=self.lock_session,**{k:v for k,v in request.items() if not k.startswith('_')})
         def succeeded(result):
             try:
                 if (result.get('id')!=drawing_id or result.get('sha256')!=request['sha256']
@@ -670,6 +743,7 @@ class CloudController:
                 entry=self.entry(drawing_id)
                 entry.update(base_revision=result['revision'],synced_sha=request['sha256'],
                              synced_name=request['name'],synced_signature=request['_signature'],synced_at=time.strftime('%H:%M:%S'))
+                if request.get('_note_since'):entry['note_since']=request['_note_since']
                 self.persist()
                 path.unlink(missing_ok=True)
                 # An acknowledgement covers only its captured revision. Queue edits
@@ -680,7 +754,10 @@ class CloudController:
                 self.failed(error,drawing_id)
                 if failed:failed(error)
         def failure(error):
-            if isinstance(error,CloudError) and error.code=='PT410':
+            lost=isinstance(error,CloudError) and error.code=='42501' and str(error)=='DRAWING_NOT_FOUND'
+            if isinstance(error,CloudError) and (error.code=='PT410' or lost):
+                # V327: deleted, or no longer shared with this account: keep the PC copy
+                # and unsent work in 삭제 보관함 instead of locking the account.
                 try:
                     self.archive_deleted(drawing_id)
                     self.send_next(done,failed)
@@ -714,8 +791,11 @@ class CloudController:
                 cloud_json(self.outbox()/(new_id+'.json'),new_request)
                 path.unlink(missing_ok=True)
                 self.app.update_title()
-                messagebox.showinfo('동시에 수정된 도면',
-                    '다른 PC의 변경과 겹쳤습니다.\n이 PC의 작업은 “'+entry['name']+'”으로 따로 보관합니다.\n다른 PC의 원본도 내 도면 목록에 그대로 남습니다.',parent=self.app)
+                if getattr(self.app,'_work_view_html_start',False):
+                    self.open_refused={'id':new_id,'text':'다른 사람(또는 다른 PC)의 변경과 겹쳐서 이 PC의 작업은 “'+entry['name']+'”으로 따로 보관했어요.','notice':True}
+                else:
+                    messagebox.showinfo('동시에 수정된 도면',
+                        '다른 PC의 변경과 겹쳤습니다.\n이 PC의 작업은 “'+entry['name']+'”으로 따로 보관합니다.\n다른 PC의 원본도 내 도면 목록에 그대로 남습니다.',parent=self.app)
                 self.send_next(done,failed)
                 return
             self.failed(error,drawing_id)
@@ -753,7 +833,10 @@ class CloudController:
         if self.closing:
             return
         try:
-            if not getattr(self,'delete_review',False) and not self.access_lost and not self.jobs.busy and (self.current or any(self.outbox().glob('*.json')) or any(e.get('copy_pending') for e in self.index['docs'].values())) and time.monotonic()>=self.retry_at:
+            if (self.current and self.lock_supported is not False and not self.access_lost and not self.jobs.busy
+                    and time.monotonic()>=self.lock_at and not getattr(self,'delete_review',False)):
+                self.lock_heartbeat()
+            elif not getattr(self,'delete_review',False) and not self.access_lost and not self.jobs.busy and (self.current or any(self.outbox().glob('*.json')) or any(e.get('copy_pending') for e in self.index['docs'].values())) and time.monotonic()>=self.retry_at:
                 if self.editable_idle():
                     self.capture()
                 if any(self.outbox().glob('*.json')) or any(e.get('copy_pending') for e in self.index['docs'].values()):
@@ -779,7 +862,7 @@ class CloudController:
                 return
             if row['revision']>self.entry()['base_revision']:
                 self.fetch_drawing(drawing_id,expected_signature=signature)
-        self.jobs.run(lambda:self.session.call('catalog'),checked,self.failed)
+        self.jobs.run(lambda:self.session.call('catalog',session_id=self.lock_session),checked,self.failed)
 
     def delete_idle(self):
         if not self.editable_idle() or getattr(self.app,'_saving_now',False):
@@ -915,6 +998,7 @@ class CloudController:
     def activate(self,drawing_id,downloaded=False):
         self.current=drawing_id
         self.index['current']=drawing_id
+        self.index['docs'][drawing_id].setdefault('note_since',time.strftime('%Y-%m-%dT%H:%M:%S'))
         self.switching=True
         try:
             self.app.switch_project(self.working(self.entry()))
@@ -925,8 +1009,100 @@ class CloudController:
         self.persist()
         self.app.update_title()
 
+    def lock_call(self, drawing_id, peek=False):
+        values={'id':drawing_id,'session_id':self.lock_session}
+        if peek:values['peek']=True
+        if self.lock_release and self.lock_release!=drawing_id:values['release']=self.lock_release
+        return self.session.call('lock',**values)
+
+    @staticmethod
+    def lock_unsupported(error):
+        return isinstance(error,CloudError) and ('UNKNOWN_ACTION' in str(error) or '공유 기능 준비' in str(error))
+
+    def acquire(self, drawing_id, proceed, failed=None):
+        """V327: ask the server for the edit lock, then proceed('edit'|'view', answer).
+        Old server (no lock) or no network: open for editing as before."""
+        if self.lock_supported is False:
+            proceed('edit',{});return True
+        def done(result):
+            self.lock_supported=True;self.lock_release=None
+            if isinstance(result,dict) and result.get('ok') is False:proceed('view',result)
+            else:proceed('edit',result or {})
+        def failure(error):
+            if self.lock_unsupported(error):
+                self.lock_supported=False;proceed('edit',{});return
+            if isinstance(error,CloudError) and error.code=='network':
+                proceed('edit',{});return
+            if failed:failed(error)
+            else:self.failed(error,drawing_id)
+        return self.jobs.run(lambda:self.lock_call(drawing_id),done,failure)
+
+    def lock_heartbeat(self):
+        """Editor: renew the lock (3 min). Viewer: look whether the editor left."""
+        drawing_id=self.current
+        viewing=bool(self.view_only(drawing_id))
+        self.lock_at=time.monotonic()+(15 if viewing else 45)
+        def done(result):
+            self.lock_supported=True;self.lock_release=None
+            if self.current!=drawing_id or not isinstance(result,dict):return
+            if viewing:
+                state=dict(self.lock_state or {})
+                state.update(free=bool(result.get('free')),holder=result.get('holder') or state.get('holder'),
+                             until=str(result.get('until') or ''),checked=time.strftime('%H:%M:%S'))
+                self.lock_state=state
+                return
+            if result.get('ok') is False:
+                # Our lock ran out (sleep / no network) and someone else took it.
+                try:self.capture()
+                except Exception:pass
+                self.lock_state={'mode':'view','id':drawing_id,'holder':result.get('holder') or '다른 사용자',
+                                 'until':str(result.get('until') or ''),'lost':True,'checked':time.strftime('%H:%M:%S')}
+                self.status.set('「'+self.lock_state['holder']+'」님이 도면을 열어서 보기 전용으로 바뀌었어요.')
+                self.send_next()
+            else:
+                self.lock_state={'mode':'edit','id':drawing_id}
+        def failure(error):
+            if self.lock_unsupported(error):self.lock_supported=False
+            elif isinstance(error,CloudError) and error.code=='PT410':
+                try:self.archive_deleted(drawing_id)
+                except Exception as problem:self.failed(problem,drawing_id)
+        self.jobs.run(lambda:self.lock_call(drawing_id,peek=viewing),done,failure)
+
+    def take_edit(self):
+        """V327 「✏ 편집 시작」: viewer takes the free lock and loads the newest drawing."""
+        drawing_id=self.current
+        if not drawing_id or not self.view_only():return {'mode':'edit'}
+        if self.jobs.busy:raise ValueError('서버와 연결 중입니다. 잠시 후 다시 누르세요.')
+        def proceed(mode,info):
+            if mode=='view':
+                self.lock_state={'mode':'view','id':drawing_id,'holder':info.get('holder') or '다른 사용자',
+                                 'until':str(info.get('until') or ''),'checked':time.strftime('%H:%M:%S')}
+                self.open_refused={'id':drawing_id,'text':'아직 「'+self.lock_state['holder']+'」님이 쓰고 있어요.'}
+                return
+            self.lock_state={'mode':'edit','id':drawing_id,'taking':True}
+            self.fetch_drawing(drawing_id)
+        def failed(error):
+            self.open_refused={'id':drawing_id,'text':'편집을 시작하지 못했어요. '+cloud_error_text(error)}
+        if not self.acquire(drawing_id,proceed,failed):raise ValueError('서버와 연결 중입니다. 잠시 후 다시 누르세요.')
+        return {'mode':'taking'}
+
     def open_drawing(self,row):
         if row['id'] in self.index.get('deleted',{}):return
+        previous=self.current
+        def opened(mode,info):
+            if mode=='view':
+                self.lock_state={'mode':'view','id':row['id'],'holder':info.get('holder') or '다른 사용자',
+                                 'until':str(info.get('until') or ''),'checked':time.strftime('%H:%M:%S')}
+                # View only: always show the newest server copy.
+                self.fetch_drawing(row['id'])
+            else:
+                self.lock_state={'mode':'edit','id':row['id']}
+                open_it()
+            self.lock_at=time.monotonic()+(15 if mode=='view' else 45)
+        def locked_open():
+            if previous and previous!=row['id']:self.lock_release=previous
+            if not self.acquire(row['id'],opened,lambda e:self.refuse_open(row['id'],e)):
+                self.refuse_open(row['id'],CloudError('서버와 연결 중입니다. 잠시 후 다시 누르세요.'))
         def open_it():
             entry=self.index['docs'].get(row['id'])
             if entry and self.working(entry).exists():
@@ -939,7 +1115,11 @@ class CloudController:
                 self.refresh_at=0
             else:
                 self.fetch_drawing(row['id'])
-        self.ensure_saved(open_it)
+        self.ensure_saved(locked_open)
+
+    def refuse_open(self,drawing_id,error):
+        self.open_refused={'id':drawing_id,'text':'도면을 열지 못했어요. '+cloud_error_text(error)}
+        self.failed(error,drawing_id)
 
     def new_drawing(self):
         name=simpledialog.askstring('새 도면','도면 이름을 입력하세요.',parent=self.dialog or self.app)
@@ -1156,6 +1336,7 @@ class CloudController:
         def loaded(catalog):
             try:
                 self.web_catalog = self.reconcile_catalog(catalog)
+                self.web_shares = bool(catalog.get('shares'))
                 self.web_catalog_error = ''
             except Exception as error:
                 self.web_catalog_error = cloud_error_text(error)
@@ -1166,23 +1347,77 @@ class CloudController:
         stale = refresh or self.web_catalog is None or time.monotonic()-self.web_catalog_at > 30
         loading = False
         if stale and not self.access_lost:
-            loading = bool(self.jobs.run(lambda:self.session.call('catalog'),loaded,failed)) or self.jobs.busy
+            loading = bool(self.jobs.run(lambda:self.session.call('catalog',session_id=self.lock_session),loaded,failed)) or self.jobs.busy
         rows = {}
         for row in (self.web_catalog or []):
             if row['id'] in self.index.get('deleted',{}):
                 continue
+            mine = row.get('mine', True) is not False
+            lock = row.get('lock_email') if row.get('lock_email') and not row.get('lock_mine') else ''
             rows[row['id']] = {'id':row['id'],'name':row.get('name',''),'revision':row.get('revision',''),
-                               'updated':str(row.get('updated_at') or '')[:16].replace('T',' '),'local':False}
+                               'updated':str(row.get('updated_at') or '')[:16].replace('T',' '),'local':False,
+                               'mine':mine,'owner':'' if mine else str(row.get('owner_email') or ''),
+                               'shared':bool(row.get('shared')) or not mine,'lock':str(lock or '')}
         for key,entry in self.index['docs'].items():
             if key not in rows and key not in self.index.get('deleted',{}):
-                rows[key] = {'id':key,'name':entry['name'],'revision':entry.get('base_revision',0),'updated':'','local':True}
+                rows[key] = {'id':key,'name':entry['name'],'revision':entry.get('base_revision',0),'updated':'','local':True,
+                             'mine':True,'owner':'','shared':False,'lock':''}
         ordered = sorted(rows.values(), key=lambda r:r['updated'], reverse=True)
         ordered.sort(key=lambda r:(r['id']!=self.current, r['id']!=self.index.get('current')))
         return {'rows':ordered,'current':self.current,'last':self.index.get('current'),
                 'current_name':self.entry()['name'] if self.current else '',
                 'loading':loading and self.web_catalog is None,'busy':bool(self.jobs.busy),'switching':bool(self.switching),
                 'error':self.web_catalog_error,'email':self.session.profile.get('email',''),
-                'delete':getattr(self,'web_delete_state',None)}
+                'delete':getattr(self,'web_delete_state',None),
+                'nickname':self.session.profile.get('nickname') or '','shares':bool(getattr(self,'web_shares',False)),
+                'refused':self.open_refused,'view':self.view_only()}
+
+    def share_state(self):
+        """V327: what the 작업도면 page shows about the open drawing (no network)."""
+        state=self.lock_state if self.lock_state and self.lock_state.get('id')==self.current else {}
+        entry=self.index['docs'].get(self.current) if self.current else None
+        return {'current':self.current,'name':(entry or {}).get('name',''),'revision':(entry or {}).get('base_revision',0),
+                'mode':state.get('mode') or 'edit','holder':state.get('holder') or '','free':bool(state.get('free')),
+                'lost':bool(state.get('lost')),'checked':state.get('checked') or '','taking':bool(self.jobs.busy and state.get('taking')),
+                'refused':self.open_refused,'supported':self.lock_supported is not False,
+                'nickname':self.session.profile.get('nickname') or '','email':self.session.profile.get('email','')}
+
+    def web_share(self, payload):
+        """V327: 공유 창 (runs on the page-server thread: only server calls, no Tk).
+        op: state · info {id} · people · add {id,user_id} · remove {id,user_id} · nickname {nickname} · seen"""
+        op=str(payload.get('op') or '')
+        if op=='state':return self.share_state()
+        if op=='seen':
+            self.open_refused=None;return {'ok':True}
+        if self.access_lost or self.closing:raise ValueError('서버 연결이 끊겼어요. 프로그램을 다시 실행하세요.')
+        def drawing():
+            try:return str(uuid.UUID(str(payload.get('id') or self.current or '')))
+            except ValueError:raise ValueError('도면을 다시 골라 주세요.')
+        def person():
+            try:return str(uuid.UUID(str(payload.get('user_id') or '')))
+            except ValueError:raise ValueError('사람을 골라 주세요.')
+        try:
+            if op=='info':
+                return self.session.call('shares',id=drawing(),session_id=self.lock_session)
+            if op=='people':
+                return self.session.call('people')
+            if op=='add':
+                result=self.session.call('share',id=drawing(),user_id=person())
+                self.web_catalog_at=0
+                return result
+            if op=='remove':
+                result=self.session.call('unshare',id=drawing(),user_id=person())
+                self.web_catalog_at=0
+                return result
+            if op=='nickname':
+                name=str(payload.get('nickname') or '').strip()
+                if len(name)>30:raise ValueError('별칭은 30자까지 쓸 수 있어요.')
+                result=self.session.call('set_nickname',nickname=name)
+                if isinstance(result,dict):self.session.profile['nickname']=result.get('nickname')
+                return {'nickname':(result or {}).get('nickname') or ''}
+        except CloudError as error:
+            raise ValueError(cloud_error_text(error))
+        raise ValueError('없는 기능입니다.')
 
     def web_open(self, drawing_id):
         """V232: open a drawing from the HTML list (same steps as the 「열기」 button)."""
@@ -1225,6 +1460,8 @@ class CloudController:
         row = rows.get(drawing_id)
         if row is None and entry is None:
             raise ValueError('목록에 없는 도면입니다. 새로고침 후 다시 누르세요.')
+        if row is not None and row.get('mine') is False:
+            raise ValueError('다른 사람의 도면은 지울 수 없어요. 「👥 공유」에서 「나가기」를 누르세요.')
         name = (row or {}).get('name') or (entry or {}).get('name') or '도면'
         if row is None and int((entry or {}).get('base_revision',0) or 0) > 0:
             raise ValueError('서버 목록에서 이 도면을 찾지 못했어요. 새로고침 후 다시 누르세요.')
@@ -1418,10 +1655,17 @@ class CloudController:
         if any(self.outbox().glob('*.json')):
             self.send_next(done=self.close_after_flush,failed=lambda e:self.failed(e))
         else:
-            if self.logout_requested:
-                self.jobs.run(lambda:cloud_http('/auth/v1/logout?scope=local',{},self.session.tokens['access_token']),
-                              lambda r:self.finish_close(),lambda e:self.finish_close())
-            else:self.finish_close()
+            def signed_out():
+                if self.logout_requested:
+                    self.jobs.run(lambda:cloud_http('/auth/v1/logout?scope=local',{},self.session.tokens['access_token']),
+                                  lambda r:self.finish_close(),lambda e:self.finish_close())
+                else:self.finish_close()
+            # V327: closing the program frees the drawing for the next person at once.
+            if self.current and self.lock_supported and not self.view_only():
+                drawing_id=self.current
+                if self.jobs.run(lambda:self.session.call('unlock',id=drawing_id,session_id=self.lock_session),
+                                 lambda r:signed_out(),lambda e:signed_out()):return
+            signed_out()
 
     def finish_close(self):
         self.closing=True

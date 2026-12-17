@@ -51,12 +51,17 @@ li .meta{color:var(--ink-3);font-size:11.5px;white-space:nowrap}
 .new input{flex:1;border:1px solid var(--line);border-radius:7px;padding:8px 10px}
 .msg{margin:12px 2px;color:var(--ink-2);min-height:20px}.msg.bad{color:#b91c1c;font-weight:600}
 .foot{color:var(--ink-3);font-size:11.5px;margin:14px 2px;line-height:1.6}
+.badge.share{background:#ede9fe;color:#5b21b6}.badge.owner{background:#f1f5f9;color:#334155}.badge.lock{background:#fee2e2;color:#991b1b}
+.btn.sh{color:#5b21b6;border-color:#d8ccfb}.btn.sh:hover{background:#f5f3ff}
+li{grid-template-columns:1fr auto auto auto auto}
+__SHARE_CSS__
 </style></head><body>
 <nav class="tabs"><button class="tab on">📂 도면 고르기</button><button class="tab" id="tabApp" title="기존 프로그램 화면(전체 기능)을 앞으로 가져옵니다">▭ 기존 프로그램</button><button class="tab quit" id="tabQuit">⏻ 프로그램 종료</button></nav>
 <header><svg width="30" height="30" viewBox="0 0 30 30" fill="none" stroke="#9cc0ff" stroke-width="1.8"><circle cx="7" cy="7" r="4"/><circle cx="23" cy="7" r="4"/><circle cx="7" cy="23" r="4"/><circle cx="23" cy="23" r="4"/><path d="M11 7h8M7 11v8M23 11v8M11 23h8"/></svg>
 <div><b>도면 고르기</b><small id="sub"></small></div></header>
 <main>
 <div class="note" id="note"></div>
+<div class="sh-nick" id="nickBox" style="display:none"><b>내 별칭</b><input id="nick" maxlength="30" placeholder="예: 오렌지 · 김대리"><button class="btn" id="nickSave">저장</button><small id="nickNote">도면을 공유할 때 다른 사람에게 이 이름으로 보여요.</small></div>
 <section class="card">
 <h2>내 도면 <small id="count"></small><span class="r"><button class="btn" id="refresh">새로고침</button><button class="btn" id="test" title="여러 경우가 담긴 연습용 새 도면을 만들어 엽니다">🧪 테스트 도면</button><button class="btn" id="testBranch" title="함체 10개 · 3분기·4분기 · 중간 통과 · 고리 · 끊긴 코어 3개 예시 도면을 새로 만들어 엽니다">🧪 분기 예시 (10함체)</button></span></h2>
 <div class="search"><input id="q" placeholder="도면 이름 찾기"></div>
@@ -64,8 +69,9 @@ li .meta{color:var(--ink-3);font-size:11.5px;white-space:nowrap}
 <div class="new"><input id="newName" maxlength="120" placeholder="새 도면 이름"><button class="btn" id="newBtn">새 도면 만들기</button></div>
 </section>
 <div class="msg" id="msg"></div>
-<div class="foot">도면을 한 번 누르면 바로 열리고 작업도면 화면으로 넘어가요. 「🗑 삭제」로 도면을 지울 수 있어요 (지금 열린 도면은 다른 도면을 먼저 연 뒤에 지워요). 지운 도면은 이 PC의 삭제 보관함에 보관돼요. 도면 복사·이름 변경·파일 가져오기는 아직 「기존 프로그램」 탭에서 해요.</div>
+<div class="foot">도면을 한 번 누르면 바로 열리고 작업도면 화면으로 넘어가요. 「🗑 삭제」로 도면을 지울 수 있어요 (지금 열린 도면은 다른 도면을 먼저 연 뒤에 지워요). 지운 도면은 이 PC의 삭제 보관함에 보관돼요. 「👥 공유」로 다른 사람과 같이 쓸 수 있어요 (한 번에 한 명만 고치고, 그동안 다른 사람은 보기만). 도면 복사·이름 변경·파일 가져오기는 아직 「기존 프로그램」 탭에서 해요.</div>
 </main>
+__SHARE_HTML__
 <script id="meta" type="application/json">__META__</script>
 <script>
 const M=JSON.parse(document.getElementById('meta').textContent);
@@ -77,6 +83,14 @@ async function api(name,body){
   const r=await fetch('/api/'+name,opt);return r.json();
 }
 function say(t,bad){const m=$('msg');m.textContent=t||'';m.className='msg'+(bad?' bad':'')}
+__SHARE_JS__
+function onShareClosed(){api('drawings',{refresh:true}).then(load).catch(()=>{})}
+let nickShown=false;
+function showNick(){if(!state.shares){$('nickBox').style.display='none';return}$('nickBox').style.display='flex';if(!nickShown){$('nick').value=state.nickname||'';nickShown=true}}
+$('nickSave').onclick=async()=>{const v=$('nick').value.trim();$('nickSave').disabled=true;
+  try{const r=await shareApi('nickname',{nickname:v});if(!r.ok){say(r.error||'저장하지 못했어요',true)}else{state.nickname=r.value.nickname;$('nick').value=r.value.nickname;say(r.value.nickname?`별칭을 「${r.value.nickname}」(으)로 저장했어요.`:'별칭을 지웠어요. 다른 사람에게는 이메일로 보여요.')}}
+  catch(e){say('프로그램과 연결이 끊겼어요',true)}$('nickSave').disabled=false};
+$('nick').onkeydown=e=>{if(e.key==='Enter')$('nickSave').click()};
 /* V234: while this tab is open the program stays on. */
 try{if(window.EventSource)new EventSource('/api/live?t='+encodeURIComponent(M.token))}catch(e){};
 function workPage(){location.href='/?t='+encodeURIComponent(M.token)}
@@ -92,11 +106,11 @@ function render(){
   const q=$('q').value.trim().toLowerCase();const list=rows.filter(r=>!q||String(r.name).toLowerCase().includes(q));
   $('count').textContent=rows.length?`${rows.length}개`+(state.loading?' · 서버 목록 확인 중…':''):(state.loading?'서버 목록 확인 중…':'');
   if(!list.length){$('list').innerHTML=`<li class="empty">${rows.length?'찾는 도면이 없어요':(state.loading?'목록 불러오는 중…':'도면이 없어요. 아래에서 새 도면을 만들거나 🧪 테스트 도면을 눌러 보세요.')}</li>`;return}
-  $('list').innerHTML=list.map(r=>`<li data-id="${esc(r.id)}"><div class="nm">${esc(r.name)}${r.id===state.current?'<span class="badge open">지금 열림</span>':''}${r.id===state.last&&r.id!==state.current?'<span class="badge last">마지막으로 쓴 도면</span>':''}${r.local?'<span class="badge local">PC 저장 · 동기화 대기</span>':''}</div><div class="meta">${[r.updated?esc(r.updated):'',r.revision!=null&&r.revision!==''?'버전 '+esc(r.revision):''].filter(Boolean).join(' · ')}</div>${openBtn(r)}${r.id===state.current||r.default?'<span class="delgap"></span>':`<button class="btn del" data-del="${esc(r.id)}" title="이 도면을 지웁니다 (삭제 보관함에 보관)"${busy?' disabled':''}>🗑 삭제</button>`}</li>`).join('');
+  $('list').innerHTML=list.map(r=>`<li data-id="${esc(r.id)}"><div class="nm">${esc(r.name)}${r.id===state.current?'<span class="badge open">지금 열림</span>':''}${r.id===state.last&&r.id!==state.current?'<span class="badge last">마지막으로 쓴 도면</span>':''}${r.local?'<span class="badge local">PC 저장 · 동기화 대기</span>':''}${r.owner?`<span class="badge owner">「${esc(r.owner)}」님 도면</span>`:(r.shared?'<span class="badge share">👥 공유 중</span>':'')}${r.lock?`<span class="badge lock">✏ 「${esc(r.lock)}」님 사용 중 · 열면 보기만</span>`:''}</div><div class="meta">${[r.updated?esc(r.updated):'',r.revision!=null&&r.revision!==''?'버전 '+esc(r.revision):''].filter(Boolean).join(' · ')}</div>${openBtn(r)}${state.shares&&!r.local?`<button class="btn sh" data-share="${esc(r.id)}" title="이 도면을 다른 사람과 같이 써요 · 고친 기록 보기">👥 공유</button>`:'<span></span>'}${r.id===state.current||r.default||r.mine===false?'<span class="delgap"></span>':`<button class="btn del" data-del="${esc(r.id)}" title="이 도면을 지웁니다 (삭제 보관함에 보관)"${busy?' disabled':''}>🗑 삭제</button>`}</li>`).join('');
 }
 async function load(){
   try{const r=await api('drawings',{});if(!r.ok){say(r.error||'목록을 불러오지 못했어요',true);return}
-    state=r.value;rows=state.rows||[];if(state.error)say(state.error,true);render();
+    state=r.value;rows=state.rows||[];if(state.error)say(state.error,true);render();showNick();
     if(state.loading&&!waiting)setTimeout(load,1200);
   }catch(e){say('프로그램과 연결이 끊겼어요. 프로그램을 다시 실행하세요.',true)}
 }
@@ -105,6 +119,7 @@ async function poll(){
       if(waiting&&!state.switching&&(state.can_view||!state.busy)&&((waiting.id&&state.current===waiting.id)||(waiting.name&&state.current_name===waiting.name)||(waiting.kind&&state.kind===waiting.kind))){
         if(state.can_view){say('열었어요. 작업도면으로 넘어가요…');setTimeout(workPage,300);return}
         say(state.reason||'이 도면은 아직 작업도면으로 볼 수 없어요.',true);waiting=null;busy=false;render();return}
+      if(waiting&&state.refused&&state.refused.id===waiting.id&&!state.refused.notice){say(state.refused.text,true);waiting=null;busy=false;render();shareApi('seen').catch(()=>{});return}
       if(state.error&&waiting){say(state.error,true)}}
   }catch(e){}
   if(waiting)setTimeout(poll,700);
@@ -131,7 +146,7 @@ async function waitDelete(id,name){
   }catch(e){}
   setTimeout(()=>waitDelete(id,name),700);
 }
-$('list').onclick=e=>{const del=e.target.closest('[data-del]');if(del){deleteIt(del.dataset.del);return}if(e.target.closest('button[disabled]'))return;const b=e.target.closest('[data-open]');const li=e.target.closest('li[data-id]');const id=b?b.dataset.open:(li?li.dataset.id:null);if(id)openIt(id)};
+$('list').onclick=e=>{const sh=e.target.closest('[data-share]');if(sh){const row=rows.find(r=>r.id===sh.dataset.share);openSharePanel(sh.dataset.share,row?row.name:'');return}const del=e.target.closest('[data-del]');if(del){deleteIt(del.dataset.del);return}if(e.target.closest('button[disabled]'))return;const b=e.target.closest('[data-open]');const li=e.target.closest('li[data-id]');const id=b?b.dataset.open:(li?li.dataset.id:null);if(id)openIt(id)};
 $('q').oninput=render;$('refresh').onclick=async()=>{try{await api('drawings',{refresh:true})}catch(e){}load()};
 $('newBtn').onclick=async()=>{const name=$('newName').value.trim();if(!name){say('새 도면 이름을 입력하세요.',true);$('newName').focus();return}
   if(busy)return;busy=true;say('새 도면을 만드는 중…');
@@ -154,4 +169,4 @@ load();
 def drawing_picker_document(meta):
     """meta: {token, version, email, reason, gis}. Text values are escaped by the page."""
     data = html_view_json(dict(meta)).replace('</', '<\\/')
-    return DRAWING_PICKER_HTML.replace('__META__', data)
+    return share_view_inject(DRAWING_PICKER_HTML).replace('__META__', data)

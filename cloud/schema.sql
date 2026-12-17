@@ -1,3 +1,4 @@
+-- 처음 설치 후 기존 서버 업그레이드 순서: upgrade_drawing_delete.sql → upgrade_shared_drawings.sql (V327 공유 도면).
 -- Account approval and optimistic, account-isolated drawing synchronization.
 create schema if not exists telecom_private;
 revoke all on schema telecom_private from public, anon;

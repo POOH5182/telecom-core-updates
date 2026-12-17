@@ -2064,7 +2064,7 @@ def work_view_document(scene,meta):
     import html as _html
     data=dict(scene,meta=meta)
     title=_html.escape('작업도면 전·중·후 · '+str(meta.get('name') or ''))
-    return WORK_VIEW_TEMPLATE.replace('__TITLE__',title).replace('__DATA__',html_view_json(data))
+    return share_view_inject(WORK_VIEW_TEMPLATE).replace('__TITLE__',title).replace('__DATA__',html_view_json(data))
 
 
 WORK_VIEW_TEMPLATE=r'''<!doctype html>
@@ -2430,13 +2430,16 @@ tbody tr.rsel td.no{box-shadow:inset 3px 0 0 #7c3aed}
 footer{background:linear-gradient(180deg,var(--navy-2),var(--navy));border-top:1px solid rgba(201,169,106,.35);color:#a9b9d4;font-size:11.5px;display:flex;gap:18px;align-items:center;padding:6px 16px;white-space:nowrap;overflow:hidden}
 footer b{color:#fff;font-weight:600}
 footer .r{margin-left:auto}
+__SHARE_CSS__
+.apptab.share{color:#d8ccfb}
 </style>
 </head>
 <body>
 <div class="app" id="app">
+  <div class="sh-strip" id="shStrip"></div>
   <div class="mode-strip" id="strip"></div>
   <header class="top">
-    <nav class="apptabs" id="appTabs" style="display:none"><button class="apptab on" id="tabWork" title="지금 보고 있는 HTML 작업도면">▦ 작업도면 <small>HTML</small></button><button class="apptab" id="tabPick" title="내 도면 목록에서 다른 도면을 고릅니다">📂 도면 목록</button><button class="apptab" id="tabApp" title="기존 프로그램 화면(전체 기능)을 앞으로 가져옵니다">▭ 기존 프로그램</button><button class="apptab test" id="tabTest" title="여러 경우가 담긴 연습용 도면을 새로 만들어 엽니다 (지금 도면은 그대로)">🧪 테스트 도면</button><button class="apptab test" id="tabTestBranch" title="함체 10개 · 3분기·4분기 · 중간 통과 · 고리 · 끊긴 코어 3개가 있는 예시 도면을 「표로 만들기」 규칙으로 새로 만들어 엽니다 (지금 도면은 그대로)">🧪 분기 예시 (10함체)</button><span class="hint">전체 기능이 필요하면 「기존 프로그램」 탭 · 기존 창은 닫아도 숨겨지기만 해요</span><button class="apptab test" id="tabUpd" title="누르면 업데이트 확인 창이 열려요 · 지금 버전·새 버전·바뀐 내용을 보고 바로 업데이트">⟳ 업데이트 확인</button><button class="apptab test" id="tabIcon" title="바탕화면에 「통신코어도면」 아이콘을 (다시) 만듭니다 · 누르면 검은 창 없이 업데이트 확인 후 이 화면이 바로 열려요">🖥 바탕화면 아이콘</button><button class="apptab quit" id="tabQuit" title="저장하고 프로그램을 끝냅니다 (기존 프로그램 포함)">⏻ 프로그램 종료</button></nav>
+    <nav class="apptabs" id="appTabs" style="display:none"><button class="apptab on" id="tabWork" title="지금 보고 있는 HTML 작업도면">▦ 작업도면 <small>HTML</small></button><button class="apptab" id="tabPick" title="내 도면 목록에서 다른 도면을 고릅니다">📂 도면 목록</button><button class="apptab share" id="tabShare" title="이 도면을 다른 사람과 같이 써요 · 지금 쓰는 사람 · 고친 기록 (누가·언제·무엇을)">👥 공유</button><button class="apptab" id="tabApp" title="기존 프로그램 화면(전체 기능)을 앞으로 가져옵니다">▭ 기존 프로그램</button><button class="apptab test" id="tabTest" title="여러 경우가 담긴 연습용 도면을 새로 만들어 엽니다 (지금 도면은 그대로)">🧪 테스트 도면</button><button class="apptab test" id="tabTestBranch" title="함체 10개 · 3분기·4분기 · 중간 통과 · 고리 · 끊긴 코어 3개가 있는 예시 도면을 「표로 만들기」 규칙으로 새로 만들어 엽니다 (지금 도면은 그대로)">🧪 분기 예시 (10함체)</button><span class="hint">전체 기능이 필요하면 「기존 프로그램」 탭 · 기존 창은 닫아도 숨겨지기만 해요</span><button class="apptab test" id="tabUpd" title="누르면 업데이트 확인 창이 열려요 · 지금 버전·새 버전·바뀐 내용을 보고 바로 업데이트">⟳ 업데이트 확인</button><button class="apptab test" id="tabIcon" title="바탕화면에 「통신코어도면」 아이콘을 (다시) 만듭니다 · 누르면 검은 창 없이 업데이트 확인 후 이 화면이 바로 열려요">🖥 바탕화면 아이콘</button><button class="apptab quit" id="tabQuit" title="저장하고 프로그램을 끝냅니다 (기존 프로그램 포함)">⏻ 프로그램 종료</button></nav>
     <div class="brand">
       <svg width="30" height="30" viewBox="0 0 30 30" fill="none" stroke="#9cc0ff" stroke-width="1.8"><circle cx="7" cy="7" r="4"/><circle cx="23" cy="7" r="4"/><circle cx="7" cy="23" r="4"/><circle cx="23" cy="23" r="4"/><path d="M11 7h8M7 11v8M23 11v8M11 23h8"/></svg>
       <div><b>작업도면 · 전·중·후</b><small id="ver"></small></div>
@@ -4803,6 +4806,48 @@ function renderFoot(){
 }
 
 renderHeader();renderDash();renderLegend();renderFoot();draw();renderSide();renderTools();renderPhaseBar();fit();
+</script>
+__SHARE_HTML__
+<script>
+__SHARE_JS__
+/* V327 공유 도면: 보기 전용 띠 + 「✏ 편집 시작」 + 「👥 공유」 창. */
+(function(){
+if(typeof LIVE==='undefined'||!LIVE)return;
+let shLast=null,shTimer=null;
+async function shTick(){
+  let st=null;try{const r=await shareApi('state');if(r.ok)st=r.value}catch(e){}
+  if(st)shApply(st);
+  clearTimeout(shTimer);shTimer=setTimeout(shTick,st&&st.mode==='view'?4000:8000);
+}
+function shApply(st){
+  const bar=document.getElementById('shStrip'),badge=document.getElementById('mode-badge');
+  if(st.refused&&st.refused.text){toast(st.refused.text);shareApi('seen').catch(()=>{})}
+  if(st.mode==='view'){
+    bar.className='sh-strip on'+(st.free?' free':'');
+    bar.innerHTML=st.taking?'⏳ 최신 도면을 받아 편집을 시작하는 중…':(st.free
+      ?`✅ 「${esc(st.holder)}」님이 다 썼어요. 이제 편집할 수 있어요.<button class="btn-top" id="shTake">✏ 편집 시작</button>`
+      :`👁 보기 전용 · 「${esc(st.holder)}」님이 이 도면을 쓰고 있어요${st.lost?' (내 잠금 시간이 지나 넘어갔어요)':''}. 그분이 프로그램을 닫으면 여기서 「✏ 편집 시작」을 누를 수 있어요.<span style="margin-left:auto;font-weight:500;opacity:.8">${st.checked?esc(st.checked)+' 확인 · ':''}그분이 고친 내용은 자동으로 다시 불러와요</span>`);
+    const t=document.getElementById('shTake');if(t)t.onclick=shTake;
+    if(badge){badge.textContent='보기 전용 (공유)';badge.style.color='#fdba74';badge.style.borderColor='#9a5b1f';badge.title='다른 사람이 쓰고 있어서 고칠 수 없어요'}
+  }else{
+    bar.className='sh-strip';bar.innerHTML='';
+    if(badge&&shLast&&shLast.mode==='view'){badge.textContent='수정 가능';badge.style.color='#86efac';badge.style.borderColor='#2f6b45';badge.title='케이블을 누르고 코어 줄을 누르면 코어ID·내역을 고칠 수 있어요.'}
+  }
+  if(shLast&&(shLast.revision!==st.revision||shLast.mode!==st.mode||shLast.current!==st.current)&&!st.taking){
+    if(shLast.mode==='view'&&st.mode==='edit')toast('이제 이 도면을 고칠 수 있어요');
+    if(typeof reload==='function')reload(true);
+  }
+  shLast=st;
+}
+async function shTake(){
+  const b=document.getElementById('shTake');if(b)b.disabled=true;
+  try{const r=await api('take_edit',{});if(!r.ok){toast(r.error||'편집을 시작하지 못했어요');if(b)b.disabled=false;return}}catch(e){toast('프로그램과 연결이 끊겼어요');return}
+  setTimeout(shTick,600);
+}
+document.getElementById('tabShare').onclick=()=>{const n=document.getElementById('fname');openSharePanel(shLast&&shLast.current||'',shLast&&shLast.name||(n?n.textContent:''))};
+window.onShareClosed=()=>shTick();
+shTick();
+})();
 </script>
 </body>
 </html>

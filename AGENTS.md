@@ -1,5 +1,19 @@
 # Telecom Core updater project
 
+- V327 / 261217.23v (user: 도면 공유 — 서로 추가, 같이 수정, 한 번에 한 명만 진입 + 나머지는 보기만, 누가·언제·무엇을
+  고쳤는지 기록, 쓰던 사람이 창 닫으면 다른 사람이 쓰기, 도면 목록에서 별칭). Server: cloud/upgrade_shared_drawings.sql
+  (members.nickname, drawing_members, drawing_locks 3-min lease per program session, drawing_edits; actions set_nickname,
+  people (nickname + masked email), share/unshare (owner removes anyone, member only self; members can add), shares,
+  lock {id,session_id,release,peek} / unlock; save/delete refuse a live lock of another session as 40001 DRAWING_LOCKED
+  (-> 충돌 보관 copy); delete owner-only; outsiders still get no_data_found / 42501 DRAWING_NOT_FOUND). verify:
+  cloud/verify_shared_drawings.sql (run with stub auth schema on local postgres). Client: CloudController.lock_* +
+  acquire/lock_heartbeat (editor 45 s renew, viewer 15 s peek)/take_edit/view_only/edit_block; open of a locked drawing ->
+  fetch server copy, view only, capture() skipped; close_after_flush unlocks; UNKNOWN_ACTION or network -> edit as
+  before (lock_supported False). save sends session_id + note (cloud_edit_note: history_groups labels since note_since).
+  42501 DRAWING_NOT_FOUND on save -> archive_deleted (unshared) instead of access_lost. web_share (direct route 'share',
+  page-server thread, session calls only) + take_edit route; edit routes core/edit/switch/history wrapped by
+  work_view_edit_guard. planning/share_view.py (CSS/HTML/JS injected into picker + work page). smoke Server answers
+  UNKNOWN_ACTION for the new actions. check_shared_drawings.
 - V326 / 261217.22v (user: 한쪽 ON, 반대편 아직 입력 안 함인데 양단신호 안맞음으로 뜸 + 반영 느림; 반대편은
   신호확인필요로, 된 쪽/안 된 쪽 알 수 있게). work_view_signal_mismatch: mismatch only ON+OFF (old rule "ON but
   same ID on 2+ pieces" removed; those pieces go to system notes instead). New half={} param: blank cable number
