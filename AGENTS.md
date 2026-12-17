@@ -1,5 +1,15 @@
 # Telecom Core updater project
 
+- V351 / 261218.12v (user: 자동 배분 중 맘에 드는 건 픽스, 안 드는 건 쉽게 옮기기, 경로 다른 건 다시 돌리기,
+  함체마다 케이블 우선순위 = 그 순서로 배정). new_cable_auto: record['fixed'] kept through redo
+  (auto_new_setting fix/unfix by core id or '*'); state prio {node:[cable ids]} -> _auto_run_node_prio sorts
+  runs first + end_info weight 0.1*rank (higher keeps number); state via {casefold id:[nodes]} -> route
+  through those nodes (problem when impossible / a cable twice); via resets that core's fixed + skip.
+  auto_new_move (op auto_move: cable,n,to,unit,path): swaps core rows (all cores columns) + splices
+  (DELETE+INSERT: splices has no PK, undo can't replay an UPDATE there) on this cable or along the
+  record's path, unit = whole 12-core unit; touched records get path/add remapped + fixed. Report
+  fixed/prio/via. HTML: editBox autoEditTools (고정 / 옮기기 / 경로), node prioBox (▲▼ + 저장), auto tab
+  fix-all/unfix-all, slot tag 📌 고정. check_auto_fix_move.py.
 - V350 / 261218.11v (user: 선번조사결과입력대로 선번 싹 바꾸기, 내역은 케이블에 그대로 연결만; 내역 달라도 양단 신호 맞으면 완료 +
   「내역다름」 표기, 「코어내역 다름」 -> 「내역다름」). Page sends replace:true (route node_bulk preview + op node_bulk).
   work_view_survey_replace(store,node,parsed): refuses column errors / 확인 rows; deletes every splice at the node touching

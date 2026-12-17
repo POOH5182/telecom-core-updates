@@ -3997,6 +3997,7 @@ function slotTags(c,r){const f=D.field||{},t=(f.slots||{})[c.id+'#'+r.n],out=[];
   mmSides().forEach(sd=>{if(slotMismatch(c,r,sd))out.push(`<span class="st" style="--c:#9a3412" title="양끝은 연결돼 있지만 경로의 코어ID·내역이 서로 달라요 · 전+후도면·후도면에서 코어 줄을 눌러 「경로 내역 맞추기」">연결됨·내역 다름${mmSides().length>1?(sd==='before'?' (전)':' (후)'):''}</span>`)});
   if(t&&t.t)out.push(`<span class="st" style="--c:#b91c1c" title="시스템(임시도면)과 현장반영이 다른 말단 · 함체를 눌러 확정하세요">${esc(t.t)}</span>`);
   else if(t&&t.c)out.push(`<span class="st ghost" style="--c:#15803d">${esc(t.c)}</span>`);
+  if(view!=='before'&&((D.auto||{}).fixed||{})[c.id+'#'+r.n])out.push(`<span class="st" style="--c:#7c2d12" title="마음에 들어서 고정한 배분 · 다시 배치해도 안 바뀌어요">📌 고정</span>`);
   if(view!=='before'&&((D.auto||{}).slots||{})[c.id+'#'+r.n])out.push(`<span class="st" style="--c:#0e7490" title="신설 케이블 선번 자동 배치로 넣은 코어 · 직접 고치면 그 코어는 자동 배치에서 빠져요">자동 배치</span>`);
   const ids=[...new Set([r.b,r.a].filter(Boolean))];ids.forEach(id=>{const x=(f.temp||{})[id];if(x)out.push(`<span class="st ghost" style="--c:#0d9488" title="${esc(String(x.time||'').replace('T',' '))} 확정">${esc(x.temp)} → ${esc(id)} 확정</span>`)});
   return out.length?`<span class="sub">${out.join(' ')}</span>`:''}
@@ -4270,11 +4271,12 @@ function renderNode(n){
    <div class="title-row"><h2>${esc(n.name)}</h2><span class="pill" style="--c:${ROLE_C[n.role]||'#1565c0'}">${esc(n.role)}</span>${autoMarksOn()&&isTurn(n.id)?`<span class="pill" style="--c:${AUTO_TURN_C}">↻ 틀기 함체</span>`:''}${autoMarksOn()&&isMid(n.id)?`<span class="pill" style="--c:${MID_C}">↔ 중접함체</span>`:''}${infoBtn('node')}</div></div>
    ${midBox(n)}
    ${autoMarksOn()&&n.type==='hamche'?`<div class="ed-note" style="margin:6px 2px;display:flex;gap:6px;align-items:center;flex-wrap:wrap"><button class="mini${isTurn(n.id)?' primary':''}" id="turnBtn">${isTurn(n.id)?'↻ 틀기 함체 풀기':'↻ 여기서 틀기'}</button><span>양쪽 번호가 다를 때 이 함체에서만 선번을 틀고, 나머지는 직결해요.</span></div>`:''}
+   ${prioBox(n)}
    ${infoForm('node',n)}
    ${fieldForm(n)}
    ${surveyBtn(n)}`;
   bindInfo('node',n);bindField(n);bindSurveyBtn(n);
-  bindMid(n);
+  bindMid(n);bindPrio(n);
   const tb=$('turnBtn');if(tb)tb.onclick=()=>edit('auto_new',{what:'turn',node:n.id},isTurn(n.id)?'틀기 함체를 풀었어요 · 자동 배치 다시 맞춤':'틀기 함체로 정했어요 · 자동 배치 다시 맞춤');
 }
 
@@ -4567,6 +4569,7 @@ function autoPanel(){
    <div class="ed-b"><span class="ed-msg" data-msg="au"></span>${onoff?'<button class="mini primary" data-auw="on">자동 배치 켜기</button>':`<button class="mini" data-auw="off">자동 배치 끄기</button><button class="mini primary" data-auw="run" title="지금 도면 기준으로 다시 맞춰요">지금 다시 배치${a.pending?' ('+a.pending+')':''}</button>`}</div>
    ${(a.skip||[]).length?`<div class="ed-note" style="margin:6px 2px">직접 지우거나 바꾼 코어 ${a.skip.length}개는 자동 배치하지 않아요: ${esc(a.skip.slice(0,12).join(', '))}${a.skip.length>12?' …':''} <button class="mini" data-auw="reset">다시 자동으로</button></div>`:''}
    ${autoRules(a)}
+   <div class="ed-b" style="margin:4px 2px 8px"><span class="sub" style="margin:0;flex:1">📌 고정한 칸 ${Object.keys(a.fixed||{}).length}개 · 코어 줄을 눌러 하나씩 고정·번호 옮기기·경로 돌리기를 할 수 있어요</span>${a.placed?'<button class="mini" data-auw2="fix">지금 배분 모두 고정</button>':''}${Object.keys(a.fixed||{}).length?'<button class="mini" data-auw2="unfix">고정 모두 풀기</button>':''}</div>
    <h4 style="--c:#c62828">못 넣은 코어 <span class="cnt">${main.length}</span></h4>
    ${main.length?main.map((p,k)=>item(p,k)).join(''):'<div class="ok">넣지 못한 코어가 없어요.</div>'}
    ${mixed.length?`<h4 style="--c:#9a3412">내역 달라도 전도면 연결대로 이은 코어 <span class="cnt">${mixed.length}</span></h4>
@@ -4593,6 +4596,7 @@ function autoRules(a){
 }
 function bindAuto(){
   const box=$('autoBox');if(!box)return;
+  box.querySelectorAll('[data-auw2]').forEach(b=>b.onclick=async()=>{const w=b.dataset.auw2;const res=await edit('auto_new',{what:w,id:'*'},w==='fix'?'지금 배분을 모두 고정했어요':'고정을 모두 풀었어요');if(res&&res.ok){sideTab='auto';renderSide()}});
   box.querySelectorAll('[data-amc]').forEach(b=>b.onclick=()=>{const c=C[b.dataset.amc];if(!c)return;select('cable',c.id);if(c.mid)focusOn(c.mid[0],c.mid[1])});
   box.querySelectorAll('[data-atn]').forEach(b=>b.onclick=()=>{const n=N[b.dataset.atn];if(!n)return;select('node',n.id);focusOn(n.x,n.y)});
   box.querySelectorAll('[data-atk]').forEach(b=>b.onclick=()=>{const t=((D.auto||{}).turns||[])[+b.dataset.atk],n=t&&N[t.node];if(!n)return;select('node',n.id);focusOn(n.x,n.y)});const a=D.auto||{},all=[...(a.problems||[]).filter(p=>p.kind!=='대기'),...(a.problems||[]).filter(p=>p.kind==='대기')];
@@ -4931,10 +4935,68 @@ function editBox(c){
   const align=mm.map(sd=>`<div class="ed-row"><span class="ed-l" style="--c:#9a3412">맞추기</span><input data-al="${sd[0]}" data-f="id" value="${esc(r[sd[3]])}" placeholder="경로 전체에 넣을 코어ID"><input data-al="${sd[0]}" data-f="detail" value="${esc(r[sd[4]])}" placeholder="내역"><button class="mini" data-alg="${sd[0]}" title="이 코어와 연결된 경로 전체(${sd[1]})의 코어ID·내역을 하나로 맞춰요">${sd[1]} 경로 내역 맞추기</button></div>`).join('');
   const tid=[r.b,r.a].find(x=>String(x||'').startsWith('임시-'));
   const temp=tid?`<div class="ed-row"><span class="ed-l" style="--c:#0d9488">임시</span><input id="tmpId" placeholder="${esc(tid)}의 실제 코어ID"><input id="tmpDet" placeholder="실제 내역 (비우면 그대로)"><button class="mini" id="tmpGo" title="같은 임시번호가 붙은 칸 전체(전도면·후도면)를 한 번에 바꿔요">실제 코어ID로 확정</button></div>`:'';
-  return `<div class="editbox"><div class="ed-h"><b>${editN}번 코어 고치기</b><span>${esc(cableName(c))}</span></div>${body}${align}${phase}${temp}
+  return `<div class="editbox"><div class="ed-h"><b>${editN}번 코어 고치기</b><span>${esc(cableName(c))}</span></div>${body}${align}${phase}${temp}${autoEditTools(c,r)}
     <div class="ed-b"><span class="ed-msg" id="edMsg"></span><button class="mini" id="edCancel">닫기</button>${sides.length?'<button class="mini primary" id="edSave">저장 (Enter)</button>':''}</div></div>`;
 }
+/* V351 (user: 자동 배분 중 마음에 드는 건 고정, 안 드는 건 쉽게 옮기기, 경로가 다른 건 새로 돌리기,
+   함체마다 케이블 우선순위) */
+let viaDraft=null;
+function autoEditTools(c,r){
+  if(!LIVE||view==='before'||c.role!=='신설')return '';
+  const k=c.id+'#'+r.n,A=D.auto||{},auto=(A.slots||{})[k],fixed=(A.fixed||{})[k],id=r.a||'';
+  const key=String(id).trim().toLowerCase();
+  if(viaDraft&&viaDraft.key!==key)viaDraft=null;
+  const cur=viaDraft?viaDraft.nodes:((A.via||{})[key]||[]);
+  const hams=nodes.filter(n=>n.type==='hamche'&&cables.some(x=>x.role==='신설'&&(x.a===n.id||x.b===n.id))).sort((a,b)=>String(a.name).localeCompare(String(b.name),'ko'));
+  return `<div class="auto-tools" style="border-top:1px dashed #cbd5e1;margin-top:8px;padding-top:6px">
+   ${auto?`<div class="ed-row" style="display:flex;gap:6px;align-items:center;flex-wrap:wrap"><span class="ed-l" style="--c:#7c2d12">고정</span><button class="mini${fixed?' primary':''}" id="afFix">${fixed?'📌 고정 풀기':'📌 이 배분 고정'}</button><small>${fixed?'고정됨 · 다시 배치해도 그대로예요':'마음에 들면 고정하세요. 다시 배치·메인·틀기 바꿔도 안 움직여요'}</small></div>`:''}
+   <div class="ed-row" style="display:flex;gap:6px;align-items:center;flex-wrap:wrap"><span class="ed-l" style="--c:#0e7490">옮기기</span><input id="amTo" type="number" min="1" max="${c.size||999}" placeholder="옮길 번호" style="width:90px"><label><input type="checkbox" id="amUnit"> 12코어 유니트 통째로</label>${auto?'<label><input type="checkbox" id="amPath" checked> 지나는 신설 케이블 모두</label>':''}<button class="mini primary" id="amGo">옮기기</button><small>그 번호에 다른 코어가 있으면 서로 자리를 바꿔요. 함체 접속도 같이 옮겨요.</small></div>
+   ${id?`<div class="ed-row" style="display:flex;gap:6px;align-items:center;flex-wrap:wrap"><span class="ed-l" style="--c:#ea580c">경로</span><select id="avSel"><option value="">지나갈 함체 고르기</option>${hams.map(n=>`<option value="${esc(n.id)}">${esc(n.name)}</option>`).join('')}</select><button class="mini" id="avAdd">추가</button>
+     <span class="via-list">${cur.map((v,i)=>`<span class="st" style="--c:#ea580c">${i+1}. ${esc((N[v]||{}).name||v)} <a href="#" data-avx="${i}" style="color:#fff">✕</a></span>`).join(' ')||'<small>고른 함체 없음 (자동 경로)</small>'}</span>
+     <button class="mini primary" id="avGo">이 경로로 다시 돌리기</button>${(A.via||{})[key]?'<button class="mini" id="avClr">자동 경로로</button>':''}<small>${esc(id)} 코어가 고른 함체를 차례로 지나가게 신설 케이블을 다시 골라요.</small></div>`:''}
+  </div>`;
+}
+function bindAutoEdit(c){
+  const r=(cores[c.id]||[]).find(x=>x.n===editN);if(!r)return;const keep=editN,id=r.a||'',key=String(id).trim().toLowerCase(),msg=$('edMsg');
+  const back=res=>{if(res&&res.ok&&C[c.id]){editN=keep;renderCable(C[c.id])}};
+  const fx=$('afFix');if(fx)fx.onclick=async()=>{const on=!!((D.auto||{}).fixed||{})[c.id+'#'+keep];back(await edit('auto_new',{what:on?'unfix':'fix',id},on?`${id} 고정을 풀었어요`:`${id} 배분을 고정했어요`,msg))};
+  const go=$('amGo');if(go)go.onclick=async()=>{const to=+$('amTo').value;if(!to){msg.textContent='옮길 번호를 넣으세요.';return}
+    const pth=$('amPath'),res=await edit('auto_move',{cable:c.id,n:keep,to,unit:$('amUnit').checked,path:pth?pth.checked:false},`${keep}번 → ${to}번 옮김`,msg);
+    if(res&&res.ok&&C[c.id]){editN=($('amUnit')||{}).checked?keep:to;renderCable(C[c.id])}};
+  const cur=()=>viaDraft?viaDraft.nodes:[...(((D.auto||{}).via||{})[key]||[])];
+  const add=$('avAdd');if(add)add.onclick=()=>{const v=$('avSel').value;if(!v)return;viaDraft={key,nodes:[...cur(),v]};editN=keep;renderCable(c)};
+  $('side').querySelectorAll('[data-avx]').forEach(a=>a.onclick=e=>{e.preventDefault();const l=cur();l.splice(+a.dataset.avx,1);viaDraft={key,nodes:l};editN=keep;renderCable(c)});
+  const ag=$('avGo');if(ag)ag.onclick=async()=>{const l=cur();if(!l.length){msg.textContent='지나갈 함체를 먼저 추가하세요.';return}
+    const res=await edit('auto_new',{what:'via',id,nodes:l},`${id} 경로를 다시 돌렸어요`,msg);if(res&&res.ok)viaDraft=null;back(res)};
+  const ac=$('avClr');if(ac)ac.onclick=async()=>{const res=await edit('auto_new',{what:'via',id,nodes:[]},`${id} 자동 경로로 되돌렸어요`,msg);if(res&&res.ok)viaDraft=null;back(res)};
+}
+let prioDraft=null;
+function prioBox(n){
+  if(!autoMarksOn()||n.type!=='hamche')return '';
+  const here=cables.filter(c=>shown(c)&&(c.a===n.id||c.b===n.id)).map(c=>c.id);
+  if(here.length<2)return '';
+  const saved=((D.auto||{}).prio||{})[n.id]||[];
+  if(prioDraft&&prioDraft.node!==n.id)prioDraft=null;
+  const order=prioDraft?prioDraft.order:[...saved.filter(x=>here.includes(x)),...here.filter(x=>!saved.includes(x))];
+  const dirty=prioDraft&&JSON.stringify(prioDraft.order)!==JSON.stringify(saved);
+  return `<details class="ed-note prio-box" style="margin:6px 2px"${prioDraft||saved.length?' open':''}><summary style="cursor:pointer"><b>케이블 우선순위</b> ${saved.length?'<span class="st" style="--c:#0e7490">정함</span>':'<small>(안 정함 · 메인→용량 큰 순)</small>'}</summary>
+   <div style="margin:4px 0">위에 있을수록 먼저 코어를 배정하고 번호를 지켜요. 아래 케이블 쪽에서 틀어요.</div>
+   ${order.map((id,i)=>{const c=C[id]||{};return `<div class="prio-row" style="display:flex;gap:6px;align-items:center;margin:2px 0"><b style="width:18px">${i+1}</b><i style="width:10px;height:10px;border-radius:5px;background:${ROLE_C[c.role]||'#64748b'}"></i><span style="flex:1">${esc(cableName(c))} <small>${esc(c.role||'')} · ${esc(c.spec||'')}</small></span><button class="mini" data-pu="${i}" ${i?'':'disabled'}>▲</button><button class="mini" data-pd="${i}" ${i<order.length-1?'':'disabled'}>▼</button></div>`}).join('')}
+   <div class="ed-b"><span class="ed-msg" data-msg="prio"></span>${saved.length?'<button class="mini" id="prioClr">우선순위 지우기</button>':''}<button class="mini primary" id="prioSave"${dirty||!saved.length?'':' disabled'}>이 순서로 저장</button></div></details>`;
+}
+function bindPrio(n){
+  const box=$('side').querySelector('.prio-box');if(!box)return;
+  const here=cables.filter(c=>shown(c)&&(c.a===n.id||c.b===n.id)).map(c=>c.id),saved=((D.auto||{}).prio||{})[n.id]||[];
+  const cur=()=>prioDraft?[...prioDraft.order]:[...saved.filter(x=>here.includes(x)),...here.filter(x=>!saved.includes(x))];
+  const mv=(i,d)=>{const o=cur(),j=i+d;if(j<0||j>=o.length)return;[o[i],o[j]]=[o[j],o[i]];prioDraft={node:n.id,order:o};renderNode(n)};
+  box.querySelectorAll('[data-pu]').forEach(b=>b.onclick=()=>mv(+b.dataset.pu,-1));
+  box.querySelectorAll('[data-pd]').forEach(b=>b.onclick=()=>mv(+b.dataset.pd,1));
+  const msg=box.querySelector('[data-msg="prio"]');
+  $('prioSave').onclick=async()=>{const res=await edit('auto_new',{what:'prio',node:n.id,order:cur()},'케이블 우선순위를 저장했어요 · 자동 배치 다시 맞춤',msg);if(res&&res.ok){prioDraft=null;if(N[n.id])renderNode(N[n.id])}};
+  const cl=$('prioClr');if(cl)cl.onclick=async()=>{const res=await edit('auto_new',{what:'prio',node:n.id,order:[]},'케이블 우선순위를 지웠어요',msg);if(res&&res.ok){prioDraft=null;if(N[n.id])renderNode(N[n.id])}};
+}
 function bindEdit(c){
+  bindAutoEdit(c);
   const save=$('edSave'),cancel=$('edCancel'),tg=$('tmpGo');
   $('side').querySelectorAll('[data-alg]').forEach(b=>b.onclick=async()=>{const sd=b.dataset.alg,keep=editN;
     const id=$('side').querySelector(`input[data-al="${sd}"][data-f="id"]`).value.trim(),det=$('side').querySelector(`input[data-al="${sd}"][data-f="detail"]`).value.trim();
