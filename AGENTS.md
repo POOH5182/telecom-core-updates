@@ -1,5 +1,7 @@
 # Telecom Core updater project
 
+- V319 / 261217.15v (user: 케이블정보고치기 누르면 제일 위에). renderCable: infoForm('cable') moved right under the
+  header split row (above selCoreBar/editBox/table); open scrolls block:'start'. check_info_button (form before table).
 - V318 / 261217.14v (user: 작업전 현황-미완료에서 예외도 할 수 있게). klActs before: every undone/hold row (ready ->
   cfActs, chk, hold, mix) also gets the V305 #excNote + #excGo (exception with note). check_final_confirm.
 - V317 / 261217.13v (user: 현황 칸 누르면 모든 코어 케이블 깜빡임 -> 코어 하나 눌렀을 때만). Tile/reason chip click no longer

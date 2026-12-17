@@ -2200,7 +2200,7 @@ svg.map.drag{cursor:grabbing}
 /* V249 코어 줄을 눌러도 코어 목록이 밀려 사라지지 않게: 오른쪽 칸 전체 스크롤 + 표 최소 높이 + 경로 상자 높이 제한 */
 .side:has(>.cable-h){overflow-y:auto}.side:has(>.cable-h)>.table-wrap{flex:1 0 auto;min-height:min(360px,55vh);max-height:62vh}
 /* V285 (user: 케이블 누르면 코어내역이 항상 제일 위): the core table comes right under the cable header; 코어 고치기 box (V298: above the table when a core is picked),
-   코어 경로, 전체 경로, 정보 고치기 follow below it */
+   코어 경로, 전체 경로 follow below it. V319 (user): 케이블 정보 고치기는 제일 위 (헤더 바로 밑) */
 .side:has(>.cable-h) #rowTraceBox{max-height:28vh;overflow:auto}
 /* V250 선택한 코어 줄: 오른쪽 칸을 굴려도 맨 위에 붙어 있음 */
 .selcore{position:sticky;top:0;z-index:4;margin:8px 8px 0;padding:7px 10px;border:1.5px solid var(--accent);border-radius:10px;background:#eef5ff;display:flex;align-items:center;gap:8px;font-size:12.5px;box-shadow:0 4px 10px -6px rgba(14,26,47,.35)}
@@ -3791,12 +3791,12 @@ function renderCable(c){
    <div class="meta"><div><span>규격</span><b>${esc(c.spec)}</b></div><div><span>LOT</span><b>${esc(c.lot||'-')}</b></div><div><span>사용 코어 (${VIEWS.find(x=>x[0]===view)[1]})</span><b>${used} / ${c.size||all.length}</b></div></div></div>
    <div class="split">${Object.entries(cnt).map(([k,v])=>`<span class="chip"><i style="--c:${STATE_C[k]}"></i>${esc(STATE_T[k]||k)} <b>${v}</b></span>`).join('')}
     ${view==='during'?`<span class="chip btn${onlyChanged?' on':''}" id="onlyChg">바뀐 칸만</span>`:''}${LIVE?`<button class="mini r" id="routeBtn" title="이 케이블의 사용 코어가 어디까지 가는지 도면에 표시">${route&&route.cable===c.id?'경로 끄기':'전체 경로'}</button>`:''}<button class="mini${LIVE?'':' r'}" id="copyOne">표 복사</button>${autoMarksOn()?`<button class="mini${isMain(c.id)?' primary':''}" id="mainBtn" title="자동 배치 때 메인 케이블 코어를 먼저 넣고, 번호가 겹치면 서브 쪽에서 틀어요">${isMain(c.id)?'★ 메인 풀기':'☆ 메인 케이블로'}</button>`:''}</div>
+   ${infoForm('cable',c)}
    ${selCoreBar(c)}${rangeBar(c)}
    ${editBox(c)}
    <div class="table-wrap"><table><thead><tr>${head}</tr></thead><tbody>${body}</tbody></table>${rows.length?'':'<div class="empty">보여 줄 칸이 없습니다.</div>'}</div>
    <div id="rowTraceSlot">${rowTracePanel(c)}</div>
    ${routePanel(c)}
-   ${infoForm('cable',c)}
    ${phaseRow(c)}
    ${pasteForm(c)}
    <div class="side-f">${view==='during'?'같은 칸의 작업전·작업후 배정이 다르면 <b>코어절체</b>로 표시합니다 (에러 아님).':'충돌은 이 보기 안에서만 검사합니다 · 미완료에 마우스를 올리면 이유가 보입니다'}${LIVE?' · 코어 줄을 누르면 고칠 수 있어요 · 한 줄 누르고 Shift+클릭하면 그 사이 코어 신호를 한번에 바꿔요':''}</div>`;
@@ -4086,7 +4086,7 @@ function infoForm(kind,x){
 var infoOpen=false;
 /* V256 (사용자 요청): 시설·케이블 정보 고치기는 오른쪽 위 「✎ 정보 고치기」 버튼으로 열고 닫아요. */
 function infoBtn(kind){return LIVE?`<button class="mini info-btn${infoOpen?' on':''}" id="infoBtn" title="${kind==='cable'?'케이블':'시설'} 정보 고치기 (${targetName()}에 저장)">✎ ${kind==='cable'?'케이블':'시설'} 정보 고치기</button>`:''}
-function bindInfoBtn(){const b=$('infoBtn');if(b)b.onclick=()=>{infoOpen=!infoOpen;renderSide();if(infoOpen){const f=$('infoBox');if(f)f.scrollIntoView({block:'nearest'})}};
+function bindInfoBtn(){const b=$('infoBtn');if(b)b.onclick=()=>{infoOpen=!infoOpen;renderSide();if(infoOpen){const f=$('infoBox');if(f)f.scrollIntoView({block:'start'})}};
   const c=$('side').querySelector('[data-infoclose]');if(c)c.onclick=()=>{infoOpen=false;renderSide()}}
 function bindInfo(kind,x){
   bindInfoBtn();
