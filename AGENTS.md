@@ -1,5 +1,11 @@
 # Telecom Core updater project
 
+- V334 / 261217.30v (user: 선번조사결과입력에서 코어ID·코어명 칸 없애고, 케이블ID/규격 대신 그 함체에서 가는 방향 함체,
+  열 추가 + 열 끌어서 순서 바꾸기). Page: svDirs (cable id per column, default = 작업전 cables at the node, reset
+  when the node changes), svGrid = numbers only (SV_MIN_R 200), header <select data-dir> 「<opposite> 방향 · spec」,
+  th.dir draggable (grip) -> svMoveCol, × removes, + 열 adds ''. svTable() sends ['코어ID','코어명','@@<cable id>'...]
+  with empty A/B. Server work_view_bulk_parse: '@@' title = exact cable at this node (title/name = 방향 text);
+  empty core_id -> only splices. Preview svPrevTable (no ID/name columns). check_node_bulk (unit + browser drag).
 - V333 / 261217.29v (user: 작업전 현황 미완료·완료 상태별 보기 어디 갔어?). kSubBar was hidden when the list had only one
   state (keys<2); now shown whenever the list has items. check_final_confirm.
 - V332 / 261217.28v (user: 신설케이블-함체-기설케이블 중접함체 = 기설 코어번호대로 중접, 신설은 새 선번구성이라 반대편도

@@ -91,9 +91,21 @@ class NodeBulkTests(unittest.TestCase):
         self.app.work_view_edit(dict(op='node_bulk',view='before',node=self.nb,table=[['코어ID','코어명','K-01/48C'],['T6','확정','6']]))
         self.assertEqual(self.core(self.k,6),('T6','확정'));self.assertEqual(self.core(self.s,6)[0],'T6')
 
+    def test_direction_headers(self):
+        # V334: page sends '@@<cable id>' = the exact cable (column title = 방향 함체), no 코어ID/코어명
+        t=[['코어ID','코어명','@@'+self.k,'@@'+self.r],['','','1','3'],['','','2','5']]
+        p=self.app.work_view_node_bulk(dict(view='before',node=self.nb,table=t))['value']
+        cols=[c for c in p['columns'] if c['kind']=='cable']
+        self.assertEqual([c['cable'] for c in cols],[self.k,self.r])
+        self.assertTrue(cols[0]['name'].startswith('MDF 방향'),cols[0]);self.assertEqual(cols[1]['title'],'함체 C 방향')
+        self.assertEqual(p['counts']['change'],2,p['counts'])
+        res=self.app.work_view_edit(dict(op='node_bulk',view='before',node=self.nb,table=t));self.assertTrue(res['ok'],res)
+        bad=self.app.work_view_node_bulk(dict(view='before',node=self.nb,table=[['코어ID','코어명','@@'+self.s+'x'],['','','1']]))['value']
+        self.assertTrue([c for c in bad['columns'] if c['kind']=='cable'][0]['error'])
+
     def test_page_has_form(self):
         html=code['workflow'].WORK_VIEW_TEMPLATE
-        for mark in ('function surveyPanel','선번조사결과입력','bulkCells','node_bulk_undo','id="bulkModal"','bk-conflict','표 크게 보기',"view:'before'"):
+        for mark in ('function surveyPanel','선번조사결과입력','bulkCells','node_bulk_undo','id="bulkModal"','표 크게 보기',"view:'before'",'svMoveCol','방향 고르기'):
             self.assertIn(mark,html)
         self.assertNotIn('function bulkForm',html);self.assertNotIn('id="bulkBox"',html)
 
@@ -105,14 +117,16 @@ class NodeBulkTests(unittest.TestCase):
             print('SKIP playwright (node) not installed');return
         page=self.app.work_view_text(live='T')
         empty=self.app.work_view_node_bulk(dict(view='before',node=self.nb))
-        preview=self.app.work_view_node_bulk(dict(view='before',node=self.nb,table=self.table))
-        saved=self.app.work_view_edit(dict(op='node_bulk',view='before',node=self.nb,table=self.table))
+        nums=[['1','3',''],['2','5',''],['','7','4']]
+        table=[['코어ID','코어명','@@'+self.k,'@@'+self.r,'@@'+self.s]]+[['','']+r for r in nums]
+        preview=self.app.work_view_node_bulk(dict(view='before',node=self.nb,table=table))
+        saved=self.app.work_view_edit(dict(op='node_bulk',view='before',node=self.nb,table=table))
         after=self.app.work_view_node_bulk(dict(view='before',node=self.nb))
-        text='\n'.join('\t'.join(r) for r in self.table)
+        text='\n'.join('\t'.join(r) for r in nums)
         with tempfile.TemporaryDirectory() as d:
             d=Path(d);(d/'page.html').write_text(page,encoding='utf-8')
             (d/'answers.json').write_text(json.dumps(dict(empty=empty,preview=preview,saved=saved,after=after,text=text),ensure_ascii=False,default=str),encoding='utf-8')
-            js=d/'run.js';js.write_text(BROWSER_JS.replace('__NB__',json.dumps(self.nb)),encoding='utf-8')
+            js=d/'run.js';js.write_text(BROWSER_JS.replace('__NB__',json.dumps(self.nb)).replace('__CAB__',json.dumps([self.k,self.r,self.s])),encoding='utf-8')
             r=subprocess.run([node,str(js),str(d)],capture_output=True,text=True,timeout=120,encoding='utf-8')
             if os.environ.get('BULK_SHOT'):
                 for name in ('shot1.png','shot2.png','shot3.png'):
@@ -121,7 +135,7 @@ class NodeBulkTests(unittest.TestCase):
             print('SKIP chromium not available');return
         self.assertEqual(r.returncode,0,(r.stdout+r.stderr)[-1500:])
         self.assertIn('ALLOK',r.stdout,r.stdout[-1500:])
-        print('PASS browser: node button -> survey tab -> paste -> preview -> save to before -> log with undo')
+        print('PASS browser: survey tab direction columns, add/drag/remove column, paste -> preview -> save to before')
 
 
 BROWSER_JS=r"""
@@ -149,25 +163,35 @@ function check(c,m){if(!c){console.log('FAIL '+m);process.exit(1)}}
   await pg.waitForSelector('#svBox #svGrid',{timeout:5000});
   check((await pg.inputValue('[data-k="svname"]'))==='함체 B','함체 name filled');
   check((await pg.innerText('.tabs')).includes('선번조사결과입력'),'tab shown');
+  const CAB=__CAB__;
+  const dirs=()=>pg.$$eval('#svGrid select[data-dir]',s=>s.map(x=>x.value));
+  check(JSON.stringify(await dirs())===JSON.stringify(CAB),'one direction column per cable: '+JSON.stringify(await dirs()));
+  const heads=await pg.$$eval('#svGrid select[data-dir]',s=>s.map(x=>x.options[x.selectedIndex].text));
+  check(heads[0].startsWith('MDF 방향')&&heads[1].startsWith('함체 C 방향')&&heads[2].startsWith('함체 D 방향'),'headers = 방향 함체: '+heads);
+  check(!(await pg.innerText('#svGrid')).includes('코어ID'),'no 코어ID column');
   await pg.waitForTimeout(200);
   check(calls.some(c=>c[0]==='node_bulk'&&!c[1].table&&c[1].node===NB),'log loaded on open');
+  // + 열 then drag last header to the front, then remove it again
+  await pg.click('[data-act="svcolm"]');check((await dirs()).length===4&&(await dirs())[3]==='','added column');
+  await pg.locator('#svGrid th.dir[data-dc="2"] .grip').dragTo(pg.locator('#svGrid th.dir[data-dc="0"]'));
+  check(JSON.stringify(await dirs())===JSON.stringify([CAB[2],CAB[0],CAB[1],'']),'drag moved column: '+JSON.stringify(await dirs()));
+  await pg.locator('#svGrid th.dir[data-dc="0"] .grip').dragTo(pg.locator('#svGrid th.dir[data-dc="2"]'));
+  check(JSON.stringify(await dirs())===JSON.stringify([CAB[0],CAB[1],CAB[2],'']),'drag back: '+JSON.stringify(await dirs()));
+  await pg.click('#svGrid [data-dx="3"]');check((await dirs()).length===3,'removed column');
   await pg.evaluate(t=>{const a=document.querySelector('#svGrid input[data-r="0"][data-c="0"]');a.focus();const dt=new DataTransfer();dt.setData('text/plain',t);a.dispatchEvent(new ClipboardEvent('paste',{clipboardData:dt,bubbles:true,cancelable:true}))},A.text);
   await pg.waitForSelector('#bulkModal.open',{timeout:5000});
-  const sent=calls.find(c=>c[0]==='node_bulk'&&c[1].table);check(sent&&sent[1].table.length===8&&sent[1].table[0][2]==='K-01/48C'&&sent[1].view==='before'&&sent[1].node===NB,'table sent: '+JSON.stringify(sent&&sent[1]));
-  check((await pg.$$('#bulkModal tr.bk-conflict')).length===1,'one red conflict row');
-  check((await pg.$$('#bulkModal tr.bk-error')).length===2,'two 확인 rows');
+  const sent=calls.find(c=>c[0]==='node_bulk'&&c[1].table);
+  check(sent&&sent[1].view==='before'&&sent[1].node===NB&&JSON.stringify(sent[1].table[0])===JSON.stringify(['코어ID','코어명',...CAB.map(x=>'@@'+x)])&&sent[1].table.length===4&&sent[1].table[1][2]==='1'&&sent[1].table[1][0]==='','table sent: '+JSON.stringify(sent&&sent[1]));
   check((await pg.$$('#bulkModal td.bk-chg')).length>=4,'changed cells colored');
+  check((await pg.innerText('#bulkModal thead')).includes('MDF 방향'),'preview header = 방향');
   await pg.screenshot({path:path.join(dir,'shot1.png')});
   await pg.keyboard.press('Escape');check(!(await pg.$('#bulkModal.open')),'Esc closes');
-  const sum=await pg.innerText('#svBox');check(sum.includes('바뀜 3줄')&&sum.includes('충돌 1줄'),'summary: '+sum);
-  check((await pg.inputValue('#svGrid input[data-r="1"][data-c="0"]'))==='A1','pasted into cells');
   await pg.screenshot({path:path.join(dir,'shot2.png')});
   await pg.click('[data-act="svsave"]');
   await pg.waitForFunction("document.querySelector('[data-svu]')",null,{timeout:5000});
-  const e=calls.find(c=>c[0]==='edit');check(e&&e[1].op==='node_bulk'&&e[1].node===NB&&e[1].view==='before'&&e[1].table.length===8,'save call: '+JSON.stringify(e));
+  const e=calls.find(c=>c[0]==='edit');check(e&&e[1].op==='node_bulk'&&e[1].node===NB&&e[1].view==='before'&&e[1].table.length===4,'save call: '+JSON.stringify(e));
   const box=await pg.innerText('#svBox');check(box.includes('이 함체에 넣은 기록')&&box.includes('되돌리기'),'log entry: '+box);
   await pg.screenshot({path:path.join(dir,'shot3.png')});
-  // 작업중 보기에서도 탭이 있고 작업전으로 보냄
   await pg.evaluate(()=>{setView('during');sel={kind:null,id:null};sideTab='survey';renderSide()});
   check(!!(await pg.$('#svBox')),'tab works in 작업중 view');
   check(errors.length===0,'page errors: '+errors.join(' | '));
