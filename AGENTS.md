@@ -1,5 +1,7 @@
 # Telecom Core updater project
 
+- V333 / 261217.29v (user: 작업전 현황 미완료·완료 상태별 보기 어디 갔어?). kSubBar was hidden when the list had only one
+  state (keys<2); now shown whenever the list has items. check_final_confirm.
 - V332 / 261217.28v (user: 신설케이블-함체-기설케이블 중접함체 = 기설 코어번호대로 중접, 신설은 새 선번구성이라 반대편도
   다시 틀기). mid_splice: _mid_base (기설 vs 신설 role) -> _mid_plan_base: 기설 core X at n, X on 신설 m != n -> 'swap';
   _mid_swap swaps values + every splice of 신설 m/n (far end re-turns) and remaps auto_new records path/add so the

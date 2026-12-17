@@ -3527,7 +3527,7 @@ function kSubT(k){if(KSUB_T[k])return KSUB_T[k];if(k.startsWith('r:'))return [du
 function kSubBar(all){
   if(!kpiSel||!kpiSel.startsWith('d:'))return '';
   const cnt={};all.forEach(it=>{const k=kSub(it);cnt[k]=(cnt[k]||0)+1});const keys=Object.keys(cnt).sort((a,b)=>{const o=Object.keys(KSUB_T);return (o.indexOf(a)+1||99)-(o.indexOf(b)+1||99)});
-  if(keys.length<2)return '';const only=(kpiOnly[kpiSel+'|'+view]||[]).filter(k=>cnt[k]);
+  /* V333 (user: 보기 버튼이 안 보임): 상태가 한 가지뿐이어도 항상 보여요 */if(!keys.length)return '';const only=(kpiOnly[kpiSel+'|'+view]||[]).filter(k=>cnt[k]);
   return `<div class="ksub-bar"><span class="d">보기</span><button class="mini ksub${only.length?'':' on'}" data-ksub="*" style="--c:#1e3a8a" title="모든 상태 보기">전체 <b>${all.length}</b></button>${keys.map(k=>`<button class="mini ksub${only.includes(k)?' on':''}" data-ksub="${k}" style="--c:${kSubT(k)[1]}" title="눌러서 이 상태만 보기 (여러 개 고를 수 있어요)">${esc(kSubT(k)[0])} <b>${cnt[k]}</b></button>`).join('')}</div>`}
 function kpiCollect(key){
   const out=[];const vis=c=>shown(c);

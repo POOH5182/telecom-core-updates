@@ -120,6 +120,8 @@ function check(c,m){if(!c){console.log('FAIL '+m);process.exit(1)}}
   await un.click();
   const rows=await pg.$$('#dash [data-kl]');check(rows.length===1,'one row: '+rows.length);
   const t=await rows[0].textContent();check(t.includes('Q-1')&&t.includes('최종확인 대기'),'row: '+t);
+  /* V333: 상태가 한 가지뿐이어도 보기 버튼이 보여요 */
+  const one=await pg.$$eval('#dash [data-ksub]',a=>a.map(x=>x.dataset.ksub));check(JSON.stringify(one)===JSON.stringify(['*','ready']),'chips with one state: '+JSON.stringify(one));
   await rows[0].click();
   check(await pg.$('#cfGo'),'final confirm button');
   check(await pg.$('#excGo')&&await pg.$('#excNote'),'V318: exception with note in before undone list');
