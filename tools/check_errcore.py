@@ -179,7 +179,8 @@ function check(c,m){if(!c){console.log('FAIL '+m);process.exit(1)}}
   await pg.evaluate(()=>{setView('before');kpiSel=null;renderAll()});t=await pg.innerText('#dash');
   /* V306 (user): 전도면 = 완료 · 미완료(신호확인필요·보류 포함) · 절단절체 · 코어절체 · 신호없음 · 예외 */
   /* V314 (user): 전도면 = 완료 · 미완료 / 보류 · 예외 / 신호없음 (절단절체·코어절체 칸 없음) */
-  for(const w of ['완료','미완료','보류','예외','신호없음'])check(t.includes(w),'before tile '+w+': '+t);
+  for(const w of ['완료','미완료','보류','신호없음'])check(t.includes(w),'before tile '+w+': '+t);
+  check(!(await pg.$('#dash [data-kpi="d:exc"]')),'V354: no exception tile in before view');
   check(!(await pg.$('#dash [data-kpi="d:chk"]'))&&!(await pg.$('#dash [data-kpi="m:절단절체"]')),'before: chk inside undone, no cut tiles');
   check(!t.includes('철거 칸'),'old tiles gone');
   if(process.env.EC_SHOT)await pg.screenshot({path:process.env.EC_SHOT.replace('.png','-before.png')});

@@ -449,7 +449,7 @@ def work_view_during_status(nodes,cables,cores,exc_notes=None,confirmed=None):
     # V315 (user): 전도면은 작업코어(철거·절단 케이블의 코어ID)만 셈. V321 (user): 시스템상 끊김 코어(끝까지 안 이어진
     # 기설 코어)도 미완료에 나와요 (나중에 보류·예외로 뺄 수 있음). 완료 = 최종확인한 코어만: 양쪽 ON뿐 아니라
     # 신호없음·예외도 미완료에서 「최종확인」을 받아야 완료. bsig = 칸별 상태 (ready·off·exc = 최종확인 대기).
-    conf=confirmed or {};bdone=bready=bhold=boff=bexc=btotal=0
+    conf=confirmed or {};bdone=bready=bhold=boff=boffc=bexc=btotal=0
     for it in rows:
         if not (it.get('work') or it.get('extra')):it['bstate']='';continue
         btotal+=1
@@ -472,11 +472,15 @@ def work_view_during_status(nodes,cables,cores,exc_notes=None,confirmed=None):
         elif bsig=='exc':bexc+=1
         elif bsig=='hold':bhold+=1
         if bsig in ('ready','off','exc') and key and key in conf:
-            it['bstate']='done';it['bconf']=str((conf.get(key) or {}).get('at') or '');bdone+=1;continue
+            # V354 (user): 신호없음은 미완료에 먼저 있다가 최종확인하면 「신호없음」 칸으로 (완료 아님).
+            it['bconf']=str((conf.get(key) or {}).get('at') or '')
+            if bsig=='off':it['bstate']='off';boffc+=1
+            else:it['bstate']='done';bdone+=1
+            continue
         it['bstate']='undone'
         if bsig in ('ready','off','exc'):bready+=1
     return dict(total=total,done=done,undone=undone,off=off,err=err,chk=chk,sys=sysn,hold=hold,exc=exc,finished=bool(total) and done==total,by_reason=by_reason,
-                btotal=btotal,bdone=bdone,boff=boff,bexc=bexc,bcomplete=bdone,bundone=btotal-bdone,bready=bready,bhold=bhold,
+                btotal=btotal,bdone=bdone,boff=boff,boffc=boffc,bexc=bexc,bcomplete=bdone,bundone=btotal-bdone-boffc,bready=bready,bhold=bhold,
                 reasons=[dict(code=c,name=n,text=t) for c,n,t in WORK_DURING_REASONS],rows=rows)
 
 
@@ -2561,6 +2565,11 @@ svg.map.drag{cursor:grabbing}
 /* V283: 확인 필요 목록이 펼쳐져도 현황 칸이 아래 범례를 넘지 않게 */
 .dash{display:flex;flex-direction:column;max-height:calc(100% - 150px)}.dash>.dash-b{flex:1 1 auto;min-height:90px}.dash>.dash-h,.dash>.dash-f{flex:none}.dash>.iss-box{flex:0 1 auto;min-height:120px}
 .dash-grip{position:absolute;top:10px;right:-5px;bottom:10px;width:10px;cursor:col-resize;z-index:6;background:transparent;border-radius:6px}
+.dash-vgrip{position:absolute;left:14px;right:14px;bottom:-5px;height:10px;cursor:row-resize;z-index:6;background:transparent;border-radius:6px}
+.dash-vgrip:hover,.dash-vgrip.on{background:linear-gradient(180deg,transparent 3px,#3b82f6 3px,#3b82f6 6px,transparent 6px)}
+/* V354 (user): 현황 칸 아래로도 늘리기 · 높이를 정하면 그 높이로 고정 */
+.dash.tall{height:var(--dash-h);max-height:calc(100% - 24px)}.dash.tall>.dash-b{max-height:none}
+body.vresizing{cursor:row-resize;user-select:none}
 .dash-grip:hover,.dash-grip.on{background:linear-gradient(90deg,transparent 3px,#3b82f6 3px,#3b82f6 6px,transparent 6px)}
 .dash-h{display:flex;align-items:center;gap:6px;padding:12px 12px 10px 16px;border-bottom:1px solid var(--line-2)}
 .dash-h b{font-size:13.5px}
@@ -3754,6 +3763,19 @@ if(LIVE){$('allBoxes').style.display='';$('allBoxes').onclick=()=>showAllBoxes()
 /* V264 (user): drag the right edge of the left 현황 card to make it wider (saved in prefs) */
 const dashClamp=w=>Math.round(Math.max(260,Math.min(w,window.innerWidth-(parseFloat(getComputedStyle(document.documentElement).getPropertyValue('--side-w'))||440)-120)));
 function setDashW(w){document.documentElement.style.setProperty('--dash-w',dashClamp(w)+'px')}
+/* V354 (user): 현황 칸 아래 가장자리를 끌어서 높이 늘리기 (설정에 저장, 두 번 누르면 원래대로) */
+function setDashH(h){const d=$('dash');if(!d)return;if(!h){d.classList.remove('tall');document.documentElement.style.removeProperty('--dash-h');return}
+  const box=d.parentElement?d.parentElement.clientHeight:window.innerHeight,top=d.offsetTop||16;
+  h=Math.round(Math.max(160,Math.min(h,(box||window.innerHeight)-top-12)));document.documentElement.style.setProperty('--dash-h',h+'px');d.classList.add('tall')}
+(function(){const KEY='workDashHeight';let on=false,g=null;
+  try{const h=parseFloat(localStorage.getItem(KEY));if(h)setDashH(h)}catch(e){}
+  document.addEventListener('mousedown',e=>{const t=e.target.closest&&e.target.closest('.dash-vgrip');if(!t||e.button!==0)return;e.preventDefault();e.stopPropagation();on=true;g=t;t.classList.add('on');document.body.classList.add('vresizing')},true);
+  window.addEventListener('mousemove',e=>{if(!on)return;const d=$('dash').getBoundingClientRect();setDashH(e.clientY-d.top)});
+  window.addEventListener('mouseup',()=>{if(!on)return;on=false;if(g)g.classList.remove('on');document.body.classList.remove('vresizing');
+    const h=Math.round($('dash').getBoundingClientRect().height);try{localStorage.setItem(KEY,h)}catch(e){}
+    if(typeof savePrefs==='function')savePrefs({dash_height:h})});
+  document.addEventListener('dblclick',e=>{if(!(e.target.closest&&e.target.closest('.dash-vgrip')))return;e.stopPropagation();setDashH(0);try{localStorage.removeItem(KEY)}catch(e){}if(typeof savePrefs==='function')savePrefs({dash_height:0})},true);
+})();
 (function(){const root=document.documentElement,KEY='workDashWidth';let on=false,g=null;
   try{const w=parseFloat(localStorage.getItem(KEY));if(w)setDashW(w)}catch(e){}
   document.addEventListener('mousedown',e=>{const t=e.target.closest&&e.target.closest('.dash-grip');if(!t||e.button!==0)return;e.preventDefault();e.stopPropagation();on=true;g=t;t.classList.add('on');document.body.classList.add('resizing')},true);
@@ -3820,7 +3842,7 @@ function renderDash(){
   foot=(iss||extra)?`<div class="dash-f badf">확인 필요 ${iss+extra}건<button id="showIss">${issOpen?'목록 닫기':'목록 보기'}</button></div>${issOpen?issBox():''}`:`<div class="dash-f good">이 보기 안에서 겹치는 코어 없음</div>`;
   const fc=Object.keys((D.field||{}).cables||{}).length+((D.field||{}).missing||[]).length;
   const fu=fieldTotals();if((fu.d||fc)&&view!=='after')foot+=fu.d&&!fu.u?`<div class="dash-f good">✓ 전도면 확정 완료 · 시스템과 다른 말단 ${fu.d}칸 모두 확정${fc?` · 케이블 차이 ${fc}`:''}<button id="showField">정리함</button></div>`:`<div class="dash-f ${fu.u?'badf':'good'}">시스템과 다른 말단 ${fu.d}칸 · 확정 안 함 ${fu.u}칸${fc?` · 케이블 차이 ${fc}`:''}<button id="showField">정리함</button></div>`;
-  $('dash').innerHTML=`<div class="dash-h"><b>${VIEWS.find(x=>x[0]===view)[1]} 현황</b><span class="tag">${D.has_after?'후도면 기준':'후도면 없음'}</span></div><div class="dash-b">${body}</div>${foot}<div class="dash-grip" id="dashGrip" title="끌어서 현황 칸 넓이 조절 · 두 번 누르면 원래 넓이"></div>`;
+  $('dash').innerHTML=`<div class="dash-h"><b>${VIEWS.find(x=>x[0]===view)[1]} 현황</b><span class="tag">${D.has_after?'후도면 기준':'후도면 없음'}</span></div><div class="dash-b">${body}</div>${foot}<div class="dash-grip" id="dashGrip" title="끌어서 현황 칸 넓이 조절 · 두 번 누르면 원래 넓이"></div><div class="dash-vgrip" id="dashVGrip" title="아래로 끌어서 현황 칸 높이 늘리기 · 두 번 누르면 원래 높이"></div>`;
   const sb=$('showIss');if(sb)sb.onclick=()=>{issOpen=!issOpen;renderDash()};
   bindIssBox();
   const eo=$('errAllOff');if(eo)eo.onclick=()=>errAllOff();
@@ -3871,12 +3893,13 @@ function statusBody(sub,before){
   if(before){const tt=g.btotal||0,bc=g.bcomplete||0,bu=g.bundone||0,br=g.bready||0,bh=g.bhold||0;
     /* V321 (user): 완료 = 최종확인한 코어만 (양쪽 ON·신호없음·예외 모두 미완료에서 최종확인) · 미완료 = 나머지 (보류·시스템상 끊김 포함)
        보류·예외·신호없음 칸 = 그 상태 코어 수 (최종확인 전·후 모두) */
-    return `<div class="rate"><span class="big">${pct(bc,tt)}</span><span class="of">작업코어 ${tt}개 중 ${bc}개 완료${sub?' · '+sub:''}</span></div>
-     <div class="bar"><i style="width:${tt?100*bc/tt:0}%;background:var(--ok)"></i><i style="width:${tt?100*br/tt:0}%;background:#16a34a;opacity:.45"></i><i style="width:${tt?100*bh/tt:0}%;background:#a16207"></i><i style="width:${tt?100*Math.max(0,bu-br-bh)/tt:0}%;background:var(--need)"></i></div>
-     <div class="kpis">${tile('d:done','var(--ok)','완료',bc,'미완료에서 최종확인한 코어 (양쪽 ON · 신호없음 · 예외) · 고르면 확정 풀기')}${tile('d:undone','var(--need)','미완료',bu+(br?`<small> · 확인 대기 ${br}</small>`:''),'최종확인 안 한 코어 (신호확인필요·시스템상 끊김·보류·양단 안맞음, 최종확인 전 신호없음·예외 포함) · 확인 대기가 맨 위에 와요')}
-     ${tile('d:hold','#a16207','보류',bh,'보류로 넘긴 코어 (미완료에 포함) · 고르면 사유 적고 예외로')}${tile('d:exc','#7c3aed','예외',g.bexc||0,'예외로 지정한 코어 · 미완료에서 최종확인하면 완료')}
-     ${tile('d:off','#64748b','신호없음',g.boff||0,'신호 OFF 코어 · 미완료에서 최종확인하면 완료')}</div>
-     ${br?`<div class="err-note" style="background:#f0fdf4;color:#166534">최종확인을 기다리는 코어 <b>${br}개</b> (양쪽 ON · 신호없음 · 예외). 미완료를 누르면 맨 위에 있어요.</div>`:tt&&bc===tt?'<div class="err-note ok">✓ 작업코어가 모두 완료됐어요.</div>':''}`}
+    /* V354 (user): 칸 = 완료 · 미완료 / 신호없음 · 보류 (예외 칸 없앰). 신호없음은 미완료에서 최종확인하면 신호없음 칸으로 */
+    const bo=g.boffc||0,fin=bc+bo;
+    return `<div class="rate"><span class="big">${pct(fin,tt)}</span><span class="of">작업코어 ${tt}개 중 ${bc}개 완료${bo?` · 신호없음 ${bo}개`:''}${sub?' · '+sub:''}</span></div>
+     <div class="bar"><i style="width:${tt?100*bc/tt:0}%;background:var(--ok)"></i><i style="width:${tt?100*bo/tt:0}%;background:#64748b"></i><i style="width:${tt?100*br/tt:0}%;background:#16a34a;opacity:.45"></i><i style="width:${tt?100*bh/tt:0}%;background:#a16207"></i><i style="width:${tt?100*Math.max(0,bu-br-bh)/tt:0}%;background:var(--need)"></i></div>
+     <div class="kpis">${tile('d:done','var(--ok)','완료',bc,'미완료에서 최종확인한 코어 (양쪽 ON · 예외) · 고르면 확정 풀기')}${tile('d:undone','var(--need)','미완료',bu+(br?`<small> · 확인 대기 ${br}</small>`:''),'최종확인 안 한 코어 (신호확인필요·시스템상 끊김·보류·양단 안맞음, 최종확인 전 신호없음·예외 포함) · 확인 대기가 맨 위에 와요')}
+     ${tile('d:off','#64748b','신호없음',bo,'미완료에서 최종확인한 신호 OFF 코어 · 고르면 확정 풀기')}${tile('d:hold','#a16207','보류',bh,'보류로 넘긴 코어 (미완료에 포함) · 고르면 사유 적고 예외로')}</div>
+     ${br?`<div class="err-note" style="background:#f0fdf4;color:#166534">최종확인을 기다리는 코어 <b>${br}개</b> (양쪽 ON · 신호없음 · 예외). 미완료를 누르면 맨 위에 있어요.</div>`:tt&&fin===tt?'<div class="err-note ok">✓ 작업코어가 모두 끝났어요.</div>':''}`}
   return `<div class="rate"><span class="big">${pct(d,t)}</span><span class="of">${before?'진행':'전+후도면 진행'} · 옮길 코어 ${t}개 중 ${d}개 완료${sub?' · '+sub:''}</span></div>
      <div class="bar"><i style="width:${t?100*d/t:0}%;background:var(--ok)"></i><i style="width:${t?100*(g.chk||0)/t:0}%;background:#0284c7"></i><i style="width:${t?100*(g.hold||0)/t:0}%;background:#a16207"></i><i style="width:${t?100*un/t:0}%;background:var(--need)"></i></div>
      <div class="kpis">${tile('d:done','var(--ok)','완료',d,'신호 ON이고 코어 연결이 끝까지 된 코어')}${tile('d:undone','var(--need)','미완료',un,'신호 ON인데 코어 연결이 아직 덜 된 코어')}
@@ -3935,7 +3958,7 @@ function klActs(it){
     const exGo=und&&bs!=='exc'?`<div class="kl-note"><input id="excNote" maxlength="300" placeholder="예외 사유 (예: 고객 해지 예정, 현장 확인 불가)" value="${esc(it.note||'')}"><button class="mini primary" id="excGo" title="사유와 함께 예외 코어로 지정해요 (미완료에서 최종확인하면 완료)">예외로 지정</button></div>`:'';
     const exSave=bs==='exc'?`<div class="kl-note"><input id="excNote" maxlength="300" placeholder="예외 사유" value="${esc(it.note||'')}"><button class="mini" id="excSave">사유 저장</button></div>`:'';
     const row=x=>`<div class="kl-act"><b>${esc(it.id)}</b>${x.join('')}</div>`;
-    if(st==='done'||bs==='ready'||bs==='off'||bs==='exc')return cfActs(it)+(und&&bs==='exc'?row([B('on','예외 풀기','다시 신호 ON 코어로')]):'')+exGo+exSave;
+    if(st==='done'||st==='off'||bs==='ready'||bs==='off'||bs==='exc')return cfActs(it)+(und&&bs==='exc'?row([B('on','예외 풀기','다시 신호 ON 코어로')]):'')+exGo+exSave;
     if(bs==='chk'||bs==='sys')return row([B('on','신호 ON','연결해야 하는 코어로'),B('off','신호없음(OFF)','연결 안 해도 되는 코어로'),B('errcore','보류','다 안 이어진 코어 · 나중에 신호를 정하면 알아서 다시 가요')])+exGo;
     if(bs==='hold')return row([B('on','신호 ON','연결해야 하는 코어로'),B('off','신호없음(OFF)','연결 안 해도 되는 코어로')])+exGo;
     return row([B('off','신호없음(OFF)','신호가 없어요')])+exGo}
@@ -3951,11 +3974,11 @@ function cfSlots(it){const sl=it.bslots||[];if(!sl.length)return '';
   return `<div class="cf-sl">${sl.map(x=>`<div class="mm-sl"><span>${esc(cableName(C[x[0]]||{}))} ${x[1]}번</span><b style="color:${x[3]==='on'?'#d00000':x[3]==='off'?'#111':'#0284c7'}">${x[3]==='on'?'ON':x[3]==='off'?'OFF':x[3]==='mismatch'?'안맞음':x[3]==='errcore'?'보류':x[4]==='wait'?'확인필요':'-'}</b><span class="d">${esc(x[2]||'내역 없음')}</span></div>`).join('')}</div>`}
 function cfActs(it){
   const same=it.bsame,bs=it.bsig||'ready',kind=bs==='off'?'<span class="st" style="--c:#64748b">신호없음</span>':bs==='exc'?'<span class="st" style="--c:#7c3aed">예외</span>':'',tag=kind+(bs==='ready'?`<span class="st" style="--c:${same?'#15803d':'#c2410c'}">${same?'내역 같음':'내역다름 · 나중에 확인'}</span>`:'');
-  const btn=!LIVE?'':it.state==='done'?`<button class="mini" id="cfGo" data-on="0" title="다시 미완료로 돌려요">확정 풀기</button>`:`<button class="mini primary" id="cfGo" data-on="1" title="확인했어요 · 완료로 넘겨요">최종확인</button>`;
+  const btn=!LIVE?'':(it.state==='done'||it.state==='off')?`<button class="mini" id="cfGo" data-on="0" title="다시 미완료로 돌려요">확정 풀기</button>`:`<button class="mini primary" id="cfGo" data-on="1" title="${bs==='off'?'확인했어요 · 신호없음 칸으로 넘겨요':'확인했어요 · 완료로 넘겨요'}">최종확인</button>`;
   return `<div class="kl-act"><b>${esc(it.id)}</b>${tag}${it.bconf?`<span class="d">확인 ${esc(it.bconf)}</span>`:''}${btn}</div>${cfSlots(it)}`}
 async function cfSet(it,on){if(busy)return;busy=true;
   try{const res=await api('edit',{op:'core_confirm',view:'before',keys:[it.id],on});if(!res.ok){toast(res.error||'저장하지 못했어요');return}
-    applyScene(res.scene);toast(`${it.id} ${on?'최종확인 → 완료':'확정 풀기 → 미완료'}`)}catch(e){toast('프로그램과 연결이 끊겼어요.')}finally{busy=false;kpiPick=null;renderAll()}}
+    applyScene(res.scene);toast(`${it.id} ${on?(it.bsig==='off'?'최종확인 → 신호없음':'최종확인 → 완료'):'확정 풀기 → 미완료'}`)}catch(e){toast('프로그램과 연결이 끊겼어요.')}finally{busy=false;kpiPick=null;renderAll()}}
 async function excNote(it,note){const res=await api('edit',{op:'exc_note',view:'before',key:it.nkey||it.id,note});
   if(!res.ok){toast(res.error||'사유를 저장하지 못했어요');return null}applyScene(res.scene);return res}
 /* V283 (user): 「확인 필요 목록 보기」 → 현황 칸 밑에 목록이 펼쳐지고 줄마다 바로 처리.
@@ -4020,7 +4043,7 @@ async function errAllOff(){
 var kpiSel=null,kpiItems=[];
 /* V320 (user: 현황에서 코어 상태에 따라 원하는 상태만 보기): 전도면 완료·미완료 목록 위 상태 버튼 (눌러서 켜고 끄기) */
 var kpiOnly={};
-const KSUB_T={ready:['양쪽 ON','#15803d'],diff:['내역다름','#c2410c'],half:['한쪽만 ON','#0369a1'],off:['신호없음','#64748b'],exc:['예외','#7c3aed'],mix:['양단 안맞음','#ea580c'],sys:['시스템상 끊김','#b91c1c'],chk:['신호확인필요','#0284c7'],undone:['기타 미완료','#9f1239'],hold:['보류','#a16207'],'s:done':['완료','#15803d'],'s:undone':['미완료','#dc2626'],aready:['연결 같음 · 확인 대기','#15803d'],again:['다시 확인','#b45309'],adone:['완료','#15803d'],amm:['완료 · 불일치정리','#c2410c'],asame:['내역 맞춤','#15803d'],adiff:['내역 다름','#9a3412']};
+const KSUB_T={ready:['양쪽 ON','#15803d'],diff:['내역다름','#c2410c'],half:['한쪽만 ON','#0369a1'],off:['신호없음','#64748b'],exc:['예외','#7c3aed'],mix:['양단 안맞음','#ea580c'],sys:['시스템상 끊김','#b91c1c'],chk:['신호확인필요','#0284c7'],undone:['기타 미완료','#9f1239'],hold:['보류','#a16207'],'s:done':['완료','#15803d'],'s:undone':['미완료','#dc2626'],'s:off':['신호없음 (최종확인)','#64748b'],aready:['연결 같음 · 확인 대기','#15803d'],again:['다시 확인','#b45309'],adone:['완료','#15803d'],amm:['완료 · 불일치정리','#c2410c'],asame:['내역 맞춤','#15803d'],adiff:['내역 다름','#9a3412']};
 /* V321 (user): 모든 현황 칸에서 상태별 보기. 전도면 완료·미완료 = 상태별, 보류·예외·신호없음 = 완료/미완료, 전+후도면 = 상태·이유별 */
 function kSub(it){if(it.av)return it.state==='done'?(it.amark?'amm':'adone'):it.ready?'aready':it.again?'again':'r:'+((it.reasons||[])[0]||'wait');if(it.amm)return it.same?'asame':'adiff';if(it.bv)return (kpiSel==='d:hold'||kpiSel==='d:exc'||kpiSel==='d:off')?'s:'+it.state:(it.state==='done'&&it.bsig==='ready'&&!it.bsame)?'diff':(it.bsig||'undone');return it.state==='undone'&&(it.reasons||[]).length?'r:'+it.reasons[0]:it.state}
 function kSubT(k){if(KSUB_T[k])return KSUB_T[k];if(k.startsWith('r:'))return [durName(k.slice(2)),DUR_C[k.slice(2)]||'#64748b'];return [{done:'완료',undone:'미완료',chk:'신호확인필요',hold:'보류',exc:'예외',off:'신호없음'}[k]||k,'#475569']}
@@ -4046,7 +4069,7 @@ function kpiCollect(key){
   else if(key==='undone'){const seen={};cables.forEach(c=>{if(c.role!=='기설'&&c.role!=='신설')return;(cores[c.id]||[]).forEach(x=>{if(!(x.a&&x.da===false))return;const k=x.a.toLowerCase();
     if(seen[k]){seen[k].slots.push({cable:c.id,n:x.n});return}out.push(seen[k]={id:x.a,cable:c.id,n:x.n,slots:[{cable:c.id,n:x.n}],text:x.ra||'미완료',trace:{id:x.a,view:'after'}})})})}
   else if(key.startsWith('d:')){const want=key.slice(2),bv=view==='before';
-    ((D.during||{}).rows||[]).forEach(it=>{const st=bv?it.bstate:it.state;if(bv&&!st)return;/* V321: 전도면 보류·예외·신호없음 칸 = 그 상태(bsig), 완료·미완료 = bstate */const hit=bv&&(want==='hold'||want==='exc'||want==='off')?it.bsig===want:st===want;if(want.startsWith('r:')?!(it.reasons||[]).includes(want.slice(2)):!hit)return;
+    ((D.during||{}).rows||[]).forEach(it=>{const st=bv?it.bstate:it.state;if(bv&&!st)return;/* V321: 전도면 보류·예외·신호없음 칸 = 그 상태(bsig), 완료·미완료 = bstate */const hit=bv&&(want==='hold'||want==='exc')?it.bsig===want:st===want;/* V354: 신호없음 칸 = 최종확인한 OFF (bstate off) */if(want.startsWith('r:')?!(it.reasons||[]).includes(want.slice(2)):!hit)return;
       out.push({id:it.id||'(코어 없음)',cable:it.cable,n:it.n,detail:it.detail||'',reasons:bv?[]:(it.reasons||[]),cables:it.cables||[],state:st,bv,bsub:it.bsub||'',bsig:it.bsig||'',bslots:it.bslots||[],bsame:it.bsame!==false,bconf:it.bconf||'',sys:it.sys||'',note:it.note||'',nkey:it.nkey||'',side:it.side==='a'?'after':'before',
         text:(it.reasons||[]).map(durName).join(', ')+((it.why||[]).length?' · '+it.why.join(' / '):''),trace:it.id?{id:it.id,view:view==='before'?'before':'during'}:null})})}
   else if(key==='a:done'||key==='a:undone'){const want=key.slice(2);((D.afterst||{}).rows||[]).forEach(it=>{if(it.state!==want)return;
@@ -4077,7 +4100,7 @@ function kpiListBox(){
       const where=(it.slots||[]).map(sl=>`${cableName(C[sl.cable]||{})} ${sl.n}번`).join(' · ');
       if(it.mm)return `<button class="wc-it wc-multi${kpiPick===i?' on':''}" data-kl="${i}" title="${esc(where)}"><span class="t">${esc(it.id)}</span><span class="d">${it.cable?esc(cableName(cb))+' '+it.n+'번':''}</span><span class="st" style="--c:${it.amm&&it.same?'#15803d':'#9a3412'}">${esc(it.text||'내역 다름')}</span><span class="st" style="--c:#0e7490">경로 ${k}칸</span>${it.amm&&it.st?`<span class="st" style="--c:${it.st.state==='done'?'var(--ok)':'var(--need)'}">${it.st.state==='done'?'완료':'미완료'}</span>`:''}</button>`;
       if(it.av)return `<button class="wc-it dur-it${kpiPick===i?' on':''}" data-kl="${i}" title="${esc((it.detail?it.detail+' · ':'')+(it.text||''))}"><span class="t">${esc(it.id)}</span><span class="d">${it.cable?esc(cableName(cb))+(it.n?' '+it.n+'번':''):''}</span><span class="dur-2"><span class="d dt">${esc(it.detail||'내역 없음')}</span>${afTag(it)}${it.amark?'<span class="st" style="--c:#9a3412" title="불일치정리에서 정리완료를 눌러야 빠져요">불일치정리</span>':''}</span></button>`;
-      if(it.reasons)return `<button class="wc-it dur-it${kpiPick===i?' on':''}" data-kl="${i}" title="${esc((it.detail?it.detail+' · ':'')+(it.text||''))}"><span class="t">${esc(it.id)}</span><span class="d">${it.cable?esc(cableName(cb))+(it.n?' '+it.n+'번':''):''}</span><span class="dur-2"><span class="d dt">${esc(it.detail||'내역 없음')}${it.note?` <span class="exc-why" title="예외 사유">· 사유: ${esc(it.note)}</span>`:''}</span>${it.reasons.map(r=>`<span class="st" style="--c:${DUR_C[r]||'#64748b'}">${esc(durName(r))}</span>`).join('')}${it.bv?`<span class="st" style="--c:${it.state==='done'?'var(--ok)':(KSUB_T[it.bsig]||[])[1]||'var(--need)'}">${it.state==='done'?'완료 · '+((KSUB_T[it.bsig]||[])[0]||''):({ready:'양쪽 ON · 최종확인 대기',off:'신호없음 · 최종확인 대기',exc:'예외 · 최종확인 대기'}[it.bsig]||(KSUB_T[it.bsig]||[])[0]||'미완료')}</span>${it.bsig==='ready'&&it.state==='done'&&!it.bsame?'<span class="st" style="--c:#c2410c" title="양쪽 신호는 맞췄고 완료로 넘겼어요 · 코어내역이 서로 달라서 나중에 확인하세요">내역다름</span>':''}${it.bsig==='ready'&&it.state!=='done'?`<span class="st" style="--c:${it.bsame?'#15803d':'#c2410c'}">${it.bsame?'내역 같음':'내역다름'}</span>`:''}`:!it.reasons.length?`<span class="st" style="--c:${it.state==='off'?'#64748b':it.state==='err'?SIG_C.errcore:it.state==='chk'?(it.sys?'#b91c1c':'#0284c7'):it.state==='hold'?'#a16207':it.state==='exc'?'#7c3aed':'var(--ok)'}">${it.state==='off'?'신호없음':it.state==='err'?'에러코어':it.state==='chk'?(it.sys?'시스템상 끊김':'신호확인필요'):it.state==='hold'?'보류':it.state==='exc'?'예외':'완료'}</span>`:''}</span></button>`;
+      if(it.reasons)return `<button class="wc-it dur-it${kpiPick===i?' on':''}" data-kl="${i}" title="${esc((it.detail?it.detail+' · ':'')+(it.text||''))}"><span class="t">${esc(it.id)}</span><span class="d">${it.cable?esc(cableName(cb))+(it.n?' '+it.n+'번':''):''}</span><span class="dur-2"><span class="d dt">${esc(it.detail||'내역 없음')}${it.note?` <span class="exc-why" title="예외 사유">· 사유: ${esc(it.note)}</span>`:''}</span>${it.reasons.map(r=>`<span class="st" style="--c:${DUR_C[r]||'#64748b'}">${esc(durName(r))}</span>`).join('')}${it.bv?`<span class="st" style="--c:${it.state==='done'?'var(--ok)':it.state==='off'?'#64748b':(KSUB_T[it.bsig]||[])[1]||'var(--need)'}">${it.state==='off'?'신호없음 · 최종확인':it.state==='done'?'완료 · '+((KSUB_T[it.bsig]||[])[0]||''):({ready:'양쪽 ON · 최종확인 대기',off:'신호없음 · 최종확인 대기',exc:'예외 · 최종확인 대기'}[it.bsig]||(KSUB_T[it.bsig]||[])[0]||'미완료')}</span>${it.bsig==='ready'&&it.state==='done'&&!it.bsame?'<span class="st" style="--c:#c2410c" title="양쪽 신호는 맞췄고 완료로 넘겼어요 · 코어내역이 서로 달라서 나중에 확인하세요">내역다름</span>':''}${it.bsig==='ready'&&it.state!=='done'?`<span class="st" style="--c:${it.bsame?'#15803d':'#c2410c'}">${it.bsame?'내역 같음':'내역다름'}</span>`:''}`:!it.reasons.length?`<span class="st" style="--c:${it.state==='off'?'#64748b':it.state==='err'?SIG_C.errcore:it.state==='chk'?(it.sys?'#b91c1c':'#0284c7'):it.state==='hold'?'#a16207':it.state==='exc'?'#7c3aed':'var(--ok)'}">${it.state==='off'?'신호없음':it.state==='err'?'에러코어':it.state==='chk'?(it.sys?'시스템상 끊김':'신호확인필요'):it.state==='hold'?'보류':it.state==='exc'?'예외':'완료'}</span>`:''}</span></button>`;
       const tags=(it.mixed?`<span class="st" style="--c:#7c3aed" title="전도면 ${esc(it.id)} → 후도면 ${esc(it.to||'')}">전→후 ${esc(it.to||'다름')}</span>`:'')+(k>1?`<span class="st" style="--c:#0e7490" title="${esc(where)}">같은 경로 ${k}칸</span>`:'');
       return `<button class="wc-it${it.mixed?' wc-mixed':''}${k>1?' wc-multi':''}${kpiPick===i?' on':''}" data-kl="${i}" title="${esc((where||'')+(it.text?' · '+it.text:''))}"><span class="t">${esc(it.id)}</span><span class="d">${it.cable?esc(cableName(cb))+(it.n?' '+it.n+'번':''):'도면에 없음'}</span>${tags}${!tags&&it.text?`<span class="d" style="margin-left:auto">${esc(String(it.text).slice(0,24))}</span>`:''}</button>`}).join('')}</div>${kpiItems.length>max?`<div class="d">처음 ${max}개만 보여요</div>`:''}`:'<div class="d" style="padding:6px 2px">해당 코어가 없어요.</div>'}</div>`}
 function kpiNum(key,slots){const u=kpiCollect(key).length;return `<b>${u}<small>코어${u!==slots?' · '+slots+'칸':''}</small></b>`}
@@ -5443,6 +5466,7 @@ async function loadPrefs(){
   if(!LIVE)return;let r;try{r=await api('prefs',{})}catch(e){return}if(!r||!r.ok)return;prefs=r.value||{};
   if(prefs.side_width)document.documentElement.style.setProperty('--side-w',Math.round(Math.max(340,Math.min(+prefs.side_width,window.innerWidth-320)))+'px');
   if(prefs.dash_width)setDashW(+prefs.dash_width);
+  if(prefs.dash_height)setDashH(+prefs.dash_height);
   if(prefs.color_mode&&prefs.color_mode!==colorMode){colorMode=prefs.color_mode==='role'?'role':'spec';renderLegend();draw()}
   if(prefs.seen_version&&prefs.seen_version!==M.version){let notes=prefs.update_notes||'';
     if(!notes){try{const n=await api('update',{action:'notes'});notes=(n&&n.ok&&n.value&&n.value.notes)||''}catch(e){}}

@@ -1,5 +1,12 @@
 # Telecom Core updater project
 
+- V356 / 261218.17v (user: 전도면 신호없음은 미완료에 먼저 있다가 최종확인하면 신호없음으로; 보류·신호없음 위치 바꿈; 예외 칸 없애고
+  최종 칸 = 완료 미완료 / 신호없음 보류; 현황 밑으로도 늘리기). work_view_during_status: confirmed bsig off -> bstate 'off' (boffc),
+  not done; bundone = btotal-bdone-boffc; rate = (bdone+boffc)/btotal. 신호없음 tile (d:off) lists bstate off only (확정 풀기);
+  보류 tile = bsig hold. No d:exc tile in 전도면 (confirmed exc still 완료). 현황 card bottom grip #dashVGrip (row-resize) ->
+  setDashH, class .dash.tall + --dash-h, saved localStorage workDashHeight + prefs dash_height (pyw prefs whitelist), dblclick reset.
+  Checks: check_final_confirm.py (tiles, off flow, drag), check_errcore.py (no exception tile).
+
 - V355 / 261218.16v (user: 가운데 도구 상자 들어서 옮기기 + 최소화). renderTools adds .tb-grip (drag, dblclick = centre)
   and .tb-min (toolsMin -> only grip + 「🧰 도구 ▸」). toolsPos/toolsMin in localStorage workview.toolsPos/toolsMin;
   placeTools clamps inside the canvas, class tb-moved drops the translateX. check_tools_drag (playwright).

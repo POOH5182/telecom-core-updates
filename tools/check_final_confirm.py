@@ -52,12 +52,12 @@ class StatusValue(unittest.TestCase):
 
     def test_confirmed_goes_done(self):
         st,r=self.rows({'r-1':{'at':'x'},'m-4':{'at':'x'},'d-6':{'at':'y'},'f-5':{'at':'z'}})
-        self.assertEqual(r['R-1']['bstate'],'done');self.assertEqual(r['D-6']['bstate'],'done');self.assertEqual(r['F-5']['bstate'],'done')
+        self.assertEqual(r['R-1']['bstate'],'done');self.assertEqual(r['D-6']['bstate'],'done');self.assertEqual(r['F-5']['bstate'],'off')  # V354: confirmed OFF -> 신호없음 tile
         self.assertEqual(r['M-4']['bstate'],'undone')   # not both ON -> confirmation does not count
-        self.assertEqual((st['bdone'],st['bcomplete'],st['bundone'],st['bready'],st['boff']),(3,3,5,1,1))
+        self.assertEqual((st['bdone'],st['bcomplete'],st['bundone'],st['bready'],st['boff'],st['boffc']),(2,2,5,1,1,1))
         st0,_=self.rows()
         self.assertEqual((st['done'],st['undone'],st['chk'],st['hold']),(st0['done'],st0['undone'],st0['chk'],st0['hold']))
-        print('PASS confirmed both-ON cores count as done; stale confirmation ignored; during view unchanged')
+        print('PASS confirmed both-ON cores count as done, confirmed OFF goes to no-signal; stale confirmation ignored; during view unchanged')
 
 
 class StoreOp(unittest.TestCase):
@@ -127,7 +127,7 @@ function check(c,m){if(!c){console.log('FAIL '+m);process.exit(1)}}
   await pg.evaluate(()=>{select(null,null);setView('before')});
   /* V314 (user): 전도면 현황 = 완료·미완료 / 보류·예외 / 신호없음 */
   const keys=await pg.$$eval('#dash .kpis [data-kpi]',a=>a.map(x=>x.dataset.kpi));
-  check(JSON.stringify(keys)===JSON.stringify(['d:done','d:undone','d:hold','d:exc','d:off']),'before tiles order: '+JSON.stringify(keys)+' '+errors.join('|'));
+  check(JSON.stringify(keys)===JSON.stringify(['d:done','d:undone','d:off','d:hold']),'before tiles order: '+JSON.stringify(keys)+' '+errors.join('|'));
   const un=await pg.$('#dash [data-kpi="d:undone"]');check(un,'undone tile');
   check((await un.textContent()).includes('확인 대기'),'undone tile shows waiting count: '+(await un.textContent()));
   await un.click();
@@ -162,6 +162,20 @@ function check(c,m){if(!c){console.log('FAIL '+m);process.exit(1)}}
   const hi=await pg.$$eval('#dash [data-kl] .t',a=>a.map(x=>x.textContent).indexOf('H-9'));await pg.click('#dash [data-kl="'+hi+'"]');
   check(await pg.$('#excGo')&&await pg.$('#excNote'),'hold row: exception with note');
   await pg.evaluate(()=>{kpiSel='d:hold';kpiPick=null;renderAll()});check((await pg.$$('#dash [data-kl]')).length===1,'hold tile lists H-9');
+  /* V354 (user): 신호없음은 미완료에서 최종확인하면 신호없음 칸으로 · 고르면 확정 풀기 */
+  await pg.evaluate(()=>{const r=D.during.rows[0];D.during.rows.push(Object.assign({},r,{id:'F-8',bstate:'off',bsub:'off',bsig:'off',bconf:'x'}),Object.assign({},r,{id:'F-7',bstate:'undone',bsub:'off',bsig:'off',bconf:''}));D.during.boffc=1;kpiSel='d:off';kpiPick=null;renderAll()});
+  let offIds=await pg.$$eval('#dash [data-kl] .t',a=>a.map(x=>x.textContent));check(JSON.stringify(offIds)===JSON.stringify(['F-8']),'off tile lists confirmed OFF only: '+JSON.stringify(offIds));
+  await pg.click('#dash [data-kl="0"]');const ub=await pg.$('#cfGo');check(ub&&(await ub.textContent()).includes('확정 풀기'),'confirmed OFF: unconfirm button');
+  await pg.evaluate(()=>{kpiSel='d:undone';kpiPick=null;renderAll()});offIds=await pg.$$eval('#dash [data-kl] .t',a=>a.map(x=>x.textContent));
+  check(offIds.includes('F-7')&&!offIds.includes('F-8'),'unconfirmed OFF waits in undone: '+JSON.stringify(offIds));
+  /* V354 (user): 현황 칸 아래 가장자리를 끌어서 높이 늘리기 */
+  const vg=await pg.$('#dashVGrip');check(vg,'bottom grip');
+  const h0=(await pg.$eval('#dash',e=>e.getBoundingClientRect().height));const gb=await vg.boundingBox();
+  await pg.mouse.move(gb.x+gb.width/2,gb.y+gb.height/2);await pg.mouse.down();await pg.mouse.move(gb.x+gb.width/2,gb.y+260,{steps:5});await pg.mouse.up();
+  const h1=(await pg.$eval('#dash',e=>e.getBoundingClientRect().height));check(h1>h0+100,'dash taller after drag: '+h0+' -> '+h1);
+  check(await pg.$eval('#dash',e=>e.classList.contains('tall')),'tall class');
+  await pg.evaluate(()=>{kpiSel='d:done';renderAll()});const h2=(await pg.$eval('#dash',e=>e.getBoundingClientRect().height));check(Math.abs(h2-h1)<3,'height kept after re-render: '+h2);
+  await pg.dblclick('#dashVGrip');check(!(await pg.$eval('#dash',e=>e.classList.contains('tall'))),'double click resets height');
   check(!errors.length,'errors: '+errors.join('|'));
   await pg.screenshot({path:path.join(dir,'shot-confirm-done.png')});
   console.log('ALLOK');await browser.close();
