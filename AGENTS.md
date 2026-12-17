@@ -1,5 +1,8 @@
 # Telecom Core updater project
 
+- V316 / 261217.12v (user: 코어 클릭 후 축소하면 케이블에 코어 몇번 지나갔는지 안 보임 -> 크게). traceNums g.trace-num gets data-x/y =
+  cable pill centre; fixLabels scales it by k like pills; pills of traced cables (data-cid in trace-num set) are never hidden and
+  go first. check_zoom_labels (trace badge ~24px when zoomed out).
 - V315 / 261217.11v (user: 작업전 미완료는 작업코어 중에서만, 신호없음·예외는 완료에 추가, 보류는 미완료에 추가).
   during rows from 철거·절단 cables get it.work; non-work rows bstate ''. Totals btotal, bcomplete = bdone+boff+bexc,
   bundone = btotal-bcomplete (hold included), bhold/boff/bexc sub-counts. kpiCollect before: d:done = done/off/exc,

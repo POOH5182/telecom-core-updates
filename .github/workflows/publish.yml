@@ -167,7 +167,7 @@ jobs:
         run: python tools/check_final_confirm.py
       - name: 케이블 코어 목록 Shift+클릭 범위 선택 → 경로 표시 + 신호 한번에 바꾸기(한 번에 되돌리기) 검증
         run: python tools/check_core_range_signal.py
-      - name: 도면 축소해도 함체 이름·케이블 규격 같은 크기, 케이블은 규격만 + 마우스 올리면 케이블ID 검증
+      - name: 도면 축소해도 함체 이름·케이블 규격·코어 N번 배지 같은 크기, 케이블은 규격만 + 마우스 올리면 케이블ID 검증
         run: python tools/check_zoom_labels.py
       - name: 한 함체에 기설·절단·신설 3개 케이블 같은 코어ID → 충돌 아님, 기설↔신설 연결(저장된 도면은 열 때 한 번) 검증
         run: python tools/check_cut_takeover.py

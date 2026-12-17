@@ -7,6 +7,7 @@
   pixel); the 함체 symbol grows to 70% of that. Names that would touch fold into two lines at the first
   「_」 and shrink a little; a cable pill that would cover a 함체 or another pill is hidden.
 - At 100% or closer nothing is scaled.
+- V316: the purple 「N번」 badge of a traced core keeps its screen size too; traced cables' pills are never hidden.
 """
 import shutil
 import subprocess
@@ -33,7 +34,7 @@ class ZoomLabelTests(unittest.TestCase):
 
     def test_page_marks(self):
         page=self.app.work_view_text(live='T')
-        for mark in ('function fixLabels','function labHover','text=c.spec||full',"class:'lab-n'",'fixLabelsSoon()','s*.7'):
+        for mark in ('function fixLabels','function labHover','text=c.spec||full',"class:'lab-n'",'fixLabelsSoon()','s*.7',"svg.querySelectorAll('g.trace-num').forEach(g=>labScale(g,k))"):
             self.assertIn(mark,page)
         print('PASS page has fixed-size labels, spec-only pills and hover ID')
 
@@ -89,6 +90,11 @@ function check(c,m){if(!c){console.log('FAIL '+m);process.exit(1)}}
   check(hv===pos[2]&&/\(\d+\)/.test(hv),'hover shows spec + cable ID: '+hv);
   await pg.mouse.move(3,790);await pg.waitForTimeout(150);
   check(await pg.evaluate("!document.querySelector('g.lab-c.lab-hover')"),'leave returns to spec');
+  // V316: a traced core's purple 「N번」 badge keeps its size too and its cable pill is never hidden
+  const tb=await pg.evaluate(()=>{const c=cables[0];traceSet=new Set([c.id]);traceResult={nums:{[c.id]:[3]}};draw();fixLabels();
+    const g=document.querySelector('g.trace-num'),L=document.querySelector('g.lab-c[data-cid="'+c.id+'"]');
+    return g?{h:g.querySelector('rect').getBoundingClientRect().height,t:g.textContent,shown:L&&L.style.display!=='none'}:null});
+  check(tb&&tb.h>20&&tb.h<28&&tb.shown,'trace badge ~24px when zoomed out, its pill shown: '+JSON.stringify(tb));
   check(errors.length===0,'page errors: '+errors.join(' | '));
   await browser.close();console.log('ALLOK');
 })().catch(e=>{console.log('FAIL '+e);process.exit(1)});

@@ -2970,7 +2970,7 @@ function draw(){
     g.addEventListener('click',e=>{e.stopPropagation();select('cable',c.id);autoRoute(c)});
     /* label. V308 (user: 케이블은 규격만, 마우스를 대면 케이블ID도): the pill shows only the spec (144C);
        hovering the cable or its pill shows 「144C (케이블ID)」. Labels keep one screen size when zoomed out (fixLabels). */
-    const L=el('g',{class:'cable lab-c'+(dim?' dim':'')+(rOff&&!dim?' route-off':''),'data-x':x0(c),'data-y':y0(c)},gL),[x,y]=c.lab||c.mid;
+    const L=el('g',{class:'cable lab-c'+(dim?' dim':'')+(rOff&&!dim?' route-off':''),'data-x':x0(c),'data-y':y0(c),'data-cid':c.id},gL),[x,y]=c.lab||c.mid;
     const full=cableName(c),text=c.spec||full,w=Math.max(40,text.length*7.6+16),lc=on?'#00a843':ROLE_C[rr],open=view==='during'&&rr==='철거대기';
     el('rect',{x:x-w/2,y:y-11,width:w,height:22,rx:11,fill:open?'#fff':lc,stroke:open?lc:'#fff','stroke-width':open?1.8:2,'stroke-dasharray':open?'4 3':null},L);
     const t=el('text',{x,y,'dominant-baseline':'central','text-anchor':'middle','font-size':11.5,'font-weight':'bold',fill:open?lc:'#fff','font-family':'var(--font)'},L);t.textContent=text;
@@ -3072,8 +3072,13 @@ function fixLabels(){
   names.forEach(g=>labName(g,false));put(k);
   if(k>1&&clash()){names.forEach(g=>labName(g,true));let s=k;for(let i=0;i<8&&clash()&&s>k*.55;i++){s*=.92;put(s)}}
   const nb=nodesG.map(g=>g.getBoundingClientRect()),keep=[];
-  svg.querySelectorAll('g.lab-c').forEach(L=>{L.style.display='';labScale(L,k);if(L.classList.contains('lab-hover'))return;
-    if(k<=1)return;const bb=L.getBoundingClientRect();
+  /* V316: cables on the traced core path keep their pill (never hidden) and the purple 「N번」 badge scales the same */
+  svg.querySelectorAll('g.trace-num').forEach(g=>labScale(g,k));
+  const traced=new Set([...svg.querySelectorAll('g.trace-num')].map(g=>g.dataset.cable));
+  const labs=[...svg.querySelectorAll('g.lab-c')];labs.sort((a,b)=>(traced.has(b.dataset.cid)?1:0)-(traced.has(a.dataset.cid)?1:0));
+  svg.querySelectorAll('g.trace-num').forEach(g=>keep.push(g.getBoundingClientRect()));
+  labs.forEach(L=>{L.style.display='';labScale(L,k);if(L.classList.contains('lab-hover'))return;
+    if(k<=1)return;if(traced.has(L.dataset.cid)){keep.push(L.getBoundingClientRect());return}const bb=L.getBoundingClientRect();
     if(nb.some(n=>hit(bb,n))||keep.some(n=>hit(bb,n)))L.style.display='none';else keep.push(bb)});
 }
 let labRaf=0;function fixLabelsSoon(){if(labRaf)return;labRaf=requestAnimationFrame(()=>{labRaf=0;fixLabels()})}
@@ -3087,7 +3092,9 @@ function traceNums(){
   cables.filter(shown).forEach(c=>{const list=traceSet.has(c.id)&&nm[c.id];if(!list||!list.length)return;
     // V267 (user): centred under the cable name (below the badge when there is one)
     const [x,ly]=c.lab||c.mid,t=traceNumText(list),w=Math.max(34,t.length*8+18),y=ly+(cableBadge(c)?30:11)+7+12;
-    const g=el('g',{class:'trace-num','data-cable':c.id},gT);
+    /* V316 (user: 코어 클릭 후 축소하면 케이블에 몇번 지나갔는지 안 보임 → 크게): same screen size as the name pill,
+       scaled around the pill centre by fixLabels so it stays right under it */
+    const g=el('g',{class:'trace-num','data-cable':c.id,'data-x':x,'data-y':ly},gT);
     el('rect',{x:x-w/2,y:y-12,width:w,height:24,rx:12,fill:'#7c3aed',stroke:'#fff','stroke-width':2.5},g);
     el('path',{d:`M ${x-5} ${y-11} L ${x} ${y-17} L ${x+5} ${y-11} Z`,fill:'#7c3aed'},g);
     const tx=el('text',{x,y,'dominant-baseline':'central','text-anchor':'middle','font-size':13,'font-weight':'bold',fill:'#fff','font-family':'var(--font)'},g);tx.textContent=t});
