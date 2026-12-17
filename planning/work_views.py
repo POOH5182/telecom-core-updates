@@ -313,7 +313,7 @@ def work_view_during_status(nodes,cables,cores,exc_notes=None,confirmed=None):
         if c['role'] not in WORK_VIEW_REMOVED:continue
         for r in cores.get(c['id'],()):
             key=work_view_key(r.get('b'))
-            if key:item(key,r['b'],c['id'],r['n'],r.get('bd') or '')
+            if key:item(key,r['b'],c['id'],r['n'],r.get('bd') or '')['work']=True
     # V300 (user: 보류/확인필요에서 OFF로 했는데 다시 확인필요로 감): 끝까지 안 이어진 코어(시스템상 끊김, 기설 케이블
     # 포함)는 신호를 정한 뒤에도 현황에 남아요: OFF = 신호없음, ON = 미완료(끊김), 모름 = 신호확인필요.
     for c in cables:
@@ -397,25 +397,29 @@ def work_view_during_status(nodes,cables,cores,exc_notes=None,confirmed=None):
     total=len(rows)-off-exc;undone=total-done-chk-hold
     # V306 (user): 작업전 현황 = 완료(최종확인한 코어) · 미완료(신호확인필요·보류·양단 안맞음 등 전부) · 신호없음 · 예외.
     # 미완료 중 양쪽 신호 ON(안맞음 아님)은 bsub 'ready' → 목록 맨 위, 「최종확인」 누르면 완료.
-    conf=confirmed or {};bdone=bready=bhold=0
+    # V315 (user): 작업전은 작업코어(철거·절단 케이블의 코어ID)만 셈. 완료 = 최종확인 + 신호없음 + 예외,
+    # 미완료 = 나머지 (보류 포함). 보류·예외·신호없음 칸은 그 안의 수를 따로 보여 줘요.
+    conf=confirmed or {};bdone=bready=bhold=boff=bexc=btotal=0
     for it in rows:
+        if not it.get('work'):it['bstate']='';continue
+        btotal+=1
         key=work_view_key(it['id']) if it.get('id') else ''
         sl=bslots.get(key,[]) if key else []
         dets=[]
         for x in sl:
             if x[2] and x[2] not in dets:dets.append(x[2])
         it['bslots']=sl[:12];it['bsame']=len(dets)<=1
-        if it['sig']=='off':it['bstate']='off';continue
-        if it['sig']=='exc':it['bstate']='exc';continue
+        if it['sig']=='off':it['bstate']='off';boff+=1;continue
+        if it['sig']=='exc':it['bstate']='exc';bexc+=1;continue
         ready=it['sig']=='on' and bool(sl) and all(x[3]=='on' for x in sl)
         if ready and key in conf:it['bstate']='done';it['bconf']=str((conf.get(key) or {}).get('at') or '');bdone+=1;continue
-        # V314 (user): 작업전 현황 = 완료·미완료 / 보류·예외 / 신호없음 → 보류는 다시 따로 칸 (미완료에서 빠짐)
+        # V314 (user): 작업전 현황 = 완료·미완료 / 보류·예외 / 신호없음 (보류는 미완료 안에도 셈, V315)
         if it['sig']=='errcore':it['bstate']='hold';bhold+=1;continue
         it['bstate']='undone'
         it['bsub']='ready' if ready else ('hold' if it['sig']=='errcore' else 'mix' if it['sig']=='mismatch' else 'chk' if it['sig']=='' else 'undone')
         if ready:bready+=1
     return dict(total=total,done=done,undone=undone,off=off,err=err,chk=chk,sys=sysn,hold=hold,exc=exc,finished=bool(total) and done==total,by_reason=by_reason,
-                bdone=bdone,bundone=total-bdone-bhold,bready=bready,bhold=bhold,
+                btotal=btotal,bdone=bdone,boff=boff,bexc=bexc,bcomplete=bdone+boff+bexc,bundone=btotal-bdone-boff-bexc,bready=bready,bhold=bhold,
                 reasons=[dict(code=c,name=n,text=t) for c,n,t in WORK_DURING_REASONS],rows=rows)
 
 
@@ -3285,13 +3289,14 @@ function statusBody(sub,before){
   const g=D.during||{},t=g.total||0,d=g.done||0,un=g.undone||0,k=counts;
   const tile=(key,c,name,n,title)=>`<div class="kpi" data-kpi="${key}" style="--c:${c}"${title?` title="${esc(title)}"`:''}><span>${name}</span><b>${n}<small>코어</small></b></div>`;
   /* V306 (user): 작업전 = 완료(최종확인) · 미완료(신호확인필요·보류 포함, 양쪽 ON은 맨 위에서 최종확인) · 절단절체 · 코어절체 · 신호없음 · 예외 */
-  if(before){const bd=g.bdone||0,bu=g.bundone||0,br=g.bready||0,bh=g.bhold||0;
-    return `<div class="rate"><span class="big">${pct(bd,t)}</span><span class="of">최종확인 · 옮길 코어 ${t}개 중 ${bd}개 완료${sub?' · '+sub:''}</span></div>
-     <div class="bar"><i style="width:${t?100*bd/t:0}%;background:var(--ok)"></i><i style="width:${t?100*br/t:0}%;background:#16a34a;opacity:.45"></i><i style="width:${t?100*bh/t:0}%;background:#a16207"></i><i style="width:${t?100*(bu-br)/t:0}%;background:var(--need)"></i></div>
-     <div class="kpis">${tile('d:done','var(--ok)','완료',bd,'양쪽 신호 ON을 확인하고 최종확인한 코어 · 고르면 확정 풀기')}${tile('d:undone','var(--need)','미완료',bu+(br?`<small> · 양쪽 ON ${br}</small>`:''),'최종확인 안 한 코어 (신호확인필요·양단 안맞음 포함) · 양쪽 신호 ON 코어가 맨 위에 와요')}
-     ${tile('d:hold','#a16207','보류',bh,'보류로 넘긴 코어 · 신호를 ON/OFF로 정하면 알아서 다시 가요')}${tile('d:exc','#7c3aed','예외',g.exc||0,'미완료에서 예외로 따로 지정한 코어 · 진행 %에서 빠져요')}
-     ${tile('d:off','#64748b','신호없음',g.off||0,'신호 OFF · 연결 안 해도 돼요')}</div>
-     ${br?`<div class="err-note" style="background:#f0fdf4;color:#166534">양쪽 신호 ON 코어 <b>${br}개</b>가 최종확인을 기다려요. 미완료를 누르면 맨 위에 있어요.</div>`:t&&bd===t?'<div class="err-note ok">✓ 옮길 코어를 모두 최종확인했어요.</div>':''}`}
+  if(before){const tt=g.btotal||0,bc=g.bcomplete||0,bu=g.bundone||0,br=g.bready||0,bh=g.bhold||0;
+    /* V315 (user): 작업코어만 · 완료 = 최종확인 + 신호없음 + 예외 · 미완료 = 나머지 (보류 포함) */
+    return `<div class="rate"><span class="big">${pct(bc,tt)}</span><span class="of">작업코어 ${tt}개 중 ${bc}개 완료${sub?' · '+sub:''}</span></div>
+     <div class="bar"><i style="width:${tt?100*bc/tt:0}%;background:var(--ok)"></i><i style="width:${tt?100*br/tt:0}%;background:#16a34a;opacity:.45"></i><i style="width:${tt?100*bh/tt:0}%;background:#a16207"></i><i style="width:${tt?100*(bu-br-bh)/tt:0}%;background:var(--need)"></i></div>
+     <div class="kpis">${tile('d:done','var(--ok)','완료',bc+((g.boff||g.bexc)?`<small> · 최종확인 ${g.bdone||0}</small>`:''),'최종확인한 코어 + 신호없음 + 예외 · 최종확인한 코어를 고르면 확정 풀기')}${tile('d:undone','var(--need)','미완료',bu+(br?`<small> · 양쪽 ON ${br}</small>`:''),'최종확인 안 한 작업코어 (신호확인필요·보류·양단 안맞음 포함) · 양쪽 신호 ON 코어가 맨 위에 와요')}
+     ${tile('d:hold','#a16207','보류',bh,'보류로 넘긴 코어 (미완료에 포함) · 신호를 ON/OFF로 정하면 알아서 다시 가요')}${tile('d:exc','#7c3aed','예외',g.bexc||0,'예외로 지정한 코어 (완료에 포함)')}
+     ${tile('d:off','#64748b','신호없음',g.boff||0,'신호 OFF (완료에 포함) · 연결 안 해도 돼요')}</div>
+     ${br?`<div class="err-note" style="background:#f0fdf4;color:#166534">양쪽 신호 ON 코어 <b>${br}개</b>가 최종확인을 기다려요. 미완료를 누르면 맨 위에 있어요.</div>`:tt&&bc===tt?'<div class="err-note ok">✓ 작업코어가 모두 완료됐어요.</div>':''}`}
   return `<div class="rate"><span class="big">${pct(d,t)}</span><span class="of">${before?'진행':'작업중 진행'} · 옮길 코어 ${t}개 중 ${d}개 완료${sub?' · '+sub:''}</span></div>
      <div class="bar"><i style="width:${t?100*d/t:0}%;background:var(--ok)"></i><i style="width:${t?100*(g.chk||0)/t:0}%;background:#0284c7"></i><i style="width:${t?100*(g.hold||0)/t:0}%;background:#a16207"></i><i style="width:${t?100*un/t:0}%;background:var(--need)"></i></div>
      <div class="kpis">${tile('d:done','var(--ok)','완료',d,'신호 ON이고 코어 연결이 끝까지 된 코어')}${tile('d:undone','var(--need)','미완료',un,'신호 ON인데 코어 연결이 아직 덜 된 코어')}
@@ -3417,7 +3422,7 @@ function kpiCollect(key){
   else if(key==='undone'){const seen={};cables.forEach(c=>{if(c.role!=='기설'&&c.role!=='신설')return;(cores[c.id]||[]).forEach(x=>{if(!(x.a&&x.da===false))return;const k=x.a.toLowerCase();
     if(seen[k]){seen[k].slots.push({cable:c.id,n:x.n});return}out.push(seen[k]={id:x.a,cable:c.id,n:x.n,slots:[{cable:c.id,n:x.n}],text:x.ra||'미완료',trace:{id:x.a,view:'after'}})})})}
   else if(key.startsWith('d:')){const want=key.slice(2),bv=view==='before';
-    ((D.during||{}).rows||[]).forEach(it=>{const st=bv?(it.bstate||it.state):it.state;if(want.startsWith('r:')?!(it.reasons||[]).includes(want.slice(2)):st!==want)return;
+    ((D.during||{}).rows||[]).forEach(it=>{const st=bv?it.bstate:it.state;if(bv&&!st)return;const grp=bv&&want==='done'?['done','off','exc']:bv&&want==='undone'?['undone','hold']:[want];if(want.startsWith('r:')?!(it.reasons||[]).includes(want.slice(2)):!grp.includes(st))return;
       out.push({id:it.id||'(코어 없음)',cable:it.cable,n:it.n,detail:it.detail||'',reasons:bv?[]:(it.reasons||[]),cables:it.cables||[],state:st,bv,bsub:it.bsub||'',bslots:it.bslots||[],bsame:it.bsame!==false,bconf:it.bconf||'',sys:it.sys||'',note:it.note||'',nkey:it.nkey||'',side:it.side==='a'?'after':'before',
         text:(it.reasons||[]).map(durName).join(', ')+((it.why||[]).length?' · '+it.why.join(' / '):''),trace:it.id?{id:it.id,view:view==='before'?'before':'during'}:null})})}
   else if(key==='mm'){mmPaths().forEach(g=>{const sl=g.slots||[],first=sl.find(x=>C[x[0]]&&shown(C[x[0]]))||sl[0]||[];
@@ -3425,14 +3430,15 @@ function kpiCollect(key){
     out.push({id:ids.join(' ≠ ')||'(ID 없음)',cable:first[0],n:first[1],mm:true,values:g.values||[],cables:[...new Set(sl.map(x=>x[0]))],
       slots:sl.map(x=>({cable:x[0],n:x[1],id:x[2],det:x[3]})),text:(ids.length>1?'코어ID 다름':'')+(dets.length>1?(ids.length>1?' · ':'')+'내역 다름':'')})})}
   /* V306: 작업전 미완료 = 양쪽 신호 ON(최종확인 대기)을 맨 위로 */
-  if(key==='d:undone'&&view==='before'){const o={ready:0,mix:1,undone:2,chk:3,hold:4};out.sort((a,b)=>(o[a.bsub]??5)-(o[b.bsub]??5))}
+  if(key==='d:undone'&&view==='before'){const o={ready:0,mix:1,undone:2,chk:3};out.sort((a,b)=>(a.state==='hold'?4:(o[a.bsub]??5))-(b.state==='hold'?4:(o[b.bsub]??5)))}
+  if(key==='d:done'&&view==='before'){const o={done:0,exc:1,off:2};out.sort((a,b)=>(o[a.state]??3)-(o[b.state]??3))}
   else if(key==='broken'){(issues.broken||[]).forEach(i=>out.push({id:i.id,cable:i.cable,n:(i.n||[])[0],text:i.text||'끊김'}))}
   else if(key.startsWith('r:')){const r=key.slice(2);cables.forEach(c=>{if(c.role===r&&vis(c))out.push({id:cableName(c),cable:c.id,n:null,text:ends(c)})})}
   return out}
 function kpiListBox(){
   if(!kpiSel)return '';kpiItems=kpiCollect(kpiSel);
   const name=(document.querySelector(`[data-kpi="${kpiSel}"] span`)||{}).textContent||'';
-  const label={'m:절단절체':'절단절체','m:코어절체':'코어절체','s:철거':'철거 칸','s:절단':'절단 칸','s:코어절체':'코어절체 (전→후 다름)','s:신규배정,해제':'새로 배정 / 해제','s:철거,절단':'철거·절단 칸','s:신설':'신설 배정','undone':'미완료','broken':'끊긴 코어','mm':'불일치 정리 (연결됨·내역 다름)','r:신설':'신설 케이블','r:기설':'기설 유지','d:done':view==='before'?'완료 (최종확인한 코어 · 고르면 확정 풀기)':'완료','d:off':'신호없음 (OFF)','d:err':'에러코어 (마무리 전 OFF로)','d:chk':'신호확인필요 (코어를 고르면 ON/OFF/보류)','d:hold':'보류 (신호를 정하면 다시 가요)','d:exc':'예외','d:undone':view==='before'?'미완료 (양쪽 신호 ON은 맨 위 · 고르면 최종확인)':'미완료 (코어를 고르면 예외로 지정)'}[kpiSel]||(kpiSel.startsWith('d:r:')?'미완료 · '+durName(kpiSel.slice(4)):name);
+  const label={'m:절단절체':'절단절체','m:코어절체':'코어절체','s:철거':'철거 칸','s:절단':'절단 칸','s:코어절체':'코어절체 (전→후 다름)','s:신규배정,해제':'새로 배정 / 해제','s:철거,절단':'철거·절단 칸','s:신설':'신설 배정','undone':'미완료','broken':'끊긴 코어','mm':'불일치 정리 (연결됨·내역 다름)','r:신설':'신설 케이블','r:기설':'기설 유지','d:done':view==='before'?'완료 (최종확인 + 신호없음 + 예외)':'완료','d:off':'신호없음 (OFF)','d:err':'에러코어 (마무리 전 OFF로)','d:chk':'신호확인필요 (코어를 고르면 ON/OFF/보류)','d:hold':'보류 (신호를 정하면 다시 가요)','d:exc':'예외','d:undone':view==='before'?'미완료 (양쪽 신호 ON은 맨 위 · 보류 포함)':'미완료 (코어를 고르면 예외로 지정)'}[kpiSel]||(kpiSel.startsWith('d:r:')?'미완료 · '+durName(kpiSel.slice(4)):name);
   const max=500,list=kpiItems.slice(0,max);
   const allOff=LIVE&&kpiSel==='d:hold-x'&&kpiItems.some(it=>it.cable&&it.n)?`<button class="mini" id="errAllOff" title="이 에러코어들을 작업전 신호 OFF(신호없음)로 바꿔요 · Ctrl+Z로 되돌릴 수 있어요">전부 신호없음(OFF)으로</button>`:'';
   return `<div class="kpi-list"><div class="kl-h"><b>${esc(label)}</b> <span class="d">${kpiItems.length}개</span>${allOff}<button class="mini" id="kpiClose">닫기 ✕</button></div><div id="klAct">${kpiPick!=null?klActs(kpiItems[kpiPick]):''}</div>

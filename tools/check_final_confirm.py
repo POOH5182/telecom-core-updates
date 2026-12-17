@@ -1,4 +1,4 @@
-"""V306/V314: 작업전 미완료 안에서 최종확인 (user 2026-12-17).
+"""V306/V314/V315: 작업전 미완료 안에서 최종확인 (user 2026-12-17).
 
 작업전 현황: 미완료 = 최종확인 안 한 코어 전부 (신호확인필요·보류·양단 안맞음 포함).
 양쪽 신호 ON 코어는 미완료 목록 맨 위 -> 「최종확인」 -> 완료, 완료에서 「확정 풀기」.
@@ -24,23 +24,23 @@ class StatusValue(unittest.TestCase):
         cables=[cable('CUT','절단'),cable('OLD','기설')]
         cores={'CUT':[core(1,'R-1','R-1','on',bd='A'),core(2,'C-2','C-2',''),core(3,'H-3','H-3','errcore'),core(4,'M-4','M-4','on'),
                       core(5,'F-5','F-5','off'),core(6,'D-6','D-6','on',bd='X'),core(7,'E-7','E-7','exception')],
-               'OLD':[core(1,'R-1','R-1','on',s='유지',bd='A'),core(4,'M-4','M-4','off',s='유지'),core(6,'D-6','D-6','on',s='유지',bd='Y')]}
+               'OLD':[core(1,'R-1','R-1','on',s='유지',bd='A'),core(4,'M-4','M-4','off',s='유지'),core(6,'D-6','D-6','on',s='유지',bd='Y'),core(9,'Z-9','Z-9','errcore',s='유지')]}
         st=wf.work_view_during_status([node('A'),node('B')],cables,cores,None,confirmed)
         return st,{r['id']:r for r in st['rows']}
 
     def test_before_states(self):
         st,r=self.rows()
-        self.assertEqual({k:r[k]['bstate'] for k in r},{'R-1':'undone','C-2':'undone','H-3':'hold','M-4':'undone','F-5':'off','D-6':'undone','E-7':'exc'})
+        self.assertEqual({k:r[k]['bstate'] for k in r},{'R-1':'undone','C-2':'undone','H-3':'hold','M-4':'undone','F-5':'off','D-6':'undone','E-7':'exc','Z-9':''})
         self.assertEqual({k:r[k].get('bsub') for k in ('R-1','C-2','M-4','D-6')},{'R-1':'ready','C-2':'chk','M-4':'mix','D-6':'ready'})
         self.assertTrue(r['R-1']['bsame']);self.assertFalse(r['D-6']['bsame'])
-        self.assertEqual((st['total'],st['bdone'],st['bundone'],st['bready'],st['bhold']),(5,0,4,2,1))
-        print('PASS before view: undone holds chk/hold/mismatch, both-ON cores are ready, detail same/diff')
+        self.assertEqual((st['btotal'],st['bdone'],st['bcomplete'],st['bundone'],st['bready'],st['bhold']),(7,0,2,5,2,1))
+        print('PASS before view: work cores only, done = confirmed+off+exc, undone holds chk/hold/mismatch, both-ON ready')
 
     def test_confirmed_goes_done(self):
         st,r=self.rows({'r-1':{'at':'x'},'m-4':{'at':'x'},'d-6':{'at':'y'}})
         self.assertEqual(r['R-1']['bstate'],'done');self.assertEqual(r['D-6']['bstate'],'done')
         self.assertEqual(r['M-4']['bstate'],'undone')   # not both ON -> confirmation does not count
-        self.assertEqual((st['bdone'],st['bundone'],st['bready']),(2,2,0))
+        self.assertEqual((st['bdone'],st['bcomplete'],st['bundone'],st['bready']),(2,4,3,0))
         st0,_=self.rows()
         self.assertEqual((st['done'],st['undone'],st['chk'],st['hold']),(st0['done'],st0['undone'],st0['chk'],st0['hold']))
         print('PASS confirmed both-ON cores count as done; stale confirmation ignored; during view unchanged')

@@ -1,5 +1,9 @@
 # Telecom Core updater project
 
+- V315 / 261217.11v (user: 작업전 미완료는 작업코어 중에서만, 신호없음·예외는 완료에 추가, 보류는 미완료에 추가).
+  during rows from 철거·절단 cables get it.work; non-work rows bstate ''. Totals btotal, bcomplete = bdone+boff+bexc,
+  bundone = btotal-bcomplete (hold included), bhold/boff/bexc sub-counts. kpiCollect before: d:done = done/off/exc,
+  d:undone = undone/hold (hold last). check_final_confirm.
 - V314 / 261217.10v (user: 작업전 현황 = 완료 미완료 / 보류 예외 / 신호없음). statusBody(before) tiles in that order;
   m:절단절체·m:코어절체 tiles gone from 작업전. bstate 'hold' for signal errcore (bhold; bundone excludes it).
   check_final_confirm (tile order), check_errcore before list.
