@@ -561,6 +561,7 @@ class CloudController:
         # the page (도면 고르기), so the 「내 도면」 window does not pop up.
         self.projects_id = None if getattr(app,'_work_view_html_start',False) else self.app.after(200,self.projects)
         self.web_catalog = None
+        self.web_delete_state = None
         self.web_catalog_at = 0
         self.web_catalog_error = ''
         self.tick_id = self.app.after(2000,self.tick)
@@ -818,7 +819,7 @@ class CloudController:
                 self.current=None;self.switching=True
                 try:self.app.switch_project(self.home/'data'/('unselected_'+uuid.uuid4().hex+'.sqlite3'))
                 finally:self.switching=False
-                if not self.closing:self.app.after(0,self.projects)
+                if not self.closing and not getattr(self.app,'_work_view_html_start',False):self.app.after(0,self.projects)
         self.status.set('도면 삭제 완료 · 이 PC의 작업과 전송 대기 내용은 삭제 보관함에 보존됩니다.')
 
     def reconcile_catalog(self,catalog):
@@ -1180,7 +1181,8 @@ class CloudController:
         return {'rows':ordered,'current':self.current,'last':self.index.get('current'),
                 'current_name':self.entry()['name'] if self.current else '',
                 'loading':loading and self.web_catalog is None,'busy':bool(self.jobs.busy),'switching':bool(self.switching),
-                'error':self.web_catalog_error,'email':self.session.profile.get('email','')}
+                'error':self.web_catalog_error,'email':self.session.profile.get('email',''),
+                'delete':getattr(self,'web_delete_state',None)}
 
     def web_open(self, drawing_id):
         """V232: open a drawing from the HTML list (same steps as the 「열기」 button)."""
@@ -1199,6 +1201,61 @@ class CloudController:
             return drawing_id
         self.open_drawing({'id':drawing_id})
         return drawing_id
+
+    def web_delete(self, drawing_id):
+        """V311: 도면 삭제 from the HTML 도면 고르기 list. Same server call and
+        삭제 보관함 copy as the 「도면 삭제」 button; the page asked to confirm.
+        The open drawing is not deleted here (open another drawing first)."""
+        try:
+            drawing_id = str(uuid.UUID(str(drawing_id)))
+        except ValueError:
+            raise ValueError('도면을 다시 골라 주세요.')
+        if self.access_lost or self.closing:
+            raise ValueError('서버 연결이 끊겼어요. 프로그램을 다시 실행하세요.')
+        if drawing_id in self.index.get('deleted',{}):
+            return {'id':drawing_id,'deleted':True}
+        if drawing_id == self.current:
+            raise ValueError('지금 열린 도면은 지울 수 없어요. 다른 도면을 먼저 열고 지우세요.')
+        if self.jobs.busy:
+            raise ValueError('서버와 연결 중입니다. 잠시 후 다시 누르세요.')
+        if self.web_catalog is None:
+            raise ValueError('서버 도면 목록을 불러오는 중이에요. 잠시 후 다시 누르세요.')
+        rows = {r['id']:r for r in self.web_catalog}
+        entry = self.index['docs'].get(drawing_id)
+        row = rows.get(drawing_id)
+        if row is None and entry is None:
+            raise ValueError('목록에 없는 도면입니다. 새로고침 후 다시 누르세요.')
+        name = (row or {}).get('name') or (entry or {}).get('name') or '도면'
+        if row is None and int((entry or {}).get('base_revision',0) or 0) > 0:
+            raise ValueError('서버 목록에서 이 도면을 찾지 못했어요. 새로고침 후 다시 누르세요.')
+        if row is None:
+            # Never sent to the server: keep the PC copy in 삭제 보관함 and hide it here.
+            self.archive_deleted(drawing_id,name)
+            self.web_delete_state = {'id':drawing_id,'name':name,'status':'done','error':''}
+            return {'id':drawing_id,'deleted':True}
+        if entry and self.working(entry).exists():
+            data = cloud_bundle(self.working(entry),self.home/'scenarios'/entry['stem'])
+            cloud_atomic(self.home/'cloud_deleted'/drawing_id/'drawing.zip',data)
+        request = dict(id=drawing_id,name=name,base_revision=int(row.get('revision',0) or 0),operation_id=str(uuid.uuid4()))
+        def deleted(result):
+            try:
+                if result.get('id')!=drawing_id or result.get('deleted') is not True:
+                    raise CloudError('서버에서 삭제 완료를 확인하지 못했습니다.')
+                self.archive_deleted(drawing_id,name)
+                self.web_catalog = [r for r in (self.web_catalog or []) if r['id']!=drawing_id]
+                self.web_delete_state = {'id':drawing_id,'name':name,'status':'done','error':''}
+            except Exception as error:
+                failure(error)
+        def failure(error):
+            text = ('다른 PC에서 도면이 바뀌었어요. 새로고침 후 다시 지워 주세요.'
+                    if isinstance(error,CloudError) and getattr(error,'code','')=='40001'
+                    else '삭제를 확인하지 못했어요. 작업은 그대로 보존돼요. ' + cloud_error_text(error))
+            self.web_delete_state = {'id':drawing_id,'name':name,'status':'failed','error':text}
+        self.web_delete_state = {'id':drawing_id,'name':name,'status':'running','error':''}
+        if not self.jobs.run(lambda:self.session.call('delete',**request),deleted,failure):
+            self.web_delete_state = None
+            raise ValueError('서버와 연결 중입니다. 잠시 후 다시 누르세요.')
+        return {'id':drawing_id,'deleted':False}
 
     def web_new(self, name):
         """V232: 새 도면 from the HTML list (same as the 「새 도면」 button, name typed in the page)."""

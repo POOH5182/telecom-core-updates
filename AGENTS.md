@@ -1,5 +1,14 @@
 # Telecom Core updater project
 
+- V311 / 261217.07v (user: 도면고르기에 삭제 없음 + 왜 열기 누르고 작업도면 보기 또 눌러야 함). Picker row 「🗑 삭제」 (not on the
+  open drawing / local default telecom_core) -> confirm -> route delete_drawing (pyw work_view_delete_drawing). Cloud:
+  CloudController.web_delete = same server 'delete' + cloud_deleted zip + archive_deleted, async; result in
+  web_drawings()['delete'] {id,status running/done/failed,error}, page polls it. Refuses open drawing, unknown id, list not
+  loaded, base_revision>0 but not in catalog. Never-sent local doc -> archive only. archive_deleted no longer pops the Tk
+  「내 도면」 when _work_view_html_start. PC: file (+scenarios/<stem>) moved to backup/deleted_drawings/<stamp>_<stem>.
+  Two-click cause: poll waited for !state.busy (cloud sync_now right after activate keeps jobs busy) while render already
+  relabelled the row 「작업도면 보기」. Now go as soon as current matches and can_view (busy ignored); row shows 「여는 중…」.
+  check_drawing_delete.
 - V310 / 261217.06v (user: 함체같은것 여러개 선택하고 동시에 지워지게). Edit op delete_many {ids} (pyw work_view_edit): need_node
   all first (any missing -> nothing deleted), then per node delete its splices + node (cables cascade), ONE work_view_apply step
   (one undo), mirror drops the ids present in the other file. JS deleteMany(): Delete key with msel.size>1 or 「🗑 N개 지우기」 chip

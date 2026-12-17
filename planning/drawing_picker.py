@@ -6,7 +6,7 @@ as a 작업도면 (임시도면 stage), the page server answers with this list i
 The 작업도면 page links here with 「📂 도면 목록」 (/?t=..&pick=1).
 
 Routes used: drawings (list + which one is open), open_drawing {id},
-new_drawing {name}, test_drawing, switch {kind:'before'}, show_app, quit.
+new_drawing {name}, delete_drawing {id} (V311), test_drawing, switch {kind:'before'}, show_app, quit.
 """
 
 
@@ -34,11 +34,13 @@ main{max-width:920px;margin:22px auto;padding:0 16px}
 .card h2 .r{margin-left:auto;display:flex;gap:6px}
 .btn{border:1px solid var(--line);background:#fff;border-radius:7px;padding:7px 12px;font-size:12.5px}
 .btn:hover{background:#f1f5fb}.btn.primary{background:var(--accent);border-color:var(--accent);color:#fff}
-.btn.primary:hover{background:#1d4ed8}.btn:disabled{opacity:.5;cursor:default}
+.btn.primary:hover{background:#1d4ed8}
+.btn.del{color:#b91c1c;border-color:#f3c4c4;background:#fff}.btn.del:hover{background:#fef2f2;border-color:#ef9a9a}
+.delgap{width:62px}.btn:disabled{opacity:.5;cursor:default}
 .search{padding:10px 16px;border-bottom:1px solid var(--line)}
 .search input{width:100%;border:1px solid var(--line);border-radius:7px;padding:8px 10px}
 ul{list-style:none;margin:0;padding:0;max-height:56vh;overflow:auto}
-li{display:grid;grid-template-columns:1fr auto auto;gap:12px;align-items:center;padding:11px 16px;border-bottom:1px solid #eef2f7}
+li{display:grid;grid-template-columns:1fr auto auto auto;gap:12px;align-items:center;padding:11px 16px;border-bottom:1px solid #eef2f7}
 li:hover{background:#f7faff}
 li .nm{font-weight:600;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
 li .meta{color:var(--ink-3);font-size:11.5px;white-space:nowrap}
@@ -62,7 +64,7 @@ li .meta{color:var(--ink-3);font-size:11.5px;white-space:nowrap}
 <div class="new"><input id="newName" maxlength="120" placeholder="새 도면 이름"><button class="btn" id="newBtn">새 도면 만들기</button></div>
 </section>
 <div class="msg" id="msg"></div>
-<div class="foot">도면을 누르면 바로 열리고 작업도면 화면으로 넘어가요. 도면 복사·이름 변경·삭제·파일 가져오기는 아직 「기존 프로그램」 탭에서 해요.</div>
+<div class="foot">도면을 한 번 누르면 바로 열리고 작업도면 화면으로 넘어가요. 「🗑 삭제」로 도면을 지울 수 있어요 (지금 열린 도면은 다른 도면을 먼저 연 뒤에 지워요). 지운 도면은 이 PC의 삭제 보관함에 보관돼요. 도면 복사·이름 변경·파일 가져오기는 아직 「기존 프로그램」 탭에서 해요.</div>
 </main>
 <script id="meta" type="application/json">__META__</script>
 <script>
@@ -81,11 +83,16 @@ function workPage(){location.href='/?t='+encodeURIComponent(M.token)}
 $('sub').textContent=(M.email?M.email+' · ':'')+(M.version||'');
 if(M.reason){const n=$('note');n.style.display='block';n.innerHTML=esc(M.reason)+(M.gis?'<br><button class="btn primary" id="toBefore">현장반영으로 전환</button>':'');
   if(M.gis){$('toBefore').onclick=async()=>{if(!confirm('지금 도면을 현장반영(작업전)으로 전환할까요?\n임시도면 원본은 그대로 보관돼요.'))return;const r=await api('switch',{kind:'before'});say(r.ok?'전환했어요. 작업도면을 열어요…':(r.error||'전환하지 못했어요'),!r.ok);if(r.ok){if(r.started===false){setTimeout(workPage,300);return}waiting={name:state.current_name,kind:'before'};poll()}}}}
+/* V311: one click opens; while it opens the button says so (no 2nd 「작업도면 보기」 click). */
+function openBtn(r){
+  if(waiting&&(waiting.id===r.id||(!waiting.id&&r.id===state.current)))return `<button class="btn primary" disabled>여는 중…</button>`;
+  return `<button class="btn primary" data-open="${esc(r.id)}"${busy?' disabled':''}>${r.id===state.current&&state.can_view?'작업도면 보기':'열기'}</button>`;
+}
 function render(){
   const q=$('q').value.trim().toLowerCase();const list=rows.filter(r=>!q||String(r.name).toLowerCase().includes(q));
   $('count').textContent=rows.length?`${rows.length}개`+(state.loading?' · 서버 목록 확인 중…':''):(state.loading?'서버 목록 확인 중…':'');
   if(!list.length){$('list').innerHTML=`<li class="empty">${rows.length?'찾는 도면이 없어요':(state.loading?'목록 불러오는 중…':'도면이 없어요. 아래에서 새 도면을 만들거나 🧪 테스트 도면을 눌러 보세요.')}</li>`;return}
-  $('list').innerHTML=list.map(r=>`<li data-id="${esc(r.id)}"><div class="nm">${esc(r.name)}${r.id===state.current?'<span class="badge open">지금 열림</span>':''}${r.id===state.last&&r.id!==state.current?'<span class="badge last">마지막으로 쓴 도면</span>':''}${r.local?'<span class="badge local">PC 저장 · 동기화 대기</span>':''}</div><div class="meta">${[r.updated?esc(r.updated):'',r.revision!=null&&r.revision!==''?'버전 '+esc(r.revision):''].filter(Boolean).join(' · ')}</div><button class="btn primary" data-open="${esc(r.id)}">${r.id===state.current?'작업도면 보기':'열기'}</button></li>`).join('');
+  $('list').innerHTML=list.map(r=>`<li data-id="${esc(r.id)}"><div class="nm">${esc(r.name)}${r.id===state.current?'<span class="badge open">지금 열림</span>':''}${r.id===state.last&&r.id!==state.current?'<span class="badge last">마지막으로 쓴 도면</span>':''}${r.local?'<span class="badge local">PC 저장 · 동기화 대기</span>':''}</div><div class="meta">${[r.updated?esc(r.updated):'',r.revision!=null&&r.revision!==''?'버전 '+esc(r.revision):''].filter(Boolean).join(' · ')}</div>${openBtn(r)}${r.id===state.current||r.default?'<span class="delgap"></span>':`<button class="btn del" data-del="${esc(r.id)}" title="이 도면을 지웁니다 (삭제 보관함에 보관)"${busy?' disabled':''}>🗑 삭제</button>`}</li>`).join('');
 }
 async function load(){
   try{const r=await api('drawings',{});if(!r.ok){say(r.error||'목록을 불러오지 못했어요',true);return}
@@ -95,20 +102,36 @@ async function load(){
 }
 async function poll(){
   try{const r=await api('drawings',{});if(r.ok){state=r.value;rows=state.rows||rows;render();
-      if(waiting&&!state.switching&&!state.busy&&((waiting.id&&state.current===waiting.id)||(waiting.name&&state.current_name===waiting.name)||(waiting.kind&&state.kind===waiting.kind))){
+      if(waiting&&!state.switching&&(state.can_view||!state.busy)&&((waiting.id&&state.current===waiting.id)||(waiting.name&&state.current_name===waiting.name)||(waiting.kind&&state.kind===waiting.kind))){
         if(state.can_view){say('열었어요. 작업도면으로 넘어가요…');setTimeout(workPage,300);return}
-        say(state.reason||'이 도면은 아직 작업도면으로 볼 수 없어요.',true);waiting=null;busy=false;return}
+        say(state.reason||'이 도면은 아직 작업도면으로 볼 수 없어요.',true);waiting=null;busy=false;render();return}
       if(state.error&&waiting){say(state.error,true)}}
   }catch(e){}
   if(waiting)setTimeout(poll,700);
 }
 async function openIt(id){
   if(busy)return;if(id===state.current&&state.can_view){workPage();return}
-  busy=true;say('도면을 여는 중… (서버에서 받는 데 몇 초 걸릴 수 있어요)');
-  try{const r=await api('open_drawing',{id});if(!r.ok){say(r.error||'열지 못했어요',true);busy=false;return}
-    waiting={id:r.id||id};poll()}catch(e){say('프로그램과 연결이 끊겼어요',true);busy=false}
+  busy=true;waiting={id};render();say('도면을 여는 중… (서버에서 받는 데 몇 초 걸릴 수 있어요)');
+  try{const r=await api('open_drawing',{id});if(!r.ok){say(r.error||'열지 못했어요',true);busy=false;waiting=null;render();return}
+    waiting={id:r.id||id};poll()}catch(e){say('프로그램과 연결이 끊겼어요',true);busy=false;waiting=null;render()}
 }
-$('list').onclick=e=>{const b=e.target.closest('[data-open]');const li=e.target.closest('li[data-id]');const id=b?b.dataset.open:(li?li.dataset.id:null);if(id)openIt(id)};
+async function deleteIt(id){
+  if(busy)return;const row=rows.find(r=>r.id===id);if(!row)return;
+  if(!confirm(`「${row.name}」 도면을 지울까요?\n\n목록에서 사라지고, 같은 계정의 다른 PC 목록에서도 사라져요.\n작업전·작업중·작업후를 포함한 도면 전체가 대상이에요.\n이 PC의 작업 내용은 삭제 보관함에 보관돼요.`))return;
+  busy=true;render();say(`「${row.name}」 도면을 지우는 중…`);
+  try{const r=await api('delete_drawing',{id});
+    if(!r.ok){say(r.error||'지우지 못했어요',true);busy=false;render();return}
+    if(r.deleted){busy=false;rows=rows.filter(x=>x.id!==id);render();say(`「${row.name}」 도면을 지웠어요.`);load();return}
+    waitDelete(id,row.name)}catch(e){say('프로그램과 연결이 끊겼어요',true);busy=false;render()}
+}
+async function waitDelete(id,name){
+  try{const r=await api('drawings',{});if(r.ok){const d=r.value.delete;
+      if(d&&d.id===id&&d.status==='done'){state=r.value;rows=(state.rows||[]).filter(x=>x.id!==id);busy=false;render();say(`「${name}」 도면을 지웠어요.`);return}
+      if(d&&d.id===id&&d.status==='failed'){state=r.value;rows=state.rows||rows;busy=false;render();say(d.error||'지우지 못했어요',true);return}}
+  }catch(e){}
+  setTimeout(()=>waitDelete(id,name),700);
+}
+$('list').onclick=e=>{const del=e.target.closest('[data-del]');if(del){deleteIt(del.dataset.del);return}if(e.target.closest('button[disabled]'))return;const b=e.target.closest('[data-open]');const li=e.target.closest('li[data-id]');const id=b?b.dataset.open:(li?li.dataset.id:null);if(id)openIt(id)};
 $('q').oninput=render;$('refresh').onclick=async()=>{try{await api('drawings',{refresh:true})}catch(e){}load()};
 $('newBtn').onclick=async()=>{const name=$('newName').value.trim();if(!name){say('새 도면 이름을 입력하세요.',true);$('newName').focus();return}
   if(busy)return;busy=true;say('새 도면을 만드는 중…');

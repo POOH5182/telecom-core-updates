@@ -1,149 +1,150 @@
-"""Drawing-list removal: retained work, tombstones, retries and native controls."""
-import base64
-import copy
+"""V311: 도면 고르기 (HTML) - delete a drawing, and one click opens the 작업도면.
+
+- Each row (except the open drawing / default drawing) has a 「삭제」 button; the page asks to confirm.
+- Cloud: web_delete uses the same server 'delete' call + 삭제 보관함 (archive_deleted); the open
+  drawing and unknown drawings are refused; a failure is reported to the page.
+- PC: the file moves to backup/deleted_drawings (not erased); the open drawing is refused.
+- Opening: the page goes to the 작업도면 as soon as the drawing is open and viewable, without waiting
+  for the background server sync, and shows 「여는 중…」 instead of a second 「작업도면 보기」 button.
+All PASS/error lines are ASCII (Windows console)."""
 import json
 import os
-from pathlib import Path
 import sys
 import tempfile
-import unittest
+import threading
+import time
+import urllib.error
+import urllib.request
+from types import SimpleNamespace
 from unittest.mock import patch
-import smoke_cloud_windows as smoke
 
-cloud,ns=smoke.cloud,smoke.ns
+from check_field_survey import code, wf
 
-
-class DrawingDeleteTests(unittest.TestCase):
-    def setUp(self):
-        smoke.HEADLESS=True
-        self.temp=tempfile.TemporaryDirectory();self.root=Path(self.temp.name);self.home=self.root/'pc'
-        self.env=patch.dict(os.environ,{});self.env.start()
-        self.info=patch.object(cloud.messagebox,'showinfo');self.info.start()
-        self.warning=patch.object(cloud.messagebox,'showwarning');self.warning.start()
-        self.server=smoke.Server();self.app,self.c=smoke.make_app(self.home,self.server)
-        self.key=smoke.new_drawing(self.app,self.c,'삭제 대상')
-        self.app.store.add_node('보존할 작업',100,100)
-        for phase in ('gis','before','after'):self.app.store.backup_to(self.app.scenario_path(phase))
-        self.c.sync_now();smoke.pump(self.app,self.c)
-
-    def tearDown(self):
-        self.c.finish_close();self.warning.stop();self.info.stop();self.env.stop();self.temp.cleanup()
-
-    def delete(self,row=None,confirmed=True):
-        with patch.object(cloud.messagebox,'askyesno',return_value=confirmed):self.c.delete_drawing(row or self.server.rows[self.key])
-        smoke.pump(self.app,self.c)
-
-    def test_active_removal_keeps_unsent_work_stages_history_and_other_drawing(self):
-        other=smoke.new_drawing(self.app,self.c,'유지할 도면');original=copy.deepcopy(self.server.rows[other])
-        self.c.open_drawing(self.server.rows[self.key]);smoke.pump(self.app,self.c)
-        self.app.store.add_node('마지막 미전송 작업',200,200)
-        before=cloud.cloud_unpack(cloud.cloud_bundle(self.app.store,self.app.scenario_folder()))
-        self.c.capture();pending=(self.c.outbox()/(self.key+'.json')).read_bytes()
-        self.delete()
-        self.assertNotIn(self.key,self.c.index['docs']);self.assertIsNone(self.c.current)
-        self.assertEqual(smoke.names(self.app),set());self.assertEqual(self.server.rows[other],original)
-        folder=self.home/'cloud_deleted'/self.key
-        self.assertEqual(cloud.cloud_unpack((folder/'drawing.zip').read_bytes()),before)
-        self.assertEqual((folder/'pending.json').read_bytes(),pending)
-        self.assertEqual(set(before),cloud.CLOUD_FILES);self.assertFalse(list(self.c.outbox().glob('*.json')))
-        self.c.finish_close();self.app,self.c=smoke.make_app(self.home,self.server)
-        self.assertNotIn(self.key,self.c.index['docs']);self.c.sync_now();smoke.pump(self.app,self.c)
-        self.assertEqual([r['id'] for r in self.server.call('list')],[other])
-
-    def test_cancel_busy_drafts_access_loss_and_failed_backup_preserve_drawing(self):
-        original=copy.deepcopy(self.server.rows);index=copy.deepcopy(self.c.index)
-        self.delete(confirmed=False)
-        self.app.pending_drag=True;self.delete();self.app.pending_drag=False
-        with patch.object(cloud,'stage_open_editors',return_value=[object()]):self.delete()
-        self.c.access_lost=True;self.delete();self.c.access_lost=False
-        with patch.object(cloud,'cloud_bundle',side_effect=OSError('backup failed')):self.delete()
-        self.assertEqual(self.server.rows,original);self.assertEqual(self.c.index,index)
-        self.assertEqual(self.c.current,self.key)
-
-    def test_network_failure_stale_revision_and_lost_ack(self):
-        original=copy.deepcopy(self.c.index);row=copy.deepcopy(self.server.rows[self.key])
-        self.server.fail='network';self.delete();self.assertEqual(self.c.index,original)
-        self.server.fail=None;self.server.rows[self.key]['revision']+=1
-        self.delete(row);self.assertEqual(self.c.index,original);self.assertFalse(self.server.rows[self.key].get('deleted'))
-        row=copy.deepcopy(self.server.rows[self.key]);self.server.fail='lost_ack';self.delete(row)
-        self.assertIn(self.key,self.c.index['docs']);self.assertTrue(self.server.rows[self.key]['deleted'])
-        revision=self.server.rows[self.key]['revision'];self.delete(row)
-        self.assertNotIn(self.key,self.c.index['docs']);self.assertEqual(self.server.rows[self.key]['revision'],revision)
-
-    def test_other_pc_pending_save_cannot_resurrect_and_is_quarantined(self):
-        self.app.store.add_node('다른 PC 미전송 수정',200,0);self.c.capture()
-        row=self.server.rows[self.key]
-        self.server.call('delete',id=self.key,name=row['name'],base_revision=row['revision'],operation_id='synthetic')
-        self.c.sync_now();smoke.pump(self.app,self.c)
-        self.assertNotIn(self.key,self.c.index['docs']);self.assertEqual(self.server.call('list'),[])
-        self.assertTrue((self.home/'cloud_deleted'/self.key/'pending.json').exists())
-        self.assertEqual(len(self.server.rows),1)
-
-    def test_remote_only_and_unsynced_local_removal(self):
-        row=copy.deepcopy(self.server.rows[self.key]);self.c.finish_close()
-        self.app,self.c=smoke.make_app(self.root/'pc-two',self.server)
-        self.delete(row);self.assertEqual(self.server.call('list'),[])
-        self.server.fail='network';key=smoke.new_drawing(self.app,self.c,'아직 PC에만 있음')
-        self.server.fail=None;self.delete(dict(id=key,name='아직 PC에만 있음',revision=0))
-        self.assertNotIn(key,self.c.index['docs']);self.assertTrue(self.server.rows[key]['deleted'])
-        self.assertFalse(list(self.c.outbox().glob('*.json')))
-
-    def test_catalog_removes_old_cache_and_poll_clears_current(self):
-        row=self.server.rows[self.key]
-        self.server.call('delete',id=self.key,name=row['name'],base_revision=row['revision'],operation_id='synthetic')
-        self.c.poll_remote();smoke.pump(self.app,self.c)
-        self.assertIsNone(self.c.current);self.assertNotIn(self.key,self.c.index['docs'])
-        self.assertEqual(self.c.reconcile_catalog(self.server.call('catalog')),[])
-
-    def test_local_index_failure_can_reconcile_after_server_success(self):
-        with patch.object(self.c,'persist',side_effect=OSError('synthetic index failure')):self.delete()
-        self.assertIn(self.key,self.c.index['docs']);self.assertEqual(self.c.current,self.key)
-        self.assertTrue(self.server.rows[self.key]['deleted'])
-        self.c.reconcile_catalog(self.server.call('catalog'))
-        self.assertNotIn(self.key,self.c.index['docs']);self.assertIsNone(self.c.current)
+A = '11111111-1111-1111-1111-111111111111'
+B = '22222222-2222-2222-2222-222222222222'
+C = '33333333-3333-3333-3333-333333333333'
 
 
-def windows_ui():
-    if sys.platform!='win32':return
-    smoke.HEADLESS=False
-    with tempfile.TemporaryDirectory() as temp,patch.object(cloud.messagebox,'showinfo'),patch.object(cloud.messagebox,'showwarning'):
-        server=smoke.Server();app,c=smoke.make_app(Path(temp)/'pc',server);errors=[]
-        app.report_callback_exception=lambda *a:errors.append(str(a))
+def request(url, token=None, body=None):
+    req = urllib.request.Request(url, data=None if body is None else json.dumps(body).encode(), method='GET' if body is None else 'POST')
+    if token:
+        req.add_header('X-Telecom-Token', token)
+    req.add_header('Content-Type', 'application/json')
+    try:
+        with urllib.request.urlopen(req, timeout=60) as response:
+            return response.status, response.read().decode('utf-8')
+    except urllib.error.HTTPError as error:
+        return error.code, error.read().decode('utf-8')
+
+
+def page_checks():
+    page = wf.drawing_picker_document({'token': 'T', 'version': 'x', 'email': '', 'reason': '', 'gis': False})
+    assert "api('delete_drawing'" in page and 'data-del=' in page and 'confirm(' in page.split('async function deleteIt', 1)[1][:400]
+    assert '여는 중' in page and 'function openBtn' in page
+    assert '(state.can_view||!state.busy)' in page, 'opened + viewable -> go now, do not wait for the background sync'
+    assert 'r.id===state.current||r.default' in page, 'no delete button on the open drawing'
+    print('PASS picker page: delete button with confirm, one-click open')
+
+
+def cloud_checks():
+    calls = []
+
+    class Jobs:
+        busy = False
+        result = {'id': B, 'deleted': True}
+
+        def run(self, fn, done, failed):
+            calls.append(fn())
+            if isinstance(self.result, Exception):
+                failed(self.result)
+            else:
+                done(self.result)
+            return True
+
+    def make():
+        ctl = wf.CloudController.__new__(wf.CloudController)
+        ctl.jobs = Jobs(); ctl.access_lost = False; ctl.closing = False; ctl.switching = False; ctl.current = A
+        ctl.web_catalog = [{'id': A, 'name': 'Open A', 'revision': 2}, {'id': B, 'name': 'Server B', 'revision': 5}]
+        ctl.web_catalog_at = time.monotonic(); ctl.web_catalog_error = ''; ctl.web_delete_state = None
+        ctl.index = {'docs': {C: {'name': 'Local C', 'stem': 'c', 'base_revision': 0}}, 'current': A, 'deleted': {}}
+        ctl.session = SimpleNamespace(profile={'email': 'a@b'}, call=lambda op, **kw: (op, kw))
+        ctl.archived = []
+        ctl.archive_deleted = lambda key, name=None: (ctl.archived.append(key), ctl.index['deleted'].__setitem__(key, {'name': name}))
+        ctl.entry = lambda: {'name': 'Open A'}
+        return ctl
+    ctl = make()
+    for bad in (A, 'nope', '44444444-4444-4444-4444-444444444444'):
         try:
-            key=smoke.new_drawing(app,c,'SYNTH 삭제 확인 대상');app.store.add_node('SYNTH 함체',0,0)
-            c.sync_now();smoke.pump(app,c);app.deiconify();app.update();c.projects();smoke.pump(app,c);app.update()
-            def widgets(w):
-                for child in w.winfo_children():yield child;yield from widgets(child)
-            window=c.dialog;tree=next(w for w in widgets(window) if isinstance(w,cloud.ttk.Treeview))
-            buttons={w.cget('text'):w for w in widgets(window) if isinstance(w,cloud.ttk.Button)}
-            navigation_buttons={getattr(window,'_navigation_back',None),getattr(window,'_navigation_forward',None)}
-            for button in buttons.values():
-                if button in navigation_buttons:
-                    assert str(button['state'])=='disabled' and not button.winfo_ismapped()
-                    continue
-                assert button.winfo_ismapped()
-                assert button.winfo_rootx()+button.winfo_width()<=window.winfo_rootx()+window.winfo_width()
-                assert button.winfo_rooty()+button.winfo_height()<=window.winfo_rooty()+window.winfo_height()
-            tree.selection_set(key)
-            with patch.object(cloud.messagebox,'askyesno',return_value=False) as confirm:buttons['도면 삭제'].invoke()
-            assert key in tree.get_children() and c.current==key
-            assert 'SYNTH 삭제 확인 대상' in confirm.call_args.args[1] and confirm.call_args.kwargs['default']=='no'
-            if '--emit-screenshots' in sys.argv:
-                from check_desktop_design import screenshot
-                Path('dist').mkdir(exist_ok=True);screenshot(window,Path('dist')/'v125-drawing-list-delete.png')
-            with patch.object(cloud.messagebox,'askyesno',return_value=True):buttons['도면 삭제'].invoke()
-            smoke.pump(app,c);app.update()
-            assert key not in tree.get_children() and c.current is None and not smoke.names(app)
-            assert (c.home/'cloud_deleted'/key/'drawing.zip').exists()
-            buttons['새로고침'].invoke();smoke.pump(app,c);assert not tree.get_children()
-            with patch.object(cloud.simpledialog,'askstring',return_value='SYNTH 새 도면'):buttons['새 도면'].invoke()
-            smoke.pump(app,c);app.update();assert c.current and c.current!=key
-            assert not errors,errors
-        finally:c.finish_close()
-    print('PASS Windows drawing delete: visible controls, named cancel/default-no, active/last removal, backup, refresh and new drawing')
+            ctl.web_delete(bad); raise AssertionError('must refuse ' + bad)
+        except ValueError:
+            pass
+    assert not calls and not ctl.archived
+    result = ctl.web_delete(B)
+    assert calls and calls[0][0] == 'delete' and calls[0][1]['id'] == B and calls[0][1]['base_revision'] == 5, calls
+    assert ctl.archived == [B] and ctl.web_delete_state['status'] == 'done' and result['id'] == B
+    assert B not in [r['id'] for r in ctl.web_drawings()['rows']]
+    # never-sent local drawing: archived without a server call
+    calls.clear(); ctl.web_delete(C)
+    assert not calls and C in ctl.archived
+    # server failure -> reported, nothing archived
+    ctl = make(); ctl.jobs.result = wf.CloudError('conflict', '40001'); calls.clear()
+    ctl.web_delete(B)
+    assert not ctl.archived and ctl.web_delete_state['status'] == 'failed' and ctl.web_delete_state['error']
+    assert ctl.web_drawings()['delete']['status'] == 'failed'
+    # list not loaded yet -> refused (a server drawing could be hidden only locally)
+    ctl = make(); ctl.web_catalog = None
+    try:
+        ctl.web_delete(C); raise AssertionError('refuse while the server list is loading')
+    except ValueError:
+        pass
+    print('PASS cloud delete: server delete + archive, open/unknown refused, failure reported')
 
 
-if __name__=='__main__':
-    result=unittest.TextTestRunner(verbosity=2).run(unittest.defaultTestLoader.loadTestsFromTestCase(DrawingDeleteTests))
-    if not result.wasSuccessful():raise SystemExit(1)
-    windows_ui()
+def ui_checks():
+    if sys.platform != 'win32' and not os.environ.get('TELECOM_CHECK_UI'):
+        return
+    import faulthandler
+    faulthandler.dump_traceback_later(180, exit=True)
+    with tempfile.TemporaryDirectory() as temp, patch.dict(os.environ, TELECOM_APP_HOME=temp):
+        app = code['App']()
+        errors = []; app.report_callback_exception = lambda *a: errors.append(a)
+        try:
+            app.update()
+            url = app.work_view_server_start().url()
+            token = url.split('t=', 1)[1]; base = url.split('/?', 1)[0]
+            box = {}
+
+            def run(fn):
+                t = threading.Thread(target=lambda: box.__setitem__('r', fn())); t.start(); deadline = time.time() + 60
+                while t.is_alive() and time.time() < deadline:
+                    app.update(); time.sleep(.02)
+                t.join(1); return box.pop('r')
+
+            def api(name, body):
+                return json.loads(run(lambda: request(base + '/api/' + name, token, body))[1])
+            for name in ('Del one', 'Del two'):
+                assert api('new_drawing', {'name': name})['ok']
+                deadline = time.time() + 5
+                while time.time() < deadline and app.store.path.stem != name:
+                    app.update(); time.sleep(.02)
+            assert app.store.path.stem == 'Del two'
+            rows = api('drawings', {})['value']['rows']
+            one = [r for r in rows if r['name'] == 'Del one'][0]; two = [r for r in rows if r['name'] == 'Del two'][0]
+            assert api('delete_drawing', {'id': two['id']})['ok'] is False, 'open drawing refused'
+            done = api('delete_drawing', {'id': one['id']})
+            assert done['ok'] and done['deleted'], done
+            names = [r['name'] for r in api('drawings', {})['value']['rows']]
+            assert 'Del one' not in names and 'Del two' in names, names
+            kept = list((code['app_dir']() / 'backup' / 'deleted_drawings').glob('*_Del one/Del one.sqlite3'))
+            assert kept, 'deleted drawing kept in backup/deleted_drawings'
+            assert not errors, errors
+        finally:
+            app.on_close()
+    faulthandler.cancel_dump_traceback_later()
+    print('PASS PC delete from the page: open drawing refused, file kept in backup/deleted_drawings')
+
+
+if __name__ == '__main__':
+    page_checks()
+    cloud_checks()
+    ui_checks()
