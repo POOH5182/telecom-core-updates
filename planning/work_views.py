@@ -2535,7 +2535,7 @@ function setView(v){view=v;stage=null;const wasAll=route&&route.all;if(route&&ro
    Alt+` 케이블, Delete, Esc, Ctrl+Z/Y, Ctrl+F). 1·2·3 alone switch views; with Alt
    they no longer switch views. */
 const KEYS=[['1 · 2 · 3','작업전 · 작업중 · 작업후 보기'],['[ · ]','차수 단계 앞·뒤 (1차 중 → 1차 후 → 2차 중 …)'],['Alt+1','+ 함체 (빈 곳 누르기)'],['Alt+2','+ RN'],['Alt+3','+ 가입자'],['Alt+`','+ 케이블 (시설 두 개 누르기)'],
-  ['Esc','한 칸씩 뒤로 (코어 경로 → 케이블 경로 → 선택 → 처음)'],['Shift+드래그','빈 곳을 끌어 함체 여러 개 고르기'],['Ctrl+클릭','함체를 하나씩 더하기·빼기 (여러 개 선택, Shift+클릭도 같아요) · 번호 상자도 같아요 (하나를 끌면 함께 옮겨져요)'],['코어 줄 → Shift+클릭','케이블 코어 목록에서 두 줄 사이 코어 모두 선택 · 경로 보라색 · 신호 한번에 바꾸기'],['G','격자 맞추기 켜기·끄기'],['Delete','선택한 함체·케이블 삭제'],['Ctrl+Z','실행취소 (보기의 도면)'],['Ctrl+Y','다시실행'],['Ctrl+F','찾기'],['F1 · ?','단축키 보기']];
+  ['Esc','한 칸씩 뒤로 (코어 경로 → 케이블 경로 → 선택 → 처음)'],['Shift+드래그','빈 곳을 끌어 함체 여러 개 고르기'],['Ctrl+클릭','함체를 하나씩 더하기·빼기 (여러 개 선택, Shift+클릭도 같아요) · 번호 상자도 같아요 (하나를 끌면 함께 옮겨져요)'],['코어 줄 → Shift+클릭','케이블 코어 목록에서 두 줄 사이 코어 모두 선택 · 경로 보라색 · 신호 한번에 바꾸기'],['G','격자 맞추기 켜기·끄기'],['Delete','선택한 함체·케이블 삭제 (여러 개 고르면 한 번에)'],['Ctrl+Z','실행취소 (보기의 도면)'],['Ctrl+Y','다시실행'],['Ctrl+F','찾기'],['F1 · ?','단축키 보기']];
 function toggleHelp(open){const h=$('help');const on=open===undefined?!h.classList.contains('open'):open;
   h.innerHTML=`<div class="box"><h3>단축키</h3><table>${KEYS.map(k=>`<tr><td>${k[0].split(' · ').map(x=>`<kbd>${esc(x)}</kbd>`).join(' ')}</td><td>${esc(k[1])}</td></tr>`).join('')}</table><div style="text-align:right;margin-top:12px"><button class="mini" id="helpClose">닫기 (Esc)</button></div></div>`;
   h.classList.toggle('open',on);if(on)$('helpClose').onclick=()=>toggleHelp(false);}
@@ -2549,7 +2549,18 @@ async function undoRedo(redo){
     busy=false;renderAll();toast(r.result+' · '+r.where)}
   catch(e){toast('프로그램과 연결이 끊겼어요')}finally{busy=false}
 }
+/* V310 (user: 함체 여러 개 선택하고 동시에 지우기): Ctrl/Shift로 고른 함체를 한 번에 (붙은 케이블도 함께, Ctrl+Z 한 번) */
+async function deleteMany(){
+  const ids=[...msel].filter(id=>N[id]),miss=ids.filter(id=>!(N[id].edit||{})[target()]),ok=ids.filter(id=>(N[id].edit||{})[target()]);
+  if(!ok.length){toast(`고른 시설이 ${targetName()}에 없어요`);return}
+  const names=ok.map(id=>N[id].name||'(이름 없음)'),list=names.slice(0,8).join(', ')+(names.length>8?` 외 ${names.length-8}개`:'');
+  const cn=cables.filter(c=>ok.includes(c.a)||ok.includes(c.b)).length;
+  if(!window.confirm(`시설 ${ok.length}개 (${list})와 연결된 케이블 ${cn}개를 도면에서 지울까요?${miss.length?`\n(${targetName()}에 없는 ${miss.length}개는 빼요)`:''}\n작업전·작업후 모든 보기에서 지워져요. Ctrl+Z 한 번으로 모두 되돌릴 수 있어요.`))return;
+  const res=await edit('delete_many',{ids:ok},`시설 ${ok.length}개를 지웠어요`);
+  if(res&&res.ok){msel.clear();sel={kind:null,id:null};renderAll()}
+}
 async function deleteSelected(){
+  if(msel.size>1)return deleteMany();
   const x=sel.kind==='cable'?C[sel.id]:sel.kind==='node'?N[sel.id]:null;if(!x)return;
   if(!(x.edit||{})[target()]){toast(`이 ${sel.kind==='cable'?'케이블':'시설'}은 ${targetName()}에 없어요`);return}
   const what=sel.kind==='cable'?`케이블 ${cableName(x)}`:`시설 ${x.name} (연결된 케이블도 함께)`;
@@ -3905,7 +3916,8 @@ function renderTools(){
   const hint=tool==='cable'&&cableStart?`${esc((N[cableStart]||{}).name||'')} 다음 시설을 누르세요`:esc(TOOLS.find(t=>t[0]===tool)[2]);
   const locked=!!(D.locks||{})[target()];
   box.innerHTML=TOOLS.map(t=>`<button class="chip btn${t[0]===tool?' on':''}" data-t="${t[0]}" title="${esc(t[2])} (${t[3]})">${t[1]}<kbd>${t[3]}</kbd></button>`).join('')+`<button class="chip btn${locked?' lock-on':''}" id="allLock" title="${targetName()}의 함체 전체 잠금">${locked?'🔒 전체 잠김':'🔓 전체 잠금'}</button><span class="hint">${hint} · ${tool==='select'&&view==='during'?'작업중 배치로 저장 (도면 파일 위치는 그대로)':targetName()+'에 저장'}</span>`;
-  $('allLock').insertAdjacentHTML('afterend',`<button class="chip btn${gridOn?' on':''}" id="gridBtn" title="함체를 40칸 격자에 맞춰 움직여요 (G로 켜기/끄기)">격자<kbd>G</kbd></button>${msel.size>1?`<span class="chip on" title="Ctrl+클릭·Shift+드래그로 고름 · 하나를 끌면 함께 옮겨져요 · Esc로 해제">${msel.size}개 선택</span>`:''}`);
+  $('allLock').insertAdjacentHTML('afterend',`<button class="chip btn${gridOn?' on':''}" id="gridBtn" title="함체를 40칸 격자에 맞춰 움직여요 (G로 켜기/끄기)">격자<kbd>G</kbd></button>${msel.size>1?`<span class="chip on" title="Ctrl+클릭·Shift+드래그로 고름 · 하나를 끌면 함께 옮겨져요 · Esc로 해제">${msel.size}개 선택</span><button class="chip btn" id="mselDel" title="고른 시설을 한 번에 지워요 (Delete)">🗑 ${msel.size}개 지우기<kbd>Del</kbd></button>`:''}`);
+  if($('mselDel'))$('mselDel').onclick=deleteMany;
   $('gridBtn').onclick=toggleGrid;
   $('allLock').onclick=toggleAllLock;
   if(view==='before'){$('gridBtn').insertAdjacentHTML('afterend',`<button class="chip btn${overwriteOn?' ow-on':''}" id="owBtn" title="켜면 이미 연결된 코어도 옛 연결을 끊고 새로 이어요. 코어ID·내역은 그대로예요.">${overwriteOn?'✎ 현장선번 덮어쓰기 중 (끄기)':'현장선번 덮어쓰기'}</button>`);$('owBtn').onclick=toggleOverwrite}

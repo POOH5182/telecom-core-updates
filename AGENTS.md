@@ -1,5 +1,9 @@
 # Telecom Core updater project
 
+- V310 / 261217.06v (user: 함체같은것 여러개 선택하고 동시에 지워지게). Edit op delete_many {ids} (pyw work_view_edit): need_node
+  all first (any missing -> nothing deleted), then per node delete its splices + node (cables cascade), ONE work_view_apply step
+  (one undo), mirror drops the ids present in the other file. JS deleteMany(): Delete key with msel.size>1 or 「🗑 N개 지우기」 chip
+  in tools bar; one confirm with names + cable count; ids not in target() view are left out. check_multi_delete (browser).
 - V309 / 261217.05v (user: 축소하면 함체이름·케이블 규격 안 보임 -> 함체도 크게, 케이블은 규격만, 마우스 대면 ID). work_views.py:
   cable pill text = c.spec||cableName (g.lab-c, data short/full); mouseenter on cable line or pill -> labHover shows full.
   fixLabels() (end of draw + applyView via rAF): k = viewBox width / screen width (>=1 only); pills scaled k; node group

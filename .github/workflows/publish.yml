@@ -139,6 +139,8 @@ jobs:
         run: python tools/check_free_move.py
       - name: 함체 하나 누르고 Ctrl+클릭으로 여러 개 선택(다시 Ctrl+클릭하면 빼기, 함께 옮기기, 빈 곳 누르면 해제) 검증
         run: python tools/check_ctrl_multi_select.py
+      - name: 여러 개 고른 함체를 Delete·「N개 지우기」로 한 번에 지우기(붙은 케이블 함께, 한 번 묻기, Ctrl+Z 한 번에 되돌리기) 검증
+        run: python tools/check_multi_delete.py
       - name: 케이블 창에서 코어 줄을 눌러도 코어 목록이 그대로 보임 검증
         run: python tools/check_core_list_stays.py
       - name: 작업중 신설 케이블 선번 자동 배치(신호 ON만, 같은 번호 우선, 양끝 연결, 전도면 바뀌면 다시 맞춤, 직접 넣은 것 유지, 되돌리기) 검증
