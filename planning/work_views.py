@@ -4189,19 +4189,16 @@ function bindFix(){
     const res=await edit('field_undo',{id:x.id},'되돌리기',$('fixMsg'));if(res&&res.ok){fieldRows=null;await loadFix()}});
   side.querySelectorAll('[data-cc]').forEach(b=>b.onclick=()=>{const c=C[b.dataset.cc];if(!c)return;if(!shown(c))setView('before');select('cable',c.id);if(c.mid)focusOn(c.mid[0],c.mid[1])});
 }
+/* V347 (user): 함체 패널에 「시설 안 접속」 칸과 「이 보기에서 연결된 케이블」 목록은 안 보여요. */
 function renderNode(n){
-  const list=cables.filter(c=>shown(c)&&(c.a===n.id||c.b===n.id));
   $('side').innerHTML=`<div class="side-h"><div class="crumb">${esc(n.type_label||'시설')}</div>
    <div class="title-row"><h2>${esc(n.name)}</h2><span class="pill" style="--c:${ROLE_C[n.role]||'#1565c0'}">${esc(n.role)}</span>${autoMarksOn()&&isTurn(n.id)?`<span class="pill" style="--c:${AUTO_TURN_C}">↻ 틀기 함체</span>`:''}${autoMarksOn()&&isMid(n.id)?`<span class="pill" style="--c:${MID_C}">↔ 중접함체</span>`:''}${infoBtn('node')}</div></div>
    ${midBox(n)}
    ${autoMarksOn()&&n.type==='hamche'?`<div class="ed-note" style="margin:6px 2px;display:flex;gap:6px;align-items:center;flex-wrap:wrap"><button class="mini${isTurn(n.id)?' primary':''}" id="turnBtn">${isTurn(n.id)?'↻ 틀기 함체 풀기':'↻ 여기서 틀기'}</button><span>양쪽 번호가 다를 때 이 함체에서만 선번을 틀고, 나머지는 직결해요.</span></div>`:''}
    ${infoForm('node',n)}
    ${fieldForm(n)}
-   ${spliceForm(n)}
-   ${surveyBtn(n)}
-   <div class="list"><div class="crumb" style="margin:4px 2px 8px">이 보기에서 연결된 케이블 ${list.length}개</div>
-   ${list.map(c=>`<button data-c="${esc(c.id)}"><i style="--c:${ROLE_C[c.role]}"></i><span><span class="t">${esc(cableName(c))}</span><span class="d">${esc(c.role)} · ${esc((N[c.a===n.id?c.b:c.a]||{}).name||'')}</span></span></button>`).join('')}</div>`;
-  bindInfo('node',n);bindField(n);bindSplice(n);bindSurveyBtn(n);bindList($('side'));
+   ${surveyBtn(n)}`;
+  bindInfo('node',n);bindField(n);bindSurveyBtn(n);
   bindMid(n);
   const tb=$('turnBtn');if(tb)tb.onclick=()=>edit('auto_new',{what:'turn',node:n.id},isTurn(n.id)?'틀기 함체를 풀었어요 · 자동 배치 다시 맞춤':'틀기 함체로 정했어요 · 자동 배치 다시 맞춤');
 }
