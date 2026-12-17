@@ -1,4 +1,4 @@
-"""V306/V314/V315/V318: 작업전 미완료 안에서 최종확인 (user 2026-12-17).
+"""V306/V314/V315/V318/V320: 작업전 미완료 안에서 최종확인 (user 2026-12-17).
 
 작업전 현황: 미완료 = 최종확인 안 한 코어 전부 (신호확인필요·보류·양단 안맞음 포함).
 양쪽 신호 ON 코어는 미완료 목록 맨 위 -> 「최종확인」 -> 완료, 완료에서 「확정 풀기」.
@@ -129,6 +129,13 @@ function check(c,m){if(!c){console.log('FAIL '+m);process.exit(1)}}
   const done=await pg.$eval('#dash [data-kpi="d:done"]',e=>e.textContent);check(done.includes('1'),'done 1: '+done);
   await pg.click('#dash [data-kpi="d:done"]');const dr=await pg.$$('#dash [data-kl]');check(dr.length===1,'done row');
   await dr[0].click();const b=await pg.$('#cfGo');check(b&&(await b.textContent()).includes('확정 풀기'),'unconfirm button');
+  /* V320: 상태 버튼으로 원하는 상태만 보기 */
+  await pg.evaluate(()=>{const r=D.during.rows[0];D.during.rows.push(Object.assign({},r,{id:'C-9',bstate:'undone',bsub:'chk',bconf:''}),Object.assign({},r,{id:'H-9',bstate:'hold',bsub:'',bconf:''}));kpiSel='d:undone';kpiPick=null;renderAll()});
+  let chips=await pg.$$eval('#dash [data-ksub]',a=>a.map(x=>x.dataset.ksub));check(JSON.stringify(chips)===JSON.stringify(['chk','hold']),'chips: '+JSON.stringify(chips));
+  check((await pg.$$('#dash [data-kl]')).length===2,'two rows before filter');
+  await pg.click('#dash [data-ksub="hold"]');let ids=await pg.$$eval('#dash [data-kl] .t',a=>a.map(x=>x.textContent));
+  check(JSON.stringify(ids)===JSON.stringify(['C-9']),'hold hidden: '+JSON.stringify(ids));
+  await pg.click('#dash [data-ksub="*"]');check((await pg.$$('#dash [data-kl]')).length===2,'all again');
   check(!errors.length,'errors: '+errors.join('|'));
   await pg.screenshot({path:path.join(dir,'shot-confirm-done.png')});
   console.log('ALLOK');await browser.close();

@@ -1,5 +1,8 @@
 # Telecom Core updater project
 
+- V320 / 261217.16v (user: 현황에서 코어 상태에 따라 원하는 상태만 보기). 작업전 d:done/d:undone list: kSubBar chips
+  (data-ksub, kSub(it) = cf/exc/off or bsub/hold) toggle hidden states per tile (kpiHide[kpiSel]); 「전체」 resets.
+  check_final_confirm browser part.
 - V319 / 261217.15v (user: 케이블정보고치기 누르면 제일 위에). renderCable: infoForm('cable') moved right under the
   header split row (above selCoreBar/editBox/table); open scrolls block:'start'. check_info_button (form before table).
 - V318 / 261217.14v (user: 작업전 현황-미완료에서 예외도 할 수 있게). klActs before: every undone/hold row (ready ->

@@ -2133,6 +2133,8 @@ svg.map.drag{cursor:grabbing}
 .bar{height:8px;border-radius:5px;background:#eef2f7;overflow:hidden;display:flex;margin:8px 0 12px}
 .bar i{display:block;height:100%}
 .kpis{display:grid;grid-template-columns:1fr 1fr;gap:8px}
+.ksub-bar{display:flex;flex-wrap:wrap;gap:5px;align-items:center;margin:6px 0 4px}.ksub-bar .d{font-size:11px;margin-right:2px}
+.mini.ksub{opacity:.5;text-decoration:line-through}.mini.ksub.on{opacity:1;text-decoration:none;border-color:var(--c);color:var(--c);background:color-mix(in srgb,var(--c) 9%,#fff)}
 .kpis.kpis3{grid-template-columns:1fr 1fr 1fr}
 .kpis.kpis4{grid-template-columns:1fr 1fr}
 .kl-act{display:flex;gap:4px;align-items:center;flex-wrap:wrap;margin:6px 0 2px;padding:5px 6px;border-radius:8px;background:#f5f3ff}.kl-act:empty{display:none}
@@ -3274,6 +3276,8 @@ function renderDash(){
       if(sv)sv.onclick=async()=>{if(busy)return;busy=true;try{if(await excNote(it,inp.value.trim()))toast(`${it.id} 예외 사유 저장`)}catch(e){toast('프로그램과 연결이 끊겼어요.')}finally{busy=false;renderAll()}}}
     const t=it.trace||{id:it.id,view:view==='before'?'before':'after'};blinkCore(t.id,t.view)});
   const kc=$('kpiClose');if(kc)kc.onclick=()=>{kpiSel=null;renderDash()};
+  $('dash').querySelectorAll('[data-ksub]').forEach(b=>b.onclick=()=>{const k=b.dataset.ksub,h=new Set(kpiHide[kpiSel]||[]);
+    if(k==='*')h.clear();else if(h.has(k))h.delete(k);else h.add(k);kpiHide[kpiSel]=[...h];kpiPick=null;renderDash()});
   if(kpiPick!=null&&kpiItems[kpiPick]&&kpiItems[kpiPick].mm)bindMmActs(kpiItems[kpiPick]);
   const wb=$('wcBox');if(wb){wb.addEventListener('toggle',()=>{wcOpen=wb.open});
     wb.querySelectorAll('[data-wc]').forEach(b=>b.onclick=()=>{const i=+b.dataset.wc,it=wcList[i];if(!it)return;
@@ -3415,6 +3419,15 @@ async function errAllOff(){
   finally{busy=false;renderAll();toast(`에러코어 ${ok}개를 신호없음(OFF)으로 바꿨어요`)}}
 /* V257 현황 숫자 칸을 누르면 그 코어 목록이 밑에 나와요 (사용자 요청). */
 var kpiSel=null,kpiItems=[];
+/* V320 (user: 현황에서 코어 상태에 따라 원하는 상태만 보기): 작업전 완료·미완료 목록 위 상태 버튼 (눌러서 켜고 끄기) */
+var kpiHide={};
+const KSUB_T={ready:['양쪽 ON','#15803d'],mix:['양단 안맞음','#ea580c'],chk:['신호확인필요','#0284c7'],undone:['기타 미완료','#b91c1c'],hold:['보류','#a16207'],cf:['최종확인','#15803d'],exc:['예외','#7c3aed'],off:['신호없음','#64748b']};
+function kSub(it){return it.state==='done'?'cf':it.state==='undone'?(it.bsub||'undone'):it.state}
+function kSubBar(all){
+  if(view!=='before'||(kpiSel!=='d:done'&&kpiSel!=='d:undone'))return '';
+  const cnt={};all.forEach(it=>{const k=kSub(it);cnt[k]=(cnt[k]||0)+1});const keys=Object.keys(KSUB_T).filter(k=>cnt[k]);
+  if(keys.length<2)return '';const hide=kpiHide[kpiSel]||[];
+  return `<div class="ksub-bar"><span class="d">보기</span>${keys.map(k=>`<button class="mini ksub${hide.includes(k)?'':' on'}" data-ksub="${k}" style="--c:${KSUB_T[k][1]}" title="눌러서 이 상태 보이기/숨기기">${KSUB_T[k][0]} <b>${cnt[k]}</b></button>`).join('')}${hide.length?'<button class="mini" data-ksub="*" title="모든 상태 보기">전체</button>':''}</div>`}
 function kpiCollect(key){
   const out=[];const vis=c=>shown(c);
   if(key.startsWith('m:')){const m=key.slice(2),seen=new Set();
@@ -3446,12 +3459,13 @@ function kpiCollect(key){
   else if(key.startsWith('r:')){const r=key.slice(2);cables.forEach(c=>{if(c.role===r&&vis(c))out.push({id:cableName(c),cable:c.id,n:null,text:ends(c)})})}
   return out}
 function kpiListBox(){
-  if(!kpiSel)return '';kpiItems=kpiCollect(kpiSel);
+  if(!kpiSel)return '';const allItems=kpiCollect(kpiSel),hideNow=view==='before'?(kpiHide[kpiSel]||[]):[];
+  kpiItems=hideNow.length?allItems.filter(it=>!hideNow.includes(kSub(it))):allItems;
   const name=(document.querySelector(`[data-kpi="${kpiSel}"] span`)||{}).textContent||'';
   const label={'m:절단절체':'절단절체','m:코어절체':'코어절체','s:철거':'철거 칸','s:절단':'절단 칸','s:코어절체':'코어절체 (전→후 다름)','s:신규배정,해제':'새로 배정 / 해제','s:철거,절단':'철거·절단 칸','s:신설':'신설 배정','undone':'미완료','broken':'끊긴 코어','mm':'불일치 정리 (연결됨·내역 다름)','r:신설':'신설 케이블','r:기설':'기설 유지','d:done':view==='before'?'완료 (최종확인 + 신호없음 + 예외)':'완료','d:off':'신호없음 (OFF)','d:err':'에러코어 (마무리 전 OFF로)','d:chk':'신호확인필요 (코어를 고르면 ON/OFF/보류)','d:hold':'보류 (신호를 정하면 다시 가요)','d:exc':'예외','d:undone':view==='before'?'미완료 (양쪽 신호 ON은 맨 위 · 보류 포함)':'미완료 (코어를 고르면 예외로 지정)'}[kpiSel]||(kpiSel.startsWith('d:r:')?'미완료 · '+durName(kpiSel.slice(4)):name);
   const max=500,list=kpiItems.slice(0,max);
   const allOff=LIVE&&kpiSel==='d:hold-x'&&kpiItems.some(it=>it.cable&&it.n)?`<button class="mini" id="errAllOff" title="이 에러코어들을 작업전 신호 OFF(신호없음)로 바꿔요 · Ctrl+Z로 되돌릴 수 있어요">전부 신호없음(OFF)으로</button>`:'';
-  return `<div class="kpi-list"><div class="kl-h"><b>${esc(label)}</b> <span class="d">${kpiItems.length}개</span>${allOff}<button class="mini" id="kpiClose">닫기 ✕</button></div><div id="klAct">${kpiPick!=null?klActs(kpiItems[kpiPick]):''}</div>
+  return `<div class="kpi-list"><div class="kl-h"><b>${esc(label)}</b> <span class="d">${kpiItems.length}개</span>${allOff}<button class="mini" id="kpiClose">닫기 ✕</button></div>${kSubBar(allItems)}<div id="klAct">${kpiPick!=null?klActs(kpiItems[kpiPick]):''}</div>
     ${list.length?`<div class="wc-list">${list.map((it,i)=>{const cb=C[it.cable]||{},k=(it.slots||[]).length;
       const where=(it.slots||[]).map(sl=>`${cableName(C[sl.cable]||{})} ${sl.n}번`).join(' · ');
       if(it.mm)return `<button class="wc-it wc-multi${kpiPick===i?' on':''}" data-kl="${i}" title="${esc(where)}"><span class="t">${esc(it.id)}</span><span class="d">${it.cable?esc(cableName(cb))+' '+it.n+'번':''}</span><span class="st" style="--c:#9a3412">${esc(it.text||'내역 다름')}</span><span class="st" style="--c:#0e7490">경로 ${k}칸</span></button>`;
