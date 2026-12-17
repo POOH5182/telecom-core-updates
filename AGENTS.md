@@ -1,5 +1,15 @@
 # Telecom Core updater project
 
+- V354 / 261218.15v (user: 후도면 현황 갈아엎기; 총합 = 전도면 완료 코어 중 신호없음 제외; 칸 완료·미완료·불일치정리; 미완료에서
+  최종확인; 코어내역 상관없이 연결이 전도면과 같으면 최종확인 대기; 불일치정리는 완료여도 「정리완료」 전엔 남음; 전도면·후도면
+  「작업코어 N 신호 ON…」 줄 없애기). work_view_after_status(before,after,during) -> scene afterst (app work_view_scene):
+  scope = during rows bstate done and bsig != off. Ready = 후도면 path (largest splice piece from the 전도면 path's live end
+  slots, 철거·절단 cables skipped) has the same end 함체 set (_wv_terms: ports + cable ends not spliced) and holds every live
+  end slot. Reasons wait/brk/dest (DUR_C names). 후도면 workflow_state work_view_after_confirmed {key:{at}} (op after_confirm,
+  light) counts only while ready, else row.again. 불일치 = ids/details differ along that path (blank ID counts);
+  work_view_after_mm {done:{key:{at,snap}},slots:[touched by path_align in 후도면/전+후]}; shown if differs now or touched,
+  hidden after 정리완료 (op after_mm_done) until it differs with a new snap. JS afterBody/afActs/afSet/amDone, kpi keys
+  a:done/a:undone/a:mm, workCoresBox only in 전+후도면. check_after_final_confirm.py (check_after_mismatch_tile browser part retired).
 - V353 / 261218.14v (user: 함체마다 코어내역 엑셀로 뽑기 · 코어ID/코어내역/케이블ID/규격…; 전도면은 시스템상 + 선번조사결과 둘 다,
   선번조사결과 = 신호/케이블ID/규격…). work_view_node_copy(store,node,mode system|survey|current) -> TSV (CRLF, header
   「케이블ID/규격」 = cable_id or 방향 함체 + '/' + spec, 드랍 제외). Rows = splice pairs at the node (columns ordered as

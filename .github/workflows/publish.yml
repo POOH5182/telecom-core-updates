@@ -133,6 +133,8 @@ jobs:
         run: python tools/check_cable_route_numbers.py
       - name: 작업후 현황 불일치 정리 칸(연결됨·내역 다름 경로 수, 목록, 경로 내역 맞추기) 검증
         run: python tools/check_after_mismatch_tile.py
+      - name: 후도면 현황 새로 만들기(전도면 완료 중 신호없음 제외 · 완료/미완료/불일치정리 · 최종확인 · 정리완료) 검증
+        run: python tools/check_after_final_confirm.py
       - name: 불일치 정리함(시스템과 다른 말단 모아보기, 확정, 전도면 확정 완료, 변경 기록·하나씩 되돌리기) 검증
         run: python tools/check_field_inbox.py
       - name: 함체 엑셀표 일괄 입력(코어ID·코어명·케이블ID/규격 선번, 미리보기 색칠·충돌 차단, 저장·연결, 기록 하나씩 되돌리기) 검증

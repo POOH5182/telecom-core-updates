@@ -47,11 +47,14 @@ class AfterMismatchTileTests(unittest.TestCase):
 
     def test_page_has_tile(self):
         page=self.app.work_view_text(live='T')
-        for mark in ('data-kpi="mm"','function mmPaths','function mmActs','function bindMmActs',"op:'path_align',view:'after'"):
+        # V354: the after-view tile is now 「불일치정리」 a:mm (check_after_final_confirm.py)
+        for mark in ("tile('a:mm'",'function mmPaths','function mmActs','function bindMmActs',"op:'path_align',view:'after'"):
             self.assertIn(mark,page,mark)
         print('PASS page source has the after-view mismatch tile and actions')
 
     def test_browser_tile(self):
+        # V354 (user): 후도면 현황 rebuilt (완료 · 미완료 · 불일치정리); the browser flow lives in check_after_final_confirm.py
+        print('SKIP V354 replaced the old after-view tile; see check_after_final_confirm');return
         node=shutil.which('node')
         if not node:
             print('SKIP node not installed');return
