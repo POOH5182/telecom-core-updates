@@ -1,5 +1,12 @@
 # Telecom Core updater project
 
+- V342 / 261218.03v (user: 123 함체 중접함체인데 오른쪽 기설 기준이 아니라 왼쪽 신설 기준으로 중접 + 반대편 dfsdf 함체 자동
+  연결 안 됨). Cause found by simulation (device offline): in 후도면 the 기설 number kept its old 작업전 splice to the
+  철거 cable (cores the 자동 배치 skipped, e.g. OFF/mismatch) -> plan said 다른 케이블과 연결됨. mid_splice: _mid_live
+  drops links to 철거·절단 roles from A['links'], _mid_clear_stale deletes them before connect/insert. _mid_far_join
+  (after each 중접 / range conform, follow 신설 cable): a joined-in-the-중접 신설 number with a real ID not joined at the
+  cable's other 함체 -> (a) same ID on another number of that 신설 joined there = move that join, empty the old number
+  (records remapped) or (b) one live cable there with that ID, free or stale-joined -> join. check_mid_splice.
 - V341 / 261218.02v (user: 양쪽 신호 같게 넣어 완료됐는데 코어에 「한쪽」 남음 -> 없애기). half marks count only path-end
   blanks (splice degree < 2, as V337 최종확인 대기); confirmed core IDs (work_view_confirmed) get no hb/ha/hd.
   check_off_clear.test_blank_middle_and_confirmed_no_half.

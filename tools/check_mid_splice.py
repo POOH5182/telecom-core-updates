@@ -228,6 +228,35 @@ class PassThroughTests(unittest.TestCase):
         self.assertTrue(self.spliced(self.nm,(n,5),(self.r,5)))
         print('PASS range straight at a new+existing enclosure moves new-cable cores to the existing numbers')
 
+    def test_old_join_replaced_and_far_end(self):
+        # V342 (user's drawing): a core the 자동 배치 did not place (signal OFF on the 철거
+        # cable) still has its old 작업전 join to the 철거 cable in 작업후. The 중접함체 replaces
+        # it, the 신설 gets the 기설 core, and the other 함체 (D) joins the same 코어ID.
+        b=self.before;b.conn.execute("UPDATE cores SET signal='off' WHERE cable_id=? AND core_index=1",(self.c,));b.conn.commit()
+        n=self.e(op='cable_add',view='during',a=self.nd,b=self.nm,status='신설',spec='12C',cable_id='N',lot='')['result']
+        self.assertEqual(self.cid(n,5),'','not placed by the 자동 배치')
+        r=self.e(op='mid_splice',view='during',what='set',node=self.nm)
+        self.assertEqual(self.cid(n,5),'X');self.assertTrue(self.spliced(self.nm,(n,5),(self.r,5)),'old join to the 철거 cable replaced')
+        self.assertFalse(self.spliced(self.nm,(self.c,1),(self.r,5)))
+        self.assertTrue(self.spliced(self.nd,(self.l,1),(n,5)),'other end joined to the same core ID')
+        self.assertIn('반대편 함체',r['result'])
+        print('PASS old joins to removed cables replaced, far end joined by core ID')
+
+    def test_duplicate_on_new_cable_repaired(self):
+        # an older placement left X on 신설 #1 (joined at D) and the 중접 put X on #5 (joined at M)
+        n=self.e(op='cable_add',view='during',a=self.nd,b=self.nm,status='신설',spec='12C',cable_id='N',lot='')['result']
+        a=self.after()
+        try:
+            with a.action('old state'):
+                a.conn.execute('DELETE FROM splices WHERE node_id=? AND ((cable1_id=? AND core1_index=5) OR (cable2_id=? AND core2_index=5))',(self.nd,n,n))
+                a.conn.execute("UPDATE cores SET core_id='X' WHERE cable_id=? AND core_index=1",(n,))
+                x,y=sorted([(self.l,1),(n,1)]);a.conn.execute('INSERT INTO splices VALUES(?,?,?,?,?)',(self.nd,*x,*y))
+        finally:a.close()
+        self.e(op='mid_splice',view='during',what='set',node=self.nm)
+        self.assertTrue(self.spliced(self.nd,(self.l,1),(n,5)),'D join moved to the 중접 number')
+        self.assertNotEqual(self.cid(n,1),'X','old number emptied');self.assertTrue(self.spliced(self.nm,(n,5),(self.r,5)))
+        print('PASS duplicate core on the new cable repaired (far-end join moved)')
+
 
 BROWSER_JS=r"""
 const {chromium}=require('playwright');const fs=require('fs'),path=require('path');
