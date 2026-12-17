@@ -37,6 +37,19 @@ class OffClear(unittest.TestCase):
         page=self.app.work_view_text(live='T');self.assertIn("(s[0]==='on'||s[0]==='off')&&h&&h[0]==='part'",page)
         print('PASS one end OFF, other blank -> wait / part like ON')
 
+    def test_blank_middle_and_confirmed_no_half(self):
+        # V341: both path ends ON with a blank middle number -> no 한쪽; confirmed -> no marks
+        b=self.b;n3=b.add_node('N3',900,0);k3=b.add_cable(self.n[2],n3,'K3','12C','기설');put(b,k3,1,'X1')
+        join(b,self.n[2],(self.k2,1),(k3,1))
+        with b.action('ends on'):b.conn.execute("UPDATE cores SET signal='on' WHERE core_index=1 AND cable_id IN (?,?)",(self.k1,k3))
+        half={};wf.work_view_signal_mismatch(b,half=half);self.assertEqual(half,{},'middle blank ignored')
+        with b.action('one end'):b.conn.execute("UPDATE cores SET signal='' WHERE cable_id=? AND core_index=1",(k3,))
+        half={};wf.work_view_signal_mismatch(b,half=half);self.assertEqual(half[(self.k1,1)][0],'part')
+        self.e(op='core_confirm',view='before',keys=['X1'],on=True)
+        rows={r['n']:r for r in self.app.work_view_live_scene()['cores'][self.k1]}
+        self.assertFalse(rows[1]['hb'],'confirmed core has no half mark')
+        print('PASS blank middle ignored, confirmed core loses the half mark')
+
     def test_both_off_confirm_clears_after(self):
         with self.b.action('both off'):self.b.conn.execute("UPDATE cores SET signal='off' WHERE core_index=1")
         r=self.e(op='core_confirm',view='before',keys=['X1'],on=True);self.assertTrue(r['ok'],r)

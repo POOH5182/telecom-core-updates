@@ -58,7 +58,7 @@ class SignalStates(unittest.TestCase):
         s=self.make(('on','',''))
         half={};self.assertEqual(wf.work_view_signal_mismatch(s,half=half),{})
         self.assertEqual(half[(self.c[0],1)][0],'part');self.assertEqual(half[(self.c[2],1)][0],'wait')
-        self.assertIn('ON',half[(self.c[2],1)][1]);self.assertIn('2',half[(self.c[0],1)][1])
+        self.assertIn('ON',half[(self.c[2],1)][1]);self.assertIn('1곳',half[(self.c[0],1)][1]);self.assertNotIn((self.c[1],1),half,'middle number ignored (V341)')
         data=wf.work_view_data(s,None)
         row=next(r for r in data['cores'][self.c[2]] if r['n']==1)
         self.assertEqual(row['hb'][0],'wait');self.assertEqual(row['xb'],'')

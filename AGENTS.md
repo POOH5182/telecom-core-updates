@@ -1,5 +1,8 @@
 # Telecom Core updater project
 
+- V341 / 261218.02v (user: 양쪽 신호 같게 넣어 완료됐는데 코어에 「한쪽」 남음 -> 없애기). half marks count only path-end
+  blanks (splice degree < 2, as V337 최종확인 대기); confirmed core IDs (work_view_confirmed) get no hb/ha/hd.
+  check_off_clear.test_blank_middle_and_confirmed_no_half.
 - V340 / 261218.01v (user: 미완료 코어 클릭 후 보라색 3번을 누르면 케이블 3번으로 이동해서 바로 신호변경).
   g.trace-num is clickable now (no pointer-events none; mousedown/click stopPropagation; tooltip <title>
   inside the rect so g textContent of the text stays 「N번」). goTraceNum(cid,n): sets sel/editN directly

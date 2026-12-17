@@ -159,6 +159,17 @@ def work_view_data(before,after,work=None):
     except Exception:pass
     x_after=work_view_signal_mismatch(after,live_only=True,half=h_after) if has_after else x_before
     if not has_after:h_after=h_before
+    # V341: a 최종확인 core has no 「한쪽」 / 확인필요 marks
+    try:
+        done_keys=set(work_view_confirmed(before))
+        if done_keys:
+            ids={}
+            for st,h in ((before,h_before),(after,h_after)):
+                if st is None:continue
+                for r in st.conn.execute("SELECT cable_id,core_index,core_id FROM cores WHERE TRIM(COALESCE(core_id,''))<>''"):
+                    sl=(str(r[0]),int(r[1]))
+                    if sl in h and work_view_key(r[2]) in done_keys:h.pop(sl,None)
+    except Exception:pass
     for cid in list(b_cables)+[k for k in a_cables if k not in b_cables]:
         bc=b_cables.get(cid);ac=a_cables.get(cid)
         role=work_view_role(bc['status'] if bc else None,ac['status'] if ac else None,has_after)
@@ -516,8 +527,10 @@ def work_view_signal_mismatch(store,live_only=False,system=None,half=None):
     def join(a,b):
         ra,rb=root(a),root(b)
         if ra!=rb:parent[ra]=rb
+    deg={}
     for a,b in links:
         if a in slots and b in slots:join(a,b)
+        for x in (a,b):deg[x]=deg.get(x,0)+1
     piece={slot:root(slot) for slot in slots}
     by_id={}
     for slot,(cid,_) in slots.items():
@@ -535,7 +548,9 @@ def work_view_signal_mismatch(store,live_only=False,system=None,half=None):
             # V339 (user: off는 동일하게 안 뜸): OFF on one side works the same way.
             sv='on' if 'on' in signals else 'off';SV=sv.upper()
             if half is not None:
-                blank=[m for m in members if not m[0].startswith('PORT:') and slots[m][1] in ('','unknown','확인필요')]
+                # V341 (user: 양쪽 신호가 같은데 「한쪽」이 남음): only path ends count (0~1 splice
+                # links, like 최종확인 대기); a blank number in the middle of the path is ignored
+                blank=[m for m in members if not m[0].startswith('PORT:') and slots[m][1] in ('','unknown','확인필요') and deg.get(m,0)<2]
                 ons=[m for m in members if not m[0].startswith('PORT:') and slots[m][1]==sv]
                 if blank:
                     def where(ms):
