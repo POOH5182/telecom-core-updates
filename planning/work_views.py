@@ -2734,7 +2734,7 @@ function routeLabels(){
    together are merged). The clicked cable itself has no pill. Escape / 경로 끄기 / another click clears it. */
 function routeRuns(pairs){
   const p=(pairs||[]).slice().sort((x,y)=>x[0]-y[0]||x[1]-y[1]),out=[];
-  p.forEach(([a,b,f])=>{const r=out[out.length-1];f=f?1:0;if(r&&a===r[1]+1&&b===r[3]+1&&f===r[4]){r[1]=a;r[3]=b}else out.push([a,a,b,b,f])});
+  p.forEach(([a,b,f,w])=>{const r=out[out.length-1];f=(f?1:0)|(w?2:0);if(r&&a===r[1]+1&&b===r[3]+1&&f===r[4]){r[1]=a;r[3]=b}else out.push([a,a,b,b,f])});
   return out;
 }
 function routeNumText(pairs){
@@ -2751,7 +2751,12 @@ function routeBoxText(pairs){
   return [runs.map(r=>rg(r[0],r[1])),runs.map(r=>rg(r[2],r[3]))];
 }
 /* V284 (user: 코어가 전부 이어지지 않는 건 빨간색): which run of routeBoxText is a core that stops unspliced somewhere */
-function routeBoxBad(pairs){return routeRuns(pairs).map(r=>!!r[4])}
+function routeBoxBad(pairs){return routeRuns(pairs).map(r=>!!(r[4]&1))}
+/* V328 (user: 전체연결상자에서 작업코어가 아닌 연결은 글자색·테두리 회색): 4th pair flag = not a work core */
+function routeBoxGray(pairs){return routeRuns(pairs).map(r=>!!(r[4]&2))}
+function routeWorkSet(){const s=new Set();cables.forEach(c=>{if(c.role!=='철거'&&c.role!=='절단')return;(cores[c.id]||[]).forEach(r=>{const id=(r.b||'').trim().toLowerCase();if(id)s.add(id)})});return s}
+function routeIsWork(ws,cid,n){const c=C[cid];if(!c)return false;if(c.role==='철거'||c.role==='절단')return true;const r=(cores[cid]||[]).find(x=>x.n===n);if(!r)return false;
+  return [r.b,r.a].some(v=>v&&ws.has(String(v).trim().toLowerCase()))}
 function routeNumRuns(nums){const out=[];(nums||[]).slice().sort((a,b)=>a-b).forEach(n=>{const r=out[out.length-1];if(r&&n===r[1]+1)r[1]=n;else out.push([n,n])});return out.map(r=>r[0]===r[1]?`${r[0]}`:`${r[0]}~${r[1]}`)}
 /* item index lists per line (wrap at max letters) */
 function routeLines(items,max){const lines=[];let cur=[],len=0;
@@ -2774,6 +2779,26 @@ function routeShow(){
   const stops=(route.stops||[]).map(st=>({...st,nums:st.nums.filter(n=>on.has(st.cable+'#'+n))})).filter(st=>st.nums.length);
   route._core=routeCore;route._show={splices:list,cables,stops};return route._show;
 }
+/* V327 (user: 연결상자 누르면 그 코어가 가는 방향의 연결상자와 케이블도 같이 표시): from the picked box's
+   cores, across its splice to the partner cable, then on along every cable those cores take (away from the
+   picked box). Returns {keys:Set of box keys, cables:[cable ids after the partner], first:[cable, partner]}. */
+function routeChain(){
+  if(!route||!routePick)return null;
+  if(route._pickK===routePick&&route._pickC===routeCore)return route._chain;
+  const f=routeShow(),list=(f?f.splices:route.splices)||[],stops=(f?f.stops:route.stops)||[];
+  const [nid,cab,oth]=routePick.split('|'),keys=new Set([routePick]),cables=[],out={keys,cables,first:[cab]};
+  if(oth&&oth!=='끊김'){
+    const sp=list.find(x=>x.node===nid&&((x.frm===cab&&x.to===oth)||(x.frm===oth&&x.to===cab)));
+    if(sp){keys.add(rbKey(nid,oth,cab));out.first.push(oth);
+      const nums=new Set(sp.pairs.map(([a,b])=>sp.frm===oth?a:b)),seen=new Set([cab+'@'+nid,oth+'@'+nid]),q=[[oth,nid,nums]];
+      for(let g=0;q.length&&g<200;g++){const [B,from,ns]=q.shift(),c=C[B];if(!c)continue;const m=c.a===from?c.b:c.a;if(seen.has(B+'@'+m))continue;seen.add(B+'@'+m);
+        list.forEach(x=>{if(x.node!==m||(x.frm!==B&&x.to!==B))return;const D=x.frm===B?x.to:x.frm;
+          const pr=x.pairs.filter(([a,b])=>ns.has(x.frm===B?a:b));if(!pr.length||seen.has(D+'@'+m))return;
+          keys.add(rbKey(m,B,D));keys.add(rbKey(m,D,B));if(!cables.includes(D)&&!out.first.includes(D))cables.push(D);
+          seen.add(D+'@'+m);q.push([D,m,new Set(pr.map(([a,b])=>x.frm===B?b:a))])});
+        stops.forEach(st=>{if(st.node===m&&st.cable===B&&st.nums.some(n=>ns.has(n)))keys.add(rbKey(m,B,'끊김'))})}}}
+  route._pickK=routePick;route._pickC=routeCore;route._chain=out;return out;
+}
 function routeClip(items,max,rows){
   const lines=[];let cur='',i=0;
   for(;i<items.length;i++){const t=items[i],nx=cur?cur+', '+t:t;
@@ -2782,13 +2807,16 @@ function routeClip(items,max,rows){
   if(cur)lines.push(cur);return lines.length?lines:['-'];
 }
 function routeBoxes(){
-  const f=routeShow(),list=(f?f.splices:route&&route.splices)||[],stops=(f?f.stops:route&&route.stops)||[];if(!list.length&&!stops.length)return;
+  const f=routeShow(),stops=(f?f.stops:route&&route.stops)||[];let list=(f?f.splices:route&&route.splices)||[];if(!list.length&&!stops.length)return;
+  if(route&&route.all&&cables.some(c=>c.role==='철거'||c.role==='절단')){const ws=routeWorkSet();list=list.map(sp=>({...sp,pairs:sp.pairs.map(p=>[p[0],p[1],p[2],!routeIsWork(ws,sp.frm,p[0])&&!routeIsWork(ws,sp.to,p[1])?1:0])}))}
   const gR=el('g',{class:'route-boxes'},world);
   const defs=el('defs',{},gR),mk=el('marker',{id:'rtArrow',viewBox:'0 0 10 10',refX:9,refY:5,markerWidth:7,markerHeight:7,orient:'auto-start-reverse'},defs);
   el('path',{d:'M0 0 L10 5 L0 10 Z',fill:'#1d4ed8'},mk);
   /* V321 (user: 절체상자 연결선 양쪽 화살표): both ends of a box-to-box line get an arrow head; orange one for the picked line */
   const mk2=el('marker',{id:'rtArrowOn',viewBox:'0 0 10 10',refX:9,refY:5,markerWidth:5,markerHeight:5,orient:'auto-start-reverse'},defs);
   el('path',{d:'M0 0 L10 5 L0 10 Z',fill:'#f59e0b'},mk2);
+  const mk3=el('marker',{id:'rtArrowGray',viewBox:'0 0 10 10',refX:9,refY:5,markerWidth:7,markerHeight:7,orient:'auto-start-reverse'},defs);
+  el('path',{d:'M0 0 L10 5 L0 10 Z',fill:'#94a3b8'},mk3);
   const gPick=el('g',{class:'route-pick-cable','pointer-events':'none'},gR);
   const BAD='#dc2626';
   const probe=el('path',{d:'',fill:'none',stroke:'none','stroke-opacity':0},gR),len={};
@@ -2835,29 +2863,35 @@ function routeBoxes(){
     const b={x:best.x,y:best.y,ax:best.ax,ay:best.ay,w,h,lines,rows,items,bad:bad||[],stop:!!stop,head,full:items.join(', '),cable:c.id,node:n.id,key:key||'',fixed:!!sv,t:best.t||0,G};
     solid.push([b.x-w/2,b.y-h/2,b.x+w/2,b.y+h/2]);boxes.push(b);return b};
   const edge=(b,tx,ty)=>{const dx=tx-b.x,dy=ty-b.y;if(!dx&&!dy)return [b.x,b.y];const t=Math.min(dx?(b.w/2+3)/Math.abs(dx):1e9,dy?(b.h/2+3)/Math.abs(dy):1e9);return [b.x+dx*t,b.y+dy*t]};
-  const arrows=[],reqs=[];
+  const arrows=[],reqs=[],grays=[];
   list.forEach(sp=>{const n=N[sp.node],a=C[sp.frm],b=C[sp.to];if(!n||!a||!b||!nodeShown(n)||!shown(a)||!shown(b))return;
-    const [ta,tb]=routeBoxText(sp.pairs),bd=routeBoxBad(sp.pairs),i=reqs.length;
+    const [ta,tb]=routeBoxText(sp.pairs),bd=routeBoxBad(sp.pairs),gy=routeBoxGray(sp.pairs),i=reqs.length;grays[i]=gy;grays[i+1]=gy;
     reqs.push([a,n,ta,b,bd,false,rbKey(n.id,a.id,b.id)],[b,n,tb,a,bd,false,rbKey(n.id,b.id,a.id)]);arrows.push([i,i+1,n])});
   // V284: where a core stops without a splice: a red 「끊김 …」 box on that cable at that enclosure
   stops.forEach(st=>{const n=N[st.node],c=C[st.cable];if(!n||!c||!nodeShown(n)||!shown(c))return;const it=routeNumRuns(st.nums);reqs.push([c,n,it,null,it.map(()=>true),true,rbKey(n.id,c.id,'끊김')])});
   // boxes the user placed go first, the others find free spots around them
   const made=[];reqs.forEach((q,i)=>{if(saved[q[6]])made[i]=place(...q)});reqs.forEach((q,i)=>{if(!made[i])made[i]=place(...q)});
+  made.forEach((b,i)=>{b.gray=grays[i]||[];b.allGray=!!(b.gray.length&&b.gray.every(Boolean))});
   arrows.forEach(a=>{a[0]=made[a[0]];a[1]=made[a[1]];a[0].mate=a[1];a[1].mate=a[0]});
   /* V292 (user): click a box -> that box and the box it connects to on the other cable stand out */
-  const pick=routePick&&boxes.find(b=>b.key===routePick),pickSet=new Set(pick?[pick.key,...(pick.mate?[pick.mate.key]:[])]:[]);
+  const pick=routePick&&boxes.find(b=>b.key===routePick),chain=pick?routeChain():null,pickSet=new Set(pick?[pick.key,...(pick.mate?[pick.mate.key]:[]),...(chain?chain.keys:[])]:[]);
   const allMode=!!(route&&route.all);
   /* V321 (user: 절체상자 누르면 어느 케이블인지 표시): the picked box's cable and the partner box's cable glow
      orange on the drawing, a solid orange line ties each box to its cable, and the cable gets a name tag there. */
-  if(pick)[pick,...(pick.mate?[pick.mate]:[])].forEach(b=>{const c=C[b.cable];if(!c)return;
+  /* V327 (user: 양단 케이블 다른 색): pressed box's cable orange, the partner box's cable magenta */
+  const PKC=b=>b===pick?'#f59e0b':'#c026d3';
+  if(pick)[pick,...(pick.mate?[pick.mate]:[])].forEach(b=>{const c=C[b.cable];if(!c)return;const pc=PKC(b);
     const d=c.d||(N[c.a]&&N[c.b]?`M ${N[c.a].x} ${N[c.a].y} L ${N[c.b].x} ${N[c.b].y}`:'');
-    if(d){el('path',{class:'rb-cable-hi','data-cable':c.id,d,fill:'none',stroke:'#f59e0b','stroke-width':11,'stroke-opacity':.45,'stroke-linecap':'round','stroke-linejoin':'round'},gPick);
-      el('path',{d,fill:'none',stroke:'#f59e0b','stroke-width':3,'stroke-opacity':.95,'stroke-linecap':'round'},gPick)}
-    const [x,y]=edge(b,b.ax,b.ay);el('line',{x1:x,y1:y,x2:b.ax,y2:b.ay,stroke:'#f59e0b','stroke-width':2.4},gPick);
-    el('circle',{cx:b.ax,cy:b.ay,r:5,fill:'#f59e0b',stroke:'#fff','stroke-width':1.5},gPick);
+    if(d){el('path',{class:'rb-cable-hi','data-cable':c.id,d,fill:'none',stroke:pc,'stroke-width':26,'stroke-opacity':.4,'stroke-linecap':'round','stroke-linejoin':'round'},gPick);
+      el('path',{d,fill:'none',stroke:pc,'stroke-width':6,'stroke-opacity':.9,'stroke-linecap':'round'},gPick)}
+    const [x,y]=edge(b,b.ax,b.ay);el('line',{x1:x,y1:y,x2:b.ax,y2:b.ay,stroke:pc,'stroke-width':2.4},gPick);
+    el('circle',{cx:b.ax,cy:b.ay,r:5,fill:pc,stroke:'#fff','stroke-width':1.5},gPick);
     const nm=cableName(c),tw=nm.length*7.4+14,tg=el('g',{class:'rb-cable-tag'},gPick);
-    el('rect',{x:b.ax-tw/2,y:b.ay+8,width:tw,height:20,rx:10,fill:'#f59e0b'},tg);
+    el('rect',{x:b.ax-tw/2,y:b.ay+8,width:tw,height:20,rx:10,fill:pc},tg);
     const t=el('text',{x:b.ax,y:b.ay+18,'dominant-baseline':'central','text-anchor':'middle','font-size':12,'font-weight':'bold',fill:'#fff','font-family':'var(--font)'},tg);t.textContent=nm});
+  if(pick&&chain)chain.cables.forEach(id=>{const c=C[id];if(!c||!shown(c))return;const d=c.d||(N[c.a]&&N[c.b]?`M ${N[c.a].x} ${N[c.a].y} L ${N[c.b].x} ${N[c.b].y}`:'');
+    if(d){el('path',{class:'rb-cable-hi rb-cable-next','data-cable':c.id,d,fill:'none',stroke:'#c026d3','stroke-width':20,'stroke-opacity':.28,'stroke-linecap':'round','stroke-linejoin':'round'},gPick);
+      el('path',{d,fill:'none',stroke:'#c026d3','stroke-width':4,'stroke-opacity':.85,'stroke-linecap':'round','stroke-dasharray':'10 6'},gPick)}});
   const gA=el('g',{'pointer-events':'none'},gR);
   boxes.forEach(b=>{const [x,y]=edge(b,b.ax,b.ay),col=b.stop?BAD:'#1d4ed8';if((!allMode||b.stop)&&Math.hypot(x-b.ax,y-b.ay)>8){el('line',{x1:x,y1:y,x2:b.ax,y2:b.ay,stroke:col,'stroke-width':1.2,'stroke-dasharray':'3 3','stroke-opacity':.7},gA);
     el('circle',{cx:b.ax,cy:b.ay,r:3.5,fill:col},gA)}});
@@ -2888,7 +2922,7 @@ function routeBoxes(){
     return [edge(A,first[0],first[1]),...mid,edge(B,last[0],last[1])]};
   const along=(b,toNode)=>{const out=[],K=Math.max(2,Math.ceil(b.t/25));for(let i=0;i<=K;i++){const t=b.t*(toNode?1-i/K:i/K),g=b.G.at(t);out.push([g.x,g.y])}return out};
   arrows.forEach(([A,B,n])=>{const a=R(A),b=R(B);let pts;
-    const on=pickSet.has(A.key),dim=pick&&!on,sty={fill:'none',stroke:on?'#f59e0b':'#1d4ed8','stroke-width':on?3.2:1.6,'stroke-opacity':dim?.18:.85,'stroke-linejoin':'round','marker-end':on?'url(#rtArrowOn)':'url(#rtArrow)','marker-start':on?'url(#rtArrowOn)':'url(#rtArrow)'};
+    const on=pickSet.has(A.key),dim=pick&&!on,gy=A.allGray&&!on,sty={fill:'none',stroke:on?'#f59e0b':gy?'#94a3b8':'#1d4ed8',class:gy?'rt-gray-line':null,'stroke-width':on?3.2:1.6,'stroke-opacity':dim?.18:.85,'stroke-linejoin':'round','marker-end':on?'url(#rtArrowOn)':gy?'url(#rtArrowGray)':'url(#rtArrow)','marker-start':on?'url(#rtArrowOn)':gy?'url(#rtArrowGray)':'url(#rtArrow)'};
     /* V299 (user: 연결선이 케이블 그려진 방향과 다름): one cable view uses the cable shape too, like 전체 연결 상자 */
     {pts=cableShape(A,B,n);
       el('path',{...sty,d:'M '+pts.map(p=>p.join(' ')).join(' L ')},on?gR:gA);return}
@@ -2899,16 +2933,17 @@ function routeBoxes(){
       const c1=crossN(o1,A,B)*1000+len2(o1),c2=crossN(o2,A,B)*1000+len2(o2);pts=c1<=c2?o1:o2}
     for(let i=0;i<pts.length-1;i++)segs.push([pts[i][0],pts[i][1],pts[i+1][0],pts[i+1][1]]);
     el('path',{...sty,d:'M '+pts.map(p=>p.join(' ')).join(' L ')},on?gR:gA)});
-  boxes.forEach(b=>{const on=pickSet.has(b.key),g=el('g',{class:'route-box'+(b.stop?' route-stop':'')+(on?' route-pick':''),'data-cable':b.cable,'data-node':b.node,'data-key':b.key,style:(LIVE?'cursor:move;':'')+(pick&&!on?'opacity:.3':'')},gR);
+  boxes.forEach(b=>{const on=pickSet.has(b.key),g=el('g',{class:'route-box'+(b.stop?' route-stop':'')+(on?' route-pick':'')+(b.allGray?' route-gray':''),'data-cable':b.cable,'data-node':b.node,'data-key':b.key,style:(LIVE?'cursor:move;':'')+(pick&&!on?'opacity:.3':'')},gR);
     g.addEventListener('click',e=>e.stopPropagation());
     const tip=el('title',{},g);tip.textContent=`${cableName(C[b.cable]||{})} · ${b.stop?'여기서 끊김 · ':''}${b.full}${!b.stop&&b.bad.some(Boolean)?' · 빨간 번호 = 끝까지 안 이어짐':''}`;
-    if(on)el('rect',{x:b.x-b.w/2-5,y:b.y-b.h/2-5,width:b.w+10,height:b.h+10,rx:7,fill:'none',stroke:'#f59e0b','stroke-width':4,'stroke-opacity':.55},g);
+    const pc=on?PKC(b):null;
+    if(on)el('rect',{x:b.x-b.w/2-5,y:b.y-b.h/2-5,width:b.w+10,height:b.h+10,rx:7,fill:'none',stroke:pc,'stroke-width':4,'stroke-opacity':.55},g);
     if(boxSel.has(b.key)){g.classList.add('route-sel');el('rect',{x:b.x-b.w/2-6,y:b.y-b.h/2-6,width:b.w+12,height:b.h+12,rx:8,fill:'none',stroke:'#16a34a','stroke-width':2.5,'stroke-dasharray':'6 4'},g)}
-    el('rect',{class:'rb-main',x:b.x-b.w/2,y:b.y-b.h/2,width:b.w,height:b.h,rx:4,fill:on?'#fffbeb':b.stop?'#fef2f2':'#fff',stroke:on?'#d97706':b.stop||b.bad.some(Boolean)?BAD:'#1d4ed8','stroke-width':on?2.4:b.stop?2:1.4},g);
-    if(on){const tag=el('text',{x:b.x,y:b.y-b.h/2-12,'text-anchor':'middle','font-size':11.5,'font-weight':'bold',fill:'#b45309','font-family':'var(--font)'},g);tag.textContent=cableName(C[b.cable]||{})+(b===pick?' · 누른 상자':' · 반대편')}
+    el('rect',{class:'rb-main',x:b.x-b.w/2,y:b.y-b.h/2,width:b.w,height:b.h,rx:4,fill:on?(b===pick?'#fffbeb':'#fdf4ff'):b.stop?'#fef2f2':'#fff',stroke:on?(b===pick?'#d97706':'#a21caf'):b.allGray?'#94a3b8':b.stop||b.bad.some((x,k)=>x&&!(b.gray||[])[k])?BAD:'#1d4ed8','stroke-width':on?2.4:b.stop?2:1.4},g);
+    if(on){const tag=el('text',{x:b.x,y:b.y-b.h/2-12,'text-anchor':'middle','font-size':11.5,'font-weight':'bold',fill:b===pick?'#b45309':'#a21caf','font-family':'var(--font)'},g);tag.textContent=cableName(C[b.cable]||{})+(b===pick?' · 누른 상자':b===pick.mate?' · 반대편':' · 이어지는 쪽')}
     b.rows.forEach((row,i)=>{const tx=el('text',{x:b.x,y:b.y-b.h/2+13+i*17,'dominant-baseline':'central','text-anchor':'middle','font-size':13,'font-weight':'bold',fill:'#1d4ed8','font-family':'var(--font)'},g);
       if(i===0&&b.head){const h=el('tspan',{fill:BAD},tx);h.textContent=b.head}
-      row.forEach((k,j)=>{const t=el('tspan',{fill:b.bad[k]?BAD:'#1d4ed8',class:b.bad[k]?'rt-bad':null},tx);t.textContent=b.items[k]+(j<row.length-1||i<b.rows.length-1?', ':'')})})});
+      row.forEach((k,j)=>{const gk=(b.gray||[])[k],t=el('tspan',{fill:gk?'#94a3b8':b.bad[k]?BAD:'#1d4ed8',class:gk?'rt-gray':b.bad[k]?'rt-bad':null},tx);t.textContent=b.items[k]+(j<row.length-1||i<b.rows.length-1?', ':'')})})});
 }
 /* V290 (user: 작업전에서 케이블 클릭 때 나오는 네모박스를 끌어서 옮기고 그 위치가 고정되게 + 전체 코어경로
    네모박스를 한꺼번에 보는 것, 그 기준으로 다른 케이블을 눌러도 같은 위치): each box has a key = enclosure +
@@ -3000,7 +3035,10 @@ function draw(){
     const dim=query&&!hits.has('c:'+c.id)||phaseF&&!(c.phases||[]).includes(phaseF);
     /* V303 (user: 케이블 누르면 코어들의 경로가 더 잘 보이게 효과를 더 크게): route cables get a wide two-layer
        glow and, for one clicked cable, every cable off the route fades */
-    const rOn=!!(route&&route.colors[c.id]&&(!routeShow()||routeShow().cables.has(c.id))),rOff=!!(route&&!route.all&&!rOn)||
+    /* V327 (user: 연결상자 누르면 연결된 두 케이블만 강조): with a box picked the route glow goes; only its two cables
+       stand out (pick colours drawn in routeBoxes), every other cable fades */
+    const pkR=routeChain(),pkC=pkR?[...pkR.first,...pkR.cables]:null;
+    const rOn=!!(route&&route.colors[c.id]&&(!routeShow()||routeShow().cables.has(c.id))&&!pkC),rOff=!!(route&&(!route.all||pkC)&&!rOn&&!(pkC&&pkC.includes(c.id)))||
       /* V323 (user: 코어 클릭 때도 케이블 클릭처럼 경로만 강조, 나머지는 흐리게): a core path on screen fades the other cables */
       !!(!route&&traceSet.size&&(traceResult||rowTrace||rsel)&&!traceSet.has(c.id));
     const g=el('g',{class:'cable'+(dim?' dim':'')+(rOff&&!dim?' route-off':''),'data-id':c.id},gC);

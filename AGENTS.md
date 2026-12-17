@@ -1,5 +1,11 @@
 # Telecom Core updater project
 
+- V328 / 261217.24v (user: 연결상자 클릭 -> 연결된 두 케이블만 강조, 양단 다른 색, 그 코어가 가는 방향의 케이블·상자도;
+  전체연결상자에서 작업코어 아닌 연결은 회색). routeChain() (cached on route by routePick+routeCore) walks from the picked
+  splice through the partner cable onward; draw() cable loop: with a pick, route-glow off, only chain cables not route-off.
+  routeBoxes: pick orange / partner magenta (#c026d3) / onward dashed magenta (.rb-cable-next). All mode: 4th pair flag
+  (routeIsWork: cable 철거/절단 or core ID r.b/r.a among 철거·절단 r.b IDs; only when such a cable exists) -> routeRuns splits,
+  .rt-gray tspans, .route-gray box + grey border/line/marker. check_cable_route_numbers.
 - V327 / 261217.23v (user: 도면 공유 — 서로 추가, 같이 수정, 한 번에 한 명만 진입 + 나머지는 보기만, 누가·언제·무엇을
   고쳤는지 기록, 쓰던 사람이 창 닫으면 다른 사람이 쓰기, 도면 목록에서 별칭). Server: cloud/upgrade_shared_drawings.sql
   (members.nickname, drawing_members, drawing_locks 3-min lease per program session, drawing_edits; actions set_nickname,

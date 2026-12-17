@@ -203,12 +203,22 @@ function check(c,m){if(!c){console.log('FAIL '+m);process.exit(1)}}
   /* V292: a click on a box marks it and its partner box (other cable), the rest fades */
   await pg.mouse.click(nb2.x,nb2.y);
   const pk=await pg.evaluate(()=>[...document.querySelectorAll('g.route-box.route-pick')].map(g=>g.dataset.cable).sort());
-  check(JSON.stringify(pk)===JSON.stringify([K,R].sort()),'picked box + partner: '+JSON.stringify(pk));
+  check(pk.includes(K)&&pk.includes(R),'picked box + partner (+ onward boxes, V327): '+JSON.stringify(pk));
   check(await pg.evaluate(()=>[...document.querySelectorAll('g.route-box:not(.route-pick)')].every(g=>(g.getAttribute('style')||'').includes('opacity:.3'))),'other boxes fade');
   /* V321: the picked box's cable + partner cable glow with a name tag; lines have arrows at both ends */
-  const hi=await pg.evaluate(()=>[...document.querySelectorAll('g.route-pick-cable path.rb-cable-hi')].map(p=>p.dataset.cable).sort());
+  const hi=await pg.evaluate(()=>[...document.querySelectorAll('g.route-pick-cable path.rb-cable-hi:not(.rb-cable-next)')].map(p=>p.dataset.cable).sort());
   check(JSON.stringify(hi)===JSON.stringify([K,R].sort()),'picked cables glow: '+JSON.stringify(hi));
   check(await pg.evaluate("document.querySelectorAll('g.route-pick-cable g.rb-cable-tag').length")===2,'cable name tags on picked cables');
+  /* V327: only the two cables of the picked boxes stand out (other route glow gone, others faded), in two colours */
+  check(await pg.evaluate("document.querySelectorAll('path.route-glow').length")===0,'route glow off while a box is picked');
+  const offs=await pg.evaluate(()=>[...document.querySelectorAll('g.cable[data-id]')].filter(g=>!g.classList.contains('route-off')).map(g=>g.dataset.id).sort());
+  const ch=await pg.evaluate(()=>{const r=routeChain();return {first:r.first,cables:r.cables,keys:[...r.keys]}});
+  check(JSON.stringify(offs)===JSON.stringify([...ch.first,...ch.cables].map(String).sort()),'only the picked cables + onward path are not faded: '+JSON.stringify(offs)+' '+JSON.stringify(ch));
+  check(JSON.stringify(ch.first.map(String).sort())===JSON.stringify([K,R].map(String).sort()),'chain starts with the picked box cable and its partner');
+  check(await pg.evaluate(ks=>ks.every(k=>document.querySelector(`g.route-box.route-pick[data-key="${CSS.escape(k)}"]`)||!document.querySelector(`g.route-box[data-key="${CSS.escape(k)}"]`)),ch.keys),'every onward box is marked');
+  console.log('chain '+JSON.stringify(ch));
+  const cols=await pg.evaluate(()=>[...new Set([...document.querySelectorAll('path.rb-cable-hi')].map(p=>p.getAttribute('stroke')))]);
+  check(cols.length===2,'the two cables have different colours: '+JSON.stringify(cols));
   check(await pg.evaluate(()=>[...document.querySelectorAll('g.route-boxes path[marker-end]')].every(p=>p.getAttribute('marker-start'))),'box lines have arrows at both ends');
   await pg.screenshot({path:path.join(dir,'shot-pick.png')});
   await pg.keyboard.press('Escape');
@@ -229,6 +239,18 @@ function check(c,m){if(!c){console.log('FAIL '+m);process.exit(1)}}
   check(sv2,'both spots saved');
   await pg.keyboard.press('Escape');
   check(await pg.evaluate("document.querySelectorAll('g.route-box.route-sel').length")===0,'Escape clears box selection');
+  /* V328: in 전체 연결 상자, connections that are not work cores (no 철거·절단 cable, ID not on one) are grey */
+  check(await pg.evaluate("document.querySelectorAll('g.route-box.route-gray').length")===0,'no grey boxes while no cable is 철거/절단');
+  const gr=await pg.evaluate(k=>{const c=C[k],old=c.role;c.role='절단';cores[k].forEach(r=>{r._b=r.b;r.b=''});draw();
+    const keys=[...document.querySelectorAll('g.route-box')].map(g=>[g.dataset.key,g.classList.contains('route-gray'),g.querySelector('rect.rb-main').getAttribute('stroke')]);
+    const lines=document.querySelectorAll('g.route-boxes path.rt-gray-line').length;
+    c.role=old;cores[k].forEach(r=>{r.b=r._b;delete r._b});return {keys,lines}},String(__R__));
+  const rid=String(__R__);
+  check(gr.keys.some(x=>x[1])&&gr.keys.filter(x=>!x[0].endsWith('|끊김')).every(x=>x[1]===!x[0].split('|').slice(1,3).includes(rid)),'boxes not on the 절단 cable are grey: '+JSON.stringify(gr.keys));
+  check(gr.keys.filter(x=>x[1]).every(x=>x[2]==='#94a3b8')&&gr.lines>0,'grey border + grey line');
+  await pg.evaluate(k=>{const c=C[k];c.role='절단';draw()},String(__R__));
+  await pg.screenshot({path:path.join(dir,'shot-all-gray.png')});
+  await pg.evaluate(k=>{C[k].role='기설';draw()},String(__R__));
   await pg.screenshot({path:path.join(dir,'shot-all.png')});
   await pg.evaluate(k=>{select('cable',k);autoRoute(C[k])},K);
   await pg.waitForFunction("route&&!route.all&&document.querySelectorAll('g.route-box').length>0",null,{timeout:5000}).catch(()=>{});
