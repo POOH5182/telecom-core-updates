@@ -47,15 +47,23 @@ class SignalStates(unittest.TestCase):
         s=self.make(('','',''))
         self.assertEqual(wf.work_view_signal_mismatch(s),{})
 
-    def test_on_but_not_joined_is_mismatch(self):
+    def test_on_but_not_joined_is_not_mismatch(self):
+        # V326 (user): ON and not joined / other end not entered is NOT 양단신호 안맞음
         s=self.make(('on','on','on'))
         with s.action('cut join'):s.conn.execute('DELETE FROM splices WHERE node_id=?',(self.n[2],))
-        found=wf.work_view_signal_mismatch(s)
-        self.assertEqual(sorted(found),sorted((c,1) for c in self.c))
-        self.assertIn('안 이어져',found[(self.c[2],1)])
-        # nothing ON -> not judged (stays 신호확인필요 / OFF)
-        with s.action('off'):s.conn.execute("UPDATE cores SET signal='off' WHERE core_index=1")
         self.assertEqual(wf.work_view_signal_mismatch(s),{})
+
+    def test_one_side_on_other_waits(self):
+        # V326: one end ON, the other ends blank -> blank ends 'wait', ON end 'part'
+        s=self.make(('on','',''))
+        half={};self.assertEqual(wf.work_view_signal_mismatch(s,half=half),{})
+        self.assertEqual(half[(self.c[0],1)][0],'part');self.assertEqual(half[(self.c[2],1)][0],'wait')
+        self.assertIn('ON',half[(self.c[2],1)][1]);self.assertIn('2',half[(self.c[0],1)][1])
+        data=wf.work_view_data(s,None)
+        row=next(r for r in data['cores'][self.c[2]] if r['n']==1)
+        self.assertEqual(row['hb'][0],'wait');self.assertEqual(row['xb'],'')
+        with s.action('all on'):s.conn.execute("UPDATE cores SET signal='on' WHERE core_index=1")
+        half={};wf.work_view_signal_mismatch(s,half=half);self.assertEqual(half,{})
 
     def test_after_ignores_cut_cable(self):
         s=self.make(('on','','off'))
@@ -76,7 +84,7 @@ class SignalStates(unittest.TestCase):
         self.assertEqual(labels['mismatch'],'양단신호 안맞음');self.assertEqual(labels[''],'확인필요')
         self.assertEqual(wf.core_signal_code('양단신호 안맞음'),'mismatch')
         page=wf.work_view_document(dict(nodes=[],cables=[],cores={},issues={},counts={},bounds=[0,0,100,100]),dict(name='t',version='x'))
-        for part in ("SIG_PICK=['','on','off','mismatch','errcore','exception']","mismatch:'양단신호 안맞음'","'신호확인필요 (기본)'",'function sigShow','sigCell(r,','양단신호 안맞음 (자동)'):
+        for part in ("SIG_PICK=['','on','off','mismatch','errcore','exception']","mismatch:'양단신호 안맞음'","'신호확인필요 (기본)'",'function sigShow','sigCell(r,','양단신호 안맞음 (자동)','function sigHalf',"wait:'#d97706'",'sg-half'):
             self.assertIn(part,page)
         self.assertNotIn('sigCell(r.sa||r.sb)',page)
 

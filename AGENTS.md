@@ -1,5 +1,12 @@
 # Telecom Core updater project
 
+- V326 / 261217.22v (user: 한쪽 ON, 반대편 아직 입력 안 함인데 양단신호 안맞음으로 뜸 + 반영 느림; 반대편은
+  신호확인필요로, 된 쪽/안 된 쪽 알 수 있게). work_view_signal_mismatch: mismatch only ON+OFF (old rule "ON but
+  same ID on 2+ pieces" removed; those pieces go to system notes instead). New half={} param: blank cable number
+  in an ON core -> ['wait', ON 위치], ON number with blanks -> ['part', 남은 곳]; rows hb/ha/hd. JS sigHalf, sigOf
+  shows 'wait' (orange 확인필요, auto outline) before sysbrk; ON + part adds .sg-half 「한쪽」. setSignals updates
+  rows at once (reverts on error). core_signals put() uses V313 work_view_signal_opposite too.
+  check_signal_states (one_side_on_other_waits, not_joined_is_not_mismatch).
 - V325 / 261217.21v (user: 보기 = 처음엔 전체만 ON, 상태 버튼 누르면 그 리스트만). kSubBar: 「전체」 chip first (on when
   nothing picked); state chips start off and pick (kpiOnly per tile+view, several allowed); list = picked states only.
 - V324 / 261217.20v (user: 케이블 코어 표 신호 칸을 클릭해서 신호 바꾸기). Signal cells are td.sigc; a plain click (row onclick,

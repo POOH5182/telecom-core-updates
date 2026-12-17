@@ -142,8 +142,8 @@ def work_view_data(before,after,work=None):
             try:copy_sig[cp]={int(r[0]):str(r[1] or '') for r in before.conn.execute('SELECT core_index,signal FROM cores WHERE cable_id=?',(orig,))}
             except Exception:pass
     # V273: 양단신호 안맞음 (자동) per view
-    sys_before={}
-    x_before=work_view_signal_mismatch(before,system=sys_before)
+    sys_before={};h_before={};h_after={}
+    x_before=work_view_signal_mismatch(before,system=sys_before,half=h_before)
     # V285 (user): 완전히 연결 안 된 코어 = 신호 「시스템상 끊김」 (자동, 신호확인필요일 때만)
     try:brk_before=work_view_breaks(before)
     except Exception:brk_before=[]
@@ -151,7 +151,8 @@ def work_view_data(before,after,work=None):
         for i in brk_before:
             for n in i.get('n') or ():sys_before.setdefault((str(i['cable']),int(n)),i.get('text') or '함체에서 안 이어져 있어요')
     except Exception:pass
-    x_after=work_view_signal_mismatch(after,live_only=True) if has_after else x_before
+    x_after=work_view_signal_mismatch(after,live_only=True,half=h_after) if has_after else x_before
+    if not has_after:h_after=h_before
     for cid in list(b_cables)+[k for k in a_cables if k not in b_cables]:
         bc=b_cables.get(cid);ac=a_cables.get(cid)
         role=work_view_role(bc['status'] if bc else None,ac['status'] if ac else None,has_after)
@@ -172,6 +173,8 @@ def work_view_data(before,after,work=None):
                                sb=str(b.get('signal') or '') if bc else '',sa=str(a.get('signal') or '') if (has_after and ac) else str(b.get('signal') or ''),
                                xb=x_before.get(slot,'') if bc else '',kb=(sys_before.get(slot,'') if bc and not str(b.get('signal') or '').strip() else ''),ks=(sys_before.get(slot,'') if bc else ''),xa=x_after.get(slot,'') if (ac or not has_after) else '',
                                xd=(x_before.get(slot,'') if (role in WORK_VIEW_REMOVED or not (has_after and ac)) else x_after.get(slot,'')),
+                               hb=h_before.get(slot,'') if bc else '',ha=h_after.get(slot,'') if (ac or not has_after) else '',
+                               hd=(h_before.get(slot,'') if (role in WORK_VIEW_REMOVED or not (has_after and ac)) else h_after.get(slot,'')),
                                s=work_view_state(role,bid,aid),m=methods.get(slot,''),db=db,rb=rb,da=da,ra=ra,
                                eb=b_errors.get(slot,'') if bc else '',ea=a_errors.get(slot,'') if (has_after and ac) else '',
                                ph=_work_view_phases(phase_store,a if (has_after and ac) else b) if (aid or bid) else []))
@@ -441,14 +444,15 @@ def work_view_splices(store):
 WORK_VIEW_SIGNAL_GONE=('철거','절단','remove','cut')
 
 
-def work_view_signal_mismatch(store,live_only=False,system=None):
+def work_view_signal_mismatch(store,live_only=False,system=None,half=None):
     """V273 양단신호 안맞음 (자동): {(cable id, 번호): 이유} for one drawing. Read-only.
 
     One core = the numbers joined by splices (MDF/RN ports too) plus the
     numbers with the same real 코어ID (임시 IDs only by splice). It is
-    양단신호 안맞음 when (a) one side is ON and another side is OFF, or (b) it
-    has ON somewhere but its pieces are not joined end to end (the same 코어ID
-    sits on 2+ separate pieces). 신호확인필요 (blank) is neutral.
+    양단신호 안맞음 only when one side is ON and another side is OFF. V326 (user:
+    한쪽 ON, 반대편은 아직 입력 안 함 -> 양단신호 안맞음 아님): ON + blank is not a
+    mismatch; half (dict) gets {slot: [kind, text]}: 'wait' for a blank number
+    whose core is ON elsewhere, 'part' for an ON number with blanks left.
     live_only (작업후): 철거·절단 cables do not count."""
     found={}
     if store is None:return found
@@ -463,6 +467,7 @@ def work_view_signal_mismatch(store,live_only=False,system=None):
         for r in store.conn.execute("SELECT node_id,port_index,core_id,signal FROM ports"):
             slots[('PORT:'+str(r[0]),int(r[1]))]=(str(r[2] or '').strip(),str(r[3] or '').strip().lower())
         links=[((str(r[0]),int(r[1])),(str(r[2]),int(r[3]))) for r in store.conn.execute('SELECT cable1_id,core1_index,cable2_id,core2_index FROM splices')]
+        titles={str(r[0]):(str(r[1] or '').strip() or str(r[2] or '케이블')) for r in store.conn.execute('SELECT id,cable_id,spec FROM cables')}
     except Exception:return found
     parent={}
     def root(x):
@@ -486,7 +491,21 @@ def work_view_signal_mismatch(store,live_only=False,system=None):
         signals={slots[m][1] for m in members}
         pieces={piece[m] for m in members}
         if 'on' in signals and 'off' in signals:why='한쪽은 신호 ON, 다른 쪽은 OFF예요'
-        elif 'on' in signals and len(pieces)>1:why='신호 ON인데 양쪽이 끝까지 안 이어져 있어요 (같은 코어ID가 끊긴 채로 있어요)'
+        elif 'on' in signals:
+            # V326: ON on one side, the others not entered yet -> 신호확인필요 there
+            if half is not None:
+                blank=[m for m in members if not m[0].startswith('PORT:') and slots[m][1] in ('','unknown','확인필요')]
+                ons=[m for m in members if not m[0].startswith('PORT:') and slots[m][1]=='on']
+                if blank:
+                    def where(ms):
+                        t=[f'{titles.get(m[0],m[0])} {m[1]}번' for m in ms[:3]]
+                        return ', '.join(t)+(f' 외 {len(ms)-3}곳' if len(ms)>3 else '')
+                    for m in blank:half[m]=['wait',f'같은 코어 다른 쪽({where(ons)})은 신호 ON이에요. 이쪽 신호를 확인하세요']
+                    for m in ons:half[m]=['part',f'신호 확인 남은 곳 {len(blank)}곳: {where(blank)}']
+            if system is not None and len(pieces)>1:
+                for m in members:
+                    if not m[0].startswith('PORT:'):system.setdefault(m,'같은 코어ID가 끊긴 채로 '+str(len(pieces))+'조각이에요')
+            continue
         else:
             # V285 시스템상 끊김: 신호를 아직 모르는 코어가 끝까지 안 이어짐 (같은 코어ID가 끊긴 조각 2개 이상)
             if system is not None and len(pieces)>1 and not signals&{'on','off'}:
@@ -2365,6 +2384,7 @@ tbody tr.rsel td.no{box-shadow:inset 3px 0 0 #7c3aed}
 .bd-msg{font-size:12px;color:#166534;background:#f0fdf4;border:1px solid #bbf7d0;border-radius:6px;padding:5px 8px;margin:2px 0 6px}.bd-msg.bad{color:#991b1b;background:#fdecec;border-color:#fecaca}
 .sg{display:inline-block;font-size:10px;font-weight:800;border-radius:4px;padding:0 4px;margin-left:4px;color:#fff;vertical-align:1px}
 .sg.sg-auto{outline:1.5px dashed #ea580c;outline-offset:1px}
+.sg-half{display:inline-block;font-size:9px;font-weight:800;border-radius:4px;padding:0 3px;margin-left:2px;color:#b45309;background:#fef3c7;border:1px solid #f59e0b;vertical-align:1px}
 .ed-row.sig4{grid-template-columns:52px 1fr 1fr 124px}.ed-row.sig4 small{grid-column:2/-1}
 .if-row{display:grid;grid-template-columns:64px 1fr;gap:8px;align-items:center;margin-bottom:7px}
 .if-row label{font-size:11.5px;color:var(--ink-3)}
@@ -3757,11 +3777,14 @@ function stateTag(s){return s?`<span class="st${s==='유지'?' ghost':''}" style
 /* V221 신호 (ON·OFF·예외·오류), same colours as the program's core table */
 /* V273 신호 상태 4가지 (사용자): 신호확인필요(기본) · ON · OFF · 양단신호 안맞음. 예외·오류는 예전 자료에만 보여요. */
 /* V283 (user): 에러코어 = 임시로 미완료·확인 필요에서 빼는 코어. 마무리하려면 신호없음(OFF)으로 바꿔야 해요. */
-const SIGNALS=[['','신호확인필요'],['on','ON'],['off','OFF'],['mismatch','양단 안맞음'],['errcore','보류'],['sysbrk','시스템상 끊김'],['exception','예외'],['error','오류']],SIG_PICK=['','on','off','mismatch','errcore','exception'],SIG_LONG={'':'신호확인필요 (기본)',on:'신호 ON (있음)',off:'신호 OFF (없음)',mismatch:'양단신호 안맞음',errcore:'보류 (다 안 이어짐 · 나중에 ON/OFF로 정하면 다시 가요)',sysbrk:'시스템상 끊김 (자동 · 끝까지 안 이어진 신호확인필요 코어)',exception:'예외 (미완료에서 따로 지정 · 진행 %에서 빠짐)',error:'신호 오류 (예전 값)'},SIG_C={on:'#d00000',off:'#111111',mismatch:'#ea580c',errcore:'#be185d',sysbrk:'#0369a1',exception:'#64748b',error:'#6a1b9a'};
-function sigTag(v,why){return v&&SIG_C[v]?`<span class="sg${why?' sg-auto':''}" style="background:${SIG_C[v]}" title="${esc(why?(v==='sysbrk'?'시스템상 끊김 (자동): ':'양단신호 안맞음 (자동): ')+why:SIG_LONG[v]||v)}">${esc((SIGNALS.find(x=>x[0]===v)||[,v])[1])}</span>`:''}
+const SIGNALS=[['','신호확인필요'],['on','ON'],['off','OFF'],['mismatch','양단 안맞음'],['errcore','보류'],['sysbrk','시스템상 끊김'],['wait','확인필요'],['exception','예외'],['error','오류']],SIG_PICK=['','on','off','mismatch','errcore','exception'],SIG_LONG={'':'신호확인필요 (기본)',on:'신호 ON (있음)',off:'신호 OFF (없음)',mismatch:'양단신호 안맞음',errcore:'보류 (다 안 이어짐 · 나중에 ON/OFF로 정하면 다시 가요)',sysbrk:'시스템상 끊김 (자동 · 끝까지 안 이어진 신호확인필요 코어)',exception:'예외 (미완료에서 따로 지정 · 진행 %에서 빠짐)',error:'신호 오류 (예전 값)'},SIG_C={on:'#d00000',off:'#111111',mismatch:'#ea580c',errcore:'#be185d',sysbrk:'#0369a1',wait:'#d97706',exception:'#64748b',error:'#6a1b9a'};
+function sigTag(v,why){return v&&SIG_C[v]?`<span class="sg${why?' sg-auto':''}" style="background:${SIG_C[v]}" title="${esc(why?(v==='sysbrk'?'시스템상 끊김 (자동): ':v==='wait'?'신호확인필요 (자동): ':'양단신호 안맞음 (자동): ')+why:SIG_LONG[v]||v)}">${esc((SIGNALS.find(x=>x[0]===v)||[,v])[1])}</span>`:''}
 /* side b=작업전 a=작업후 d=작업중. 자동 판정(xb/xa/xd)이 있으면 양단 안맞음으로 보여요. */
-function sigOf(r,side){const x=side==='b'?r.xb:side==='a'?r.xa:r.xd,own=side==='b'?r.sb:side==='a'?r.sa:(r.sa||r.sb);if(own==='errcore'||own==='exception')return [own,''];if(x)return ['mismatch',x];if(!own&&side!=='a'&&r.kb)return ['sysbrk',r.kb];return [side==='b'?r.sb:side==='a'?r.sa:(r.sa||r.sb),'']}
-function sigShow(r,side){const s=sigOf(r,side);return sigTag(s[0],s[1])}
+/* V326 (user: 한쪽만 ON이면 양단 안맞음 아님, 반대쪽은 신호확인필요로 보여서 확인할 수 있게):
+   h = ['wait', 이유] (이쪽 비어 있고 다른 쪽 ON) / ['part', 남은 곳] (이쪽 ON, 남은 쪽 있음) */
+function sigHalf(r,side){return (side==='b'?r.hb:side==='a'?r.ha:r.hd)||null}
+function sigOf(r,side){const x=side==='b'?r.xb:side==='a'?r.xa:r.xd,own=side==='b'?r.sb:side==='a'?r.sa:(r.sa||r.sb),h=sigHalf(r,side);if(own==='errcore'||own==='exception')return [own,''];if(x)return ['mismatch',x];if(!own&&h&&h[0]==='wait')return ['wait',h[1]];if(!own&&side!=='a'&&r.kb)return ['sysbrk',r.kb];return [side==='b'?r.sb:side==='a'?r.sa:(r.sa||r.sb),'']}
+function sigShow(r,side){const s=sigOf(r,side),h=sigHalf(r,side);return sigTag(s[0],s[1])+(s[0]==='on'&&h&&h[0]==='part'?`<span class="sg-half" title="${esc('한쪽만 ON · '+h[1])}">한쪽</span>`:'')}
 function idCell(id,det,err,sig){return (id?esc(id):'<span style="color:#cbd5e1">-</span>')+sigTag(sig)+(det?`<span class="sub">${esc(det)}</span>`:'')+(err?`<span class="sub badtxt">${esc(err)}</span>`:'')}
 function rowsFor(c){
   let rows=cores[c.id]||[];
@@ -3809,11 +3832,15 @@ async function setSignals(c,rows,signal){
   const ns=rows.filter(r=>(r[key]||'')!==signal).map(r=>r.n),label=(RSEL_SIGS.find(x=>x[0]===signal)||['',''])[1];
   if(!ns.length){toast(rows.length>1?`고른 코어가 모두 이미 「${label}」이에요`:`이미 「${label}」이에요`);return}
   const body={op:'core_signals',view:side,cable:c.id,ns,signal};busy=true;
+  /* V326 (user: 신호 ON 눌렀는데 반영이 느림): show the new signal at once, then the saved scene replaces it */
+  const before=rows.map(r=>[r,r[key]]);rows.forEach(r=>{if(ns.includes(r.n)){r[key]=signal;if(side==='before'&&!(c.in_after))r.sa=signal}});
+  try{renderCable(c)}catch(e){}
+  toast('저장 중…');
   try{let res=await api('edit',body);
     if(!res.ok&&res.confirm){if(!window.confirm(res.confirm))return;res=await api('edit',Object.assign(body,{confirm:true}))}
-    if(!res.ok){toast(res.error||'저장하지 못했어요');return}
+    if(!res.ok){before.forEach(([r,v])=>r[key]=v);toast(res.error||'저장하지 못했어요');return}
     const keep=rsel;applyScene(res.scene);rsel=keep;toast(`${ns.length>1?ns[0]+'번~'+ns[ns.length-1]+'번 ':''}${res.result||ns.length+'개'} · ${res.where} 저장 · Ctrl+Z로 되돌려요`)}
-  catch(e){toast('프로그램과 연결이 끊겼어요.')}
+  catch(e){before.forEach(([r,v])=>r[key]=v);toast('프로그램과 연결이 끊겼어요.')}
   finally{busy=false;renderAll()}}
 function closeSigMenu(){const m=$('sigMenu');if(m){m.remove();return true}return false}
 function openSigMenu(c,n,td){
