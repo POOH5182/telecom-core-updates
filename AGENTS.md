@@ -1,5 +1,10 @@
 # Telecom Core updater project
 
+- V332 / 261217.28v (user: 신설케이블-함체-기설케이블 중접함체 = 기설 코어번호대로 중접, 신설은 새 선번구성이라 반대편도
+  다시 틀기). mid_splice: _mid_base (기설 vs 신설 role) -> _mid_plan_base: 기설 core X at n, X on 신설 m != n -> 'swap';
+  _mid_swap swaps values + every splice of 신설 m/n (far end re-turns) and remaps auto_new records path/add so the
+  auto tool keeps them. Swaps repeat in rounds until stable, then plain joins. 신설 real ID not on 기설 with 기설 n empty
+  -> skipped. Report adds base/moves; JS shows 「(기설) 번호 기준」. check_mid_splice.test_existing_numbers_lead.
 - V331 / 261217.27v (user: 작업중/후 함체설정에서 중접함체 -> 중접 안 되는 코어 빼고 다 중접, 내역 없으면 임시코어).
   planning/mid_splice.py (bundled after new_cable_auto, version >= 331): 후도면 workflow_state project['mid_splice'] =
   {nodes:{nid:{pairs}}, temps:[임시-N made here]}. mid_pairs: saved pair if both still active, else same cable_id pairs,

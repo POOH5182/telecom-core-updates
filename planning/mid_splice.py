@@ -19,6 +19,15 @@ User (2026-12-17): 「작업중/후에서 함체설정중 중접함체 설정할
 - Everything is written to 작업후 (후도면); 풀기 keeps the joins (Ctrl+Z
   undoes the whole step).
 State: 후도면 workflow_state 'project' -> 'mid_splice'.
+
+V332 (user, same day): 「신설케이블-함체-기설케이블이면 기설 코어번호대로 중접.
+신설은 새로 선번구성을 하는거니까, 반대편 코어도 다시 틀어줘야」.
+- 기설 ↔ 신설 pair: the 기설 numbers are the base. A 기설 core X at number n
+  goes to 신설 number n. When X already sits on another 신설 number m (e.g.
+  the 신설 자동 배치 put it there), 신설 m and n swap places: values and every
+  join of both numbers (so the far end of the 신설 cable now turns there).
+  The 자동 배치 record follows the swap (it stays 'its' core).
+- 기설·기설 or 신설·신설 pairs stay plain same-number 중접.
 """
 
 MID_KEY='mid_splice'
@@ -104,25 +113,108 @@ def _mid_excluded(A,nid):
     return set(extra.get('autoSameNumberExcluded') or ())
 
 
-def _mid_plan_node(A,nid,pairs,owned,force):
-    """[(n,a,b,why)] why='' = join now; 'done' = already joined."""
+def _mid_base(roles,left,right):
+    """(base, follow) when one side is 기설 and the other 신설, else None."""
+    a=roles.get(left);b=roles.get(right)
+    if a=='기설' and b=='신설':return left,right
+    if b=='기설' and a=='신설':return right,left
+    return None
+
+
+def _mid_plan_base(A,nid,base,follow,excluded):
+    """V332: 기설 numbers lead. [(n,a,b,why,m)] why='swap' = 신설 m <-> n then join."""
+    out=[];size=min(int(A['cables'][base].get('size') or 0),int(A['cables'][follow].get('size') or 0))
+    where={}
+    for (cid,k),row in A['slots'].items():
+        if cid==follow:
+            key=_auto_key(row.get('core_id'))
+            if key:where.setdefault(key,[]).append(k)
+    def foreign(slot):
+        # joined in this 함체 to a cable other than the pair
+        other=A['links'].get((nid,slot))
+        return other is not None and other[0] not in (base,follow)
+    for n in range(1,size+1):
+        a=(base,n);b=(follow,n);ra=A['slots'].get(a);rb=A['slots'].get(b)
+        if ra is None or rb is None:continue
+        la=A['links'].get((nid,a))
+        if la==b:out.append((n,a,b,'done',None));continue
+        if foreign(a) or foreign(b):out.append((n,a,b,'다른 케이블과 연결됨',None));continue
+        if {'cancel','broken'}&(statuses(ra)|statuses(rb)):out.append((n,a,b,'해지·끊김',None));continue
+        if f'{a[0]}::{a[1]}' in excluded or f'{b[0]}::{b[1]}' in excluded:out.append((n,a,b,'손으로 끊음',None));continue
+        ia=str(ra.get('core_id') or '').strip();ib=str(rb.get('core_id') or '').strip()
+        key=_auto_key(ia)
+        if key and _auto_key(ib)!=key:
+            spots=[k for k in where.get(key,[]) if k!=n and k<=size]
+            if len(spots)==1:
+                m=spots[0];rm=A['slots'].get((follow,m)) or {}
+                if {'cancel','broken'}&statuses(rm) or foreign((follow,m)):out.append((n,a,b,'다른 케이블과 연결됨',None));continue
+                out.append((n,a,b,'swap',m));continue
+            if ib and not ib.startswith('임시-'):out.append((n,a,b,'코어ID 다름',None));continue
+        elif not ia and ib and not ib.startswith('임시-'):
+            out.append((n,a,b,'신설 코어 (기설에 없음)',None));continue
+        if la is not None or A['links'].get((nid,b)) is not None:out.append((n,a,b,'다른 번호와 연결됨',None));continue
+        out.append((n,a,b,'',None))
+    return out
+
+
+def _mid_plan_node(A,nid,pairs,owned,force,roles=None):
+    """[(n,a,b,why)] why='' = join now; 'done' = already joined;
+    'swap' (V332, 기설 base) = 신설 numbers swap first (5th item m)."""
     excluded=set() if force else _mid_excluded(A,nid)
     out=[]
     for left,right in pairs:
+        bf=_mid_base(roles or {},left,right)
+        if bf:
+            out.extend(_mid_plan_base(A,nid,bf[0],bf[1],excluded));continue
         size=min(int(A['cables'][left].get('size') or 0),int(A['cables'][right].get('size') or 0))
         for n in range(1,size+1):
             a=(left,n);b=(right,n);ra=A['slots'].get(a);rb=A['slots'].get(b)
             if ra is None or rb is None:continue
             la=A['links'].get((nid,a));lb=A['links'].get((nid,b))
-            if la==b:out.append((n,a,b,'done'));continue
-            if la is not None or lb is not None:out.append((n,a,b,'다른 번호와 연결됨'));continue
-            if a in owned or b in owned:out.append((n,a,b,'신설 자동 배치 코어'));continue
-            if {'cancel','broken'}&(statuses(ra)|statuses(rb)):out.append((n,a,b,'해지·끊김'));continue
+            if la==b:out.append((n,a,b,'done',None));continue
+            if la is not None or lb is not None:out.append((n,a,b,'다른 번호와 연결됨',None));continue
+            if a in owned or b in owned:out.append((n,a,b,'신설 자동 배치 코어',None));continue
+            if {'cancel','broken'}&(statuses(ra)|statuses(rb)):out.append((n,a,b,'해지·끊김',None));continue
             ia=str(ra.get('core_id') or '').strip();ib=str(rb.get('core_id') or '').strip()
-            if ia and ib and ia!=ib and not (ia.startswith('임시-') or ib.startswith('임시-')):out.append((n,a,b,'코어ID 다름'));continue
-            if f'{a[0]}::{a[1]}' in excluded or f'{b[0]}::{b[1]}' in excluded:out.append((n,a,b,'손으로 끊음'));continue
-            out.append((n,a,b,''))
+            if ia and ib and ia!=ib and not (ia.startswith('임시-') or ib.startswith('임시-')):out.append((n,a,b,'코어ID 다름',None));continue
+            if f'{a[0]}::{a[1]}' in excluded or f'{b[0]}::{b[1]}' in excluded:out.append((n,a,b,'손으로 끊음',None));continue
+            out.append((n,a,b,'',None))
     return out
+
+
+def _mid_swap(store,cable,m,n):
+    """V332: 신설 numbers m and n change places: values and every join."""
+    fields='core_id,detail,status1,status2,signal'
+    rm=store.conn.execute(f'SELECT {fields} FROM cores WHERE cable_id=? AND core_index=?',(cable,m)).fetchone()
+    rn=store.conn.execute(f'SELECT {fields} FROM cores WHERE cable_id=? AND core_index=?',(cable,n)).fetchone()
+    if rm is None or rn is None:return False
+    _auto_write(store,(cable,n),list(rm));_auto_write(store,(cable,m),list(rn))
+    links=store.conn.execute('SELECT node_id,cable1_id,core1_index,cable2_id,core2_index FROM splices WHERE (cable1_id=? AND core1_index IN (?,?)) OR (cable2_id=? AND core2_index IN (?,?))',(cable,m,n,cable,m,n)).fetchall()
+    flip=lambda c,i:(c,n if i==m else m) if c==cable and i in (m,n) else (c,i)
+    for sp in links:
+        store.conn.execute('DELETE FROM splices WHERE node_id=? AND cable1_id=? AND core1_index=? AND cable2_id=? AND core2_index=?',tuple(sp))
+    for sp in links:
+        x,y=sorted([flip(str(sp[1]),int(sp[2])),flip(str(sp[3]),int(sp[4]))])
+        store.conn.execute('INSERT OR IGNORE INTO splices(node_id,cable1_id,core1_index,cable2_id,core2_index) VALUES(?,?,?,?,?)',(str(sp[0]),*x,*y))
+    # the 자동 배치 record follows (still its own core, not 'changed by hand')
+    try:
+        st=auto_new_state(store);changed=False
+        for rec in st['records'].values():
+            path=[]
+            for x in rec.get('path') or []:
+                t=_auto_slot(x);t2=flip(*t) if t else None
+                if t and t2!=t:changed=True
+                path.append(list(t2) if t2 else x)
+            rec['path']=path;adds=[]
+            for sp in rec.get('add') or []:
+                try:a=flip(str(sp[1]),int(sp[2]));b=flip(str(sp[3]),int(sp[4]))
+                except (TypeError,ValueError,IndexError):adds.append(sp);continue
+                if [a[0],a[1],b[0],b[1]]!=[sp[1],sp[2],sp[3],sp[4]]:changed=True
+                adds.append([sp[0],a[0],a[1],b[0],b[1]])
+            rec['add']=adds
+        if changed:auto_new_save(store,st)
+    except Exception:pass
+    return True
 
 
 def mid_apply(before,after,nodes=None,force=False):
@@ -133,14 +225,20 @@ def mid_apply(before,after,nodes=None,force=False):
     targets=[n for n in (nodes if nodes is not None else list(marks)) if n in marks]
     if not targets:return dict(joined=0,temps=0,skipped=0,nodes=0)
     A=auto_new_load(after);roles=_mid_roles(before,A);owned=_mid_owned(after)
-    temps=set(st['temps']);joined=0;made=0;skipped=0;previous=getattr(after,'_same_number_only',False)
+    temps=set(st['temps']);joined=0;made=0;skipped=0;moved=0;previous=getattr(after,'_same_number_only',False)
     for nid in targets:
         if nid not in A['nodes']:continue
         pairs,_,_=mid_pairs(A,roles,nid,marks[nid].get('pairs'))
-        for n,a,b,why in _mid_plan_node(A,nid,pairs,owned,force):
-            if why:
-                if why!='done':skipped+=1
-                continue
+        for _ in range(50):
+            swaps=0;touched=set()
+            for n,a,b,why,m in _mid_plan_node(A,nid,pairs,owned,force,roles):
+                if why!='swap' or {(b[0],m),(b[0],n)}&touched:continue
+                if _mid_swap(after,b[0],m,n):swaps+=1;moved+=1;touched|={(b[0],m),(b[0],n)}
+            if not swaps:break
+            A=auto_new_load(after)
+        for n,a,b,why,m in _mid_plan_node(A,nid,pairs,owned,force,roles):
+            if why in ('done','swap'):continue
+            if why:skipped+=1;continue
             empty=not str(A['slots'][a].get('core_id') or '').strip() and not str(A['slots'][b].get('core_id') or '').strip()
             after._same_number_only=True
             try:after.connect(nid,a,b,temporary=True)
@@ -152,12 +250,12 @@ def mid_apply(before,after,nodes=None,force=False):
         A=auto_new_load(after)
     if made or temps!=set(st['temps']):
         st['temps']=sorted(temps);mid_save(after,st)
-    return dict(joined=joined,temps=made,skipped=skipped,nodes=len(targets))
+    return dict(joined=joined,temps=made,skipped=skipped,moved=moved,nodes=len(targets))
 
 
 def mid_text(summary):
-    if not summary or not summary.get('joined'):return ''
-    return f"중접함체 {summary['joined']}개 중접"+(f" (임시코어 {summary['temps']}개)" if summary.get('temps') else '')
+    if not summary or not (summary.get('joined') or summary.get('moved')):return ''
+    return f"중접함체 {summary['joined']}개 중접"+(f" (임시코어 {summary['temps']}개)" if summary.get('temps') else '')+(f" · 신설 번호 {summary['moved']}개 기설 번호로 옮김" if summary.get('moved') else '')
 
 
 def mid_setting(before,after,what,node,pair=None):
@@ -185,6 +283,7 @@ def mid_setting(before,after,what,node,pair=None):
     if not pairs:return '중접함체로 정했어요 · 중접할 케이블이 아직 없어요 (케이블 2개가 필요해요)'
     res=mid_apply(before,after,[node],force=True)
     text=f"중접 {res['joined']}개"+(f" (임시코어 {res['temps']}개)" if res['temps'] else '')
+    if res.get('moved'):text+=f" · 신설 번호 {res['moved']}개를 기설 번호대로 옮김 (반대편 함체에서 틀어짐)"
     if res['skipped']:text+=f" · 중접 안 되는 코어 {res['skipped']}개 뺌"
     return text
 
@@ -202,8 +301,11 @@ def mid_report(before,after):
         if nid not in A['nodes']:continue
         pairs,active,need=mid_pairs(A,roles,nid,item.get('pairs'))
         done=0;skip=[]
-        for n,a,b,why in _mid_plan_node(A,nid,pairs,owned,False):
+        moves=0
+        for n,a,b,why,m in _mid_plan_node(A,nid,pairs,owned,False,roles):
             if why=='done':done+=1
+            elif why=='swap':moves+=1
             elif why:skip.append([a[0],n,b[0],why])
-        out[nid]=dict(pairs=pairs,cables=active,need_pick=need,chosen=bool(item.get('pairs')),done=done,skip=skip[:400],skip_n=len(skip))
+        base=[(_mid_base(roles,p[0],p[1]) or [None])[0] for p in pairs]
+        out[nid]=dict(pairs=pairs,base=base,moves=moves,cables=active,need_pick=need,chosen=bool(item.get('pairs')),done=done,skip=skip[:400],skip_n=len(skip))
     return dict(nodes=out,temps=len(st['temps']))

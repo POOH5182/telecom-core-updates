@@ -4360,7 +4360,7 @@ function midBox(n){
    <div style="display:flex;gap:6px;align-items:center;flex-wrap:wrap"><b style="color:${MID_C}">↔ 중접함체</b>
     <button class="mini primary" id="midRedo" title="손으로 끊은 번호도 다시 이어요">다시 중접</button><button class="mini" id="midUnset">풀기</button></div>
    ${m.need_pick?`<div class="bd-msg bad" style="margin:6px 0">케이블이 3개 이상이에요. 중접할 두 케이블을 골라 주세요.</div>`:''}
-   ${(m.pairs||[]).map(p=>`<div class="ed-note" style="margin:4px 0">${esc(nm(p[0]))} ↔ ${esc(nm(p[1]))} · 같은 번호끼리</div>`).join('')}
+   ${(m.pairs||[]).map((p,i)=>{const b=(m.base||[])[i];return`<div class="ed-note" style="margin:4px 0">${esc(nm(p[0]))} ↔ ${esc(nm(p[1]))} · ${b?`<b>${esc(nm(b))}</b> (기설) 번호 기준 · 신설 쪽 번호를 맞추고 반대편 함체에서 틀어요`:'같은 번호끼리'}</div>`}).join('')}
    <div class="ed-note" style="margin:4px 0">중접됨 <b>${m.done||0}</b>개 · 중접 안 되는 코어 <b>${m.skip_n||0}</b>개</div>
    ${skipList?`<details${m.skip_n<=12?' open':''}><summary class="sub" style="cursor:pointer;margin:4px 0">중접 안 되는 코어 보기</summary><div class="ed-note">${skipList}</div></details>`:''}
    ${cabs.length>2||m.chosen?`<div class="sp-grid" style="margin-top:6px">${pick('a',p0[0])}${pick('b',p0[1])}<button class="mini" id="midPair">이 두 케이블 중접</button></div>`:''}

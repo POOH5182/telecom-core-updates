@@ -124,6 +124,34 @@ class MidTests(unittest.TestCase):
         self.assertTrue(self.spliced(self.nm,(n1,5),(n2,5)))
         print('PASS mid-splice temp numbers are free for the new-cable auto placement')
 
+    def test_existing_numbers_lead(self):
+        # V332 (user): 신설-함체-기설 -> 기설 번호대로 중접, 신설 번호를 옮기고 반대편 함체에서 틀기
+        b=self.before;nz=b.add_node('Z',-300,0);k0=b.add_cable(nz,self.na,'K0','12C','기설')
+        put(b,k0,1,'C1');put(b,k0,2,'C2')
+        b.conn.execute("UPDATE cores SET core_id='' WHERE cable_id=? AND core_index=3",(self.r,));put(b,self.r,2,'C2')
+        b.backup_to(self.folder/'after.sqlite3')
+        a=self.after();a.conn.execute("INSERT OR REPLACE INTO meta VALUES('active_scenario','after')")
+        a.conn.execute('DELETE FROM cables WHERE id=?',(self.l,));a.conn.execute('DELETE FROM cores WHERE cable_id=?',(self.l,))
+        nn=a.add_cable(self.na,self.nm,'N','12C','신설')
+        put(a,nn,5,'C1');put(a,nn,1,'C2')
+        join(a,self.na,(k0,1),(nn,5));join(a,self.na,(k0,2),(nn,1))
+        a.close()
+        r=self.e(op='mid_splice',view='during',what='set',node=self.nm)
+        self.assertIn('기설 번호대로',r['result'])
+        self.assertEqual(self.row(nn,1)['core_id'],'C1');self.assertEqual(self.row(nn,2)['core_id'],'C2')
+        self.assertNotIn(self.row(nn,5)['core_id'],('C1','C2'),'old place given up')
+        self.assertTrue(self.spliced(self.nm,(self.r,1),(nn,1)));self.assertTrue(self.spliced(self.nm,(self.r,2),(nn,2)))
+        self.assertTrue(self.spliced(self.na,(k0,1),(nn,1)),'far end turns: K0 1 -> N 1')
+        self.assertTrue(self.spliced(self.na,(k0,2),(nn,2)),'far end turns: K0 2 -> N 2')
+        self.assertFalse(self.spliced(self.na,(k0,1),(nn,5)))
+        self.assertTrue(self.row(nn,12)['core_id'].startswith('임시-'),'empty -> temp')
+        m=r['scene']['mid']['nodes'][self.nm];self.assertEqual(m['base'],[self.r]);self.assertEqual(m['moves'],0)
+        snap={n:self.row(nn,n)['core_id'] for n in range(1,13)}
+        r=self.e(op='cable_info',view='during',cable=self.r,status='기설',spec='12C',cable_id='K2-b',lot='')
+        self.assertEqual({n:self.row(nn,n)['core_id'] for n in range(1,13)},snap,'stable on the next edit')
+        self.assertEqual(r['scene']['auto']['skip'],[],'auto placement records followed the move')
+        print('PASS existing cable numbers lead: new cable numbers moved, far end re-turned')
+
     def test_browser_panel(self):
         node=shutil.which('node')
         if not node:
