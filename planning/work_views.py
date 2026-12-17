@@ -3551,6 +3551,7 @@ function draw(){
     const g=el('g',{class:'cable'+(dim?' dim':'')+(rOff&&!dim?' route-off':''),'data-id':c.id},gC);
     const hasBad=(cores[c.id]||[]).some(r=>bad.has(c.id+'#'+r.n));
     if(hasBad)el('path',{d:c.d,fill:'none',stroke:'#ff1744','stroke-width':16,'stroke-opacity':.28},g);
+    if(corePick&&corePick.list.includes(c.id))el('path',{d:c.d,class:'route-pick',fill:'none',stroke:'#ea580c','stroke-width':20,'stroke-opacity':.55,'stroke-linecap':'round'},g);
     if(traceSet.has(c.id))el('path',{d:c.d,class:'trace-blink',fill:'none',stroke:'#a855f7','stroke-width':22,'stroke-opacity':.6,'stroke-linecap':'round',style:blinkPhase()},g);
     if(rOn){el('path',{d:c.d,class:'route-glow',fill:'none',stroke:route.colors[c.id],'stroke-width':34,'stroke-opacity':.22,'stroke-linecap':'round'},g);
       el('path',{d:c.d,fill:'none',stroke:route.colors[c.id],'stroke-width':20,'stroke-opacity':.55,'stroke-linecap':'round'},g)}
@@ -3564,7 +3565,7 @@ function draw(){
       else if(rr==='절단')el('polygon',{points:star(m[0],m[1],12,5.5),fill:mv?'#facc15':'#ff1744',stroke:'#111','stroke-width':2},g);
     });
     el('path',{d:c.d,fill:'none',stroke:'transparent','stroke-width':22},g);
-    g.addEventListener('click',e=>{e.stopPropagation();select('cable',c.id);autoRoute(c)});
+    g.addEventListener('click',e=>{e.stopPropagation();if(corePick&&pickRouteCable(c))return;select('cable',c.id);autoRoute(c)});
     /* label. V308 (user: 케이블은 규격만, 마우스를 대면 케이블ID도): the pill shows only the spec (144C);
        hovering the cable or its pill shows 「144C (케이블ID)」. Labels keep one screen size when zoomed out (fixLabels). */
     const L=el('g',{class:'cable lab-c'+(dim?' dim':'')+(rOff&&!dim?' route-off':''),'data-x':x0(c),'data-y':y0(c),'data-cid':c.id},gL),[x,y]=c.lab||c.mid;
@@ -3577,7 +3578,7 @@ function draw(){
     const b=cableBadge(c);
     if(b){const bw=b[0].length*7+14;el('rect',{x:x-bw/2,y:y+13,width:bw,height:17,rx:8.5,fill:b[1],stroke:'#fff','stroke-width':1.5},L);const bt=el('text',{x,y:y+21.5,'dominant-baseline':'central','text-anchor':'middle','font-size':10,'font-weight':'bold',fill:'#fff','font-family':'var(--font)'},L);bt.textContent=b[0]}
     if(autoMarksOn()&&isMain(c.id)){const mx=x-w/2-4,mg=el('g',{class:'main-mark'},L);el('rect',{x:mx-38,y:y-10,width:38,height:20,rx:10,fill:AUTO_MAIN_C,stroke:'#fff','stroke-width':2},mg);const mt=el('text',{x:mx-19,y,'dominant-baseline':'central','text-anchor':'middle','font-size':10.5,'font-weight':'bold',fill:'#fff','font-family':'var(--font)'},mg);mt.textContent='★메인'}
-    L.addEventListener('click',e=>{e.stopPropagation();select('cable',c.id);autoRoute(c)});
+    L.addEventListener('click',e=>{e.stopPropagation();if(corePick&&pickRouteCable(c))return;select('cable',c.id);autoRoute(c)});
   });
   const brk={};if(view!=='after')(issues.before||[]).forEach(i=>{if(i.kind==='끊김'&&i.node){(brk[i.node]=brk[i.node]||new Set()).add(i.id)}});
   nodes.filter(nodeShown).forEach(n=>{
@@ -5370,11 +5371,42 @@ function editBox(c){
   const align=mm.map(sd=>`<div class="ed-row"><span class="ed-l" style="--c:#9a3412">맞추기</span><input data-al="${sd[0]}" data-f="id" value="${esc(r[sd[3]])}" placeholder="경로 전체에 넣을 코어ID"><input data-al="${sd[0]}" data-f="detail" value="${esc(r[sd[4]])}" placeholder="내역"><button class="mini" data-alg="${sd[0]}" title="이 코어와 연결된 경로 전체(${sd[1]})의 코어ID·내역을 하나로 맞춰요">${sd[1]} 경로 내역 맞추기</button></div>`).join('');
   const tid=[r.b,r.a].find(x=>String(x||'').startsWith('임시-'));
   const temp=tid?`<div class="ed-row"><span class="ed-l" style="--c:#0d9488">임시</span><input id="tmpId" placeholder="${esc(tid)}의 실제 코어ID"><input id="tmpDet" placeholder="실제 내역 (비우면 그대로)"><button class="mini" id="tmpGo" title="같은 임시번호가 붙은 칸 전체(전도면·후도면)를 한 번에 바꿔요">실제 코어ID로 확정</button></div>`:'';
-  return `<div class="editbox"><div class="ed-h"><b>${editN}번 코어 고치기</b><span>${esc(cableName(c))}</span></div>${body}${align}${phase}${temp}${autoEditTools(c,r)}
+  return `<div class="editbox"><div class="ed-h"><b>${editN}번 코어 고치기</b><span>${esc(cableName(c))}</span></div>${body}${align}${phase}${temp}${routeTool(c,r)}${autoEditTools(c,r)}
     <div class="ed-b"><span class="ed-msg" id="edMsg"></span><button class="mini" id="edCancel">닫기</button>${sides.length?'<button class="mini primary" id="edSave">저장 (Enter)</button>':''}</div></div>`;
 }
 /* V351 (user: 자동 배분 중 마음에 드는 건 고정, 안 드는 건 쉽게 옮기기, 경로가 다른 건 새로 돌리기,
    함체마다 케이블 우선순위) */
+/* V358 (user: 후도면 재배치 때 기설코어 클릭 -> 케이블 경로 선택 -> 그 경로로 코어 자동, 마음에 안 들면 수정 후 최종 확정) */
+let corePick=null;
+function routeEntry(c,n){const k=c.id+'#'+n;return Object.values((D.auto||{}).routed||{}).find(e=>(e.src||[]).includes(k)||(e.path||[]).some(p=>p[0]+'#'+p[1]===k))}
+function pickRouteCable(c){
+  if(c.role!=='신설'){toast('경로에는 신설 케이블만 고를 수 있어요');return true}
+  const l=corePick.list,i=l.indexOf(c.id);if(i>=0)l.splice(i,1);else l.push(c.id);
+  draw();const cb=C[corePick.cable];if(cb){sel={kind:'cable',id:cb.id};editN=corePick.n;renderCable(cb)}return true}
+function routeTool(c,r){
+  if(!LIVE||view==='before')return '';
+  const id=r.a||r.b||'';if(!id&&c.role!=='신설')return '';
+  const on=corePick&&corePick.cable===c.id&&corePick.n===r.n,e=routeEntry(c,r.n);
+  if(on)return `<div class="route-tool" style="border:2px solid #ea580c;border-radius:10px;margin-top:8px;padding:8px;background:#fff7ed">
+    <b style="color:#c2410c">🧭 경로 지정 중</b> · 도면에서 <b>신설 케이블</b>을 차례로 누르세요 (다시 누르면 빠져요)
+    <div class="rp-list" style="margin:6px 0;display:flex;gap:4px;flex-wrap:wrap">${corePick.list.map((x,i)=>`<span class="st" style="--c:#ea580c">${i+1}. ${esc(cableName(C[x]||{}))}</span>`).join('')||'<small>아직 고른 케이블이 없어요</small>'}</div>
+    <div class="ed-b"><button class="mini" id="rpCancel">취소</button><button class="mini primary" id="rpGo"${corePick.list.length?'':' disabled'}>이 경로로 배치</button></div></div>`;
+  const res=e?`<div style="margin:4px 0">${e.problem?`<span class="badtxt">${esc(e.problem)}</span>`:`지정 경로 배치${e.fixed?' <span class="st" style="--c:#7c2d12">📌 확정</span>':' <span class="st ghost" style="--c:#ea580c">확정 전</span>'}: ${(e.path||[]).map(p=>`<a href="#" data-rpc="${esc(p[0])}">${esc(cableName(C[p[0]]||{}))} ${p[1]}번</a>`).join(' → ')}`}</div>
+    <div class="ed-b">${e.problem?'':`<button class="mini${e.fixed?'':' primary'}" id="rpFix">${e.fixed?'확정 풀기':'📌 이대로 확정'}</button>`}<button class="mini" id="rpStart">다시 지정</button><button class="mini" id="rpAuto">자동 경로로</button></div>
+    ${e.problem||e.fixed?'':'<small>번호가 마음에 안 들면 위 신설 케이블 이름을 눌러 그 코어 줄의 「옮기기」로 고친 다음 확정하세요.</small>'}`:
+    `<div class="ed-b" style="justify-content:flex-start"><button class="mini primary" id="rpStart">🧭 경로 지정해서 배치</button><small>신설 케이블을 도면에서 차례로 누르면 그 경로로 선번을 자동으로 잡아요.</small></div>`;
+  return `<div class="route-tool" style="border-top:1px dashed #cbd5e1;margin-top:8px;padding-top:6px"><span class="ed-l" style="--c:#ea580c">경로 지정</span>${res}</div>`;
+}
+function bindRouteTool(c){
+  const r=(cores[c.id]||[]).find(x=>x.n===editN);if(!r)return;const n=editN,msg=$('edMsg');
+  const back=()=>{if(C[c.id]){sel={kind:'cable',id:c.id};editN=n;renderCable(C[c.id])}};
+  const st=$('rpStart');if(st)st.onclick=()=>{const e=routeEntry(c,n);corePick={cable:c.id,n,list:e&&!e.problem?[...(e.cables||[])]:[]};toast('도면에서 신설 케이블을 차례로 누르세요');draw();back()};
+  const cc=$('rpCancel');if(cc)cc.onclick=()=>{corePick=null;draw();back()};
+  const go=$('rpGo');if(go)go.onclick=async()=>{const list=[...corePick.list];const res=await edit('auto_route',{cable:c.id,n,cables:list},'고른 경로로 배치했어요 · 마음에 들면 📌 이대로 확정',msg);if(res&&res.ok){corePick=null;draw();back()}};
+  const fx=$('rpFix');if(fx)fx.onclick=async()=>{const e=routeEntry(c,n);if(!e)return;const res=await edit('auto_new',{what:e.fixed?'unfix':'fix',id:e.key},e.fixed?'확정을 풀었어요':'이 배치로 최종 확정했어요 (📌 고정)',msg);if(res&&res.ok)back()};
+  const au=$('rpAuto');if(au)au.onclick=async()=>{const res=await edit('auto_route',{cable:c.id,n,cables:[]},'자동 경로로 되돌렸어요',msg);if(res&&res.ok)back()};
+  $('side').querySelectorAll('[data-rpc]').forEach(a=>a.onclick=ev=>{ev.preventDefault();const cb=C[a.dataset.rpc];if(cb){select('cable',cb.id);if(cb.mid)focusOn(cb.mid[0],cb.mid[1])}});
+}
 let viaDraft=null;
 function autoEditTools(c,r){
   if(!LIVE||view==='before'||c.role!=='신설')return '';
@@ -5431,7 +5463,7 @@ function bindPrio(n){
   const cl=$('prioClr');if(cl)cl.onclick=async()=>{const res=await edit('auto_new',{what:'prio',node:n.id,order:[]},'케이블 우선순위를 지웠어요',msg);if(res&&res.ok){prioDraft=null;if(N[n.id])renderNode(N[n.id])}};
 }
 function bindEdit(c){
-  bindAutoEdit(c);
+  bindAutoEdit(c);bindRouteTool(c);
   const save=$('edSave'),cancel=$('edCancel'),tg=$('tmpGo');
   $('side').querySelectorAll('[data-alg]').forEach(b=>b.onclick=async()=>{const sd=b.dataset.alg,keep=editN;
     const id=$('side').querySelector(`input[data-al="${sd}"][data-f="id"]`).value.trim(),det=$('side').querySelector(`input[data-al="${sd}"][data-f="detail"]`).value.trim();

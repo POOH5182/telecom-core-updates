@@ -1,5 +1,13 @@
 # Telecom Core updater project
 
+- V358 / 261218.19v (user: 후도면 재배치 때 기설코어 클릭 -> 케이블 경로 선택 -> 그 경로로 코어 자동, 맘에 안 들면 수정 후 최종확정).
+  new_cable_auto state route {casefold core key:[cable ids]}; plan uses _auto_chain (any click order, must link run
+  ends, 신설 non-copy only, free numbers) before via; report routed {key:{key,id,cables,path,fixed,src,problem,ends}}.
+  auto_new_route_set(before,after,cable,n,cables) finds the run by member/outer slot (or a record path), validates,
+  unfixes, redo. records carry idkey; fix/unfix also match idkey. App op auto_route (before = read-only copy).
+  HTML: editBox routeTool for any core row in during/after (JS var corePick - routePick is the 연결상자 one);
+  map cable clicks add/remove while picking (.route-pick orange), 이 경로로 배치 / 📌 이대로 확정 / 다시 지정 /
+  자동 경로로. check_auto_route_pick.py.
 - V357 / 261218.18v (user: 함체나 연결상자 키보드로 이동 + 연결상자 배치 때 수평·수직으로 연결된 두 상자 일직선 쉽게, 근처면 보정).
   keydown Arrow* (LIVE, tool select, no Alt) -> keyMove(k,shift): boxes first (boxSel, else routePick; step 5, Shift 25;
   local prefs.route_boxes offset, keyMoveBoxes) else nodes (msel>1 or sel node; step gridOn?40:5, Shift x5, snapV,

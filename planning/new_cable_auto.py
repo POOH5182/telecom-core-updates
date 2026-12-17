@@ -51,6 +51,11 @@ V351 (user, 2026-12-18): 자동 배분 손보기.
   Cores of a higher cable at that 함체 are placed first (claim numbers) and
   keep their number; lower ones turn.
 
+V358 (user, 2026-12-18): 경로 지정 배치. The user clicks a 기설 core, then
+clicks 신설 cables on the map; state route {core key: [cable ids]} makes the
+core go exactly along those cables (numbers picked as usual: 직결 first,
+unit / priority rules). The result is not fixed until 「📌 이대로 확정」.
+
 V271 (user, 2026-12-14): 12코어 유니트(1~12, 13~24 …) 단위. Cores coming from
 one unit of one cable (same two ends) go together into one unit of the 신설
 path, same place inside the unit (3 -> 15, 7 -> 19). The same unit first
@@ -110,13 +115,15 @@ def auto_new_state(store):
     value['prio']={str(k):[str(x) for x in v if str(x)] for k,v in prio.items() if isinstance(v,list) and v}
     via=value.get('via') if isinstance(value.get('via'),dict) else {}
     value['via']={_auto_key(k):[str(x) for x in v if str(x)] for k,v in via.items() if isinstance(v,list) and v and _auto_key(k)}
+    route=value.get('route') if isinstance(value.get('route'),dict) else {}
+    value['route']={_auto_key(k):[str(x) for x in v if str(x)] for k,v in route.items() if isinstance(v,list) and v and _auto_key(k)}
     return value
 
 
 def auto_new_save(store,value,label=AUTO_NEW_LABEL):
     data=state(store);data[AUTO_NEW_KEY]=dict(off=bool(value.get('off')),records=value.get('records') or {},skip=sorted(set(value.get('skip') or [])),
         main=sorted(set(value.get('main') or [])),turn=sorted(set(value.get('turn') or [])),redo=bool(value.get('redo')),
-        prio=dict(value.get('prio') or {}),via=dict(value.get('via') or {}))
+        prio=dict(value.get('prio') or {}),via=dict(value.get('via') or {}),route=dict(value.get('route') or {}))
     write_state(store,data,label)
 
 
@@ -276,6 +283,19 @@ def _auto_node_rank(prio,nid,cids):
     return max((len(order)-order.index(c) for c in cids if c in order),default=0)
 
 
+def _auto_chain(A,cables,n1,n2):
+    """V358: the user's cables as steps n1 -> n2 (any click order), or None."""
+    rest=[c for c in cables if c in A['cables']]
+    if len(rest)!=len(cables) or not rest:return None
+    cur=n1;steps=[]
+    while rest:
+        pick=next((c for c in rest if cur in (str(A['cables'][c]['n1id']),str(A['cables'][c]['n2id']))),None)
+        if pick is None:return None
+        rest.remove(pick);c=A['cables'][pick];a=str(c['n1id']);b=str(c['n2id'])
+        nxt=b if a==cur else a;steps.append((cur,pick,nxt));cur=nxt
+    return steps if cur==n2 else None
+
+
 def _auto_run_node_prio(prio,run):
     best=0
     for nid,s,p in run['ends']:
@@ -413,7 +433,7 @@ def auto_new_plan(before,after):
     """Read-only. What the tool would do now + the page's report."""
     B=auto_new_load(before);A=auto_new_load(after);roles=_auto_roles(B,A)
     st=auto_new_state(after);records=st['records'];skip=set(st['skip'])
-    main=set(st['main']);turn=set(st['turn']);prio=st['prio'];via=st['via']
+    main=set(st['main']);turn=set(st['turn']);prio=st['prio'];via=st['via'];routes=st['route']
     status={k:_auto_record_status(A,roles,r) for k,r in records.items()}
     owned={}
     for k,r in records.items():
@@ -462,7 +482,7 @@ def auto_new_plan(before,after):
     report=dict(on=not st['off'],placed=0,manual=0,skipped=0,problems=problems,waiting=0,new_cables=len(new),skip=sorted(skip),mixed=[],
                 main=sorted(c for c in main if c in A['cables'] or c in B['cables']),turn=sorted(n for n in turn if n in A['nodes'] or n in B['nodes']),
                 auto_main=None if any(c in A['cables'] or c in B['cables'] for c in main) else biggest,turns=[],units=[],
-                fixed={},prio={k:v for k,v in prio.items() if k in A['nodes']},via={k:v for k,v in via.items()})
+                fixed={},prio={k:v for k,v in prio.items() if k in A['nodes']},via={k:v for k,v in via.items()},routed={})
     plan=dict(remove=[],forget=[],place=[],keep=[],state=st,changed=False,skip_add=sorted(plan_skip))
     for k,r in records.items():
         if status[k]=='gone':plan['remove'].append(k)
@@ -521,9 +541,16 @@ def auto_new_plan(before,after):
         for t in records[k].get('turns') or []:report['turns'].append(dict(t))
         x=records[k].get('unit')
         if isinstance(x,dict) and all(y.get('key')!=x.get('key') for y in report['units']):report['units'].append(dict(x))
+    def routed(run,path,fixed=False,problem=''):
+        key=run.get('idkey')
+        if not key or key not in routes:return
+        src=[_auto_slot_text(x) for x in run['members']]+[_auto_slot_text(e[2]) for e in run['ends'] if e[2] is not None]
+        report['routed'][key]=dict(key=key,id=run['id'],cables=routes[key],path=[list(x) for x in path],fixed=bool(fixed),src=src,problem=problem,
+                                   ends=[_auto_node_name(B,A,e[0]) for e in run['ends']])
     for run in runs:
         base=dict(id=run['id'],cable=run['cable'],n=run['n'])
         if run['key'] in plan['keep']:
+            routed(run,[_auto_slot(x) for x in records[run['key']].get('path') or []],records[run['key']].get('fixed'))
             report['placed']+=1
             if run.get('mixed'):report['mixed'].append(dict(base,ids=run['ids']))
             continue
@@ -546,7 +573,7 @@ def auto_new_plan(before,after):
                     bad='manual';break
             if node_locked(after,nid):bad=f'{_auto_node_name(B,A,nid)} 함체가 잠겨 있어요';break
         if bad=='manual':report['manual']+=1;continue
-        if bad:problems.append(dict(base,kind='확인',text=bad));continue
+        if bad:problems.append(dict(base,kind='확인',text=bad));routed(run,[],problem=bad);continue
         moved=_auto_copy_route(run,copies,A,B,busy,off_free)
         if moved is not None:
             if isinstance(moved,str):problems.append(dict(base,kind='확인',text=moved));continue
@@ -558,6 +585,15 @@ def auto_new_plan(before,after):
             continue
         steps=route(ends[0][0],ends[1][0])
         vias=[v for v in via.get(run['idkey']) or [] if v in A['nodes']] if run.get('idkey') else []
+        rc=routes.get(run.get('idkey')) if run.get('idkey') else None
+        if rc:
+            # V358 경로 지정: exactly the cables the user clicked
+            steps=_auto_chain(A,rc,ends[0][0],ends[1][0]);bad=None
+            if steps is None:bad=f'고른 케이블이 {_auto_node_name(B,A,ends[0][0])} ~ {_auto_node_name(B,A,ends[1][0])}를 한 줄로 잇지 않아요. 케이블을 다시 고르세요'
+            elif any(c not in new_set or c in copy_ids for _,c,_ in steps):bad='고른 케이블 중에 신설이 아닌 케이블이 있어요'
+            elif any(not free_numbers(c) for _,c,_ in steps):bad='고른 신설 케이블에 빈 코어가 없어요'
+            if bad:problems.append(dict(base,kind='확인',text=bad));routed(run,[],problem=bad);continue
+            vias=[]
         if vias:
             # V351 경로 다시 돌리기: through the 함체 the user picked, in order
             stops=[ends[0][0]]+vias+[ends[1][0]];steps=[];bad=None
@@ -617,6 +653,7 @@ def auto_new_plan(before,after):
         if e2[0] is not None and nums[-1]!=e2[0]:note(ends[1][0],nums[-1],e2[0])
         report['turns']+=turns
         plan['place'].append(dict(run=run,steps=steps,path=path,turns=turns,unit=unit))
+        routed(run,path)
         if unit and all(x.get('key')!=unit['key'] for x in report['units']):report['units'].append(dict(unit))
         report['placed']+=1
         if run.get('mixed'):report['mixed'].append(dict(base,ids=run['ids']))
@@ -718,7 +755,7 @@ def _auto_place(store,item,A):
         if ends[0][2] is not None:join(ends[0][0],ends[0][2],path[0])
         for i in range(len(path)-1):join(steps[i][2],path[i],path[i+1])
         if ends[1][2] is not None:join(ends[1][0],path[-1],ends[1][2])
-    return dict(id=values[0],run=run['key'],path=[list(s) for s in path],add=add,removed=removed,cleared=cleared,
+    return dict(id=values[0],idkey=run.get('idkey') or '',run=run['key'],path=[list(s) for s in path],add=add,removed=removed,cleared=cleared,
                 turns=[dict(t) for t in item.get('turns') or []],unit=dict(item['unit']) if item.get('unit') else None,time=datetime.now().isoformat(timespec='seconds'))
 
 
@@ -796,7 +833,7 @@ def auto_new_setting(store,what,target='',extra=None):
         # V351 📌 고정: target = core ID, or '*' = every placement now
         key=_auto_key(target)
         if not key:raise ValueError('고정할 코어를 먼저 고르세요.')
-        hit=[r for r in st['records'].values() if key=='*' or _auto_key(r.get('id'))==key]
+        hit=[r for r in st['records'].values() if key=='*' or _auto_key(r.get('id'))==key or _auto_key(r.get('idkey'))==key]
         if not hit:raise ValueError('자동 배치로 넣은 코어가 아니에요. 직접 넣은 코어는 원래 자동으로 안 바뀌어요.')
         for r in hit:r['fixed']=what=='fix'
     elif what=='prio':
@@ -821,6 +858,36 @@ def auto_new_setting(store,what,target='',extra=None):
     labels={'on':' 켜기','off':' 끄기','reset':' 다시 자동으로','run':' 다시 배치','main':' 메인 케이블','turn':' 틀기 함체','fix':' 고정','unfix':' 고정 풀기','prio':' 케이블 우선순위','via':' 경로 다시 돌리기'}
     auto_new_save(store,st,AUTO_NEW_LABEL+labels[what])
     return what
+
+
+def auto_new_route_set(before,after,cable,n,cables):
+    """V358: the user picked a core (cable#n, usually a 기설 core next to a
+    cut stretch) and the 신설 cables it should go along. Empty = automatic."""
+    B=auto_new_load(before);A=auto_new_load(after);roles=_auto_roles(B,A)
+    slot=(str(cable),int(n));cables=[str(c) for c in cables or [] if str(c)]
+    runs,_=auto_new_runs(B,A,roles);st=auto_new_state(after)
+    run=None
+    for r in runs:
+        if slot in r['members'] or any(e[2]==slot for e in r['ends']):run=r;break
+    key=run['idkey'] if run else None
+    if run is None:
+        for rec in st['records'].values():
+            if [slot[0],slot[1]] in [list(x) for x in rec.get('path') or []]:key=_auto_key(rec.get('id'));break
+    if not key:raise ValueError('이 코어는 옮길 철거·절단 구간과 이어져 있지 않아요. 철거·절단 케이블과 이어진 기설 코어를 누르세요.')
+    if cables:
+        if len(set(cables))!=len(cables):raise ValueError('같은 케이블을 두 번 골랐어요.')
+        for c in cables:
+            if c not in A['cables'] or roles.get(c)!='신설':raise ValueError('경로에는 신설 케이블만 고를 수 있어요.')
+        if run and _auto_chain(A,cables,run['ends'][0][0],run['ends'][1][0]) is None:
+            raise ValueError(f"고른 케이블이 {_auto_node_name(B,A,run['ends'][0][0])} ~ {_auto_node_name(B,A,run['ends'][1][0])}를 한 줄로 잇지 않아요.")
+        st['route'][key]=cables
+    else:st['route'].pop(key,None)
+    for r in st['records'].values():
+        if _auto_key(r.get('id')) in {key,*(run['idkeys'] if run else [])}:r['fixed']=False
+    st['skip']=[x for x in st['skip'] if x!=key];st['redo']=True
+    auto_new_save(after,st,AUTO_NEW_LABEL+' 경로 지정')
+    name=run['id'] if run else key
+    return f'{name} 코어를 고른 케이블 {len(cables)}개로 배치' if cables else f'{name} 코어를 자동 경로로'
 
 
 def _auto_swap_cols(store):
@@ -898,7 +965,7 @@ def auto_new_move(store,cable,n,to,unit=False,path=True):
 
 def auto_new_report(before,after):
     """For the page: on/off, placed slots (「자동」 tags), problems."""
-    if after is None:return dict(on=True,placed=0,manual=0,skipped=0,problems=[],waiting=0,new_cables=0,skip=[],slots={},pending=0,mixed=[],main=[],turn=[],turns=[],units=[],fixed={},prio={},via={},no_after=True)
+    if after is None:return dict(on=True,placed=0,manual=0,skipped=0,problems=[],waiting=0,new_cables=0,skip=[],slots={},pending=0,mixed=[],main=[],turn=[],turns=[],units=[],fixed={},prio={},via={},routed={},no_after=True)
     try:_,report=auto_new_plan(before,after)
     except Exception as error:return dict(on=True,placed=0,manual=0,skipped=0,problems=[],waiting=0,new_cables=0,skip=[],slots={},pending=0,mixed=[],error=str(error)[:200])
     report['problems']=report['problems'][:500];report['mixed']=report.get('mixed',[])[:500];report['turns']=report.get('turns',[])[:500];report['units']=report.get('units',[])[:500]
