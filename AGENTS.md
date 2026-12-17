@@ -1,5 +1,13 @@
 # Telecom Core updater project
 
+- V306 / 261217.02v (user: 미완료에 신호확인필요·보류 다 넣고 미완료 안에서 최종확인, 양쪽 신호 ON은 맨 위). 작업전 only:
+  during_status(…, confirmed) adds per row bstate (done = both-ON and confirmed / undone / off / exc), bsub (ready = every
+  작업전 slot of the ID ON, chk, hold, mix, undone), bslots [[cable,n,detail,sig]], bsame (distinct details <= 1), bconf;
+  totals bdone/bundone/bready. Confirmations: workflow_state CONFIRM_KEY on the 작업전 store {key:{at}} via
+  work_view_confirm_set + pyw op core_confirm (keys list, on). A confirmation counts only while the core is still
+  both-ON (no lock). statusBody(before) tiles: 완료·미완료·절단절체·코어절체·신호없음·예외 (no d:chk/d:hold); kpiCollect
+  uses bstate in before and sorts ready first; klActs -> cfActs (최종확인 / 확정 풀기 + slot list). 작업중 unchanged.
+  check_final_confirm; check_errcore before-tile list updated.
 - V305 / 261217.01v (user: 예외 지정할 때 왜 예외인지 내역). workflow_state EXC_NOTE_KEY on the 작업전 store {core key or
   #cable#n: note}; work_view_exc_note_set + pyw op exc_note (view before). during_status(…, exc_notes) adds it.note/nkey.
   klActs: undone -> #excNote + #excGo (note then core_signal exception), exc -> #excSave. List row shows 「사유: …」.

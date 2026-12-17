@@ -173,7 +173,9 @@ function check(c,m){if(!c){console.log('FAIL '+m);process.exit(1)}}
     await pg.click('#dash .kpi-list [data-kl="0"]');await pg.waitForSelector('#excNote');await pg.fill('#excNote','고객 해지 예정');await pg.screenshot({path:process.env.EC_SHOT.replace('.png','-exc.png')});
     await pg.evaluate(X=>{const it=D.during.rows.find(r=>r.id==='UN9');it.state='exc';it.reasons=[];it.note='고객 해지 예정';kpiSel='d:exc';kpiPick=null;renderAll()},X);await pg.screenshot({path:process.env.EC_SHOT.replace('.png','-exclist.png')});calls.length=0}
   await pg.evaluate(()=>{setView('before');kpiSel=null;renderAll()});t=await pg.innerText('#dash');
-  for(const w of ['완료','미완료','절단절체','코어절체','신호확인필요','신호없음','보류','예외'])check(t.includes(w),'before tile '+w+': '+t);
+  /* V306 (user): 작업전 = 완료 · 미완료(신호확인필요·보류 포함) · 절단절체 · 코어절체 · 신호없음 · 예외 */
+  for(const w of ['완료','미완료','절단절체','코어절체','신호없음','예외'])check(t.includes(w),'before tile '+w+': '+t);
+  check(!(await pg.$('#dash [data-kpi="d:chk"]'))&&!(await pg.$('#dash [data-kpi="d:hold"]')),'before: chk/hold inside undone');
   check(!t.includes('철거 칸'),'old tiles gone');
   if(process.env.EC_SHOT)await pg.screenshot({path:process.env.EC_SHOT.replace('.png','-before.png')});
   await pg.evaluate(()=>{setView('during');renderAll()});

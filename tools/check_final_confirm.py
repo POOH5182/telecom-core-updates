@@ -1,0 +1,137 @@
+"""V306: 작업전 미완료 안에서 최종확인 (user 2026-12-17).
+
+작업전 현황: 미완료 = 최종확인 안 한 코어 전부 (신호확인필요·보류·양단 안맞음 포함).
+양쪽 신호 ON 코어는 미완료 목록 맨 위 -> 「최종확인」 -> 완료, 완료에서 「확정 풀기」.
+내역 같음/다름 표시. 신호가 ON이 아니게 바뀌면 확인은 저절로 안 셈.
+Prints stay ASCII (Windows console)."""
+import json
+import os
+import shutil
+import subprocess
+import tempfile
+import unittest
+from pathlib import Path
+
+from check_field_survey import code,wf
+from check_during_status import cable,core,node
+from check_work_views import FakeApp,put
+
+W=code['App'].__init__.__globals__['workflow']
+
+
+class StatusValue(unittest.TestCase):
+    def rows(self,confirmed=None):
+        cables=[cable('CUT','절단'),cable('OLD','기설')]
+        cores={'CUT':[core(1,'R-1','R-1','on',bd='A'),core(2,'C-2','C-2',''),core(3,'H-3','H-3','errcore'),core(4,'M-4','M-4','on'),
+                      core(5,'F-5','F-5','off'),core(6,'D-6','D-6','on',bd='X'),core(7,'E-7','E-7','exception')],
+               'OLD':[core(1,'R-1','R-1','on',s='유지',bd='A'),core(4,'M-4','M-4','off',s='유지'),core(6,'D-6','D-6','on',s='유지',bd='Y')]}
+        st=wf.work_view_during_status([node('A'),node('B')],cables,cores,None,confirmed)
+        return st,{r['id']:r for r in st['rows']}
+
+    def test_before_states(self):
+        st,r=self.rows()
+        self.assertEqual({k:r[k]['bstate'] for k in r},{'R-1':'undone','C-2':'undone','H-3':'undone','M-4':'undone','F-5':'off','D-6':'undone','E-7':'exc'})
+        self.assertEqual({k:r[k].get('bsub') for k in ('R-1','C-2','H-3','M-4','D-6')},{'R-1':'ready','C-2':'chk','H-3':'hold','M-4':'mix','D-6':'ready'})
+        self.assertTrue(r['R-1']['bsame']);self.assertFalse(r['D-6']['bsame'])
+        self.assertEqual((st['total'],st['bdone'],st['bundone'],st['bready']),(5,0,5,2))
+        print('PASS before view: undone holds chk/hold/mismatch, both-ON cores are ready, detail same/diff')
+
+    def test_confirmed_goes_done(self):
+        st,r=self.rows({'r-1':{'at':'x'},'m-4':{'at':'x'},'d-6':{'at':'y'}})
+        self.assertEqual(r['R-1']['bstate'],'done');self.assertEqual(r['D-6']['bstate'],'done')
+        self.assertEqual(r['M-4']['bstate'],'undone')   # not both ON -> confirmation does not count
+        self.assertEqual((st['bdone'],st['bundone'],st['bready']),(2,3,0))
+        st0,_=self.rows()
+        self.assertEqual((st['done'],st['undone'],st['chk'],st['hold']),(st0['done'],st0['undone'],st0['chk'],st0['hold']))
+        print('PASS confirmed both-ON cores count as done; stale confirmation ignored; during view unchanged')
+
+
+class StoreOp(unittest.TestCase):
+    def setUp(self):
+        self.temp=tempfile.TemporaryDirectory();self.folder=Path(self.temp.name)
+        b=self.before=code['Store'](self.folder/'before.sqlite3')
+        b.conn.execute("INSERT OR REPLACE INTO meta VALUES('active_scenario','before')");b.conn.commit()
+        na=b.add_node('MDF',0,0);nb=b.add_node('B',400,0)
+        self.k=b.add_cable(na,nb,'K','12C','절단')
+        put(b,self.k,1,'Q-1');b.conn.execute("UPDATE cores SET signal='on' WHERE cable_id=? AND core_index=1",(self.k,));b.conn.commit()
+        self.app=FakeApp(self.before,'before',self.folder)
+
+    def tearDown(self):
+        self.before.close();self.temp.cleanup()
+
+    def test_confirm_op(self):
+        res=self.app.work_view_edit({'op':'core_confirm','view':'before','keys':['Q-1'],'on':True})
+        self.assertTrue(res['ok'],res)
+        self.assertIn('q-1',W.work_view_confirmed(self.before))
+        rows={r['id']:r for r in res['scene']['during']['rows']}
+        self.assertEqual(rows['Q-1']['bstate'],'done',rows)
+        res=self.app.work_view_edit({'op':'core_confirm','view':'before','keys':['Q-1'],'on':False})
+        self.assertTrue(res['ok'],res);self.assertEqual(W.work_view_confirmed(self.before),{})
+        with self.assertRaises(ValueError):W.work_view_confirm_set(self.before,[''],True)
+        print('PASS core_confirm op saves / clears the confirmation and the scene follows')
+
+    def test_page_source(self):
+        page=self.app.work_view_text(live='T')
+        for mark in ('function cfActs','function cfSet',"op:'core_confirm'",'양쪽 ON · 최종확인 대기','bundone'):
+            self.assertIn(mark,page,mark)
+        print('PASS page source has the final-confirm list and actions')
+
+    def test_browser(self):
+        node_bin=shutil.which('node')
+        if not node_bin:print('SKIP node not installed');return
+        if subprocess.run([node_bin,'-e',"require('playwright')"],capture_output=True,text=True).returncode:print('SKIP playwright (node) not installed');return
+        page_text=self.app.work_view_text(live='T')
+        W.work_view_confirm_set(self.before,['Q-1'],True);self.before.conn.commit()
+        after=self.app.work_view_scene();after=after.get('value',after) if isinstance(after,dict) and 'value' in after else after
+        with tempfile.TemporaryDirectory() as d:
+            d=Path(d);(d/'page.html').write_text(page_text,encoding='utf-8')
+            (d/'answer.json').write_text(json.dumps({'ok':True,'scene':after,'result':'ok','where':'before'},ensure_ascii=False),encoding='utf-8')
+            js=d/'run.js';js.write_text(BROWSER_JS,encoding='utf-8')
+            r=subprocess.run([node_bin,str(js),str(d)],capture_output=True,text=True,timeout=120,encoding='utf-8')
+            if os.environ.get('CONFIRM_SHOT'):
+                for f in d.glob('shot*.png'):shutil.copy(f,Path(os.environ['CONFIRM_SHOT'])/f.name)
+        if 'SKIPBROWSER' in r.stdout:print('SKIP chromium not available');return
+        self.assertEqual(r.returncode,0,(r.stdout+r.stderr)[-1500:])
+        self.assertIn('ALLOK',r.stdout,r.stdout[-1500:])
+        print('PASS browser: both-ON core on top of undone, final confirm moves it to done')
+
+
+BROWSER_JS=r"""
+const {chromium}=require('playwright');const fs=require('fs'),path=require('path');
+const dir=process.argv[2];const html=fs.readFileSync(path.join(dir,'page.html'),'utf8');
+const answer=fs.readFileSync(path.join(dir,'answer.json'),'utf8');
+function check(c,m){if(!c){console.log('FAIL '+m);process.exit(1)}}
+(async()=>{
+  let browser;try{browser=await chromium.launch()}catch(e){console.log('SKIPBROWSER');return}
+  const pg=await browser.newPage({viewport:{width:1500,height:900}});const errors=[],edits=[];
+  pg.on('pageerror',e=>errors.push(String(e)));
+  await pg.route('**/api/**',async route=>{const req=route.request(),name=req.url().split('/api/')[1].split('?')[0];
+    let body=JSON.stringify({ok:true});if(name==='edit'){edits.push(JSON.parse(req.postData()||'{}'));body=answer}
+    await route.fulfill({status:200,contentType:'application/json',body})});
+  await pg.route('http://local.test/',r=>r.fulfill({status:200,contentType:'text/html; charset=utf-8',body:html}));
+  await pg.goto('http://local.test/');
+  await pg.evaluate(()=>{select(null,null);setView('before')});
+  check(!(await pg.$('#dash [data-kpi="d:chk"]'))&&!(await pg.$('#dash [data-kpi="d:hold"]')),'no separate chk/hold tiles in before '+errors.join('|'));
+  const un=await pg.$('#dash [data-kpi="d:undone"]');check(un,'undone tile');
+  check((await un.textContent()).includes('양쪽 ON'),'undone tile shows both-ON count: '+(await un.textContent()));
+  await un.click();
+  const rows=await pg.$$('#dash [data-kl]');check(rows.length===1,'one row: '+rows.length);
+  const t=await rows[0].textContent();check(t.includes('Q-1')&&t.includes('최종확인 대기'),'row: '+t);
+  await rows[0].click();
+  check(await pg.$('#cfGo'),'final confirm button');
+  await pg.screenshot({path:path.join(dir,'shot-confirm-list.png')});
+  await pg.click('#cfGo');
+  await pg.waitForFunction("!document.querySelector('#cfGo')",null,{timeout:5000}).catch(()=>{});
+  check(edits.length===1&&edits[0].op==='core_confirm'&&edits[0].on===true&&edits[0].keys[0]==='Q-1','edit body: '+JSON.stringify(edits));
+  const done=await pg.$eval('#dash [data-kpi="d:done"]',e=>e.textContent);check(done.includes('1'),'done 1: '+done);
+  await pg.click('#dash [data-kpi="d:done"]');const dr=await pg.$$('#dash [data-kl]');check(dr.length===1,'done row');
+  await dr[0].click();const b=await pg.$('#cfGo');check(b&&(await b.textContent()).includes('확정 풀기'),'unconfirm button');
+  check(!errors.length,'errors: '+errors.join('|'));
+  await pg.screenshot({path:path.join(dir,'shot-confirm-done.png')});
+  console.log('ALLOK');await browser.close();
+})();
+"""
+
+
+if __name__=='__main__':
+    unittest.main(verbosity=1)
