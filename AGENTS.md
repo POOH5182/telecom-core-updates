@@ -1,5 +1,10 @@
 # Telecom Core updater project
 
+- V352 / 261218.13v (user: 후도면 기설1-함체1-신설2-함체2-기설3, 함체2 중접 = 기설3 선번 중심 + 함체1 연결도 자동으로; 계속 안 됨).
+  mid_splice: _mid_roles stashes the 작업전 load in roles['__B__']; _mid_live sets A['_roles']. _mid_route walks the 작업전
+  joins from (base,n) along 철거·절단 cables to the 신설 cable's other 함체 and returns the 신설 number joined there in
+  작업후 -> 'swap' before the 코어ID rule; same core by route but different IDs -> 'route' = _mid_raw_join (plain splice,
+  내역 kept). check_mid_splice.RouteTests.
 - V351 / 261218.12v (user: 자동 배분 중 맘에 드는 건 픽스, 안 드는 건 쉽게 옮기기, 경로 다른 건 다시 돌리기,
   함체마다 케이블 우선순위 = 그 순서로 배정). new_cable_auto: record['fixed'] kept through redo
   (auto_new_setting fix/unfix by core id or '*'); state prio {node:[cable ids]} -> _auto_run_node_prio sorts

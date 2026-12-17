@@ -258,6 +258,50 @@ class PassThroughTests(unittest.TestCase):
         print('PASS duplicate core on the new cable repaired (far-end join moved)')
 
 
+
+class RouteTests(unittest.TestCase):
+    """V352 (user): 후도면 기설1-함체1-신설2-함체2-기설3. 함체2 중접함체 = 기설3 선번 중심으로 신설2,
+    신설2 번호가 바뀌면 함체1의 기설1-신설2 연결도 자동으로 따라감. Matched by the 작업전 route
+    (기설1 -> 철거 -> 기설3), even when the 코어ID differ."""
+    def setUp(self):
+        self.temp=tempfile.TemporaryDirectory();self.folder=Path(self.temp.name)
+        b=self.before=code['Store'](self.folder/'before.sqlite3')
+        b.conn.execute("INSERT OR REPLACE INTO meta VALUES('active_scenario','before')");b.conn.commit()
+        nz=b.add_node('Z',-300,0);self.h1=b.add_node('H1',0,0);self.h2=b.add_node('H2',300,0);ny=b.add_node('Y',600,0)
+        self.k1=b.add_cable(nz,self.h1,'K1','12C','기설');c=b.add_cable(self.h1,self.h2,'C','12C','철거');self.k3=b.add_cable(self.h2,ny,'K3','12C','기설')
+        self.rows=[(2,2,7),(3,3,9)]   # K1 j, C n, K3 m
+        for j,n,m in self.rows:
+            put(b,self.k1,j,f'A{j}');put(b,c,n,f'A{j}');put(b,self.k3,m,f'SYS{m}')   # K3 ID differs (system data)
+            join(b,self.h1,(self.k1,j),(c,n));join(b,self.h2,(c,n),(self.k3,m))
+        b.backup_to(self.folder/'after.sqlite3')
+        a=code['Store'](self.folder/'after.sqlite3');a.conn.execute("INSERT OR REPLACE INTO meta VALUES('active_scenario','after')");a.conn.commit();a.close()
+        self.app=FakeApp(b,'before',self.folder)
+    def tearDown(self):
+        self.before.close();self.temp.cleanup()
+    def e(self,**kw):return self.app.work_view_edit(kw)
+    def spliced(self,node,x,y):
+        a=code['Store'](self.folder/'after.sqlite3')
+        try:return a.conn.execute('SELECT 1 FROM splices WHERE node_id=? AND ((cable1_id=? AND core1_index=? AND cable2_id=? AND core2_index=?) OR (cable1_id=? AND core1_index=? AND cable2_id=? AND core2_index=?))',(node,*x,*y,*y,*x)).fetchone() is not None
+        finally:a.close()
+
+    def test_route_moves_new_numbers_and_first_enclosure(self):
+        self.e(op='auto_new',view='during',what='off')
+        n=self.e(op='cable_add',view='during',a=self.h1,b=self.h2,status='신설',spec='12C',cable_id='N',lot='')['result']
+        a=code['Store'](self.folder/'after.sqlite3')
+        try:
+            with a.action('hand: 신설2 by 기설1 numbers'):
+                for j,_,_ in self.rows:
+                    a.conn.execute("UPDATE cores SET core_id=? WHERE cable_id=? AND core_index=?",(f'A{j}',n,j))
+                    x,y=sorted([(self.k1,j),(n,j)]);a.conn.execute('INSERT INTO splices VALUES(?,?,?,?,?)',(self.h1,*x,*y))
+        finally:a.close()
+        r=self.e(op='mid_splice',view='during',what='set',node=self.h2)
+        for j,_,m in self.rows:
+            self.assertTrue(self.spliced(self.h2,(n,m),(self.k3,m)),f'H2: 신설 {m} - 기설3 {m}')
+            self.assertTrue(self.spliced(self.h1,(self.k1,j),(n,m)),f'H1 follows: 기설1 {j} - 신설 {m}')
+            self.assertFalse(self.spliced(self.h1,(self.k1,j),(n,j)))
+        print('PASS route rule: new cable takes the far existing numbers, the first enclosure follows')
+
+
 BROWSER_JS=r"""
 const {chromium}=require('playwright');const fs=require('fs'),path=require('path');
 const dir=process.argv[2];const html=fs.readFileSync(path.join(dir,'page.html'),'utf8');

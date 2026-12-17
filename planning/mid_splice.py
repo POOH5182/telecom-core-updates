@@ -65,9 +65,36 @@ def mid_temp_ids(store):
 
 
 def _mid_roles(before,A):
-    try:B=auto_new_load(before) if before is not None else dict(cables={},nodes={})
-    except Exception:B=dict(cables={},nodes={})
-    return _auto_roles(B,A)
+    try:B=auto_new_load(before) if before is not None else dict(cables={},nodes={},links={},slots={})
+    except Exception:B=dict(cables={},nodes={},links={},slots={})
+    roles=_auto_roles(B,A);roles['__B__']=B  # V352: 작업전 drawing for the route rule
+    return roles
+
+
+def _mid_route(A,roles,nid,base,follow,n):
+    """V352 (user: 기설1-함체1-신설2-함체2-기설3, 함체2 중접 -> 기설3 선번 중심, 함체1도 자동으로):
+    the 신설 number that carries the same core as 기설 number n, found by the
+    작업전 connection, not the 코어ID: from (base,n) at this 함체 follow the
+    작업전 joins along 철거·절단 cables to the other side; the live cable number
+    there is joined in 작업후 to (follow,k) at the 신설 cable's other 함체 -> k."""
+    B=roles.get('__B__') or {}
+    links=B.get('links') or {};cables=B.get('cables') or {}
+    c=A['cables'].get(follow)
+    if not c or not links:return None
+    far_end=str(c['n2id']) if str(c['n1id'])==nid else str(c['n1id'])
+    node=nid;o=links.get((nid,(base,n)))
+    for _ in range(60):
+        if o is None or roles.get(o[0]) not in WORK_VIEW_REMOVED:break
+        cab=cables.get(o[0])
+        if not cab:return None
+        far=str(cab['n2id']) if str(cab['n1id'])==node else str(cab['n1id'])
+        nxt=links.get((far,o))
+        if nxt is None:return None
+        node=far;o=nxt
+    else:return None
+    if o is None or node==nid or node!=far_end:return None
+    k=A['links'].get((node,o))
+    return k[1] if k is not None and k[0]==follow else None
 
 
 def _mid_live(A,roles):
@@ -77,7 +104,7 @@ def _mid_live(A,roles):
     for (node,slot),other in A['links'].items():
         if roles.get(slot[0]) in WORK_VIEW_REMOVED or roles.get(other[0]) in WORK_VIEW_REMOVED:continue
         links[(node,slot)]=other
-    A['links']=links
+    A['links']=links;A['_roles']=roles
     return A
 
 
@@ -160,6 +187,13 @@ def _mid_plan_base(A,nid,base,follow,excluded):
         if f'{a[0]}::{a[1]}' in excluded or f'{b[0]}::{b[1]}' in excluded:out.append((n,a,b,'손으로 끊음',None));continue
         ia=str(ra.get('core_id') or '').strip();ib=str(rb.get('core_id') or '').strip()
         key=_auto_key(ia)
+        k=_mid_route(A,A.get('_roles') or {},nid,base,follow,n)
+        if k is not None and k!=n and k<=size:
+            rk=A['slots'].get((follow,k)) or {}
+            if {'cancel','broken'}&statuses(rk) or foreign((follow,k)):out.append((n,a,b,'다른 케이블과 연결됨',None));continue
+            out.append((n,a,b,'swap',k));continue
+        if k==n and A['links'].get((nid,b)) is None and la is None and key and ib and _auto_key(ib)!=key and not ib.startswith('임시-'):
+            out.append((n,a,b,'route',None));continue  # same core by 작업전 route, 내역 다름: join as it is
         if key and _auto_key(ib)!=key:
             spots=[k for k in where.get(key,[]) if k!=n and k<=size]
             if len(spots)==1:
@@ -248,6 +282,16 @@ def _mid_remap_records(store,cable,old,new):
     except Exception:pass
 
 
+def _mid_raw_join(after,roles,nid,a,b):
+    """V352: the same core by the 작업전 route but different 코어ID/내역: join as
+    it is (both keep their 내역; the page shows 연결됨·내역 다름)."""
+    _mid_clear_stale(after,roles,nid,a);_mid_clear_stale(after,roles,nid,b)
+    if _auto_spliced(after,nid,a) or _auto_spliced(after,nid,b):return 0
+    x,y=sorted([a,b])
+    after.conn.execute('INSERT INTO splices(node_id,cable1_id,core1_index,cable2_id,core2_index) VALUES(?,?,?,?,?)',(nid,*x,*y))
+    return 1
+
+
 def _mid_far_join(after,roles,nid,follow):
     """V342 (user: 중접이 됐으면 다음 함체(신설 반대편)에서도 코어연결이 자동으로):
     every 신설 number with a 코어ID that is not joined at the 신설 cable's other
@@ -321,6 +365,7 @@ def mid_apply(before,after,nodes=None,force=False):
             A=_mid_live(auto_new_load(after),roles)
         for n,a,b,why,m in _mid_plan_node(A,nid,pairs,owned,force,roles):
             if why in ('done','swap'):continue
+            if why=='route':joined+=_mid_raw_join(after,roles,nid,a,b);continue
             if why:skipped+=1;continue
             empty=not str(A['slots'][a].get('core_id') or '').strip() and not str(A['slots'][b].get('core_id') or '').strip()
             _mid_clear_stale(after,roles,nid,a);_mid_clear_stale(after,roles,nid,b)
@@ -400,6 +445,7 @@ def mid_conform_range(before,after,node,left,right,start=None,end=None):
         A=_mid_live(auto_new_load(after),roles)
     for n,a,b,why,m in _mid_plan_base(A,node,bf[0],bf[1],set()):
         if not inside(n) or why=='done':continue
+        if why=='route':joined+=_mid_raw_join(after,roles,node,a,b);continue
         if why:skipped.append(f'{n}번 {why}');continue
         empty=not str(A['slots'][a].get('core_id') or '').strip() and not str(A['slots'][b].get('core_id') or '').strip()
         _mid_clear_stale(after,roles,node,a);_mid_clear_stale(after,roles,node,b)
@@ -436,7 +482,7 @@ def mid_report(before,after):
         moves=0
         for n,a,b,why,m in _mid_plan_node(A,nid,pairs,owned,False,roles):
             if why=='done':done+=1
-            elif why=='swap':moves+=1
+            elif why in ('swap','route'):moves+=1
             elif why:skip.append([a[0],n,b[0],why])
         base=[(_mid_base(roles,p[0],p[1]) or [None])[0] for p in pairs]
         out[nid]=dict(pairs=pairs,base=base,moves=moves,cables=active,need_pick=need,chosen=bool(item.get('pairs')),done=done,skip=skip[:400],skip_n=len(skip))
