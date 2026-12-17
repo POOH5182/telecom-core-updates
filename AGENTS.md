@@ -1,5 +1,10 @@
 # Telecom Core updater project
 
+- V309 / 261217.05v (user: 축소하면 함체이름·케이블 규격 안 보임 -> 함체도 크게, 케이블은 규격만, 마우스 대면 ID). work_views.py:
+  cable pill text = c.spec||cableName (g.lab-c, data short/full); mouseenter on cable line or pill -> labHover shows full.
+  fixLabels() (end of draw + applyView via rAF): k = viewBox width / screen width (>=1 only); pills scaled k; node group
+  g.lab-node scaled max(1,.7k), its name card g.lab-n scaled k/sn (full size). Name clash -> labName two lines at first _
+  + shrink to >=.55k; pills over a node/another pill hidden (display none). check_zoom_labels (browser).
 - V308 / 261217.04v (user: 케이블 눌러 연결상자 떠 있는데 빈 곳 누르면 다 꺼짐 -> 안 꺼지게). select(null,...) (floor click)
   no longer clears route; another cable/함체, Esc chain, 경로 끄기 still do. check_cable_route_numbers.
 - V307 / 261217.03v (user: 케이블에서 코어 하나 클릭 + Shift+클릭 = 그 경로 싹 다 선택, 신호 한번에). renderCable row click:

@@ -2920,11 +2920,14 @@ function draw(){
     });
     el('path',{d:c.d,fill:'none',stroke:'transparent','stroke-width':22},g);
     g.addEventListener('click',e=>{e.stopPropagation();select('cable',c.id);autoRoute(c)});
-    /* label */
-    const L=el('g',{class:'cable'+(dim?' dim':'')+(rOff&&!dim?' route-off':'')},gL),[x,y]=c.lab||c.mid;
-    const text=cableName(c),w=Math.max(48,text.length*7.2+16),lc=on?'#00a843':ROLE_C[rr],open=view==='during'&&rr==='철거대기';
+    /* label. V308 (user: 케이블은 규격만, 마우스를 대면 케이블ID도): the pill shows only the spec (144C);
+       hovering the cable or its pill shows 「144C (케이블ID)」. Labels keep one screen size when zoomed out (fixLabels). */
+    const L=el('g',{class:'cable lab-c'+(dim?' dim':'')+(rOff&&!dim?' route-off':''),'data-x':x0(c),'data-y':y0(c)},gL),[x,y]=c.lab||c.mid;
+    const full=cableName(c),text=c.spec||full,w=Math.max(40,text.length*7.6+16),lc=on?'#00a843':ROLE_C[rr],open=view==='during'&&rr==='철거대기';
     el('rect',{x:x-w/2,y:y-11,width:w,height:22,rx:11,fill:open?'#fff':lc,stroke:open?lc:'#fff','stroke-width':open?1.8:2,'stroke-dasharray':open?'4 3':null},L);
     const t=el('text',{x,y,'dominant-baseline':'central','text-anchor':'middle','font-size':11.5,'font-weight':'bold',fill:open?lc:'#fff','font-family':'var(--font)'},L);t.textContent=text;
+    L.dataset.short=text;L.dataset.full=full;L.dataset.w=w;L.dataset.fw=Math.max(48,full.length*7.2+16);
+    const hov=on=>labHover(L,on);[g,L].forEach(q=>{q.addEventListener('mouseenter',()=>hov(true));q.addEventListener('mouseleave',()=>hov(false))});
     const b=cableBadge(c);
     if(b){const bw=b[0].length*7+14;el('rect',{x:x-bw/2,y:y+13,width:bw,height:17,rx:8.5,fill:b[1],stroke:'#fff','stroke-width':1.5},L);const bt=el('text',{x,y:y+21.5,'dominant-baseline':'central','text-anchor':'middle','font-size':10,'font-weight':'bold',fill:'#fff','font-family':'var(--font)'},L);bt.textContent=b[0]}
     if(autoMarksOn()&&isMain(c.id)){const mx=x-w/2-4,mg=el('g',{class:'main-mark'},L);el('rect',{x:mx-38,y:y-10,width:38,height:20,rx:10,fill:AUTO_MAIN_C,stroke:'#fff','stroke-width':2},mg);const mt=el('text',{x:mx-19,y,'dominant-baseline':'central','text-anchor':'middle','font-size':10.5,'font-weight':'bold',fill:'#fff','font-family':'var(--font)'},mg);mt.textContent='★메인'}
@@ -2934,7 +2937,7 @@ function draw(){
   nodes.filter(nodeShown).forEach(n=>{
     const on=sel.kind==='node'&&sel.id===n.id||msel.has(n.id),v=n.v||{},x=n.x,y=n.y;
     const dim=query&&!hits.has('n:'+n.id)||phaseF&&!phaseNodes.has(n.id);
-    const g=el('g',{class:'node'+(dim?' dim':'')},gN);
+    const g=el('g',{class:'node lab-node'+(dim?' dim':''),'data-x':x,'data-y':y},gN);
     if(on){el('circle',{cx:x,cy:y,r:46,fill:'#00a843','fill-opacity':.10},g);el('circle',{cx:x,cy:y,r:44,fill:'none',stroke:'#00a843','stroke-width':3,'stroke-dasharray':'6 4'},g)}
     if(query&&hits.has('n:'+n.id))el('circle',{cx:x,cy:y,r:46,fill:'#ffd54f','fill-opacity':.45},g);
     /* 2026-12-03 「굵은 링 배지형」: same status fill/outline colours, only the finish changes
@@ -2959,10 +2962,11 @@ function draw(){
     else if(v.symbol_font){const t=el('text',{x,y,'dominant-baseline':'central','text-anchor':'middle','font-family':'Arial','font-size':v.symbol_font,'font-weight':'bold',fill:v.text_fill},g);t.textContent=v.text}
     else if(v.text){const t=el('text',{x,y:y+6,'text-anchor':'middle','font-size':17,'font-weight':'bold',fill:v.text_fill,'font-family':'var(--font)'},g);t.textContent=v.text}
     const name=n.name||'',lw=Math.max(60,Math.min(230,name.length*13+22)),ny=y+41;
-    el('rect',{x:x-lw/2,y:ny+2,width:lw,height:26,rx:7,fill:'#0e1a2f','fill-opacity':.10},g);
-    el('rect',{x:x-lw/2,y:ny,width:lw,height:26,rx:7,fill:n.name_fill||'#fff',stroke:'#d5dde8','stroke-width':1},g);
-    el('rect',{x:x-lw/2,y:ny,width:lw,height:4,rx:2,fill:n.border||'#1565c0'},g);
-    const t=el('text',{x,y:ny+14.5,'dominant-baseline':'central','text-anchor':'middle','font-size':12.5,'font-weight':'bold',fill:n.name_ink||'#222','font-family':'var(--font)'},g);t.textContent=name;
+    const NG=el('g',{class:'lab-n','data-name':name,'data-w':lw,'data-x':x,'data-y':ny},g);
+    el('rect',{x:x-lw/2,y:ny+2,width:lw,height:26,rx:7,fill:'#0e1a2f','fill-opacity':.10},NG);
+    el('rect',{x:x-lw/2,y:ny,width:lw,height:26,rx:7,fill:n.name_fill||'#fff',stroke:'#d5dde8','stroke-width':1},NG);
+    el('rect',{x:x-lw/2,y:ny,width:lw,height:4,rx:2,fill:n.border||'#1565c0'},NG);
+    const t=el('text',{x,y:ny+14.5,'dominant-baseline':'central','text-anchor':'middle','font-size':12.5,'font-weight':'bold',fill:n.name_ink||'#222','font-family':'var(--font)'},NG);t.textContent=name;
     if(brk[n.id]){const t=`끊김 ${brk[n.id].size}`,bw=t.length*9+16,bx=x+22,by=y-44;
       const bg=el('g',{class:'brk-badge',style:'cursor:pointer'},g);el('rect',{x:bx,y:by,width:bw,height:20,rx:10,fill:'#c62828',stroke:'#fff','stroke-width':2},bg);
       const tt=el('text',{x:bx+bw/2,y:by+10,'dominant-baseline':'central','text-anchor':'middle','font-size':11,'font-weight':'bold',fill:'#fff','font-family':'var(--font)'},bg);tt.textContent=t;
@@ -2980,8 +2984,48 @@ function draw(){
         if(msel.size>1)toast(`함체 ${msel.size}개 선택 · 하나를 끌면 함께 옮겨져요 · Esc로 해제`);renderTools();return select(msel.size===1?'node':null,msel.size===1?[...msel][0]:null)}
       msel.clear();select('node',n.id)});
   });
-  fieldBadges();routeLabels();traceNums();routeBoxes();
+  fieldBadges();routeLabels();traceNums();routeBoxes();fixLabels();
 }
+/* V308 (user: 도면을 축소하면 함체 이름·케이블 규격이 안 보임 → 함체도 좀 크게, 케이블은 규격만, 마우스 대면 ID).
+   When zoomed out (more than one drawing unit per screen pixel) every cable pill and 함체 name card is scaled by
+   k = units per pixel so they keep their 100% screen size; the 함체 symbol (with badges) grows to 70% of that.
+   If names then touch, they fold into two lines at the first 「_」 and shrink a little (never below half);
+   a cable pill that would cover a 함체 or another pill is hidden (hover the cable still shows its ID). */
+function x0(c){return (c.lab||c.mid||[0,0])[0]}
+function y0(c){return (c.lab||c.mid||[0,0])[1]}
+let labK=1;
+function labScale(g,s){const x=+g.dataset.x,y=+g.dataset.y;if(s===1)g.removeAttribute('transform');else g.setAttribute('transform',`translate(${x} ${y}) scale(${s}) translate(${-x} ${-y})`)}
+function labText(L,txt,w){const r=L.querySelector('rect'),t=L.querySelector('text'),x=+L.dataset.x;t.textContent=txt;r.setAttribute('x',x-w/2);r.setAttribute('width',w)}
+function labHover(L,on){
+  if(on){labText(L,L.dataset.full,+L.dataset.fw);L.classList.add('lab-hover');L.style.display='';if(L.parentNode.lastChild!==L)L.parentNode.appendChild(L)}
+  else{labText(L,L.dataset.short,+L.dataset.w);L.classList.remove('lab-hover');fixLabels()}
+}
+function labName(NG,two){
+  const [sh,rc,bar,tx]=NG.children,name=NG.dataset.name,x=+NG.dataset.x,y=+NG.dataset.y,i=name.indexOf('_');
+  const parts=two&&i>0&&i<name.length-1?[name.slice(0,i),name.slice(i+1)]:[name];
+  if(parts.length===NG._parts&&(NG._parts!==undefined))return;NG._parts=parts.length;
+  const w=parts.length>1?Math.max(60,Math.max(...parts.map(q=>q.length))*8.6+22):+NG.dataset.w,h=parts.length>1?40:26;
+  [sh,rc,bar].forEach(e=>{e.setAttribute('x',x-w/2);e.setAttribute('width',w)});rc.setAttribute('height',h);sh.setAttribute('height',h);
+  tx.textContent='';
+  if(parts.length===1){tx.setAttribute('y',y+14.5);tx.textContent=name;return}
+  tx.removeAttribute('y');parts.forEach((q,k)=>{const ts=document.createElementNS('http://www.w3.org/2000/svg','tspan');ts.setAttribute('x',x);ts.setAttribute('y',y+13+k*15);ts.textContent=q;tx.appendChild(ts)});
+}
+function fixLabels(){
+  const svg=$('map');if(!svg||!svg.getBoundingClientRect)return;const r=svg.getBoundingClientRect();if(!r.width)return;
+  const k=Math.max(1,(svg.viewBox&&svg.viewBox.baseVal&&svg.viewBox.baseVal.width||r.width)/r.width);labK=k;
+  const nodesG=[...svg.querySelectorAll('g.lab-node')],names=nodesG.map(g=>g.querySelector('g.lab-n')).filter(Boolean);
+  const pad=2,hit=(a,b)=>!(a.right+pad<b.left||b.right+pad<a.left||a.bottom+pad<b.top||b.bottom+pad<a.top);
+  const clash=()=>{if(names.length>400)return false;const bs=names.map(g=>g.getBoundingClientRect());for(let a=0;a<bs.length;a++)for(let b=a+1;b<bs.length;b++)if(hit(bs[a],bs[b]))return true;return false};
+  /* symbol a bit smaller than full screen size (70%) so it doesn't swallow the cables; name card stays full size */
+  const put=s=>{const sn=Math.max(1,s*.7);nodesG.forEach(g=>{labScale(g,sn);const NG=g.querySelector('g.lab-n');if(NG)labScale(NG,s/sn)})};
+  names.forEach(g=>labName(g,false));put(k);
+  if(k>1&&clash()){names.forEach(g=>labName(g,true));let s=k;for(let i=0;i<8&&clash()&&s>k*.55;i++){s*=.92;put(s)}}
+  const nb=nodesG.map(g=>g.getBoundingClientRect()),keep=[];
+  svg.querySelectorAll('g.lab-c').forEach(L=>{L.style.display='';labScale(L,k);if(L.classList.contains('lab-hover'))return;
+    if(k<=1)return;const bb=L.getBoundingClientRect();
+    if(nb.some(n=>hit(bb,n))||keep.some(n=>hit(bb,n)))L.style.display='none';else keep.push(bb)});
+}
+let labRaf=0;function fixLabelsSoon(){if(labRaf)return;labRaf=requestAnimationFrame(()=>{labRaf=0;fixLabels()})}
 /* V265 (user: 코어를 누르면 케이블마다 몇번에 배분됐는지 도면에 표시): every cable on
    the blinking core path gets a purple 「7번」 pill under its name label (V267: was right of it). Numbers come from
    the trace steps (nums: cable id -> core numbers); drawn on top, view/zoom untouched. */
@@ -3023,7 +3067,7 @@ function star(cx,cy,o,i){const p=[];for(let k=0;k<10;k++){const r=k%2?i:o,a=-Mat
 /* pan & zoom */
 const svg=$('map'),B=D.bounds||[0,0,1200,800];
 let vb={x:B[0],y:B[1],w:B[2]-B[0],h:B[3]-B[1]},base=1;
-function applyView(){svg.setAttribute('viewBox',`${vb.x} ${vb.y} ${vb.w} ${vb.h}`);svg.setAttribute('preserveAspectRatio','xMidYMid meet');$('pct').textContent=Math.round(100*base/vb.w)+'%'}
+function applyView(){svg.setAttribute('viewBox',`${vb.x} ${vb.y} ${vb.w} ${vb.h}`);svg.setAttribute('preserveAspectRatio','xMidYMid meet');$('pct').textContent=Math.round(100*base/vb.w)+'%';fixLabelsSoon()}
 function fit(){
   const r=svg.getBoundingClientRect(),bw=B[2]-B[0],bh=B[3]-B[1];
   const padL=330,padR=20,padT=30,padB=60,aw=Math.max(200,r.width-padL-padR),ah=Math.max(200,r.height-padT-padB);
