@@ -1,5 +1,7 @@
 # Telecom Core updater project
 
+- V317 / 261217.13v (user: 현황 칸 누르면 모든 코어 케이블 깜빡임 -> 코어 하나 눌렀을 때만). Tile/reason chip click no longer
+  calls duringBlink(kpiSel); it only clears an old blink. Row click still blinkCore. check_errcore asserts traceSet empty.
 - V316 / 261217.12v (user: 코어 클릭 후 축소하면 케이블에 코어 몇번 지나갔는지 안 보임 -> 크게). traceNums g.trace-num gets data-x/y =
   cable pill centre; fixLabels scales it by k like pills; pills of traced cables (data-cid in trace-num set) are never hidden and
   go first. check_zoom_labels (trace badge ~24px when zoomed out).

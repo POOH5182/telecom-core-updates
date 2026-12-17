@@ -94,7 +94,7 @@ class ErrCore(unittest.TestCase):
 
     def test_page_parts(self):
         page=wf.work_view_document(dict(nodes=[],cables=[],cores={},issues={},counts={},bounds=[0,0,100,100]),dict(name='t',version='x'))
-        for part in ("['errcore','보류']","SIG_PICK=['','on','off','mismatch','errcore','exception']","tile('d:hold'","tile('d:exc'",'function klActs','function excNote','id="excGo"','function issBox','function bindIssBox',
+        for part in ("['errcore','보류']","SIG_PICK=['','on','off','mismatch','errcore','exception']","tile('d:hold'","tile('d:exc'",'function klActs','if(durBlink)duringBlink(null)','function excNote','id="excGo"','function issBox','function bindIssBox',
                      "data-ia","same_id_pick',{view:'before'",'function errAllOff','목록 닫기',"tile('d:chk'","['sysbrk','시스템상 끊김']"):
             self.assertIn(part,page)
 
@@ -155,6 +155,10 @@ function check(c,m){if(!c){console.log('FAIL '+m);process.exit(1)}}
   await pg.evaluate(()=>{setView('during');renderAll()});
   let t=await pg.innerText('#dash');
   for(const w of ['완료','미완료','신호확인필요','신호없음','보류','예외'])check(t.includes(w),'during tile '+w+': '+t);
+  /* V316: 칸을 눌러도 케이블이 깜빡이지 않음 (traceSet 비어 있음) */
+  await pg.evaluate(()=>{traceSet=new Set();draw()});await pg.click('#dash [data-kpi="d:done"]');await pg.waitForTimeout(100);
+  check(await pg.evaluate('traceSet.size===0&&!durBlink'),'tile click must not blink cables');
+  await pg.click('#dash [data-kpi="d:done"]');
   await pg.click('#dash [data-kpi="d:hold"]');t=await pg.innerText('#dash .kpi-list');
   check(t.includes('NOSIG3')&&t.includes('보류'),'hold list: '+t);
   await pg.click('#dash .kpi-list [data-kl="0"]');await pg.waitForSelector('#klAct [data-ks="on"]',{timeout:5000});

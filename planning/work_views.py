@@ -3234,7 +3234,7 @@ function renderDash(){
     /* V276 (user): 작업중도 작업후처럼 진행 % · 완료 · 미완료 · 신호없음, 미완료는 이유별로 */
     const g=D.during||{},br=g.by_reason||{};
     body=statusBody('',false)+`
-     <div class="dr-h">미완료 이유 <span class="d">누르면 그 코어들이 도면에서 깜빡여요</span></div>
+     <div class="dr-h">미완료 이유 <span class="d">누르면 목록 · 코어를 누르면 도면에 경로</span></div>
      <div class="dr-list">${(g.reasons||[]).map(r=>`<button class="dr-it${br[r.code]?'':' zero'}" data-kpi="d:r:${r.code}" style="--c:${DUR_C[r.code]||'#64748b'}" title="${esc(r.text)}"><span class="dot"></span>${esc(r.name)}<b>${br[r.code]||0}</b></button>`).join('')}</div>`;
   }else{
     const t=k.after_total||0,d=k.after_done||0;
@@ -3258,7 +3258,7 @@ function renderDash(){
   bindIssBox();
   const eo=$('errAllOff');if(eo)eo.onclick=()=>errAllOff();
   const sf=$('showField');if(sf)sf.onclick=openFix;
-  $('dash').querySelectorAll('[data-kpi]').forEach(t=>{t.classList.toggle('on',kpiSel===t.dataset.kpi);t.onclick=()=>{kpiSel=kpiSel===t.dataset.kpi?null:t.dataset.kpi;kpiPick=null;renderDash();if(view!=='after')duringBlink(kpiSel)}});
+  $('dash').querySelectorAll('[data-kpi]').forEach(t=>{t.classList.toggle('on',kpiSel===t.dataset.kpi);t.onclick=()=>{kpiSel=kpiSel===t.dataset.kpi?null:t.dataset.kpi;kpiPick=null;renderDash();/* V316 (user): 칸을 눌러도 깜빡이지 않고, 목록에서 코어 하나를 눌렀을 때만 그 코어 경로 */if(durBlink)duringBlink(null)}});
   $('dash').querySelectorAll('[data-kl]').forEach(b=>b.onclick=()=>{const i=+b.dataset.kl,it=kpiItems[i];if(!it)return;
     $('dash').querySelectorAll('[data-kl].on,[data-wc].on').forEach(x=>x.classList.remove('on'));b.classList.add('on');kpiPick=i;wcPick=null;
     if(!it.n){const c=C[it.cable];if(c){traceSet=new Set([c.id]);traceResult=null;draw()}return}
