@@ -2971,7 +2971,9 @@ function draw(){
     const dim=query&&!hits.has('c:'+c.id)||phaseF&&!(c.phases||[]).includes(phaseF);
     /* V303 (user: 케이블 누르면 코어들의 경로가 더 잘 보이게 효과를 더 크게): route cables get a wide two-layer
        glow and, for one clicked cable, every cable off the route fades */
-    const rOn=!!(route&&route.colors[c.id]&&(!routeShow()||routeShow().cables.has(c.id))),rOff=!!(route&&!route.all&&!rOn);
+    const rOn=!!(route&&route.colors[c.id]&&(!routeShow()||routeShow().cables.has(c.id))),rOff=!!(route&&!route.all&&!rOn)||
+      /* V323 (user: 코어 클릭 때도 케이블 클릭처럼 경로만 강조, 나머지는 흐리게): a core path on screen fades the other cables */
+      !!(!route&&traceSet.size&&(traceResult||rowTrace||rsel)&&!traceSet.has(c.id));
     const g=el('g',{class:'cable'+(dim?' dim':'')+(rOff&&!dim?' route-off':''),'data-id':c.id},gC);
     const hasBad=(cores[c.id]||[]).some(r=>bad.has(c.id+'#'+r.n));
     if(hasBad)el('path',{d:c.d,fill:'none',stroke:'#ff1744','stroke-width':16,'stroke-opacity':.28},g);
@@ -3231,6 +3233,8 @@ function setDashW(w){document.documentElement.style.setProperty('--dash-w',dashC
 function select(k,id,rows){
   if(drag&&drag.moved)return;
   if(!(k==='cable'&&sel.kind==='cable'&&sel.id===id)){editN=null;if(rsel){rsel=null;rowTraceSeq++;traceSet=new Set()}rAnchor=null}
+  /* V323 (user: 코어 경로가 보이는 중에 케이블을 누르면 케이블 정보만): another cable clears the core path and its box */
+  if(k==='cable'&&!(sel.kind==='cable'&&sel.id===id)&&(rowTrace||traceResult||traceSet.size||routeCore!=null)){clearRowTrace();durBlink=false;kpiPick=null}
   /* V308 (user: 케이블 눌러 연결 상자가 떠 있을 때 빈 곳을 눌러도 꺼지지 않게): an empty-floor click (k null) keeps the
      route boxes; another cable / a 함체 / Esc / 경로 끄기 still change or clear them */
   if(route&&k!==null&&!(k==='cable'&&id===route.cable)&&!(route.all&&k!=='cable')){route=null;routeEnd=null;renderAllBtn()}

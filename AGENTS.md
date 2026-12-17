@@ -1,5 +1,8 @@
 # Telecom Core updater project
 
+- V323 / 261217.19v (user: 코어 경로 표시 중 케이블 클릭 = 케이블 정보만 (코어 정보 중복), 코어 클릭 때도 경로 강조
+  + 나머지 흐리게). select(): another cable clears rowTrace/traceResult/traceSet/routeCore (clearRowTrace). draw(): rOff also
+  when no route and a core path is shown (traceSet + traceResult/rowTrace/rsel) and the cable is off it. check_core_trace_focus.
 - V322 / 261217.18v (user: 시스템상 끊김코어 미완료에, 모든 칸 상태별 보기, 보류에서 사유 적고 예외로, 예외·신호없음도
   미완료에서 최종확인 받고 완료). 작업전 rows = work OR extra (ks); bsig ready/off/exc/hold/mix/sys/chk/undone; bstate done
   only when confirmed and bsig in ready/off/exc, else undone. bcomplete = bdone; tiles hold/exc/off list by bsig (both states).

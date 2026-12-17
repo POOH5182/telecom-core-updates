@@ -165,6 +165,8 @@ jobs:
         run: python tools/check_errcore.py
       - name: 작업전 미완료 안에서 최종확인(신호확인필요·보류 포함, 양쪽 ON 맨 위, 내역 같음/다름, 완료·확정 풀기) 검증
         run: python tools/check_final_confirm.py
+      - name: 코어 경로 보일 때 다른 케이블 누르면 케이블 정보만, 코어 경로 때 나머지 케이블 흐리게 검증
+        run: python tools/check_core_trace_focus.py
       - name: 케이블 코어 목록 Shift+클릭 범위 선택 → 경로 표시 + 신호 한번에 바꾸기(한 번에 되돌리기) 검증
         run: python tools/check_core_range_signal.py
       - name: 도면 축소해도 함체 이름·케이블 규격·코어 N번 배지 같은 크기, 케이블은 규격만 + 마우스 올리면 케이블ID 검증
