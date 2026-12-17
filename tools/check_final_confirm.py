@@ -132,10 +132,13 @@ function check(c,m){if(!c){console.log('FAIL '+m);process.exit(1)}}
   await dr[0].click();const b=await pg.$('#cfGo');check(b&&(await b.textContent()).includes('확정 풀기'),'unconfirm button');
   /* V320: 상태 버튼으로 원하는 상태만 보기 */
   await pg.evaluate(()=>{const r=D.during.rows[0];D.during.rows.push(Object.assign({},r,{id:'C-9',bstate:'undone',bsub:'chk',bsig:'chk',bconf:''}),Object.assign({},r,{id:'H-9',bstate:'undone',bsub:'hold',bsig:'hold',bconf:''}));kpiSel='d:undone';kpiPick=null;renderAll()});
-  let chips=await pg.$$eval('#dash [data-ksub]',a=>a.map(x=>x.dataset.ksub));check(JSON.stringify(chips)===JSON.stringify(['chk','hold']),'chips: '+JSON.stringify(chips));
+  /* V325 (user): 처음엔 「전체」만 켜짐, 상태 버튼을 누르면 그 상태만 */
+  let chips=await pg.$$eval('#dash [data-ksub]',a=>a.map(x=>x.dataset.ksub+(x.classList.contains('on')?'+':'')));check(JSON.stringify(chips)===JSON.stringify(['*+','chk','hold']),'chips: '+JSON.stringify(chips));
   check((await pg.$$('#dash [data-kl]')).length===2,'two rows before filter');
   await pg.click('#dash [data-ksub="hold"]');let ids=await pg.$$eval('#dash [data-kl] .t',a=>a.map(x=>x.textContent));
-  check(JSON.stringify(ids)===JSON.stringify(['C-9']),'hold hidden: '+JSON.stringify(ids));
+  check(JSON.stringify(ids)===JSON.stringify(['H-9']),'only hold shown: '+JSON.stringify(ids));
+  chips=await pg.$$eval('#dash [data-ksub]',a=>a.map(x=>x.dataset.ksub+(x.classList.contains('on')?'+':'')));check(JSON.stringify(chips)===JSON.stringify(['*','chk','hold+']),'chips after: '+JSON.stringify(chips));
+  await pg.click('#dash [data-ksub="chk"]');check((await pg.$$('#dash [data-kl]')).length===2,'two states picked');
   await pg.click('#dash [data-ksub="*"]');check((await pg.$$('#dash [data-kl]')).length===2,'all again');
   /* V321: 보류에서 사유 적고 예외로 */
   const hi=await pg.$$eval('#dash [data-kl] .t',a=>a.map(x=>x.textContent).indexOf('H-9'));await pg.click('#dash [data-kl="'+hi+'"]');

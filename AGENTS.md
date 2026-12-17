@@ -1,5 +1,7 @@
 # Telecom Core updater project
 
+- V325 / 261217.21v (user: 보기 = 처음엔 전체만 ON, 상태 버튼 누르면 그 리스트만). kSubBar: 「전체」 chip first (on when
+  nothing picked); state chips start off and pick (kpiOnly per tile+view, several allowed); list = picked states only.
 - V324 / 261217.20v (user: 케이블 코어 표 신호 칸을 클릭해서 신호 바꾸기). Signal cells are td.sigc; a plain click (row onclick,
   not Shift) opens #sigMenu (fixed popup, RSEL_SIGS) instead of the edit box; pick -> setSignals(c,rows,signal) = edit op
   core_signals (one row, or rselRows when the row is inside the Shift range). rangeSignal now calls setSignals. Menu closes on

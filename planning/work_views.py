@@ -2138,7 +2138,7 @@ svg.map.drag{cursor:grabbing}
 .bar i{display:block;height:100%}
 .kpis{display:grid;grid-template-columns:1fr 1fr;gap:8px}
 .ksub-bar{display:flex;flex-wrap:wrap;gap:5px;align-items:center;margin:6px 0 4px}.ksub-bar .d{font-size:11px;margin-right:2px}
-.mini.ksub{opacity:.5;text-decoration:line-through}.mini.ksub.on{opacity:1;text-decoration:none;border-color:var(--c);color:var(--c);background:color-mix(in srgb,var(--c) 9%,#fff)}
+.mini.ksub{opacity:.85}.mini.ksub.on{opacity:1;text-decoration:none;border-color:var(--c);color:var(--c);background:color-mix(in srgb,var(--c) 9%,#fff)}
 .kpis.kpis3{grid-template-columns:1fr 1fr 1fr}
 .kpis.kpis4{grid-template-columns:1fr 1fr}
 .kl-act{display:flex;gap:4px;align-items:center;flex-wrap:wrap;margin:6px 0 2px;padding:5px 6px;border-radius:8px;background:#f5f3ff}.kl-act:empty{display:none}
@@ -3304,8 +3304,9 @@ function renderDash(){
       if(sv)sv.onclick=async()=>{if(busy)return;busy=true;try{if(await excNote(it,inp.value.trim()))toast(`${it.id} 예외 사유 저장`)}catch(e){toast('프로그램과 연결이 끊겼어요.')}finally{busy=false;renderAll()}}}
     const t=it.trace||{id:it.id,view:view==='before'?'before':'after'};blinkCore(t.id,t.view)});
   const kc=$('kpiClose');if(kc)kc.onclick=()=>{kpiSel=null;renderDash()};
-  $('dash').querySelectorAll('[data-ksub]').forEach(b=>b.onclick=()=>{const k=b.dataset.ksub,hk=kpiSel+'|'+view,h=new Set(kpiHide[hk]||[]);
-    if(k==='*')h.clear();else if(h.has(k))h.delete(k);else h.add(k);kpiHide[hk]=[...h];kpiPick=null;renderDash()});
+  /* V325 (user): 처음엔 「전체」만 켜짐 · 상태 버튼을 누르면 그 상태만 보이고 (여러 개 가능), 「전체」를 누르면 다시 전부 */
+  $('dash').querySelectorAll('[data-ksub]').forEach(b=>b.onclick=()=>{const k=b.dataset.ksub,hk=kpiSel+'|'+view,h=new Set(kpiOnly[hk]||[]);
+    if(k==='*')h.clear();else if(h.has(k))h.delete(k);else h.add(k);kpiOnly[hk]=[...h];kpiPick=null;renderDash()});
   if(kpiPick!=null&&kpiItems[kpiPick]&&kpiItems[kpiPick].mm)bindMmActs(kpiItems[kpiPick]);
   const wb=$('wcBox');if(wb){wb.addEventListener('toggle',()=>{wcOpen=wb.open});
     wb.querySelectorAll('[data-wc]').forEach(b=>b.onclick=()=>{const i=+b.dataset.wc,it=wcList[i];if(!it)return;
@@ -3453,7 +3454,7 @@ async function errAllOff(){
 /* V257 현황 숫자 칸을 누르면 그 코어 목록이 밑에 나와요 (사용자 요청). */
 var kpiSel=null,kpiItems=[];
 /* V320 (user: 현황에서 코어 상태에 따라 원하는 상태만 보기): 작업전 완료·미완료 목록 위 상태 버튼 (눌러서 켜고 끄기) */
-var kpiHide={};
+var kpiOnly={};
 const KSUB_T={ready:['양쪽 ON','#15803d'],off:['신호없음','#64748b'],exc:['예외','#7c3aed'],mix:['양단 안맞음','#ea580c'],sys:['시스템상 끊김','#b91c1c'],chk:['신호확인필요','#0284c7'],undone:['기타 미완료','#9f1239'],hold:['보류','#a16207'],'s:done':['완료','#15803d'],'s:undone':['미완료','#dc2626']};
 /* V321 (user): 모든 현황 칸에서 상태별 보기. 작업전 완료·미완료 = 상태별, 보류·예외·신호없음 = 완료/미완료, 작업중 = 상태·이유별 */
 function kSub(it){if(it.bv)return (kpiSel==='d:hold'||kpiSel==='d:exc'||kpiSel==='d:off')?'s:'+it.state:(it.bsig||'undone');return it.state==='undone'&&(it.reasons||[]).length?'r:'+it.reasons[0]:it.state}
@@ -3461,8 +3462,8 @@ function kSubT(k){if(KSUB_T[k])return KSUB_T[k];if(k.startsWith('r:'))return [du
 function kSubBar(all){
   if(!kpiSel||!kpiSel.startsWith('d:'))return '';
   const cnt={};all.forEach(it=>{const k=kSub(it);cnt[k]=(cnt[k]||0)+1});const keys=Object.keys(cnt).sort((a,b)=>{const o=Object.keys(KSUB_T);return (o.indexOf(a)+1||99)-(o.indexOf(b)+1||99)});
-  if(keys.length<2)return '';const hide=kpiHide[kpiSel+'|'+view]||[];
-  return `<div class="ksub-bar"><span class="d">보기</span>${keys.map(k=>`<button class="mini ksub${hide.includes(k)?'':' on'}" data-ksub="${k}" style="--c:${kSubT(k)[1]}" title="눌러서 이 상태 보이기/숨기기">${esc(kSubT(k)[0])} <b>${cnt[k]}</b></button>`).join('')}${hide.length?'<button class="mini" data-ksub="*" title="모든 상태 보기">전체</button>':''}</div>`}
+  if(keys.length<2)return '';const only=(kpiOnly[kpiSel+'|'+view]||[]).filter(k=>cnt[k]);
+  return `<div class="ksub-bar"><span class="d">보기</span><button class="mini ksub${only.length?'':' on'}" data-ksub="*" style="--c:#1e3a8a" title="모든 상태 보기">전체 <b>${all.length}</b></button>${keys.map(k=>`<button class="mini ksub${only.includes(k)?' on':''}" data-ksub="${k}" style="--c:${kSubT(k)[1]}" title="눌러서 이 상태만 보기 (여러 개 고를 수 있어요)">${esc(kSubT(k)[0])} <b>${cnt[k]}</b></button>`).join('')}</div>`}
 function kpiCollect(key){
   const out=[];const vis=c=>shown(c);
   if(key.startsWith('m:')){const m=key.slice(2),seen=new Set();
@@ -3493,8 +3494,8 @@ function kpiCollect(key){
   else if(key.startsWith('r:')){const r=key.slice(2);cables.forEach(c=>{if(c.role===r&&vis(c))out.push({id:cableName(c),cable:c.id,n:null,text:ends(c)})})}
   return out}
 function kpiListBox(){
-  if(!kpiSel)return '';const allItems=kpiCollect(kpiSel),hideNow=kpiSel.startsWith('d:')?(kpiHide[kpiSel+'|'+view]||[]):[];
-  kpiItems=hideNow.length?allItems.filter(it=>!hideNow.includes(kSub(it))):allItems;
+  if(!kpiSel)return '';const allItems=kpiCollect(kpiSel),onlyRaw=kpiSel.startsWith('d:')?(kpiOnly[kpiSel+'|'+view]||[]):[],onlyNow=onlyRaw.filter(k=>allItems.some(it=>kSub(it)===k));
+  kpiItems=onlyNow.length?allItems.filter(it=>onlyNow.includes(kSub(it))):allItems;
   const name=(document.querySelector(`[data-kpi="${kpiSel}"] span`)||{}).textContent||'';
   const label={'m:절단절체':'절단절체','m:코어절체':'코어절체','s:철거':'철거 칸','s:절단':'절단 칸','s:코어절체':'코어절체 (전→후 다름)','s:신규배정,해제':'새로 배정 / 해제','s:철거,절단':'철거·절단 칸','s:신설':'신설 배정','undone':'미완료','broken':'끊긴 코어','mm':'불일치 정리 (연결됨·내역 다름)','r:신설':'신설 케이블','r:기설':'기설 유지','d:done':view==='before'?'완료 (최종확인한 코어)':'완료','d:off':'신호없음 (OFF)','d:err':'에러코어 (마무리 전 OFF로)','d:chk':'신호확인필요 (코어를 고르면 ON/OFF/보류)','d:hold':'보류 (신호를 정하면 다시 가요)','d:exc':'예외','d:undone':view==='before'?'미완료 (최종확인 대기가 맨 위 · 보류·시스템상 끊김 포함)':'미완료 (코어를 고르면 예외로 지정)'}[kpiSel]||(kpiSel.startsWith('d:r:')?'미완료 · '+durName(kpiSel.slice(4)):name);
   const max=500,list=kpiItems.slice(0,max);
