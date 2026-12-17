@@ -1,5 +1,9 @@
 # Telecom Core updater project
 
+- V337 / 261217.33v (user: 한쪽 ON + 반대편 확인필요에 ON 넣었는데 기타 미완료; 내역 다르면 완료 + 코어내역다름 남기기).
+  Cause: V329 per-number signals leave middle numbers blank, ready needed every slot ON. Rows get jb = splice links
+  (작업전); ready = sig on and every END slot (jb<=1) of the ID is ON. sig on but not ready -> bsig 'half' (한쪽만 ON).
+  Done list: chip/tag 「코어내역 다름」 (kSub 'diff') for confirmed ready cores with different details. check_final_confirm.
 - V336 / 261217.32v (user: 작업후 신설케이블이 실선으로 표시되고 있음). cableStyleRole: final (non-during) 신설
   branch now uses NEW_DASH + butt cap like 작업중 (stage '신설완료' stays solid blue). Legend after = 「신설 (점선)」,
   spec-mode legend always 「신설 굵은 점선」. check_removal_marks.test_new_cable_dashed_after.

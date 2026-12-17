@@ -37,6 +37,19 @@ class StatusValue(unittest.TestCase):
         self.assertEqual((st['btotal'],st['bdone'],st['bcomplete'],st['bundone'],st['bready'],st['bhold'],st['boff'],st['bexc']),(8,0,0,8,4,1,1,1))
         print('PASS before view: work cores + system breaks, everything undone until final confirm (ON/OFF/exception wait)')
 
+    def test_ready_with_blank_middle(self):
+        """V337: signals are per number now; ON at both ends + a blank middle number = ready,
+        a number still asking for a check (half wait/part) = not ready."""
+        cables=[cable('CUT','절단'),cable('MID','기설'),cable('END','기설')]
+        a=core(1,'W-1','W-1','on');m=core(1,'W-1','W-1','',s='유지');m['jb']=2;e=core(1,'W-1','W-1','on',s='유지')
+        cores={'CUT':[a],'MID':[m],'END':[e]}
+        st=wf.work_view_during_status([node('A'),node('B')],cables,cores,None,None)
+        self.assertEqual({r['id']:r['bsig'] for r in st['rows']},{'W-1':'ready'})
+        e2=dict(e,sb='');e2['hb']=['wait','x'];a2=dict(a,hb=['part','y'])
+        st=wf.work_view_during_status([node('A'),node('B')],cables,{'CUT':[a2],'MID':[m],'END':[e2]},None,None)
+        self.assertEqual({r['id']:r['bsig'] for r in st['rows']},{'W-1':'half'})
+        print('PASS both ends ON with a blank middle number waits for final confirm; a number to check keeps it undone')
+
     def test_confirmed_goes_done(self):
         st,r=self.rows({'r-1':{'at':'x'},'m-4':{'at':'x'},'d-6':{'at':'y'},'f-5':{'at':'z'}})
         self.assertEqual(r['R-1']['bstate'],'done');self.assertEqual(r['D-6']['bstate'],'done');self.assertEqual(r['F-5']['bstate'],'done')

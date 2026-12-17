@@ -144,6 +144,12 @@ def work_view_data(before,after,work=None):
     # V273: 양단신호 안맞음 (자동) per view
     sys_before={};h_before={};h_after={}
     x_before=work_view_signal_mismatch(before,system=sys_before,half=h_before)
+    # V337: splice links per number (작업전) -> 0~1 = 경로 끝, 2+ = 중간 (최종확인 대기는 양 끝 신호만 봐요)
+    deg_before={}
+    try:
+        for r in before.conn.execute('SELECT cable1_id,core1_index,cable2_id,core2_index FROM splices'):
+            for x in ((str(r[0]),int(r[1])),(str(r[2]),int(r[3]))):deg_before[x]=deg_before.get(x,0)+1
+    except Exception:pass
     # V285 (user): 완전히 연결 안 된 코어 = 신호 「시스템상 끊김」 (자동, 신호확인필요일 때만)
     try:brk_before=work_view_breaks(before)
     except Exception:brk_before=[]
@@ -173,7 +179,7 @@ def work_view_data(before,after,work=None):
                                sb=str(b.get('signal') or '') if bc else '',sa=str(a.get('signal') or '') if (has_after and ac) else str(b.get('signal') or ''),
                                xb=x_before.get(slot,'') if bc else '',kb=(sys_before.get(slot,'') if bc and not str(b.get('signal') or '').strip() else ''),ks=(sys_before.get(slot,'') if bc else ''),xa=x_after.get(slot,'') if (ac or not has_after) else '',
                                xd=(x_before.get(slot,'') if (role in WORK_VIEW_REMOVED or not (has_after and ac)) else x_after.get(slot,'')),
-                               hb=h_before.get(slot,'') if bc else '',ha=h_after.get(slot,'') if (ac or not has_after) else '',
+                               hb=h_before.get(slot,'') if bc else '',jb=deg_before.get(slot,0) if bc else 0,ha=h_after.get(slot,'') if (ac or not has_after) else '',
                                hd=(h_before.get(slot,'') if (role in WORK_VIEW_REMOVED or not (has_after and ac)) else h_after.get(slot,'')),
                                s=work_view_state(role,bid,aid),m=methods.get(slot,''),db=db,rb=rb,da=da,ra=ra,
                                eb=b_errors.get(slot,'') if bc else '',ea=a_errors.get(slot,'') if (has_after and ac) else '',
@@ -294,7 +300,7 @@ def work_view_during_status(nodes,cables,cores,exc_notes=None,confirmed=None):
         for r in cores.get(c['id'],()):
             kb=work_view_key(r.get('b'));ka=work_view_key(r.get('a'))
             if kb and c.get('in_before'):
-                bslots.setdefault(kb,[]).append([c['id'],r['n'],str(r.get('bd') or ''),_during_sig(r.get('sb'))])
+                bslots.setdefault(kb,[]).append([c['id'],r['n'],str(r.get('bd') or ''),_during_sig(r.get('sb')),(r.get('hb') or [''])[0] if isinstance(r.get('hb'),(list,tuple)) else '',int(r.get('jb') or 0)])
                 sigs.setdefault(kb,set()).add(_during_sig(r.get('sb')))
                 if r.get('xb'):xb[kb]=r['xb']
                 if r.get('kb'):sysb.setdefault(kb,r['kb'])
@@ -414,9 +420,13 @@ def work_view_during_status(nodes,cables,cores,exc_notes=None,confirmed=None):
             if x[2] and x[2] not in dets:dets.append(x[2])
         it['bslots']=sl[:12];it['bsame']=len(dets)<=1
         sig=it['sig']
-        ready=sig=='on' and bool(sl) and all(x[3]=='on' for x in sl) and not it.get('extra')
+        # V337 (user: 한쪽 ON 넣고 반대편 확인필요에 ON 넣었는데 기타 미완료로 뜸): since V329 a signal is saved only on the
+        # pressed number, so middle numbers of the path stay blank. Ready = 신호 ON (no OFF/안맞음) and every END number
+        # of the core (0~1 splice links) is ON; blank middle numbers don't matter.
+        ends=[x for x in sl if (x[5] if len(x)>5 else 0)<=1] or sl
+        ready=sig=='on' and bool(sl) and all(x[3]=='on' for x in ends)
         bsig=('ready' if ready else 'off' if sig=='off' else 'exc' if sig=='exc' else 'hold' if sig=='errcore' else 'mix' if sig=='mismatch'
-              else 'sys' if sig=='' and (it.get('extra') or it.get('sys')) else 'chk' if sig=='' else 'undone')
+              else 'sys' if sig=='' and (it.get('extra') or it.get('sys')) else 'chk' if sig=='' else 'half' if sig=='on' else 'undone')
         it['bsig']=bsig;it['bsub']=bsig
         if bsig=='off':boff+=1
         elif bsig=='exc':bexc+=1
@@ -3461,7 +3471,7 @@ function klActs(it){
   return a.length||note?`<div class="kl-act"><b>${esc(it.id)}</b>${a.join('')}</div>${note}`:''}
 /* V306 (user): 작업전 미완료 안에서 최종확인. 양쪽 신호 ON 코어는 칸마다 내역을 보여 주고 같음/다름 표시 */
 function cfSlots(it){const sl=it.bslots||[];if(!sl.length)return '';
-  return `<div class="cf-sl">${sl.map(x=>`<div class="mm-sl"><span>${esc(cableName(C[x[0]]||{}))} ${x[1]}번</span><b style="color:${x[3]==='on'?'#d00000':x[3]==='off'?'#111':'#0284c7'}">${x[3]==='on'?'ON':x[3]==='off'?'OFF':x[3]==='mismatch'?'안맞음':x[3]==='errcore'?'보류':'확인필요'}</b><span class="d">${esc(x[2]||'내역 없음')}</span></div>`).join('')}</div>`}
+  return `<div class="cf-sl">${sl.map(x=>`<div class="mm-sl"><span>${esc(cableName(C[x[0]]||{}))} ${x[1]}번</span><b style="color:${x[3]==='on'?'#d00000':x[3]==='off'?'#111':'#0284c7'}">${x[3]==='on'?'ON':x[3]==='off'?'OFF':x[3]==='mismatch'?'안맞음':x[3]==='errcore'?'보류':x[4]==='wait'?'확인필요':'-'}</b><span class="d">${esc(x[2]||'내역 없음')}</span></div>`).join('')}</div>`}
 function cfActs(it){
   const same=it.bsame,bs=it.bsig||'ready',kind=bs==='off'?'<span class="st" style="--c:#64748b">신호없음</span>':bs==='exc'?'<span class="st" style="--c:#7c3aed">예외</span>':'',tag=kind+(bs==='ready'?`<span class="st" style="--c:${same?'#15803d':'#c2410c'}">${same?'내역 같음':'내역 다름 · 나중에 확인'}</span>`:'');
   const btn=!LIVE?'':it.state==='done'?`<button class="mini" id="cfGo" data-on="0" title="다시 미완료로 돌려요">확정 풀기</button>`:`<button class="mini primary" id="cfGo" data-on="1" title="확인했어요 · 완료로 넘겨요">최종확인</button>`;
@@ -3533,9 +3543,9 @@ async function errAllOff(){
 var kpiSel=null,kpiItems=[];
 /* V320 (user: 현황에서 코어 상태에 따라 원하는 상태만 보기): 작업전 완료·미완료 목록 위 상태 버튼 (눌러서 켜고 끄기) */
 var kpiOnly={};
-const KSUB_T={ready:['양쪽 ON','#15803d'],off:['신호없음','#64748b'],exc:['예외','#7c3aed'],mix:['양단 안맞음','#ea580c'],sys:['시스템상 끊김','#b91c1c'],chk:['신호확인필요','#0284c7'],undone:['기타 미완료','#9f1239'],hold:['보류','#a16207'],'s:done':['완료','#15803d'],'s:undone':['미완료','#dc2626']};
+const KSUB_T={ready:['양쪽 ON','#15803d'],diff:['코어내역 다름','#c2410c'],half:['한쪽만 ON','#0369a1'],off:['신호없음','#64748b'],exc:['예외','#7c3aed'],mix:['양단 안맞음','#ea580c'],sys:['시스템상 끊김','#b91c1c'],chk:['신호확인필요','#0284c7'],undone:['기타 미완료','#9f1239'],hold:['보류','#a16207'],'s:done':['완료','#15803d'],'s:undone':['미완료','#dc2626']};
 /* V321 (user): 모든 현황 칸에서 상태별 보기. 작업전 완료·미완료 = 상태별, 보류·예외·신호없음 = 완료/미완료, 작업중 = 상태·이유별 */
-function kSub(it){if(it.bv)return (kpiSel==='d:hold'||kpiSel==='d:exc'||kpiSel==='d:off')?'s:'+it.state:(it.bsig||'undone');return it.state==='undone'&&(it.reasons||[]).length?'r:'+it.reasons[0]:it.state}
+function kSub(it){if(it.bv)return (kpiSel==='d:hold'||kpiSel==='d:exc'||kpiSel==='d:off')?'s:'+it.state:(it.state==='done'&&it.bsig==='ready'&&!it.bsame)?'diff':(it.bsig||'undone');return it.state==='undone'&&(it.reasons||[]).length?'r:'+it.reasons[0]:it.state}
 function kSubT(k){if(KSUB_T[k])return KSUB_T[k];if(k.startsWith('r:'))return [durName(k.slice(2)),DUR_C[k.slice(2)]||'#64748b'];return [{done:'완료',undone:'미완료',chk:'신호확인필요',hold:'보류',exc:'예외',off:'신호없음'}[k]||k,'#475569']}
 function kSubBar(all){
   if(!kpiSel||!kpiSel.startsWith('d:'))return '';
@@ -3582,7 +3592,7 @@ function kpiListBox(){
     ${list.length?`<div class="wc-list">${list.map((it,i)=>{const cb=C[it.cable]||{},k=(it.slots||[]).length;
       const where=(it.slots||[]).map(sl=>`${cableName(C[sl.cable]||{})} ${sl.n}번`).join(' · ');
       if(it.mm)return `<button class="wc-it wc-multi${kpiPick===i?' on':''}" data-kl="${i}" title="${esc(where)}"><span class="t">${esc(it.id)}</span><span class="d">${it.cable?esc(cableName(cb))+' '+it.n+'번':''}</span><span class="st" style="--c:#9a3412">${esc(it.text||'내역 다름')}</span><span class="st" style="--c:#0e7490">경로 ${k}칸</span></button>`;
-      if(it.reasons)return `<button class="wc-it dur-it${kpiPick===i?' on':''}" data-kl="${i}" title="${esc((it.detail?it.detail+' · ':'')+(it.text||''))}"><span class="t">${esc(it.id)}</span><span class="d">${it.cable?esc(cableName(cb))+(it.n?' '+it.n+'번':''):''}</span><span class="dur-2"><span class="d dt">${esc(it.detail||'내역 없음')}${it.note?` <span class="exc-why" title="예외 사유">· 사유: ${esc(it.note)}</span>`:''}</span>${it.reasons.map(r=>`<span class="st" style="--c:${DUR_C[r]||'#64748b'}">${esc(durName(r))}</span>`).join('')}${it.bv?`<span class="st" style="--c:${it.state==='done'?'var(--ok)':(KSUB_T[it.bsig]||[])[1]||'var(--need)'}">${it.state==='done'?'완료 · '+((KSUB_T[it.bsig]||[])[0]||''):({ready:'양쪽 ON · 최종확인 대기',off:'신호없음 · 최종확인 대기',exc:'예외 · 최종확인 대기'}[it.bsig]||(KSUB_T[it.bsig]||[])[0]||'미완료')}</span>${it.bsig==='ready'&&it.state!=='done'?`<span class="st" style="--c:${it.bsame?'#15803d':'#c2410c'}">${it.bsame?'내역 같음':'내역 다름'}</span>`:''}`:!it.reasons.length?`<span class="st" style="--c:${it.state==='off'?'#64748b':it.state==='err'?SIG_C.errcore:it.state==='chk'?(it.sys?'#b91c1c':'#0284c7'):it.state==='hold'?'#a16207':it.state==='exc'?'#7c3aed':'var(--ok)'}">${it.state==='off'?'신호없음':it.state==='err'?'에러코어':it.state==='chk'?(it.sys?'시스템상 끊김':'신호확인필요'):it.state==='hold'?'보류':it.state==='exc'?'예외':'완료'}</span>`:''}</span></button>`;
+      if(it.reasons)return `<button class="wc-it dur-it${kpiPick===i?' on':''}" data-kl="${i}" title="${esc((it.detail?it.detail+' · ':'')+(it.text||''))}"><span class="t">${esc(it.id)}</span><span class="d">${it.cable?esc(cableName(cb))+(it.n?' '+it.n+'번':''):''}</span><span class="dur-2"><span class="d dt">${esc(it.detail||'내역 없음')}${it.note?` <span class="exc-why" title="예외 사유">· 사유: ${esc(it.note)}</span>`:''}</span>${it.reasons.map(r=>`<span class="st" style="--c:${DUR_C[r]||'#64748b'}">${esc(durName(r))}</span>`).join('')}${it.bv?`<span class="st" style="--c:${it.state==='done'?'var(--ok)':(KSUB_T[it.bsig]||[])[1]||'var(--need)'}">${it.state==='done'?'완료 · '+((KSUB_T[it.bsig]||[])[0]||''):({ready:'양쪽 ON · 최종확인 대기',off:'신호없음 · 최종확인 대기',exc:'예외 · 최종확인 대기'}[it.bsig]||(KSUB_T[it.bsig]||[])[0]||'미완료')}</span>${it.bsig==='ready'&&it.state==='done'&&!it.bsame?'<span class="st" style="--c:#c2410c" title="양쪽 신호는 맞췄고 완료로 넘겼어요 · 코어내역이 서로 달라서 나중에 확인하세요">코어내역 다름</span>':''}${it.bsig==='ready'&&it.state!=='done'?`<span class="st" style="--c:${it.bsame?'#15803d':'#c2410c'}">${it.bsame?'내역 같음':'내역 다름'}</span>`:''}`:!it.reasons.length?`<span class="st" style="--c:${it.state==='off'?'#64748b':it.state==='err'?SIG_C.errcore:it.state==='chk'?(it.sys?'#b91c1c':'#0284c7'):it.state==='hold'?'#a16207':it.state==='exc'?'#7c3aed':'var(--ok)'}">${it.state==='off'?'신호없음':it.state==='err'?'에러코어':it.state==='chk'?(it.sys?'시스템상 끊김':'신호확인필요'):it.state==='hold'?'보류':it.state==='exc'?'예외':'완료'}</span>`:''}</span></button>`;
       const tags=(it.mixed?`<span class="st" style="--c:#7c3aed" title="작업전 ${esc(it.id)} → 작업후 ${esc(it.to||'')}">전→후 ${esc(it.to||'다름')}</span>`:'')+(k>1?`<span class="st" style="--c:#0e7490" title="${esc(where)}">같은 경로 ${k}칸</span>`:'');
       return `<button class="wc-it${it.mixed?' wc-mixed':''}${k>1?' wc-multi':''}${kpiPick===i?' on':''}" data-kl="${i}" title="${esc((where||'')+(it.text?' · '+it.text:''))}"><span class="t">${esc(it.id)}</span><span class="d">${it.cable?esc(cableName(cb))+(it.n?' '+it.n+'번':''):'도면에 없음'}</span>${tags}${!tags&&it.text?`<span class="d" style="margin-left:auto">${esc(String(it.text).slice(0,24))}</span>`:''}</button>`}).join('')}</div>${kpiItems.length>max?`<div class="d">처음 ${max}개만 보여요</div>`:''}`:'<div class="d" style="padding:6px 2px">해당 코어가 없어요.</div>'}</div>`}
 function kpiNum(key,slots){const u=kpiCollect(key).length;return `<b>${u}<small>코어${u!==slots?' · '+slots+'칸':''}</small></b>`}
