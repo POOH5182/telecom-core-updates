@@ -1,5 +1,11 @@
 # Telecom Core updater project
 
+- V362 / 261218.23v (user: 후도면 현황 = 전도면 작업코어와 동일 + 신호없음/해지 칸, 누르면 전도면 케이블·번호·내역만).
+  work_view_after_status scope = during rows with bstate set (전도면 작업코어 전부), not only bstate done.
+  bsig 'off' (confirmed or not) -> offrows, tile a:off 「신호없음/해지」: 전도면 path slots [cable,n,label,id,detail],
+  no buttons, no trace. Others -> 완료/미완료 as V354; row.bdone false -> 「전도면 미완료」 tag. % = done/(total w/o off).
+  Check: tools/check_after_final_confirm.py.
+
 - V361 / 261218.22v (user: 확정한 경로가 삭제되면 다시 자동으로 배치, 확정도 풀려야 함). auto_new_plan:
   route_drop = picked routes with a cable missing / not 신설 -> ignored, apply pops them + unfixes. auto_new_apply
   now runs a second pass (_auto_new_apply_once) when the first removed records or dropped routes, so the cores

@@ -1,6 +1,7 @@
-"""V354: 후도면 현황 새로 만들기 (user 2026-12-18).
+"""V354: 후도면 현황 새로 만들기 (user 2026-12-18). V362: 대상 = 전도면 작업코어 전부,
+전도면 신호없음 코어는 「신호없음/해지」 칸 (전도면 케이블·번호·내역만).
 
-대상 = 전도면 완료(최종확인) 코어 중 신호없음 제외. 칸 = 완료 · 미완료 · 불일치정리.
+(V354) 대상 = 전도면 완료(최종확인) 코어 중 신호없음 제외. 칸 = 완료 · 미완료 · 불일치정리.
 미완료에서 연결이 전도면과 같으면 (코어내역 상관없이) 확인 대기 -> 최종확인 -> 완료.
 불일치정리는 경로 코어ID·내역이 다르면 나오고 「정리완료」를 눌러야 빠짐.
 Prints stay ASCII (Windows console)."""
@@ -48,8 +49,9 @@ class AfterFinalConfirmTests(unittest.TestCase):
         f.conn.execute("INSERT OR REPLACE INTO meta VALUES('active_scenario','after')")
         f.conn.commit()
         rows=[dict(id=f'X{n}',bstate='done',bsig='ready',cable=self.r,n=n,detail=f'd{n}') for n in (1,2,3,4,5)]
-        rows.append(dict(id='X6',bstate='done',bsig='off',cable=self.r,n=6))       # 신호없음 -> not counted
-        rows.append(dict(id='X9',bstate='undone',bsig='ready',cable=self.r,n=9))   # 전도면 미완료 -> not counted
+        rows.append(dict(id='X6',bstate='off',bsig='off',cable=self.r,n=6,bconf='t'))  # 신호없음 -> 신호없음/해지 칸
+        rows.append(dict(id='X9',bstate='undone',bsig='ready',cable=self.r,n=9))   # V362: 전도면 미완료도 셈
+        rows.append(dict(id='X8',bstate='',bsig='',cable=self.k,n=8))              # 작업코어 아님 -> 안 셈
         self.during=dict(rows=rows)
 
     def tearDown(self):
@@ -61,13 +63,17 @@ class AfterFinalConfirmTests(unittest.TestCase):
 
     def test_scope_and_ready(self):
         st=self.status();r=self.by(st)
-        self.assertEqual(st['total'],5,st['total']);self.assertEqual(sorted(r),['X1','X2','X3','X4','X5'])
+        self.assertEqual(st['total'],6,st['total']);self.assertEqual(sorted(r),['X1','X2','X3','X4','X5','X9'])
+        self.assertTrue(r['X1']['bdone']);self.assertFalse(r['X9']['bdone']);self.assertEqual(r['X9']['reasons'],['wait'])
+        self.assertEqual((st['off'],st['all']),(1,7));o=st['offrows'][0]
+        self.assertEqual(o['id'],'X6');self.assertTrue(o['conf'])
+        self.assertEqual(sorted((x[1],x[3],x[4]) for x in o['bslots']),[(6,'X6','d6')]*3,o['bslots'])
         self.assertTrue(r['X1']['ready']);self.assertTrue(r['X2']['ready'],r['X2'])
         self.assertEqual(r['X3']['reasons'],['brk'],r['X3']);self.assertEqual(r['X4']['reasons'],['wait'],r['X4'])
         self.assertFalse(r['X5']['ready'],r['X5'])
-        self.assertEqual((st['done'],st['ready'],st['undone']),(0,2,5))
+        self.assertEqual((st['done'],st['ready'],st['undone']),(0,2,6))
         self.assertEqual(st['rows'][0]['id'] in ('X1','X2'),True)
-        print('PASS scope = before-done minus off; ready = same connection regardless of details')
+        print('PASS scope = all before work cores, off cores in own tile; ready = same connection regardless of details')
 
     def test_mismatch_stays_until_done(self):
         st=self.status();mm={x['id']:x for x in st['mmrows']}
@@ -96,7 +102,7 @@ class AfterFinalConfirmTests(unittest.TestCase):
     def test_page_parts(self):
         app=FakeApp(self.before,'before',self.folder)
         page=app.work_view_text(live='T')
-        for mark in ('function afterBody','data-kpi="${key}"',"tile('a:done'","tile('a:undone'","tile('a:mm'","op:'after_confirm'","op:'after_mm_done'",'id="mmDone"',"if(view==='during')body+=workCoresBox();"):
+        for mark in ('function afterBody',"tile('a:off'",'function offActs','data-kpi="${key}"',"tile('a:done'","tile('a:undone'","tile('a:mm'","op:'after_confirm'","op:'after_mm_done'",'id="mmDone"',"if(view==='during')body+=workCoresBox();"):
             self.assertIn(mark,page,mark)
         self.assertNotIn("data-kpi=\"broken\" style",page)
         print('PASS page has the new after tiles and buttons; work-core line only in during view')
@@ -121,7 +127,7 @@ class AfterFinalConfirmTests(unittest.TestCase):
         app=FakeApp(b,'before',self.folder)
         scene=app.work_view_scene();g=scene['afterst']
         # the page's own auto tools may join more (same-ID joins), so only the floor is fixed here
-        self.assertEqual(g['total'],5);self.assertGreaterEqual(g['ready'],2);self.assertGreaterEqual(g['mm'],1)
+        self.assertEqual(g['total'],5);self.assertEqual(g['off'],1);self.assertGreaterEqual(g['ready'],2);self.assertGreaterEqual(g['mm'],1)
         page=app.work_view_text(live='T')
         with tempfile.TemporaryDirectory() as d:
             d=Path(d);(d/'page.html').write_text(page,encoding='utf-8')
@@ -150,9 +156,15 @@ function check(c,m){if(!c){console.log('FAIL '+m);process.exit(1)}}
   await pg.goto('http://local.test/');
   await pg.evaluate(()=>{select(null,null);setView('after')});
   const kp=await pg.$$eval('#dash [data-kpi]',e=>e.map(x=>x.dataset.kpi));
-  check(JSON.stringify(kp)===JSON.stringify(['a:done','a:undone','a:mm']),'three tiles: '+JSON.stringify(kp)+' '+errors.join('|'));
+  check(JSON.stringify(kp)===JSON.stringify(['a:done','a:undone','a:mm','a:off']),'four tiles: '+JSON.stringify(kp)+' '+errors.join('|'));
   check(!(await pg.$('#wcBox')),'no work-core line in after view');
   const und=await pg.$eval('#dash [data-kpi="a:undone"]',e=>e.textContent);check(und.includes('5')&&und.includes('확인 대기'),'undone 5 with waiting count: '+und);
+  await pg.click('#dash [data-kpi="a:off"]');
+  const orows=await pg.$$('#dash [data-kl]');check(orows.length===1,'one off row: '+orows.length);
+  await orows[0].click();const oa=await pg.$eval('#klAct',e=>e.textContent);
+  check(oa.includes('X6')&&oa.includes('6번')&&oa.includes('d6')&&oa.includes('신호없음'),'off info: '+oa);
+  check(!(await pg.$('#klAct button')),'off info has no buttons');
+  await pg.screenshot({path:path.join(dir,'shot-after-off.png')});
   await pg.click('#dash [data-kpi="a:undone"]');
   const rows=await pg.$$('#dash [data-kl]');check(rows.length===5,'five rows: '+rows.length);
   await rows[0].click();check(await pg.$('#afGo[data-on="1"]'),'final confirm button on a ready core');
