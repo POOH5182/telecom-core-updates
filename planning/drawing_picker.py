@@ -53,7 +53,10 @@ li .meta{color:var(--ink-3);font-size:11.5px;white-space:nowrap}
 .foot{color:var(--ink-3);font-size:11.5px;margin:14px 2px;line-height:1.6}
 .badge.share{background:#ede9fe;color:#5b21b6}.badge.owner{background:#f1f5f9;color:#334155}.badge.lock{background:#fee2e2;color:#991b1b}
 .btn.sh{color:#5b21b6;border-color:#d8ccfb}.btn.sh:hover{background:#f5f3ff}
-li{grid-template-columns:1fr auto auto auto auto}
+li{grid-template-columns:1fr auto auto;cursor:pointer}
+/* V362: click a row = select it; 공유·삭제 act on the selected row (buttons next to 새로고침). */
+li.sel{background:#e8f0ff;box-shadow:inset 3px 0 0 var(--accent)}li.sel:hover{background:#e1ebff}
+.hsep{width:1px;background:var(--line);margin:2px 4px}
 __SHARE_CSS__
 </style></head><body>
 <nav class="tabs"><button class="tab on">📂 도면 고르기</button><button class="tab" id="tabApp" title="기존 프로그램 화면(전체 기능)을 앞으로 가져옵니다">▭ 기존 프로그램</button><button class="tab quit" id="tabQuit">⏻ 프로그램 종료</button></nav>
@@ -63,13 +66,13 @@ __SHARE_CSS__
 <div class="note" id="note"></div>
 <div class="sh-nick" id="nickBox" style="display:none"><b>내 별칭</b><input id="nick" maxlength="30" placeholder="예: 오렌지 · 김대리"><button class="btn" id="nickSave">저장</button><small id="nickNote">도면을 공유할 때 다른 사람에게 이 이름으로 보여요.</small></div>
 <section class="card">
-<h2>내 도면 <small id="count"></small><span class="r"><button class="btn" id="refresh">새로고침</button><button class="btn" id="test" title="여러 경우가 담긴 연습용 새 도면을 만들어 엽니다">🧪 테스트 도면</button><button class="btn" id="testBranch" title="함체 10개 · 3분기·4분기 · 중간 통과 · 고리 · 끊긴 코어 3개 예시 도면을 새로 만들어 엽니다">🧪 분기 예시 (10함체)</button></span></h2>
+<h2>내 도면 <small id="count"></small><span class="r"><button class="btn" id="refresh">새로고침</button><button class="btn sh" id="selShare" disabled title="도면 줄을 먼저 누르세요">👥 공유</button><button class="btn del" id="selDel" disabled title="도면 줄을 먼저 누르세요">🗑 삭제</button><span class="hsep"></span><button class="btn" id="test" title="여러 경우가 담긴 연습용 새 도면을 만들어 엽니다">🧪 테스트 도면</button><button class="btn" id="testBranch" title="함체 10개 · 3분기·4분기 · 중간 통과 · 고리 · 끊긴 코어 3개 예시 도면을 새로 만들어 엽니다">🧪 분기 예시 (10함체)</button></span></h2>
 <div class="search"><input id="q" placeholder="도면 이름 찾기"></div>
 <ul id="list"><li class="empty">목록 불러오는 중…</li></ul>
 <div class="new"><input id="newName" maxlength="120" placeholder="새 도면 이름"><button class="btn" id="newBtn">새 도면 만들기</button></div>
 </section>
 <div class="msg" id="msg"></div>
-<div class="foot">도면을 한 번 누르면 바로 열리고 작업도면 화면으로 넘어가요. 「🗑 삭제」로 도면을 지울 수 있어요 (지금 열린 도면은 다른 도면을 먼저 연 뒤에 지워요). 지운 도면은 이 PC의 삭제 보관함에 보관돼요. 「👥 공유」로 다른 사람과 같이 쓸 수 있어요 (한 번에 한 명만 고치고, 그동안 다른 사람은 보기만). 도면 복사·이름 변경·파일 가져오기는 아직 「기존 프로그램」 탭에서 해요.</div>
+<div class="foot">도면 줄을 누르면 그 도면이 골라지고, 「열기」를 눌러야 작업도면으로 들어가요. 줄을 고른 뒤 위쪽 「👥 공유」·「🗑 삭제」를 누르면 그 도면에 적용돼요 (지금 열린 도면은 다른 도면을 먼저 연 뒤에 지워요). 지운 도면은 이 PC의 삭제 보관함에 보관돼요. 「👥 공유」로 다른 사람과 같이 쓸 수 있어요 (한 번에 한 명만 고치고, 그동안 다른 사람은 보기만). 도면 복사·이름 변경·파일 가져오기는 아직 「기존 프로그램」 탭에서 해요.</div>
 </main>
 __SHARE_HTML__
 <script id="meta" type="application/json">__META__</script>
@@ -102,11 +105,22 @@ function openBtn(r){
   if(waiting&&(waiting.id===r.id||(!waiting.id&&r.id===state.current)))return `<button class="btn primary" disabled>여는 중…</button>`;
   return `<button class="btn primary" data-open="${esc(r.id)}"${busy?' disabled':''}>${r.id===state.current&&state.can_view?'작업도면 보기':'열기'}</button>`;
 }
+let selId=null;
+function selRow(){return rows.find(r=>r.id===selId)||null}
+function canDel(r){return !!r&&r.id!==state.current&&!r.default&&r.mine!==false}
+function syncSel(){
+  const r=selRow();if(!r)selId=null;
+  const sh=$('selShare'),de=$('selDel');
+  sh.style.display=state.shares?'':'none';
+  sh.disabled=!r||!!r.local||busy;sh.title=!r?'도면 줄을 먼저 누르세요':(r.local?'PC에만 있는 도면은 서버에 올라간 뒤 공유할 수 있어요':`「${r.name}」 도면을 다른 사람과 같이 써요 · 고친 기록 보기`);
+  de.disabled=!canDel(r)||busy;de.title=!r?'도면 줄을 먼저 누르세요':(r.id===state.current?'지금 열린 도면은 다른 도면을 먼저 연 뒤에 지워요':(r.default?'기본 도면은 지울 수 없어요':(r.mine===false?'다른 사람 도면은 지울 수 없어요':`「${r.name}」 도면을 지웁니다 (삭제 보관함에 보관)`)));
+}
 function render(){
   const q=$('q').value.trim().toLowerCase();const list=rows.filter(r=>!q||String(r.name).toLowerCase().includes(q));
   $('count').textContent=rows.length?`${rows.length}개`+(state.loading?' · 서버 목록 확인 중…':''):(state.loading?'서버 목록 확인 중…':'');
   if(!list.length){$('list').innerHTML=`<li class="empty">${rows.length?'찾는 도면이 없어요':(state.loading?'목록 불러오는 중…':'도면이 없어요. 아래에서 새 도면을 만들거나 🧪 테스트 도면을 눌러 보세요.')}</li>`;return}
-  $('list').innerHTML=list.map(r=>`<li data-id="${esc(r.id)}"><div class="nm">${esc(r.name)}${r.id===state.current?'<span class="badge open">지금 열림</span>':''}${r.id===state.last&&r.id!==state.current?'<span class="badge last">마지막으로 쓴 도면</span>':''}${r.local?'<span class="badge local">PC 저장 · 동기화 대기</span>':''}${r.owner?`<span class="badge owner">「${esc(r.owner)}」님 도면</span>`:(r.shared?'<span class="badge share">👥 공유 중</span>':'')}${r.lock?`<span class="badge lock">✏ 「${esc(r.lock)}」님 사용 중 · 열면 보기만</span>`:''}</div><div class="meta">${[r.updated?esc(r.updated):'',r.revision!=null&&r.revision!==''?'버전 '+esc(r.revision):''].filter(Boolean).join(' · ')}</div>${openBtn(r)}${state.shares&&!r.local?`<button class="btn sh" data-share="${esc(r.id)}" title="이 도면을 다른 사람과 같이 써요 · 고친 기록 보기">👥 공유</button>`:'<span></span>'}${r.id===state.current||r.default||r.mine===false?'<span class="delgap"></span>':`<button class="btn del" data-del="${esc(r.id)}" title="이 도면을 지웁니다 (삭제 보관함에 보관)"${busy?' disabled':''}>🗑 삭제</button>`}</li>`).join('');
+  $('list').innerHTML=list.map(r=>`<li data-id="${esc(r.id)}"${r.id===selId?' class="sel"':''}><div class="nm">${esc(r.name)}${r.id===state.current?'<span class="badge open">지금 열림</span>':''}${r.id===state.last&&r.id!==state.current?'<span class="badge last">마지막으로 쓴 도면</span>':''}${r.local?'<span class="badge local">PC 저장 · 동기화 대기</span>':''}${r.owner?`<span class="badge owner">「${esc(r.owner)}」님 도면</span>`:(r.shared?'<span class="badge share">👥 공유 중</span>':'')}${r.lock?`<span class="badge lock">✏ 「${esc(r.lock)}」님 사용 중 · 열면 보기만</span>`:''}</div><div class="meta">${[r.updated?esc(r.updated):'',r.revision!=null&&r.revision!==''?'버전 '+esc(r.revision):''].filter(Boolean).join(' · ')}</div>${openBtn(r)}</li>`).join('');
+  syncSel();
 }
 async function load(){
   try{const r=await api('drawings',{});if(!r.ok){say(r.error||'목록을 불러오지 못했어요',true);return}
@@ -146,7 +160,11 @@ async function waitDelete(id,name){
   }catch(e){}
   setTimeout(()=>waitDelete(id,name),700);
 }
-$('list').onclick=e=>{const sh=e.target.closest('[data-share]');if(sh){const row=rows.find(r=>r.id===sh.dataset.share);openSharePanel(sh.dataset.share,row?row.name:'');return}const del=e.target.closest('[data-del]');if(del){deleteIt(del.dataset.del);return}if(e.target.closest('button[disabled]'))return;const b=e.target.closest('[data-open]');const li=e.target.closest('li[data-id]');const id=b?b.dataset.open:(li?li.dataset.id:null);if(id)openIt(id)};
+/* V362: only 「열기」 opens; a row click just selects it. */
+$('list').onclick=e=>{const li=e.target.closest('li[data-id]');if(li){selId=li.dataset.id;$('list').querySelectorAll('li.sel').forEach(x=>x.classList.remove('sel'));li.classList.add('sel');syncSel()}
+  if(e.target.closest('button[disabled]'))return;const b=e.target.closest('[data-open]');if(b)openIt(b.dataset.open)};
+$('selShare').onclick=()=>{const r=selRow();if(r&&!r.local)openSharePanel(r.id,r.name)};
+$('selDel').onclick=()=>{const r=selRow();if(canDel(r))deleteIt(r.id)};
 $('q').oninput=render;$('refresh').onclick=async()=>{try{await api('drawings',{refresh:true})}catch(e){}load()};
 $('newBtn').onclick=async()=>{const name=$('newName').value.trim();if(!name){say('새 도면 이름을 입력하세요.',true);$('newName').focus();return}
   if(busy)return;busy=true;say('새 도면을 만드는 중…');

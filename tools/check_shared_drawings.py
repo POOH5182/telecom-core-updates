@@ -48,7 +48,7 @@ def node_check(page, label):
 
 def page_checks():
     picker = wf.drawing_picker_document({'token': 'T', 'version': 'x', 'email': 'a@b', 'reason': '', 'gis': False})
-    for need in ('id="nickBox"', "shareApi('nickname'", 'data-share=', 'openSharePanel(', 'id="shBack"',
+    for need in ('id="nickBox"', "shareApi('nickname'", 'id="selShare"', 'openSharePanel(', 'id="shBack"',
                  "shareApi('add'", "shareApi('remove'", 'r.mine===false', '님 사용 중 · 열면 보기만', 'state.refused'):
         assert need in picker, need
     assert '__SHARE' not in picker

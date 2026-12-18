@@ -39,11 +39,64 @@ def request(url, token=None, body=None):
 
 def page_checks():
     page = wf.drawing_picker_document({'token': 'T', 'version': 'x', 'email': '', 'reason': '', 'gis': False})
-    assert "api('delete_drawing'" in page and 'data-del=' in page and 'confirm(' in page.split('async function deleteIt', 1)[1][:400]
+    assert "api('delete_drawing'" in page and 'id="selDel"' in page and 'confirm(' in page.split('async function deleteIt', 1)[1][:400]
     assert '여는 중' in page and 'function openBtn' in page
     assert '(state.can_view||!state.busy)' in page, 'opened + viewable -> go now, do not wait for the background sync'
-    assert 'r.id===state.current||r.default' in page, 'no delete button on the open drawing'
+    assert 'r.id!==state.current&&!r.default' in page, 'no delete on the open drawing'
     print('PASS picker page: delete button with confirm, one-click open')
+    browser_check(page)
+
+
+BROWSER_JS = r'''
+const {chromium}=require('playwright');const fs=require('fs');
+const html=fs.readFileSync(process.argv[2],'utf8');
+function check(c,m){if(!c){console.log('FAIL '+m);process.exit(1)}}
+(async()=>{
+  let b;try{b=await chromium.launch()}catch(e){console.log('SKIPBROWSER');return}
+  const p=await b.newPage();const calls=[],dialogs=[],errors=[];p.on('pageerror',e=>errors.push(String(e)));
+  const st={rows:[{id:'A',name:'Open A'},{id:'B',name:'Bee'},{id:'C',name:'Cee'}],current:'A',can_view:true,busy:false,switching:false};
+  p.on('dialog',d=>{dialogs.push(d.message());d.accept()});
+  await p.route('**/*',async r=>{const u=r.request().url();
+    if(u.includes('/api/')){const name=u.split('/api/')[1].split('?')[0];calls.push(name);
+      if(name==='live')return r.fulfill({status:200,body:''});
+      if(name==='open_drawing'){setTimeout(()=>{st.current='B';st.busy=true},500);return r.fulfill({json:{ok:true,id:'B'}})}
+      if(name==='delete_drawing'){st.rows=st.rows.filter(x=>x.id!=='C');return r.fulfill({json:{ok:true,id:'C',deleted:true}})}
+      if(name==='drawings')return r.fulfill({json:{ok:true,value:st}});
+      return r.fulfill({json:{ok:true,value:{}}})}
+    if(u.endsWith('/?t=T'))return r.fulfill({status:200,contentType:'text/html',body:'WORKPAGE'});
+    return r.fulfill({status:200,contentType:'text/html; charset=utf-8',body:html})});
+  await p.goto('http://x.test/?t=T&pick=1');await p.waitForTimeout(500);
+  check(await p.locator('li [data-del],li [data-share]').count()===0,'no per-row share/delete buttons');
+  check(await p.locator('#selDel').isDisabled(),'delete disabled before a row is picked');
+  await p.click('li[data-id="C"] .nm');await p.waitForTimeout(300);
+  check(!calls.includes('open_drawing'),'row click does not open');
+  check(await p.locator('li.sel[data-id="C"]').count()===1,'row C selected');
+  check(!(await p.locator('#selDel').isDisabled()),'delete enabled for C');
+  await p.click('li[data-id="A"] .nm');check(await p.locator('#selDel').isDisabled(),'open drawing cannot be deleted');
+  await p.click('li[data-id="C"] .nm');await p.click('#selDel');await p.waitForTimeout(500);
+  check(dialogs.length===1&&calls.includes('delete_drawing'),'delete asks once then deletes');
+  check(await p.locator('li[data-id]').count()===2,'C gone');
+  await p.click('li[data-id="B"] [data-open]');await p.waitForTimeout(150);
+  check((await p.locator('li[data-id="B"] button.primary').textContent()).includes('여는 중'),'opening label');
+  await p.waitForTimeout(2000);check(p.url().endsWith('/?t=T'),'went to work page after one click');
+  check(!errors.length,errors.join(';'));console.log('ALLOK');await b.close()})();
+'''
+
+
+def browser_check(page):
+    import shutil
+    import subprocess
+    node = shutil.which('node')
+    if not node or subprocess.run([node, '-e', "require('playwright')"], capture_output=True, text=True).returncode:
+        print('SKIP playwright (node) not installed'); return
+    with tempfile.TemporaryDirectory() as d:
+        html = os.path.join(d, 'page.html'); js = os.path.join(d, 'run.js')
+        open(html, 'w', encoding='utf-8').write(page); open(js, 'w', encoding='utf-8').write(BROWSER_JS)
+        r = subprocess.run([node, js, html], capture_output=True, text=True, timeout=120, encoding='utf-8')
+    if 'SKIPBROWSER' in r.stdout:
+        print('SKIP chromium not available'); return
+    assert r.returncode == 0 and 'ALLOK' in r.stdout, (r.stdout + r.stderr)[-1500:]
+    print('PASS browser: row click selects only, share/delete next to refresh act on the selected row, open needs the button')
 
 
 def cloud_checks():

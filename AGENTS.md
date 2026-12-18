@@ -1,5 +1,9 @@
 # Telecom Core updater project
 
+- V363 / 261218.24v (user: 공유·삭제를 새로고침 옆에, 줄 클릭 후 누르기; 줄 클릭으로 바로 들어가지 말고 열기만). drawing_picker.py:
+  per-row share/delete buttons removed; header #selShare/#selDel after 새로고침 act on selId (row click = select, li.sel).
+  Only [data-open] opens. #selDel disabled for open drawing / default / mine===false; #selShare hidden without state.shares,
+  disabled for local rows. check_drawing_delete browser test.
 - V362 / 261218.23v (user: 후도면 현황 = 전도면 작업코어와 동일 + 신호없음/해지 칸, 누르면 전도면 케이블·번호·내역만).
   work_view_after_status scope = during rows with bstate set (전도면 작업코어 전부), not only bstate done.
   bsig 'off' (confirmed or not) -> offrows, tile a:off 「신호없음/해지」: 전도면 path slots [cable,n,label,id,detail],
