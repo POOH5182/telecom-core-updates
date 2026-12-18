@@ -36,7 +36,7 @@ def request(url, token=None, body=None):
 def pure_checks():
     page = wf.drawing_picker_document({'token': 'T</script>', 'version': '261203.06v', 'email': 'a@b', 'reason': '<b>x</b>', 'gis': True})
     assert '</script>' not in page.split('id="meta"', 1)[1].split('</script>', 1)[0], 'meta block is closed only by its own tag'
-    assert 'id="tabApp"' in page and 'id="tabQuit"' in page and "api('open_drawing'" in page and "api('new_drawing'" in page
+    assert 'id="tabApp"' not in page and "show_app" not in page and 'id="tabQuit"' in page and "api('open_drawing'" in page and "api('new_drawing'" in page
     assert "api('test_drawing'" in page and 'esc(M.reason)' in page
     # server: pick=1 serves the picker route, and 'picker' is never a POST route
     seen = []

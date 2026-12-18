@@ -211,6 +211,8 @@ jobs:
         run: python tools/check_page_close_exit.py
       - name: HTML 도면 고르기(시작할 때 기존 창 안 뜸, 도면 목록·열기·새 도면) 검증
         run: python tools/check_drawing_picker.py
+      - name: 기존 프로그램 삭제(HTML만 · 기존 프로그램 탭·버튼·창 없음) 검증
+        run: python tools/check_html_only.py
       - name: HTML 도면 고르기 - 줄 고르고 위쪽 공유·삭제, 열기 버튼으로만 들어가기, 도면 삭제(확인창·삭제 보관함·열린 도면 보호) 검증
         run: python tools/check_drawing_delete.py
       - name: 도면 공유(별칭·사람 추가·한 번에 한 명만 수정·보기 전용·편집 시작·창 닫으면 풀림·고친 기록) 검증

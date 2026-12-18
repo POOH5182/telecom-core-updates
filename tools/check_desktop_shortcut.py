@@ -146,7 +146,8 @@ def app_wiring():
     check("workflow.desktop_shortcut_background(app_dir(),sys.executable)" in app, 'start must ensure the icon')
     check("'desktop_icon':self.work_view_desktop_icon" in app, 'page route desktop_icon')
     check("if self._work_view_html_start:self.work_view_veil()" in app, 'start window must be veiled')
-    check(app.count('self.work_view_unveil()') >= 3, 'every show/hide path must unveil')
+    # V364 (old program removed): only hiding unveils; showing keeps the window see-through.
+    check(app.count('self.work_view_unveil()') >= 1, 'hide path must unveil')
     check('self.hide_for_web()\n                self.after(300, self.hide_for_web)' in client, 'login window must hide at once')
     check('id="tabIcon"' in views and "api('desktop_icon'" in views, 'HTML button')
     # The veil really works on a Tk window and is undone by hide/show.
@@ -175,16 +176,17 @@ def app_wiring():
         holder.work_view_veil_timeout()
         check(veiled() and (not win or alpha() == 0.0), 'withdrawn window keeps the veil until shown')
         holder.work_view_unhide_app()
-        check(not veiled() and alpha() == 1.0 and root.state() != 'withdrawn', 'unhide must unveil')
-        holder.work_view_veil()
+        # V364 (old program removed): a mapped window stays see-through.
+        check(veiled() and (not win or alpha() == 0.0) and root.state() != 'withdrawn', 'unhide must keep the window see-through')
         holder.work_view_veil_timeout()
-        check(not veiled() and alpha() == 1.0, 'timeout must unveil a shown window')
+        check(veiled() and (not win or alpha() == 0.0), 'timeout must not show the old window')
+        holder.work_view_unveil()
         answer = holder.work_view_desktop_icon({})
         if sys.platform != 'win32':
             check(answer.get('ok') is False and answer.get('error'), 'button answer off Windows')
     finally:
         root.destroy()
-    print('PASS app wiring: start ensures icon, page button route, veiled start window undone by hide/show/timeout, login hides at once')
+    print('PASS app wiring: start ensures icon, page button route, veiled start window stays see-through, hide undoes it, login hides at once')
 
 
 def windows_real():

@@ -1,5 +1,12 @@
 # Telecom Core updater project
 
+- V364 / 261218.25v (user: 기존프로그램은 아예 삭제해줘. 없어도돼 이제). The Tk App stays as the hidden engine
+  (store, cloud, scenario logic) but is never shown: page tabs 「기존 프로그램」/「기존 화면」 and the show_app route
+  removed (work page, picker), login page 「로그인 창 보기」 removed, start on/off menu gone (work_view_start_enabled
+  always True). work_view_show_app/unhide_app map the window see-through (veil, alpha 0) only to carry question
+  windows; work_view_watch_hidden withdraws it again once no dialog is open; veil timeout no longer unveils.
+  HTML start failure -> messagebox + on_close (no fallback screen). Don't add features that need the Tk window;
+  put them in HTML. Tk-only tools (copy/rename/import drawing etc.) are now unreachable. check_html_only.py.
 - V363 / 261218.24v (user: 공유·삭제를 새로고침 옆에, 줄 클릭 후 누르기; 줄 클릭으로 바로 들어가지 말고 열기만). drawing_picker.py:
   per-row share/delete buttons removed; header #selShare/#selDel after 새로고침 act on selId (row click = select, li.sel).
   Only [data-open] opens. #selDel disabled for open drawing / default / mine===false; #selShare hidden without state.shares,

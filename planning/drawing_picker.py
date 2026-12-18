@@ -6,7 +6,7 @@ as a 작업도면 (임시도면 stage), the page server answers with this list i
 The 작업도면 page links here with 「📂 도면 목록」 (/?t=..&pick=1).
 
 Routes used: drawings (list + which one is open), open_drawing {id},
-new_drawing {name}, delete_drawing {id} (V311), test_drawing, switch {kind:'before'}, show_app, quit.
+new_drawing {name}, delete_drawing {id} (V311), test_drawing, switch {kind:'before'}, quit. (V364: show_app removed with the old program.)
 """
 
 
@@ -54,12 +54,12 @@ li .meta{color:var(--ink-3);font-size:11.5px;white-space:nowrap}
 .badge.share{background:#ede9fe;color:#5b21b6}.badge.owner{background:#f1f5f9;color:#334155}.badge.lock{background:#fee2e2;color:#991b1b}
 .btn.sh{color:#5b21b6;border-color:#d8ccfb}.btn.sh:hover{background:#f5f3ff}
 li{grid-template-columns:1fr auto auto;cursor:pointer}
-/* V362: click a row = select it; 공유·삭제 act on the selected row (buttons next to 새로고침). */
+/* V364: click a row = select it; 공유·삭제 act on the selected row (buttons next to 새로고침). */
 li.sel{background:#e8f0ff;box-shadow:inset 3px 0 0 var(--accent)}li.sel:hover{background:#e1ebff}
 .hsep{width:1px;background:var(--line);margin:2px 4px}
 __SHARE_CSS__
 </style></head><body>
-<nav class="tabs"><button class="tab on">📂 도면 고르기</button><button class="tab" id="tabApp" title="기존 프로그램 화면(전체 기능)을 앞으로 가져옵니다">▭ 기존 프로그램</button><button class="tab quit" id="tabQuit">⏻ 프로그램 종료</button></nav>
+<nav class="tabs"><button class="tab on">📂 도면 고르기</button><button class="tab quit" id="tabQuit">⏻ 프로그램 종료</button></nav>
 <header><svg width="30" height="30" viewBox="0 0 30 30" fill="none" stroke="#9cc0ff" stroke-width="1.8"><circle cx="7" cy="7" r="4"/><circle cx="23" cy="7" r="4"/><circle cx="7" cy="23" r="4"/><circle cx="23" cy="23" r="4"/><path d="M11 7h8M7 11v8M23 11v8M11 23h8"/></svg>
 <div><b>도면 고르기</b><small id="sub"></small></div></header>
 <main>
@@ -72,7 +72,7 @@ __SHARE_CSS__
 <div class="new"><input id="newName" maxlength="120" placeholder="새 도면 이름"><button class="btn" id="newBtn">새 도면 만들기</button></div>
 </section>
 <div class="msg" id="msg"></div>
-<div class="foot">도면 줄을 누르면 그 도면이 골라지고, 「열기」를 눌러야 작업도면으로 들어가요. 줄을 고른 뒤 위쪽 「👥 공유」·「🗑 삭제」를 누르면 그 도면에 적용돼요 (지금 열린 도면은 다른 도면을 먼저 연 뒤에 지워요). 지운 도면은 이 PC의 삭제 보관함에 보관돼요. 「👥 공유」로 다른 사람과 같이 쓸 수 있어요 (한 번에 한 명만 고치고, 그동안 다른 사람은 보기만). 도면 복사·이름 변경·파일 가져오기는 아직 「기존 프로그램」 탭에서 해요.</div>
+<div class="foot">도면 줄을 누르면 그 도면이 골라지고, 「열기」를 눌러야 작업도면으로 들어가요. 줄을 고른 뒤 위쪽 「👥 공유」·「🗑 삭제」를 누르면 그 도면에 적용돼요 (지금 열린 도면은 다른 도면을 먼저 연 뒤에 지워요). 지운 도면은 이 PC의 삭제 보관함에 보관돼요. 「👥 공유」로 다른 사람과 같이 쓸 수 있어요 (한 번에 한 명만 고치고, 그동안 다른 사람은 보기만).</div>
 </main>
 __SHARE_HTML__
 <script id="meta" type="application/json">__META__</script>
@@ -160,7 +160,7 @@ async function waitDelete(id,name){
   }catch(e){}
   setTimeout(()=>waitDelete(id,name),700);
 }
-/* V362: only 「열기」 opens; a row click just selects it. */
+/* V364: only 「열기」 opens; a row click just selects it. */
 $('list').onclick=e=>{const li=e.target.closest('li[data-id]');if(li){selId=li.dataset.id;$('list').querySelectorAll('li.sel').forEach(x=>x.classList.remove('sel'));li.classList.add('sel');syncSel()}
   if(e.target.closest('button[disabled]'))return;const b=e.target.closest('[data-open]');if(b)openIt(b.dataset.open)};
 $('selShare').onclick=()=>{const r=selRow();if(r&&!r.local)openSharePanel(r.id,r.name)};
@@ -176,8 +176,7 @@ $('testBranch').onclick=async()=>{if(busy)return;if(!confirm('함체 10개 분�
   try{const r=await api('test_drawing',{kind:'branch'});if(!r.ok){say(r.error||'만들지 못했어요',true);busy=false;return}
     try{localStorage.setItem('workview.testguide',JSON.stringify({name:r.name,kind:r.kind,cases:r.cases,steps:r.steps}))}catch(e){}
     waiting={name:r.name};poll()}catch(e){say('프로그램과 연결이 끊겼어요',true);busy=false}};
-$('tabApp').onclick=async()=>{try{const r=await api('show_app',{});say(r.ok?'기존 프로그램 화면을 열었어요.':(r.error||'열지 못했어요'),!r.ok)}catch(e){say('프로그램과 연결이 끊겼어요',true)}};
-$('tabQuit').onclick=async()=>{if(!confirm('프로그램을 종료할까요?\n도면은 저장되고, 기존 프로그램도 함께 닫혀요.'))return;
+$('tabQuit').onclick=async()=>{if(!confirm('프로그램을 종료할까요?\n도면은 저장되고 프로그램이 닫혀요.'))return;
   try{const r=await api('quit',{});if(!r.ok){say(r.error||'종료하지 못했어요',true);return}}catch(e){say('프로그램과 연결이 끊겼어요',true);return}
   document.body.innerHTML='<div style="display:grid;place-items:center;height:100vh;font-size:15px;color:#334155;text-align:center;line-height:1.7"><div><b style="font-size:18px">프로그램을 종료하고 있어요</b><br>서버 저장이 끝나면 닫혀요. 이 탭은 닫아도 돼요.</div></div>'};
 load();

@@ -79,7 +79,7 @@ button:disabled{opacity:.55;cursor:wait}
   <button class="google" id="login"><svg width="18" height="18" viewBox="0 0 48 48"><path fill="#FFC107" d="M43.6 20.5H42V20H24v8h11.3C33.7 32.7 29.2 36 24 36c-6.6 0-12-5.4-12-12s5.4-12 12-12c3.1 0 5.8 1.2 7.9 3.1l5.7-5.7C34 6.1 29.3 4 24 4 12.9 4 4 12.9 4 24s8.9 20 20 20 20-8.9 20-20c0-1.3-.1-2.4-.4-3.5z"/><path fill="#FF3D00" d="M6.3 14.7l6.6 4.8C14.7 15.1 19 12 24 12c3.1 0 5.8 1.2 7.9 3.1l5.7-5.7C34 6.1 29.3 4 24 4 16.3 4 9.7 8.3 6.3 14.7z"/><path fill="#4CAF50" d="M24 44c5.2 0 9.9-2 13.4-5.2l-6.2-5.2C29.2 35.1 26.7 36 24 36c-5.2 0-9.6-3.3-11.3-7.9l-6.5 5C9.5 39.6 16.2 44 24 44z"/><path fill="#1976D2" d="M43.6 20.5H42V20H24v8h11.3c-.8 2.2-2.2 4.2-4.1 5.6l6.2 5.2C37 39.2 44 34 44 24c0-1.3-.1-2.4-.4-3.5z"/></svg>Google 계정으로 로그인</button>
   <div class="row"><label><input type="checkbox" id="remember" checked> 이 PC에서 로그인 유지</label><button class="link" id="check">승인 상태 다시 확인</button></div>
   <div class="state" id="state">프로그램과 연결하는 중…</div>
-  <div class="foot"><span>로그인 창(기존 화면)에서도 똑같이 할 수 있어요</span><button class="link" id="showTk" style="font-size:11.5px">로그인 창 보기</button></div>
+  
 </main>
 <script id="data" type="application/json">__DATA__</script>
 <script>
@@ -111,7 +111,6 @@ try{if(window.EventSource)new EventSource('/api/live?t='+encodeURIComponent(M.to
 $('remember').onchange=()=>{rememberTouched=true};
 $('login').onclick=async()=>{$('login').disabled=true;try{const r=await api('login',{remember:$('remember').checked});if(r.ok===false)show(Object.assign({},last,{info:r.error}))}catch(e){}};
 $('check').onclick=async()=>{try{const r=await api('check',{});if(r.ok===false)show(Object.assign({},last,{info:r.error}))}catch(e){}};
-$('showTk').onclick=()=>api('show',{}).catch(()=>{});
 poll();
 </script>
 </body>

@@ -673,36 +673,44 @@ def windows_ui():
             assert box['edit']['scene']['cores'][k][0]['b']=='WV-9'
             labels_menu=[app.file_menu.entrycget(i,'label') for i in range(app.file_menu.index('end')+1) if app.file_menu.type(i)!='separator']
             assert '작업도면 전·중·후 (HTML)' in labels_menu,labels_menu
-            assert '시작할 때 HTML 작업도면 열기' in labels_menu,labels_menu
+            assert '시작할 때 HTML 작업도면 열기' not in labels_menu,'V364: HTML is the only screen (no on/off)'
             assert '프로그램 종료 (HTML 화면 포함)' in labels_menu,labels_menu
             assert code['AUTO_HTML_ON_START'] is False,'checks never auto-open the browser'
             assert app.work_view_start_enabled() is True
-            app.set_work_view_start(False);assert app.work_view_start_enabled() is False and app.work_view_start_var.get() is False
+            app.set_work_view_start(False);assert app.work_view_start_enabled() is True,'V364: an old off setting is ignored'
             app.set_work_view_start(True)
             with patch.object(code['webbrowser'],'open',lambda url:opened.append(url)):
                 again=app.auto_open_work_view();assert again==url,(again,url)
                 assert app.auto_open_work_view() is None,'auto open runs once'
             # V227/V228: at start only the HTML page is on screen; this window is hidden
-            # (not in the taskbar) and the page's 「기존 프로그램」 tab brings it back.
+            # (not in the taskbar). V364: the 「기존 프로그램」 tab is gone; the window only
+            # comes back see-through to carry a question window, then hides again.
             app.update()
             assert app.state()=='withdrawn' and app._work_view_hidden is True and app._work_view_main,app.state()
-            assert 'id="appTabs"' in box['page'] and 'id="tabApp"' in box['page'] and "$('tabApp').onclick" in box['page']
+            assert 'id="appTabs"' in box['page'] and 'id="tabApp"' not in box['page'] and 'id="showApp"' not in box['page'] and "'show_app'" not in box['page']
             assert 'id="tabQuit"' in box['page'] and 'quitProgram' in box['page']
             record=json.loads(code['work_view_open_file']().read_text(encoding='utf-8'))
             assert record['url']==url,'running program leaves its page address'
             assert app.work_view_show_app()=={'ok':True}
-            app.update();assert app.state()=='normal' and app._work_view_hidden is False,app.state()
+            app.update();assert app.state()=='normal' and app._work_view_hidden is False and app._work_view_veiled,'V364: mapped only see-through'
+            assert float(app.attributes('-alpha'))==0.0,'V364: the old screen never becomes visible'
+            app.work_view_watch_hidden();app.update()
+            assert app.state()=='withdrawn','V364: no question open -> hidden again'
+            app.work_view_show_app();app.update()
             app.on_window_close();app.update()
             assert app.state()=='withdrawn' and app.winfo_exists(),'closing the old window only hides it'
             app.work_view_show_app();app.update()
             dialog=code['tk'].Toplevel(app);app.update()
-            assert app.work_view_hide_app() is False and app.state()=='normal','a window with an open dialog stays on screen'
+            assert app.work_view_hide_app() is False and app.state()=='normal' and float(app.attributes('-alpha'))==0.0,'a window with an open dialog stays mapped, see-through'
+            assert app.work_view_watch_hidden() is False and app.state()=='normal','question still open'
             dialog.destroy();app.update()
             assert app.work_view_hide_app() is True;app.update();assert app.state()=='withdrawn'
             assert app.work_view_watch_hidden() is False
             late=code['tk'].Toplevel(app)
-            assert app.work_view_watch_hidden() is True and app._work_view_hidden is False,'a new dialog brings the window back'
+            assert app.work_view_watch_hidden() is True and app._work_view_hidden is False,'a new dialog maps the window (see-through)'
+            assert float(app.attributes('-alpha'))==0.0
             late.destroy();app.update()
+            app.work_view_watch_hidden();app.update();assert app.state()=='withdrawn'
             with patch.object(code['webbrowser'],'open',lambda u:opened.append(('again',u))):
                 assert code['work_view_reopen_running']() is True and opened[-1]==('again',url)
             quits=[]
@@ -716,7 +724,7 @@ def windows_ui():
             assert not errors,errors
         finally:app.on_close()
     faulthandler.cancel_dump_traceback_later()
-    print('PASS Windows work drawing button opens the live page, HTML edits change the open drawing, start-up option works, start hides the old window behind the program tab, close hides, page quit and reopen')
+    print('PASS Windows work drawing button opens the live page, HTML edits change the open drawing, start always HTML, old window never shown (see-through only for question windows), close hides, page quit and reopen')
 
 
 if __name__=='__main__':
