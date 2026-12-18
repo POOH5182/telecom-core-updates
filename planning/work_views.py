@@ -3998,8 +3998,12 @@ function afActs(it){
   const sl=(it.aslots||[]).length?`<div class="cf-sl">${it.aslots.map(x=>`<div class="mm-sl"><span>${esc(cableName(C[x[0]]||{}))} ${x[1]}번</span><b>${esc(x[2]||'-')}</b><span class="d">${esc(x[3]||'내역 없음')}</span></div>`).join('')}</div>`:'';
   const pre=it.bdone?'':'<span class="st" style="--c:#64748b" title="전도면 현황에서 아직 최종확인 안 한 코어예요">전도면 미완료</span>';
   return `<div class="kl-act af-act"><b>${esc(it.id)}</b>${afTag(it)}${pre}${mm}${btn}</div>${why}${ends}${sl}`}
-async function afSet(it,on){if(busy)return;busy=true;
-  try{const res=await api('edit',{op:'after_confirm',view:'after',keys:[it.id],on});if(!res.ok){toast(res.error||'저장하지 못했어요');return}
+/* V366 (user: 최종확인이 늦게 반영돼): 누르자마자 화면의 현황부터 바꾸고, 프로그램 답(scene)으로 다시 맞춰요 */
+function afLocal(it,on){const g=D.afterst||{},r=(g.rows||[]).find(x=>x.key===it.key);if(!r)return;
+  if(on&&r.state!=='done'&&r.ready){r.state='done';r.conf='저장 중';g.done=(g.done||0)+1;g.ready=Math.max(0,(g.ready||0)-1);g.undone=Math.max(0,(g.undone||0)-1)}
+  else if(!on&&r.state==='done'){r.state='undone';r.conf='';g.done=Math.max(0,(g.done||0)-1);g.undone=(g.undone||0)+1;if(r.ready)g.ready=(g.ready||0)+1}}
+async function afSet(it,on){if(busy)return;busy=true;afLocal(it,on);kpiPick=null;renderAll();
+  try{const res=await api('edit',{op:'after_confirm',view:'after',keys:[it.id],on});if(!res.ok){toast(res.error||'저장하지 못했어요');busy=false;reload(true);return}
     applyScene(res.scene);toast(`${it.id} ${on?'후도면 최종확인 → 완료':'확정 풀기 → 미완료'}`)}catch(e){toast('프로그램과 연결이 끊겼어요.')}finally{busy=false;kpiPick=null;renderAll()}}
 async function amDone(it){if(busy)return;
   if(!it.same&&!window.confirm(`${it.id} 경로의 코어ID·내역이 아직 서로 달라요. 그래도 정리완료할까요?`))return;busy=true;

@@ -1,5 +1,10 @@
 # Telecom Core updater project
 
+- V366 / 261218.27v (user: 후도면 최종확인 누르면 왜 늦게 반영돼?). Cause: ops after_confirm / after_mm_done used
+  work_view_apply(light=True), whose answer had no scene, so the page waited for the next reload. work_view_apply got
+  scene=False param; light + scene=True returns scene=work_view_live_scene(). JS afLocal updates 후도면 현황 at once
+  before the answer. Check: check_after_final_confirm.py test_confirm_answers_with_scene.
+
 - V365 / 261218.26v (user: RN 입력 = RN 자체 표 + 함체처럼 케이블 잇는 표; RN내부 = 코어의 끝; 1-2-8:4·1-3-8:4 구분; RN 몇차인지 보이게).
   planning/rn_ports.py (bundled after mid_splice): rn_spec_parse generic '1[-M[-S]]:U' or '1:M:S/U' -> ports I_P1, M_P1.., S_P1.., U_P1..
   (Store.ensure_ports honours rnSpec style 'kt'). Table rows 포트|상태|코어ID|코어내역|가입자("이름 / 번호 / 주소"): 사용+ID = use (port gets ID/내역,

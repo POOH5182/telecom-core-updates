@@ -107,6 +107,17 @@ class AfterFinalConfirmTests(unittest.TestCase):
         self.assertNotIn("data-kpi=\"broken\" style",page)
         print('PASS page has the new after tiles and buttons; work-core line only in during view')
 
+    def test_confirm_answers_with_scene(self):
+        """V366: 최종확인·정리완료 answer with the new scene right away (light edits had none -> slow to show)."""
+        app=FakeApp(self.before,'before',self.folder)
+        src=(Path(__file__).resolve().parents[1]/'app'/'telecom_core_app.pyw').read_text(encoding='utf-8')
+        self.assertIn("if scene:out['scene']=self.work_view_live_scene()",src)
+        self.assertIn("work_view_after_confirm_set(store,keys,on),light=True,scene=True)",src)
+        self.assertIn("work_view_after_mm_set(store,key,on,snap,slots),light=True,scene=True)",src)
+        page=app.work_view_text(live='T')
+        self.assertIn('function afLocal',page);self.assertIn('afLocal(it,on);kpiPick=null;renderAll();',page)
+        print('PASS final confirm answers with the scene and the page updates at once')
+
     def test_js_syntax(self):
         import re,shutil as sh
         node=sh.which('node')
