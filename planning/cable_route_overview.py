@@ -24,6 +24,14 @@ def _overview_end_title(net,part,nid,fallback):
     return str(fallback)
 
 
+def _overview_temporary_free(audit,part,slot):
+    """V359 (user: 임시코어는 중간중간 끊겨도 되는 코어): a 임시코어 end that stops without a
+    splice is not 끊김 / 미접속 (no red box, no red number, not counted)."""
+    row=audit['rows'].get(slot) or {}
+    if str(row.get('core_id') or '').strip().startswith('임시-'):return True
+    return bool(part.get('temp_ids')) and not part.get('real_ids')
+
+
 def cable_route_overview(store,cable_id):
     audit=field_slot_audit(store);net=audit['net'];cable_id=str(cable_id)
     seeds=sorted(s for s in audit['by_slot'] if s[0]==cable_id)
@@ -57,6 +65,7 @@ def cable_route_overview(store,cable_id):
             for nid,slot in part['free']:
                 row=audit['rows'].get(slot)
                 if core_connection_exempt(row) and not core_signal_off(row):continue
+                if _overview_temporary_free(audit,part,slot):continue
                 stop[nid].setdefault(seed,net.title(slot))
                 bad_seeds.add(seed)
                 if slot[0] in net.cables:
@@ -119,6 +128,7 @@ def splice_overview(store):
         for nid,slot in comp['free']:
             row=audit['rows'].get(slot)
             if core_connection_exempt(row) and not core_signal_off(row):continue
+            if _overview_temporary_free(audit,comp,slot):continue
             bad.add(comp['key'])
             if slot[0] in net.cables:
                 try:stops[(nid,slot[0])].add(int(slot[1]))

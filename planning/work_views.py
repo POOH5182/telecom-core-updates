@@ -186,6 +186,9 @@ def work_view_data(before,after,work=None):
             bid=str(b.get('core_id') or '').strip();aid=str(a.get('core_id') or '').strip()
             db,rb=_work_view_done(b_report,slot) if bc else (None,'')
             da,ra=_work_view_done(a_report,slot) if (has_after and ac) else (None,'')
+            # V359 (user: 임시코어는 중간중간 끊겨도 허용 · 끊김 오류 표시 안 함): an unfinished 임시코어 is not 미완료
+            if db is False and bid.startswith('임시-'):db,rb=None,''
+            if da is False and aid.startswith('임시-'):da,ra=None,''
             result.append(dict(n=n,b=bid,bd=str(b.get('detail') or ''),a=aid,ad=str(a.get('detail') or ''),
                                sb=str(b.get('signal') or '') if bc else '',sa=str(a.get('signal') or '') if (has_after and ac) else str(b.get('signal') or ''),
                                xb=x_before.get(slot,'') if bc else '',kb=(sys_before.get(slot,'') if bc and not str(b.get('signal') or '').strip() else ''),ks=(sys_before.get(slot,'') if bc else ''),xa=x_after.get(slot,'') if (ac or not has_after) else '',

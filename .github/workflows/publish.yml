@@ -167,6 +167,8 @@ jobs:
         run: python tools/check_auto_fix_move.py
       - name: 경로 지정 배치(기설 코어 누르고 신설 케이블 차례로 골라 자동 배치, 고치고 확정) 검증
         run: python tools/check_auto_route_pick.py
+      - name: 임시코어는 끊김 오류에서 빼기(연결 상자 빨간 번호·끊김 상자·미접속·미완료 아님) 검증
+        run: python tools/check_temporary_no_break.py
       - name: 현장선번 덮어쓰기 모드(옛 연결 끊고 새로 잇기, 코어ID·내역 그대로, 되돌리기) + 코어 줄 누르면 코어ID·코어명·신호 표시 검증
         run: python tools/check_overwrite_links.py
       - name: 시설·케이블 정보 고치기를 오른쪽 위 버튼으로 열고 닫기 검증

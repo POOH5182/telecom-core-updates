@@ -1,5 +1,9 @@
 # Telecom Core updater project
 
+- V359 / 261218.20v (user: 후도면 중접함체 임시코어는 중간중간 끊겨도 허용, 끊김 오류 표시 안 함).
+  cable_route_overview / splice_overview skip a free (unspliced) end when its slot is 임시- or its route has only 임시 IDs
+  (_overview_temporary_free): no stops box, no red flag, not 미접속. work_view_data: db/da False on a 임시- core -> None
+  (no 미완료 in the cable panel). Real IDs unchanged. Tk completion.py untouched. check_temporary_no_break.py.
 - V358 / 261218.19v (user: 후도면 재배치 때 기설코어 클릭 -> 케이블 경로 선택 -> 그 경로로 코어 자동, 맘에 안 들면 수정 후 최종확정).
   new_cable_auto state route {casefold core key:[cable ids]}; plan uses _auto_chain (any click order, must link run
   ends, 신설 non-copy only, free numbers) before via; report routed {key:{key,id,cables,path,fixed,src,problem,ends}}.
