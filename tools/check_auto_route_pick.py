@@ -41,6 +41,25 @@ class RouteTests(fm.Fixture):
         self.app.work_view_history({'view':'during'});self.assertEqual(self.num(q1,'S2'),[5],'Ctrl+Z gives the picked route back')
         print('PASS route pick: core placed along the clicked cables, adjust, confirm, refuse bad routes, back to auto, undo')
 
+    def test_deleted_route_goes_auto(self):
+        new,_=self.new_cable(self.nm,self.nb);q1,_=self.new_cable(self.nm,self.nq,'36C');q2,_=self.new_cable(self.nq,self.nb,'36C')
+        self.e(op='auto_route',view='during',cable=self.ks1,n=2,cables=[q1,q2]);self.e(op='auto_new',view='during',what='fix',id='s2')
+        self.assertEqual(self.num(q1,'S2'),[2])
+        r=self.e(op='delete',view='during',kind='cable',id=q2)
+        self.assertTrue(self.num(new,'S2'),'route cable deleted -> placed automatically again');self.assertEqual(self.num(q1,'S2'),[])
+        rep=r['scene']['auto'];self.assertNotIn('s2',rep['routed']);self.assertFalse([k for k,v in rep['fixed'].items() if v=='S2'],'not confirmed any more')
+        self.assertFalse([p for p in rep['problems'] if p['id']=='S2'])
+        a=self.after()
+        try:st=wf.auto_new_state(a)
+        finally:a.close()
+        self.assertNotIn('s2',st['route'])
+        # a confirmed automatic placement whose cable is deleted is placed again too
+        self.e(op='auto_new',view='during',what='fix',id='S2');new2,_=self.new_cable(self.nm,self.nb)
+        self.e(op='delete',view='during',kind='cable',id=new)
+        self.assertTrue(self.num(new2,'S2'),'goes to the remaining 신설 cable');rep=self.app.work_view_live_scene()['auto']
+        self.assertFalse([k for k,v in rep['fixed'].items() if v=='S2'])
+        print('PASS deleted route cable: confirmation released, core placed automatically again')
+
     def test_route_page(self):
         page=self.app.work_view_text(live='T')
         for name in ('function routeTool','pickRouteCable','auto_route','경로 지정해서 배치','이대로 확정'):self.assertIn(name,page)

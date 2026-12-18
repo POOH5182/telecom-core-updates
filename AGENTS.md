@@ -1,5 +1,10 @@
 # Telecom Core updater project
 
+- V361 / 261218.22v (user: 확정한 경로가 삭제되면 다시 자동으로 배치, 확정도 풀려야 함). auto_new_plan:
+  route_drop = picked routes with a cable missing / not 신설 -> ignored, apply pops them + unfixes. auto_new_apply
+  now runs a second pass (_auto_new_apply_once) when the first removed records or dropped routes, so the cores
+  are placed again in the same edit (before: they went back to the cut cable until the next edit).
+  check_auto_route_pick.test_deleted_route_goes_auto.
 - V360 / 261218.21v (user: 처음 도면 켰을때 기본상태는 전도면). work_views page JS: `let view='before';` (no longer
   restored from localStorage workview.mode; setView still writes it, harmless). check_open_before_view.py.
 - V359 / 261218.20v (user: 후도면 중접함체 임시코어는 중간중간 끊겨도 허용, 끊김 오류 표시 안 함).

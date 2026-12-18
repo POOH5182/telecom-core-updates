@@ -484,6 +484,10 @@ def auto_new_plan(before,after):
                 auto_main=None if any(c in A['cables'] or c in B['cables'] for c in main) else biggest,turns=[],units=[],
                 fixed={},prio={k:v for k,v in prio.items() if k in A['nodes']},via={k:v for k,v in via.items()},routed={})
     plan=dict(remove=[],forget=[],place=[],keep=[],state=st,changed=False,skip_add=sorted(plan_skip))
+    # V361 (user: 확정한 경로가 삭제되면 확정 풀고 다시 자동 배치): a picked route
+    # whose cable was deleted (or is not 신설 any more) is forgotten -> automatic again
+    plan['route_drop']=sorted(k for k,v in routes.items() if any(c not in A['cables'] or roles.get(c)!='신설' for c in v))
+    routes={k:v for k,v in routes.items() if k not in plan['route_drop']}
     for k,r in records.items():
         if status[k]=='gone':plan['remove'].append(k)
         elif status[k]=='user':plan['forget'].append(k)
@@ -657,7 +661,7 @@ def auto_new_plan(before,after):
         if unit and all(x.get('key')!=unit['key'] for x in report['units']):report['units'].append(dict(unit))
         report['placed']+=1
         if run.get('mixed'):report['mixed'].append(dict(base,ids=run['ids']))
-    plan['changed']=bool(plan['remove'] or plan['forget'] or plan['place'] or st['redo'])
+    plan['changed']=bool(plan['remove'] or plan['forget'] or plan['place'] or st['redo'] or plan['route_drop'])
     slots={}
     for k in plan['keep']:
         for x in records[k].get('path') or []:
@@ -786,7 +790,18 @@ def auto_copy_share(before,after,records):
 
 
 def auto_new_apply(before,after):
-    """Run inside an open action on the 후도면 store. Returns a summary."""
+    """Run inside an open action on the 후도면 store. Returns a summary.
+    V361: when the first pass took placements back (a 신설 cable or a picked
+    route was deleted), a second pass places those cores again right away."""
+    first=_auto_new_apply_once(before,after)
+    if first.get('removed') or first.get('dropped'):
+        again=_auto_new_apply_once(before,after)
+        first['placed']=first.get('placed',0)+again.get('placed',0);first['report']=again.get('report',first.get('report'))
+        if again.get('placed'):first['removed']=max(0,first.get('removed',0)-again.get('placed',0))
+    return first
+
+
+def _auto_new_apply_once(before,after):
     plan,report=auto_new_plan(before,after)
     st=plan['state'];records=st['records'];skip=set(st['skip'])
     if not plan['changed']:
@@ -801,10 +816,14 @@ def auto_new_apply(before,after):
     if plan['place']:A=auto_new_load(after)
     for item in plan['place']:
         rec=_auto_place(after,item,A);records[item['run']['key']]=rec
+    for k in plan.get('route_drop') or []:
+        st['route'].pop(k,None)
+        for r in records.values():
+            if _auto_key(r.get('idkey'))==k or _auto_key(r.get('id'))==k:r['fixed']=False
     st['records']=records;st['skip']=sorted(skip);st['redo']=False
     auto_new_save(after,st)
     shared=auto_copy_share(before,after,records)
-    return dict(placed=len(plan['place']),removed=len(plan['remove']),forgot=len(plan['forget']),shared=shared,report=report)
+    return dict(placed=len(plan['place']),removed=len(plan['remove']),forgot=len(plan['forget']),shared=shared,report=report,dropped=len(plan.get('route_drop') or []))
 
 
 def auto_new_text(summary):
