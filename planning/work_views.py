@@ -2945,7 +2945,8 @@ function setData(d){D=Object.assign({},D,d);nodes=D.nodes||[];cables=D.cables||[
   N=Object.fromEntries(nodes.map(n=>[n.id,n]));C=Object.fromEntries(cables.map(c=>[c.id,c]))}
 setData({});
 const LIVE=!!M.live;let editN=null,busy=false;
-let view=(()=>{try{const v=localStorage.getItem('workview.mode');return VISIBLE[v]?v:'during'}catch(e){return 'during'}})();
+// V360 (user): 도면을 처음 열면 항상 전도면부터 보여요 (지난번 보기를 기억하지 않음).
+let view='before';
 let sel={kind:null,id:null},query='',hits=new Set(),hitCores=new Set(),focusRows=new Set(),onlyChanged=false;
 
 /* V260 (user): 옮긴 절단 케이블 (Ctrl+끌기) = 전도면·후도면·전+후도면 모두 절단 모양 + 노란 ★ */

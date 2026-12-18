@@ -1,5 +1,7 @@
 # Telecom Core updater project
 
+- V360 / 261218.21v (user: 처음 도면 켰을때 기본상태는 전도면). work_views page JS: `let view='before';` (no longer
+  restored from localStorage workview.mode; setView still writes it, harmless). check_open_before_view.py.
 - V359 / 261218.20v (user: 후도면 중접함체 임시코어는 중간중간 끊겨도 허용, 끊김 오류 표시 안 함).
   cable_route_overview / splice_overview skip a free (unspliced) end when its slot is 임시- or its route has only 임시 IDs
   (_overview_temporary_free): no stops box, no red flag, not 미접속. work_view_data: db/da False on a 임시- core -> None
