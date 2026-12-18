@@ -1,5 +1,14 @@
 # Telecom Core updater project
 
+- V365 / 261218.26v (user: RN 입력 = RN 자체 표 + 함체처럼 케이블 잇는 표; RN내부 = 코어의 끝; 1-2-8:4·1-3-8:4 구분; RN 몇차인지 보이게).
+  planning/rn_ports.py (bundled after mid_splice): rn_spec_parse generic '1[-M[-S]]:U' or '1:M:S/U' -> ports I_P1, M_P1.., S_P1.., U_P1..
+  (Store.ensure_ports honours rnSpec style 'kt'). Table rows 포트|상태|코어ID|코어내역|가입자("이름 / 번호 / 주소"): 사용+ID = use (port gets ID/내역,
+  joined to the one free same-ID cable core at this RN), 대기 = idle, 사용 w/o ID·내역 = subonly, label beyond spec = out (not a port, kept in
+  extra rnOut), bad label blocks save. extra rnSpec/rnSubs/rnOut/rnInputAt (customer data = drawing only, never repo/tests). Re-entry keeps
+  splices of ports whose label survives. App route rn_ports (info+tsv / preview), edit op rn_ports saves to 전도면, mirror to 후도면 only when its
+  ports equalled the old 전도면 ports. rn_levels: I_P ID = other RN's M/S/U ID -> parent+1, else rn_spec_level (S stage 1차, M 2차, none 3차);
+  scene node rnlv; page badge g.rn-level, RN panel rnBox/bindRn/rnShow/rnListShow. check_rn_ports.py.
+
 - V364 / 261218.25v (user: 기존프로그램은 아예 삭제해줘. 없어도돼 이제). The Tk App stays as the hidden engine
   (store, cloud, scenario logic) but is never shown: page tabs 「기존 프로그램」/「기존 화면」 and the show_app route
   removed (work page, picker), login page 「로그인 창 보기」 removed, start on/off menu gone (work_view_start_enabled
