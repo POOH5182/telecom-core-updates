@@ -1,5 +1,15 @@
 # Telecom Core updater project
 
+- V369 / 261221.03v (user: 시스템에서 받은 파일 끌어다 놓으면 함체·케이블·코어 연결 자동). Page only, no server upload
+  (work_server body limit 64 KB): fiUnzip (zip central dir) + DecompressionStream('deflate-raw') + DOMParser read xlsx
+  (sharedStrings, inlineStr, numbers); csv/tsv/txt via fiCsv (utf-8 fatal else euc-kr; tab/;/, sniff). fiGroups: header =
+  first row with 2+ cells; column matching FI_NODE (함체|접속함|시설명|노드, not 케이블) splits rows into enclosures (column
+  dropped); else 2+ sheets = one enclosure per sheet (name = sheet name); else one table. importFile: 1 group -> bdGrid
+  (+bdName, buildCheck); many -> #bulkModal fiShow (editable names, 모두 미리보기 = api node_build, 모두 도면에 넣기 =
+  sequential edit node_build). Document drag/drop (LIVE) with body.fi-over overlay; 표로 만들기 #fiDrop/#fiPick/#fiInput.
+  The real system export format is still unknown: asked the user for a sample to add a format-specific mapping.
+  check_file_import.py (writes xlsx with zipfile, cp949 csv; groups really node_build -> K-200 joins both).
+
 - V368 / 261221.02v (user: 후도면 자동 배치 + 끊김·충돌·내역 다름·빠진 말단 한 화면 점검). Page only: side tab 'acheck'
   「점검」 first in during/after (badge = total or ✓). acheckGroups() from scene: afterst rows (state!='done') by reasons
   brk 끊김 / dest 빠진 말단 / wait 아직 안 옮김, issues.after 충돌, issues.broken (not already in afterst) -> wait,

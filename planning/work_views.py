@@ -2761,6 +2761,9 @@ tbody tr.rsel td.no{box-shadow:inset 3px 0 0 #7c3aed}
 .tools .tb-min{margin-left:2px;padding:2px 9px;font-weight:700}
 .tools.tb-moved{transform:none}.tools.tb-small{max-width:none}
 .tools .ow-on{background:#b91c1c!important;color:#fff!important;border-color:#b91c1c!important}
+.fi-drop{margin:4px 2px 10px;padding:10px 12px;border:2px dashed #94a3b8;border-radius:12px;background:#f8fafc;font-size:12.5px;line-height:1.6}
+.fi-over::after{content:'📂 여기에 놓으면 시스템 파일을 불러와요';position:fixed;inset:0;display:flex;align-items:center;justify-content:center;font-size:26px;font-weight:bold;color:#1e3a8a;background:rgba(219,234,254,.82);border:6px dashed #2563eb;z-index:9999;pointer-events:none}
+.fi-tbl{border-collapse:collapse;width:100%;font-size:12.5px}.fi-tbl td,.fi-tbl th{border-bottom:1px solid #e2e8f0;padding:5px 8px;text-align:left}.fi-tbl .bad{color:#c62828}.fi-tbl .ok{color:#15803d}
 .cut-chip{display:inline-flex;gap:4px;align-items:center;padding:3px 9px;border-radius:999px;border:1.5px solid var(--c);color:var(--c);background:#fff;font-size:12px;cursor:pointer;user-select:none}
 .cut-chip.on{background:var(--c);color:#fff}
 .tools .cut-on{background:#d32f2f!important;color:#fff!important;border-color:#d32f2f!important}
@@ -5110,6 +5113,104 @@ function bindAcheck(){
 }
 function acheckToast(){if(!LIVE||view==='before')return;const n=acheckTotal();
   setTimeout(()=>toast(n?`후도면 점검: 확인할 줄 ${n}개 · 오른쪽 「후도면 점검」 탭`:'후도면 점검 통과 ✅ 끊김·충돌·내역 다름·빠진 말단 없음'),2300)}
+/* V369 (user: 시스템에서 받은 파일을 그대로 끌어다 놓으면 함체·케이블·코어 연결까지 한 번에):
+   엑셀(xlsx)·CSV를 브라우저에서 바로 읽어요 (서버로 파일을 안 보냄). 표 = 「표로 만들기」와 같은 모양
+   (A 코어ID · B 코어명 · C부터 1행 케이블ID/규격). 함체 열(함체·접속함·시설명)이 있으면 그 값으로,
+   없고 시트가 여러 개면 시트 이름으로 함체를 나눠 하나씩 「표로 만들기」에 넣어요. */
+function fiCol(ref){let n=0;for(const ch of String(ref).toUpperCase()){const c=ch.charCodeAt(0);if(c<65||c>90)break;n=n*26+(c-64)}return Math.max(0,n-1)}
+async function fiInflate(u8){const ds=new DecompressionStream('deflate-raw');return new Uint8Array(await new Response(new Blob([u8]).stream().pipeThrough(ds)).arrayBuffer())}
+function fiUnzip(buf){
+  const u=new Uint8Array(buf),dv=new DataView(buf);let e=-1;
+  for(let i=u.length-22;i>=Math.max(0,u.length-65600);i--)if(dv.getUint32(i,true)===0x06054b50){e=i;break}
+  if(e<0)throw new Error('엑셀(xlsx) 파일이 아니에요. 옛 .xls 파일이면 엑셀에서 「다른 이름으로 저장 → xlsx」로 바꿔 주세요.');
+  const files={};let p=dv.getUint32(e+16,true);const n=dv.getUint16(e+10,true);
+  for(let k=0;k<n&&dv.getUint32(p,true)===0x02014b50;k++){const nl=dv.getUint16(p+28,true),xl=dv.getUint16(p+30,true),cl=dv.getUint16(p+32,true);
+    files[new TextDecoder().decode(u.subarray(p+46,p+46+nl))]={m:dv.getUint16(p+10,true),size:dv.getUint32(p+20,true),off:dv.getUint32(p+42,true)};p+=46+nl+xl+cl}
+  return async name=>{const f=files[name];if(!f)return null;const st=f.off+30+dv.getUint16(f.off+26,true)+dv.getUint16(f.off+28,true),d=u.subarray(st,st+f.size);
+    return new TextDecoder().decode(f.m===0?d:await fiInflate(d))}}
+function fiTrim(rows){const out=rows.map(r=>Array.from({length:(r||[]).length},(_,j)=>String((r||[])[j]==null?'':(r||[])[j]).replace(/\s+/g,' ').trim()));
+  let w=0;out.forEach(r=>{for(let j=r.length-1;j>=0;j--)if(r[j]){w=Math.max(w,j+1);break}});
+  const res=out.map(r=>{const x=r.slice(0,w);while(x.length<w)x.push('');return x});while(res.length&&!res[res.length-1].some(Boolean))res.pop();return res}
+async function fiXlsx(buf){
+  const get=fiUnzip(buf),X=t=>new DOMParser().parseFromString(t,'application/xml'),T=(d,n)=>[...d.getElementsByTagName(n)];
+  const ss=[],sst=await get('xl/sharedStrings.xml');if(sst)T(X(sst),'si').forEach(si=>ss.push(T(si,'t').map(t=>t.textContent).join('')));
+  const wbx=await get('xl/workbook.xml');if(!wbx)throw new Error('엑셀 시트를 찾지 못했어요');
+  const rel={},rx=await get('xl/_rels/workbook.xml.rels');if(rx)T(X(rx),'Relationship').forEach(r=>rel[r.getAttribute('Id')]=r.getAttribute('Target'));
+  const sheets=[];
+  for(const sh of T(X(wbx),'sheet')){
+    const rid=sh.getAttribute('r:id')||sh.getAttributeNS('http://schemas.openxmlformats.org/officeDocument/2006/relationships','id');let t=rel[rid]||'';
+    t=t.startsWith('/')?t.slice(1):'xl/'+t.replace(/^\.\//,'');const xml=await get(t);if(!xml)continue;const rows=[];
+    T(X(xml),'row').forEach(r=>{const ri=(+r.getAttribute('r')||rows.length+1)-1,row=rows[ri]=rows[ri]||[];
+      T(r,'c').forEach((c,ci)=>{const ref=c.getAttribute('r'),col=ref?fiCol(ref):ci,tp=c.getAttribute('t'),v=T(c,'v')[0];
+        row[col]=tp==='s'?(v?ss[+v.textContent]||'':''):tp==='inlineStr'?T(c,'t').map(x=>x.textContent).join(''):(v?v.textContent:'')})});
+    sheets.push({name:sh.getAttribute('name')||'',rows:fiTrim(Array.from(rows,r=>r||[]))})}
+  return sheets}
+function fiText(u8){try{return new TextDecoder('utf-8',{fatal:true}).decode(u8).replace(/^\uFEFF/,'')}catch(e){return new TextDecoder('euc-kr').decode(u8)}}
+function fiCsv(text){const first=(text.split(/\r?\n/)[0]||''),d=first.includes('\t')?'\t':(first.split(';').length>first.split(',').length?';':',');
+  const rows=[];let row=[],cur='',q=false;
+  for(let i=0;i<text.length;i++){const ch=text[i];
+    if(q){if(ch==='"'){if(text[i+1]==='"'){cur+='"';i++}else q=false}else cur+=ch;continue}
+    if(ch==='"')q=true;else if(ch===d){row.push(cur);cur=''}else if(ch==='\n'||ch==='\r'){if(ch==='\r'&&text[i+1]==='\n')i++;row.push(cur);rows.push(row);row=[];cur=''}else cur+=ch}
+  if(cur||row.length){row.push(cur);rows.push(row)}return fiTrim(rows)}
+async function fiRead(name,buf){const low=String(name).toLowerCase();
+  if(/\.(xlsx|xlsm)$/.test(low))return fiXlsx(buf);
+  if(/\.xls$/.test(low))throw new Error('옛 .xls 파일은 못 읽어요. 엑셀에서 「다른 이름으로 저장 → Excel 통합 문서(xlsx)」로 바꿔 주세요.');
+  return [{name:String(name).replace(/\.[^.]+$/,''),rows:fiCsv(fiText(new Uint8Array(buf)))}]}
+const FI_NODE=/함체|접속함|시설명|노드|node/i;
+function fiGroups(sheets){
+  const out=[],used=sheets.filter(s=>(s.rows||[]).some(r=>r.filter(Boolean).length>=2));
+  used.forEach(s=>{const rows=s.rows,h=rows.findIndex(r=>r.filter(Boolean).length>=2);if(h<0)return;
+    const head=rows[h],nc=head.findIndex(x=>FI_NODE.test(x)&&!/케이블|cable/i.test(x));
+    if(nc>=0){const g={};const order=[];
+      rows.slice(h+1).forEach(r=>{const k=String(r[nc]||'').trim();if(!k||!r.some((v,j)=>j!==nc&&v))return;if(!g[k]){g[k]=[];order.push(k)}g[k].push(r.filter((_,j)=>j!==nc))});
+      order.forEach(k=>out.push({name:k.slice(0,60),table:fiTrim([head.filter((_,j)=>j!==nc),...g[k]]),sheet:s.name}))}
+    else out.push({name:used.length>1?String(s.name).slice(0,60):'',table:rows.slice(h),sheet:s.name})});
+  return out}
+let fiState=null;
+async function importFile(file){
+  if(!LIVE){toast('프로그램에서 연 작업도면에서만 파일을 불러올 수 있어요');return}
+  let groups;
+  try{const buf=await file.arrayBuffer();groups=fiGroups(await fiRead(file.name,buf))}
+  catch(e){toast(String(e&&e.message||e)||'파일을 읽지 못했어요');return}
+  if(!groups.length){toast('파일에서 표를 찾지 못했어요 (1행 제목 + 아래 선번)');return}
+  if(view!=='before')setView('before');sel={kind:null,id:null};sideTab='build';
+  if(groups.length===1){const g=groups[0];bdGrid=g.table.map(r=>r.slice());bdPrev=null;if(g.name)bdName=g.name;bdSyncText();bdMsg=`「${file.name}」을 불러왔어요 · ${g.table.length-1}줄`+(bdName?'':' · 함체 이름을 쓰고 미리보기를 누르세요');bdBad=false;renderSide();if(bdName)buildCheck();return}
+  fiState={file:file.name,groups:groups.map(g=>Object.assign(g,{st:'',msg:''})),busy:false};renderSide();fiShow()}
+function fiShow(){
+  const m=$('bulkModal');if(!m||!fiState)return;const F=fiState,done=F.groups.filter(g=>g.st==='saved').length;
+  const ST={'':['대기','#64748b'],ok:['미리보기 OK','#15803d'],warn:['확인 필요','#b45309'],bad:['오류','#c62828'],saved:['넣음 ✓','#1565c0']};
+  m.innerHTML=`<div class="box bk-box"><h3>시스템 파일 불러오기 · ${esc(F.file)}</h3>
+    <p class="sub">함체 <b>${F.groups.length}</b>개를 찾았어요. 「모두 미리보기」로 확인하고 「모두 도면에 넣기」를 누르면 함체마다 <b>표로 만들기</b>를 차례로 해요 (같은 케이블ID끼리 자동으로 이어짐). 넣은 뒤에도 「표로 만들기」 기록에서 하나씩 되돌릴 수 있어요.</p>
+    <div class="bk-wrap"><table class="fi-tbl"><tr><th>함체 이름</th><th>줄</th><th>케이블 열</th><th>상태</th><th>내용</th><th></th></tr>
+    ${F.groups.map((g,i)=>{const s=ST[g.st]||ST[''];return `<tr><td><input data-fin="${i}" value="${esc(g.name)}" maxlength="60" placeholder="함체 이름" style="width:150px"></td><td>${g.table.length-1}</td><td>${Math.max(0,(g.table[0]||[]).length-2)}</td><td><span class="bk-chip" style="--c:${s[1]}">${s[0]}</span></td><td class="${g.st==='bad'?'bad':''}">${esc(g.msg)}</td><td><button class="mini" data-fio="${i}">표로 만들기에서 열기</button></td></tr>`}).join('')}</table></div>
+    <div class="ed-b" style="margin-top:10px"><span class="ed-msg" id="fiMsg">${done?`넣음 ${done} / ${F.groups.length}`:''}</span><button class="mini" id="fiClose">닫기 (Esc)</button><button class="mini" id="fiCheck"${F.busy?' disabled':''}>모두 미리보기</button><button class="mini primary" id="fiSave"${F.busy?' disabled':''}>모두 도면에 넣기</button></div></div>`;
+  m.classList.add('open');
+  m.querySelectorAll('[data-fin]').forEach(i=>i.addEventListener('input',()=>{const g=F.groups[+i.dataset.fin];g.name=i.value;if(g.st!=='saved'){g.st='';g.msg=''}}));
+  m.querySelectorAll('[data-fin]').forEach(i=>i.addEventListener('keydown',e=>e.stopPropagation()));
+  m.querySelectorAll('[data-fio]').forEach(b=>b.onclick=()=>{const g=F.groups[+b.dataset.fio];bdGrid=g.table.map(r=>r.slice());bdName=g.name;bdPrev=null;bdSyncText();bdMsg='';m.classList.remove('open');sideTab='build';renderSide();if(bdName)buildCheck()});
+  $('fiClose').onclick=()=>m.classList.remove('open');
+  $('fiCheck').onclick=()=>fiRun(false);$('fiSave').onclick=()=>fiRun(true)}
+async function fiRun(save){
+  const F=fiState;if(!F||F.busy)return;F.busy=true;fiShow();let made=0,bad=0;
+  for(const g of F.groups){
+    if(g.st==='saved')continue;
+    if(!String(g.name||'').trim()){g.st='bad';g.msg='함체 이름이 없어요';bad++;continue}
+    try{const r=await api('node_build',{name:g.name,table:g.table});
+      if(!r.ok){g.st='bad';g.msg=r.error||'검사하지 못했어요';bad++;fiShow();continue}
+      const v=r.value||{},iss=(v.issues||[]).filter(i=>i.kind!=='warn');
+      g.st=iss.length?'warn':'ok';g.msg=`새 케이블 ${v.made||0} · 이음 ${v.joined||0} · 코어 ${(v.total||{}).cores||0}칸`+(iss.length?` · 확인 ${iss.length}건 (그 줄은 빼고 넣어요)`:'');
+      if(save){const res=await edit('node_build',{name:g.name,table:g.table},`「${g.name}」 넣음`,null);
+        if(res&&res.ok){g.st='saved';made++}else{g.st='bad';g.msg=(res&&res.error)||'넣지 못했어요';bad++}}
+    }catch(e){g.st='bad';g.msg='프로그램과 연결이 끊겼어요';bad++}
+    fiShow()}
+  F.busy=false;fiShow();bdStatus=null;
+  const msg=$('fiMsg');if(msg)msg.textContent=save?`함체 ${made}개를 넣었어요${bad?` · 못 넣은 함체 ${bad}개`:''}`:`미리보기 끝${bad?` · 오류 ${bad}개`:''}`;
+  if(save&&made){toast(`시스템 파일에서 함체 ${made}개를 만들었어요 · 전도면 저장`);renderSide()}}
+(function(){if(!LIVE)return;let depth=0;const has=e=>e.dataTransfer&&[...(e.dataTransfer.types||[])].includes('Files');
+  document.addEventListener('dragenter',e=>{if(!has(e))return;e.preventDefault();depth++;document.body.classList.add('fi-over')});
+  document.addEventListener('dragover',e=>{if(has(e))e.preventDefault()});
+  document.addEventListener('dragleave',e=>{if(!has(e))return;depth=Math.max(0,depth-1);if(!depth)document.body.classList.remove('fi-over')});
+  document.addEventListener('drop',e=>{if(!has(e))return;e.preventDefault();depth=0;document.body.classList.remove('fi-over');const f=e.dataTransfer.files&&e.dataTransfer.files[0];if(f)importFile(f)})})();
 function autoMarksOn(){return LIVE&&view!=='before'}
 const AUTO_K={'부족':['코어 모자람','#c62828'],'확인':['확인 필요','#b45309'],'대기':['신설 케이블 기다림','#64748b']};
 function autoPanel(){
@@ -5175,6 +5276,7 @@ function buildPanel(){
   const log=(st.log||[]).map(x=>`<div class="bk-log${x.undone?' undone':''}"><span><b>${esc(x.name||'')}</b> ${x.created?'새 함체':'기존 함체'} · ${x.rows}줄 · 새 케이블 ${x.made||0} · 이음 ${x.joined||0}${(x.issues||[]).length?` · 확인 ${(x.issues||[]).length}건`:''}<br><small>${esc(String(x.time||'').replace('T',' '))} · ${esc(x.who||'')}${x.undone?' · 되돌림':''}</small></span>${x.undone?'':`<button class="mini" data-bdu="${esc(x.id)}">되돌리기</button>`}</div>`).join('');
   return `<div class="list" id="buildBox">
    <div class="ed-note" style="margin:4px 2px 8px">함체 이름을 쓰고, 그 함체 엑셀표를 <b>1행 제목부터</b> 복사해 Ctrl+V 하세요.<br>A 코어ID · B 코어명 · C부터 1행 「케이블ID/규격」(예 100000232939/72C), 아래 선번<br>함체·케이블이 없으면 새로 만들고, 다른 함체 표에 같은 케이블ID가 나오면 두 함체를 이어요. 함체를 하나씩 넣으면 전도면이 쭉 이어집니다.<br><b>중간 통과</b>(케이블이 이 함체를 그냥 지나감)는 같은 케이블ID를 두 칸(들어오는 쪽, 나가는 쪽)으로 쓰세요. 표에서 다른 케이블과 연결한 코어만 여기서 갈라지고, 나머지 코어는 그대로 지나가요.</div>
+   <div class="fi-drop" id="fiDrop"><b>📂 시스템 파일 끌어다 놓기</b> · 엑셀(xlsx)·CSV 파일을 여기(또는 도면 아무 곳)에 놓거나 <button class="mini" id="fiPick" style="width:auto;display:inline-block">파일 고르기</button><br><small>함체 열이 있거나 시트가 함체마다 나뉘어 있으면 함체 여러 개를 한 번에 만들어요. 함체 하나 표면 아래 칸에 채워 줘요.</small><input type="file" id="fiInput" accept=".xlsx,.xlsm,.csv,.tsv,.txt" style="display:none"></div>
    <div class="if-row"><label>함체 이름</label><div><input data-k="bdname" maxlength="60" placeholder="예: 강남1함체" value="${esc(bdName)}"></div></div>
    ${bdGridHtml()}
    <div class="bd-gtools"><small>엑셀에서 복사해 아무 칸에 Ctrl+V · 칸을 눌러 바로 고치기 · Enter 아래 칸 · Tab 옆 칸</small><button class="mini" data-act="bdrow">+ 줄</button><button class="mini" data-act="bdcolm">+ 열</button></div>
@@ -5222,6 +5324,7 @@ async function buildSave(){
 }
 function bindBuild(){
   const box=$('buildBox');if(!box)return;
+  const fp=$('fiPick'),fin=$('fiInput');if(fp&&fin){fp.onclick=()=>fin.click();fin.onchange=()=>{const f=fin.files&&fin.files[0];if(f)importFile(f);fin.value=''}}
   if(bdStatus===null)buildLoad();
   const nm=box.querySelector('[data-k="bdname"]'),grid=$('bdGrid');
   nm.addEventListener('input',()=>{bdName=nm.value;if(bdPrev){bdPrev=null;const s=box.querySelector('.bd-prev');if(s)s.style.opacity='.4'}});
