@@ -5138,7 +5138,7 @@ async function fiXlsx(buf){
   const rel={},rx=await get('xl/_rels/workbook.xml.rels');if(rx)T(X(rx),'Relationship').forEach(r=>rel[r.getAttribute('Id')]=r.getAttribute('Target'));
   const sheets=[];
   for(const sh of T(X(wbx),'sheet')){
-    const rid=sh.getAttribute('r:id')||sh.getAttributeNS('http://schemas.openxmlformats.org/officeDocument/2006/relationships','id');let t=rel[rid]||'';
+    const ra=[...sh.attributes].find(a=>/:id$/.test(a.name)),rid=sh.getAttribute('r:id')||(ra?ra.value:'');let t=rel[rid]||'';
     t=t.startsWith('/')?t.slice(1):'xl/'+t.replace(/^\.\//,'');const xml=await get(t);if(!xml)continue;const rows=[];
     T(X(xml),'row').forEach(r=>{const ri=(+r.getAttribute('r')||rows.length+1)-1,row=rows[ri]=rows[ri]||[];
       T(r,'c').forEach((c,ci)=>{const ref=c.getAttribute('r'),col=ref?fiCol(ref):ci,tp=c.getAttribute('t'),v=T(c,'v')[0];
