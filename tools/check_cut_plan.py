@@ -97,7 +97,7 @@ class CutPlanTests(unittest.TestCase):
 
     def test_page_has_tool_and_tab(self):
         src=Path(__file__).resolve().parents[1].joinpath('planning','work_views.py').read_text(encoding='utf-8')
-        for needle in ("id=\"cutBtn\"","function cutPanel()","edit('cable_cut'","['cut','절단 판정'","if(cutPick&&cutClick(c))return;"):self.assertIn(needle,src)
+        for needle in ("id=\"cutBtn\"","function cutPanel()","edit('cable_cut'","['cut','절단판정'","if(cutPick&&cutClick(c))return;"):self.assertIn(needle,src)
         print('PASS page has cut tool, tab and click hook')
 
     def test_browser_cut_pick(self):

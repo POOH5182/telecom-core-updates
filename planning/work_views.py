@@ -2761,6 +2761,8 @@ tbody tr.rsel td.no{box-shadow:inset 3px 0 0 #7c3aed}
 .tools .tb-min{margin-left:2px;padding:2px 9px;font-weight:700}
 .tools.tb-moved{transform:none}.tools.tb-small{max-width:none}
 .tools .ow-on{background:#b91c1c!important;color:#fff!important;border-color:#b91c1c!important}
+.cut-chip{display:inline-flex;gap:4px;align-items:center;padding:3px 9px;border-radius:999px;border:1.5px solid var(--c);color:var(--c);background:#fff;font-size:12px;cursor:pointer;user-select:none}
+.cut-chip.on{background:var(--c);color:#fff}
 .tools .cut-on{background:#d32f2f!important;color:#fff!important;border-color:#d32f2f!important}
 .infoform{margin:8px 12px 0;border:1px solid var(--line);border-radius:10px;background:#fbfcfe;padding:8px 12px}
 .infoform summary{cursor:pointer;font-weight:700;font-size:12.5px;color:var(--ink-2)}
@@ -4263,7 +4265,8 @@ function renderSide(){
   const tabs=[['check','확인 필요',list.length+broken.length],['work','작업 목록',(D.work||[]).length],['trace','코어 추적',null]];
   if(LIVE&&(D.field||{}).source)tabs.splice(1,0,['fix','불일치 정리',fieldTotals().u]);
   if(LIVE){const au=D.auto||{},bad=(au.problems||[]).filter(p=>p.kind!=='대기').length;tabs.push(['auto','자동 배치',au.on===false?'끔':bad||null])}
-  tabs.push(['cut','절단 판정',((D.cut||{}).counts||{}).move||null]);
+  tabs.push(['cut','절단판정',((D.cut||{}).counts||{}).move||null]);
+  if(view!=='before')tabs.splice(0,0,['acheck','점검',acheckTotal()||'✓']);
   if(LIVE)tabs.push(['survey','선번조사결과입력',null]);
   if(LIVE)tabs.push(['build','표로 만들기',bdStatus?(bdStatus.open||[]).length+(bdStatus.issues||[]).length+(issues.before||[]).filter(i=>i.kind==='끊김').length||null:null]);
   const head=`<div class="side-h"><div class="crumb">작업도면 요약 · ${VIEWS.find(x=>x[0]===view)[1]}</div><div class="title-row"><h2>${esc(M.name||'')}</h2></div>
@@ -4276,6 +4279,7 @@ function renderSide(){
   if(sideTab==='build'&&LIVE){$('side').innerHTML=head+buildPanel();bindTabs();bindBuild();return}
   if(sideTab==='auto'&&LIVE){$('side').innerHTML=head+autoPanel();bindTabs();bindAuto();return}
   if(sideTab==='cut'){$('side').innerHTML=head+cutPanel();bindTabs();bindCut();return}
+  if(sideTab==='acheck'&&view!=='before'){$('side').innerHTML=head+acheckPanel();bindTabs();bindAcheck();return}
   $('side').innerHTML=head+`
    ${matchList()}${phaseList()}
    <div class="list">
@@ -5045,14 +5049,14 @@ function cutRows(){const P=D.cut||{},rows=P.rows||[];
 function cutSlots(r){return (r.slots||[]).map(s=>{const c=C[s[0]];return (c?cableName(c):s[0])+' '+s[1]+'번'}).join(' · ')}
 function cutPanel(){
   const P=D.cut||{},k=P.counts||{},cs=P.cables||[],rows=cutRows();
-  const chip=(f,t,n,c)=>`<button class="chip btn${cutFilter===f?' on':''}" data-cf="${f}" style="--c:${c}">${t} <b>${n||0}</b></button>`;
+  const chip=(f,t,n,c)=>`<span class="cut-chip${cutFilter===f?' on':''}" data-cf="${f}" style="--c:${c}">${t} <b>${n||0}</b></span>`;
   return `<div class="list" id="cutBox">
    <div class="ed-note" style="margin:4px 2px 8px">${LIVE?`<button class="mini${cutPick?' primary':''}" id="cutToggle">${cutPick?'✂ 고르는 중 · 끄기':'✂ 자를 케이블 고르기'}</button> `:''}케이블을 누를 때마다 <b>기설 → 절단 → 철거 → 기설</b>로 바뀌어요.<br>그 케이블을 지나는 코어를 프로그램이 나눠요: 신호 ON·확인필요 코어는 <b style="color:#d32f2f">절단절체</b>(절단 케이블을 지남) 또는 <b style="color:#2f5fc4">코어절체</b>(철거 케이블만 지남), 신호없음은 <b>그냥 절단</b>.</div>
    <div class="meta" style="margin:6px 0"><div><span>옮길 코어</span><b>${k.move||0}</b></div><div><span>후도면 배치됨</span><b style="color:#15803d">${k.placed||0}</b></div><div><span>아직</span><b style="color:${k.wait?'#c62828':'inherit'}">${k.wait||0}</b></div></div>
    <div style="display:flex;gap:4px;flex-wrap:wrap;margin:4px 2px 8px">${chip('move','옮길 코어',k.move,'#0f172a')}${chip('cut','절단절체',k.cut,'#d32f2f')}${chip('transfer','코어절체',k.transfer,'#2f5fc4')}${chip('off','그냥 절단',k.off,'#64748b')}${chip('chk','신호 확인',(k.chk||0)+(k.hold||0),'#b45309')}${chip('wait','아직 안 옮김',k.wait,'#c62828')}${chip('all','전체',k.total,'#334155')}</div>
    <h4 style="--c:#d32f2f">자를 케이블 <span class="cnt">${cs.length}</span></h4>
    ${cs.length?cs.map((s,i)=>`<button data-cc="${i}"><i style="--c:${s.role==='절단'?'#d32f2f':'#111'}"></i><span><span class="t">${esc(s.name||s.cable)} ${esc(s.spec)} <span class="st ghost" style="--c:${s.role==='절단'?'#d32f2f':'#111'}">${esc(s.role)}</span></span><span class="d">사용 ${s.used} · ON ${s.on} · 신호없음 ${s.off} · 확인필요 ${s.chk} · 옮길 코어 ${s.move}${C[s.cable]?' · '+esc(ends(C[s.cable])):''}</span></span></button>`).join(''):'<div class="ok">아직 자를 케이블이 없어요. 위 「✂ 자를 케이블 고르기」를 켜고 도면에서 케이블을 누르세요.</div>'}
-   <h4 style="--c:#0f172a">코어 판정 <span class="cnt">${rows.length}</span> <button class="mini" id="cutCopy" style="margin-left:auto">엑셀 복사</button></h4>
+   <h4 style="--c:#0f172a">코어 판정 <span class="cnt">${rows.length}</span> <span class="cut-chip" id="cutCopy" style="--c:#0f172a;margin-left:auto" title="지금 보이는 칸의 코어를 엑셀 표로 복사">📋 엑셀 복사</span></h4>
    ${rows.length?rows.slice(0,800).map((r,i)=>{const s=CUT_S[r.sig]||CUT_S.chk;return `<button data-cr="${i}"><i style="--c:${CUT_J[r.judge]||'#334155'}"></i><span><span class="t">${esc(r.id||'(ID 없음)')} <span class="st" style="--c:${CUT_J[r.judge]||'#334155'}">${esc(r.judge)}</span> <span class="st ghost" style="--c:${s[1]}">${s[0]}</span>${r.sig!=='off'&&r.sig!=='exc'?(r.placed?' <span class="st ghost" style="--c:#15803d">후도면 배치됨</span>':' <span class="st ghost" style="--c:#c62828">아직</span>'):''}</span><span class="d">${r.detail?esc(r.detail)+' · ':''}${esc(cutSlots(r))} · ${esc(r.todo)}</span></span></button>`}).join('')+(rows.length>800?`<div class="sub">… ${rows.length-800}개 더 있어요 (엑셀 복사에는 모두 들어가요)</div>`:''):'<div class="ok">이 칸에 해당하는 코어가 없어요.</div>'}
   </div>`}
 function bindCut(){
@@ -5067,6 +5071,45 @@ function bindCut(){
     rows.forEach(r=>out.push([r.id,r.detail,r.judge,(CUT_S[r.sig]||CUT_S.chk)[0],r.sig==='off'||r.sig==='exc'?'':r.placed?'배치됨':'아직',cutSlots(r),r.todo].map(v=>String(v==null?'':v).replace(/[\t\n]/g,' ')).join('\t')));
     clip(out.join('\n'),'절단 판정 '+rows.length+'줄')};
 }
+/* V368 (user: 후도면 자동 배치 + 끊김·충돌·내역 다름·빠진 말단을 한 화면에서 빨간 줄만 확인):
+   「후도면 점검」 탭 (전+후도면·후도면) = 후도면 현황(afterst) 미완료 이유 + 후도면 충돌 + 철거됐는데 경로 없음
+   + 불일치정리 + 자동 배치 못 넣은 코어를 한 목록에. 전부 0이면 「점검 통과」. 자동 배치 뒤에는 점검 결과를 알려 줘요. */
+const ACHECK=[['brk','끊김','#c62828','신설로 갔는데 어느 함체에서 안 이어졌어요'],['dest','빠진 말단','#b91c1c','원래 가던 말단까지 새 경로가 안 닿아요'],
+  ['dup','충돌','#7b1fa2','후도면 안에서 같은 코어ID가 겹치거나 오류예요'],['mm','내역 다름','#9a3412','연결은 됐는데 경로의 코어ID·내역이 서로 달라요'],
+  ['auto','못 넣은 코어','#b45309','자동 배치가 신설 케이블에 못 넣었어요 (코어 모자람·확인 필요)'],['wait','아직 안 옮김','#64748b','절단·철거 케이블에만 있고 신설에 안 들어갔어요']];
+function acheckGroups(){
+  const A=D.afterst||{},g={brk:[],dest:[],dup:[],mm:[],auto:[],wait:[]},seen=new Set();
+  (A.rows||[]).forEach(r=>{if(r.state==='done')return;(r.reasons||[]).forEach(k=>{if(g[k])g[k].push({id:r.id,cable:r.acable||r.cable,n:[r.an||r.n],text:(r.why||[]).join(' · ')||'',detail:r.detail||''})})});
+  (issues.after||[]).forEach(i=>g.dup.push({id:i.id,cable:i.cable,n:i.n||[],text:i.text||i.kind}));
+  (issues.broken||[]).forEach(i=>{const k=String(i.id||'').toLowerCase();if((A.rows||[]).some(r=>String(r.id||'').toLowerCase()===k))return;g.wait.push({id:i.id,cable:i.cable,n:i.n||[],text:i.text})});
+  (A.mmrows||[]).forEach(m=>{if(!m.same)g.mm.push({id:m.id,cable:m.cable,n:[m.n],text:'경로 값: '+(m.values||[]).map(v=>v.filter(Boolean).join(' ')).filter(Boolean).slice(0,4).join(' / ')})});
+  ((D.auto||{}).problems||[]).forEach(p=>{if(p.kind!=='대기')g.auto.push({id:p.id,cable:p.cable,n:[p.n],text:p.text||p.kind})});
+  return g}
+function acheckTotal(){const g=acheckGroups();return ACHECK.reduce((t,k)=>t+g[k[0]].length,0)}
+let acheckOpen=null;
+function acheckPanel(){
+  const g=acheckGroups(),tot=ACHECK.reduce((t,k)=>t+g[k[0]].length,0),A=D.afterst||{};
+  const line=(k,x,i)=>{const cb=C[x.cable]||{};return `<button data-ak="${k}:${i}"><i style="--c:${ACHECK.find(a=>a[0]===k)[2]}"></i><span><span class="t">${esc(x.id||'(ID 없음)')} · ${esc(cb.id?cableName(cb):'')} ${(x.n||[]).filter(v=>v!=null).join(',')}${(x.n||[]).length?'번':''}</span><span class="d">${esc(x.text||'')}${x.detail?' · '+esc(x.detail):''}</span></span></button>`};
+  return `<div class="list" id="acBox">
+   <div class="ed-note" style="margin:4px 2px 8px">후도면에서 확인할 것을 한 곳에 모았어요. <b>빨간 줄만</b> 보고 고치면 돼요. 줄을 누르면 그 케이블로 가요.${LIVE?'<br>신설 케이블을 그리면 자동 배치가 먼저 코어를 넣고, 바로 이 점검 결과를 알려 줘요.':''}</div>
+   ${tot?`<div class="bd-msg bad" style="margin:4px 2px 8px">확인할 줄 <b>${tot}</b>개</div>`:`<div class="ok" style="margin:4px 2px 8px;font-size:14px">✅ 후도면 점검 통과 · 끊김·충돌·내역 다름·빠진 말단이 없어요${A.total?` (작업코어 ${A.total}개)`:''}</div>`}
+   <div class="meta" style="margin:6px 0;grid-template-columns:repeat(3,1fr)">${ACHECK.map(k=>`<div data-akt="${k[0]}" style="cursor:pointer" title="${esc(k[3])}"><span>${k[1]}</span><b style="color:${g[k[0]].length?k[2]:'#15803d'}">${g[k[0]].length}</b></div>`).join('')}</div>
+   <div class="ed-b" style="margin:4px 2px 8px"><span class="ed-msg" id="acMsg"></span>${LIVE&&(D.auto||{}).on!==false?'<button class="mini primary" id="acRun" title="지금 도면 기준으로 자동 배치를 다시 하고 점검해요">자동 배치 다시 하고 점검</button>':''}<button class="mini" id="acCopy">엑셀 복사</button></div>
+   ${ACHECK.map(k=>{const L=g[k[0]];if(!L.length)return '';const open=acheckOpen===k[0]||acheckOpen==null&&L.length<=10;
+     return `<h4 style="--c:${k[2]}">${k[1]} <span class="cnt">${L.length}</span></h4><div class="ed-note" style="margin:0 2px 4px">${esc(k[3])}</div><details${open?' open':''} data-akd="${k[0]}"><summary class="sub" style="cursor:pointer;margin:2px">목록 보기</summary>${L.slice(0,400).map((x,i)=>line(k[0],x,i)).join('')}${L.length>400?`<div class="sub">… ${L.length-400}개 더</div>`:''}</details>`}).join('')}
+  </div>`}
+function bindAcheck(){
+  const box=$('acBox');if(!box)return;const g=acheckGroups();
+  box.querySelectorAll('[data-ak]').forEach(b=>b.onclick=()=>{const [k,i]=b.dataset.ak.split(':'),x=(g[k]||[])[+i];if(!x)return;const c=C[x.cable];if(!c)return;
+    if(!shown(c))setView(view==='after'&&c.role!=='신설'&&c.role!=='기설'?'during':view);goIssue(x)});
+  box.querySelectorAll('[data-akt]').forEach(b=>b.onclick=()=>{acheckOpen=b.dataset.akt;renderSide();const d=box.ownerDocument.querySelector(`[data-akd="${acheckOpen}"]`);if(d)d.scrollIntoView({block:'start'})});
+  const r=$('acRun');if(r)r.onclick=async()=>{const res=await edit('auto_new',{what:'run'},'자동 배치를 다시 했어요',$('acMsg'));if(res&&res.ok){sideTab='acheck';renderSide();acheckToast()}};
+  const cp=$('acCopy');if(cp)cp.onclick=()=>{const out=[['구분','코어ID','케이블','번호','내용'].join('\t')];
+    ACHECK.forEach(k=>g[k[0]].forEach(x=>{const cb=C[x.cable]||{};out.push([k[1],x.id,cb.id?cableName(cb):'',(x.n||[]).join(','),x.text].map(v=>String(v==null?'':v).replace(/[\t\n]/g,' ')).join('\t'))}));
+    clip(out.join('\n'),'후도면 점검 '+(out.length-1)+'줄')};
+}
+function acheckToast(){if(!LIVE||view==='before')return;const n=acheckTotal();
+  setTimeout(()=>toast(n?`후도면 점검: 확인할 줄 ${n}개 · 오른쪽 「후도면 점검」 탭`:'후도면 점검 통과 ✅ 끊김·충돌·내역 다름·빠진 말단 없음'),2300)}
 function autoMarksOn(){return LIVE&&view!=='before'}
 const AUTO_K={'부족':['코어 모자람','#c62828'],'확인':['확인 필요','#b45309'],'대기':['신설 케이블 기다림','#64748b']};
 function autoPanel(){
@@ -5499,8 +5542,9 @@ async function edit(op,body,done,msgEl){
     if(res.ok&&typeof res.result==='string'&&/건너뜀|확인 필요/.test(res.result))done=res.result;
     if(res.ok&&op==='mid_splice'&&typeof res.result==='string')done=res.result;
     if(!res.ok){if(res.confirm)return res;const t=res.error||'저장하지 못했어요';if(msgEl){msgEl.textContent=t;msgEl.className='ed-msg bad'}else toast(t);return res}
+    const acPrev=view!=='before'&&LIVE?acheckTotal():null;
     applyScene(res.scene);if(sel.kind==='cable'&&!C[sel.id]||sel.kind==='node'&&!N[sel.id])sel={kind:null,id:null};
-    renderAll();toast(done+' · '+res.where+' 저장'+(res.note?' · '+res.note:''));return res;
+    renderAll();toast(done+' · '+res.where+' 저장'+(res.note?' · '+res.note:''));if(acPrev!==null&&acheckTotal()!==acPrev)acheckToast();return res;
   }catch(e){toast('프로그램과 연결이 끊겼어요. 프로그램이 켜져 있는지 확인하세요.');return null}
   finally{busy=false}
 }

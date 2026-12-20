@@ -1,5 +1,12 @@
 # Telecom Core updater project
 
+- V368 / 261221.02v (user: 후도면 자동 배치 + 끊김·충돌·내역 다름·빠진 말단 한 화면 점검). Page only: side tab 'acheck'
+  「점검」 first in during/after (badge = total or ✓). acheckGroups() from scene: afterst rows (state!='done') by reasons
+  brk 끊김 / dest 빠진 말단 / wait 아직 안 옮김, issues.after 충돌, issues.broken (not already in afterst) -> wait,
+  afterst.mmrows (!same) 내역 다름, D.auto.problems (kind!='대기') 못 넣은 코어. acheckPanel/bindAcheck: tiles, lists,
+  #acRun = edit auto_new what run, 엑셀 복사. edit(): acPrev=acheckTotal() before applyScene; changed -> acheckToast().
+  Tab labels shortened (절단판정, 점검) because 9 tabs wrap. check_after_check.py.
+
 - V367 / 261221.01v (user: 자를 케이블 고르면 지나는 코어마다 절단/코어절체·신호 자동 판정 + 목록). planning/cut_plan.py (bundled
   after rn_ports): cut_plan(cables,cores) groups 전도면 cores on 철거/절단 cables by core ID (no ID -> per slot): sig join
   on>mix>hold>chk>exc, all off = off; judge = 절단절체 (any 절단 cable) / 코어절체 (철거 only) / 그냥 절단 (off) / 예외;
