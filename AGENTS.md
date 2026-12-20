@@ -1,5 +1,14 @@
 # Telecom Core updater project
 
+- V367 / 261221.01v (user: 자를 케이블 고르면 지나는 코어마다 절단/코어절체·신호 자동 판정 + 목록). planning/cut_plan.py (bundled
+  after rn_ports): cut_plan(cables,cores) groups 전도면 cores on 철거/절단 cables by core ID (no ID -> per slot): sig join
+  on>mix>hold>chk>exc, all off = off; judge = 절단절체 (any 절단 cable) / 코어절체 (철거 only) / 그냥 절단 (off) / 예외;
+  placed = same ID on a 신설 cable's 후도면 slot. work_view_data -> data['cut'] -> scene cut. App edit op cable_cut
+  {cables,status 절단|철거|기설} always via work_view_apply('before') + mirror (신설 skipped/refused). Page: tools button
+  #cutBtn (not 후도면) toggles cutPick; cable click hook `if(cutPick&&cutClick(c))return;` cycles 기설->절단->철거->기설;
+  Esc ends it; side tab 'cut' 「절단 판정」 cutPanel/bindCut (filters, cable summary, row click = runTrace, 엑셀 복사).
+  The older counts.cut/transfer (작업필요코어 report) are unchanged. check_cut_plan.py.
+
 - V366 / 261218.27v (user: 후도면 최종확인 누르면 왜 늦게 반영돼?). Cause: ops after_confirm / after_mm_done used
   work_view_apply(light=True), whose answer had no scene, so the page waited for the next reload. work_view_apply got
   scene=False param; light + scene=True returns scene=work_view_live_scene(). JS afLocal updates 후도면 현황 at once

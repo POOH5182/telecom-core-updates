@@ -203,7 +203,10 @@ def work_view_data(before,after,work=None):
     issues['before'].extend(brk_before)
     work_view_drop_errcore(issues,cores)
     splices=dict(before=work_view_splices(before),after=work_view_splices(after) if has_after else {})
-    return dict(has_after=has_after,nodes=nodes,cables=cables,cores=cores,issues=issues,splices=splices,
+    # V367 (user): 자를 케이블 고르면 코어마다 절단절체·코어절체·그냥 절단 자동 판정 (D.cut)
+    try:cut=cut_plan(cables,cores)
+    except Exception:cut={}
+    return dict(has_after=has_after,nodes=nodes,cables=cables,cores=cores,issues=issues,splices=splices,cut=cut,
                 counts=work_view_counts(cables,cores,work,issues),during=work_view_during_status(nodes,cables,cores,work_view_exc_notes(before),work_view_confirmed(before)))
 
 
@@ -2758,6 +2761,7 @@ tbody tr.rsel td.no{box-shadow:inset 3px 0 0 #7c3aed}
 .tools .tb-min{margin-left:2px;padding:2px 9px;font-weight:700}
 .tools.tb-moved{transform:none}.tools.tb-small{max-width:none}
 .tools .ow-on{background:#b91c1c!important;color:#fff!important;border-color:#b91c1c!important}
+.tools .cut-on{background:#d32f2f!important;color:#fff!important;border-color:#d32f2f!important}
 .infoform{margin:8px 12px 0;border:1px solid var(--line);border-radius:10px;background:#fbfcfe;padding:8px 12px}
 .infoform summary{cursor:pointer;font-weight:700;font-size:12.5px;color:var(--ink-2)}
 .fcmp{width:100%;border-collapse:collapse;font-size:12px}
@@ -3107,6 +3111,7 @@ function escStep0(){
   if(closeSigMenu())return 'sigmenu';
   if($('help').classList.contains('open')){toggleHelp(false);return 'help'}
   if(LIVE&&(tool!=='select'||cableStart||newCable)){setTool('select');return 'tool'}
+  if(cutPick){toggleCutPick(false);return 'cut'}
   if(routePick||boxSel.size){routePick=null;boxSel.clear();draw();clearBoxRows();return 'box'}
   if(editN!=null||rsel||rowTrace||traceSet.size||traceResult||routeCore!=null){editN=null;clearRowTrace();durBlink=false;draw();renderSide();return 'core'}
   if(route&&!(route.all&&allWant)){route=null;routeEnd=null;draw();renderSide();renderAllBtn();return 'route'}
@@ -3584,7 +3589,7 @@ function draw(){
       else if(rr==='절단')el('polygon',{points:star(m[0],m[1],12,5.5),fill:mv?'#facc15':'#ff1744',stroke:'#111','stroke-width':2},g);
     });
     el('path',{d:c.d,fill:'none',stroke:'transparent','stroke-width':22},g);
-    g.addEventListener('click',e=>{e.stopPropagation();if(corePick&&pickRouteCable(c))return;select('cable',c.id);autoRoute(c)});
+    g.addEventListener('click',e=>{e.stopPropagation();if(cutPick&&cutClick(c))return;if(corePick&&pickRouteCable(c))return;select('cable',c.id);autoRoute(c)});
     /* label. V308 (user: 케이블은 규격만, 마우스를 대면 케이블ID도): the pill shows only the spec (144C);
        hovering the cable or its pill shows 「144C (케이블ID)」. Labels keep one screen size when zoomed out (fixLabels). */
     const L=el('g',{class:'cable lab-c'+(dim?' dim':'')+(rOff&&!dim?' route-off':''),'data-x':x0(c),'data-y':y0(c),'data-cid':c.id},gL),[x,y]=c.lab||c.mid;
@@ -3597,7 +3602,7 @@ function draw(){
     const b=cableBadge(c);
     if(b){const bw=b[0].length*7+14;el('rect',{x:x-bw/2,y:y+13,width:bw,height:17,rx:8.5,fill:b[1],stroke:'#fff','stroke-width':1.5},L);const bt=el('text',{x,y:y+21.5,'dominant-baseline':'central','text-anchor':'middle','font-size':10,'font-weight':'bold',fill:'#fff','font-family':'var(--font)'},L);bt.textContent=b[0]}
     if(autoMarksOn()&&isMain(c.id)){const mx=x-w/2-4,mg=el('g',{class:'main-mark'},L);el('rect',{x:mx-38,y:y-10,width:38,height:20,rx:10,fill:AUTO_MAIN_C,stroke:'#fff','stroke-width':2},mg);const mt=el('text',{x:mx-19,y,'dominant-baseline':'central','text-anchor':'middle','font-size':10.5,'font-weight':'bold',fill:'#fff','font-family':'var(--font)'},mg);mt.textContent='★메인'}
-    L.addEventListener('click',e=>{e.stopPropagation();if(corePick&&pickRouteCable(c))return;select('cable',c.id);autoRoute(c)});
+    L.addEventListener('click',e=>{e.stopPropagation();if(cutPick&&cutClick(c))return;if(corePick&&pickRouteCable(c))return;select('cable',c.id);autoRoute(c)});
   });
   const brk={};if(view!=='after')(issues.before||[]).forEach(i=>{if(i.kind==='끊김'&&i.node){(brk[i.node]=brk[i.node]||new Set()).add(i.id)}});
   nodes.filter(nodeShown).forEach(n=>{
@@ -4258,6 +4263,7 @@ function renderSide(){
   const tabs=[['check','확인 필요',list.length+broken.length],['work','작업 목록',(D.work||[]).length],['trace','코어 추적',null]];
   if(LIVE&&(D.field||{}).source)tabs.splice(1,0,['fix','불일치 정리',fieldTotals().u]);
   if(LIVE){const au=D.auto||{},bad=(au.problems||[]).filter(p=>p.kind!=='대기').length;tabs.push(['auto','자동 배치',au.on===false?'끔':bad||null])}
+  tabs.push(['cut','절단 판정',((D.cut||{}).counts||{}).move||null]);
   if(LIVE)tabs.push(['survey','선번조사결과입력',null]);
   if(LIVE)tabs.push(['build','표로 만들기',bdStatus?(bdStatus.open||[]).length+(bdStatus.issues||[]).length+(issues.before||[]).filter(i=>i.kind==='끊김').length||null:null]);
   const head=`<div class="side-h"><div class="crumb">작업도면 요약 · ${VIEWS.find(x=>x[0]===view)[1]}</div><div class="title-row"><h2>${esc(M.name||'')}</h2></div>
@@ -4269,6 +4275,7 @@ function renderSide(){
   if(sideTab==='survey'&&LIVE){$('side').innerHTML=head+surveyPanel();bindTabs();bindSurvey();return}
   if(sideTab==='build'&&LIVE){$('side').innerHTML=head+buildPanel();bindTabs();bindBuild();return}
   if(sideTab==='auto'&&LIVE){$('side').innerHTML=head+autoPanel();bindTabs();bindAuto();return}
+  if(sideTab==='cut'){$('side').innerHTML=head+cutPanel();bindTabs();bindCut();return}
   $('side').innerHTML=head+`
    ${matchList()}${phaseList()}
    <div class="list">
@@ -4746,6 +4753,7 @@ function renderTools(){
   if($('mselDel'))$('mselDel').onclick=deleteMany;
   $('gridBtn').onclick=toggleGrid;
   $('allLock').onclick=toggleAllLock;
+  if(view!=='after'){$('gridBtn').insertAdjacentHTML('afterend',`<button class="chip btn${cutPick?' cut-on':''}" id="cutBtn" title="켜고 케이블을 누를 때마다 기설 → 절단 → 철거 → 기설로 바뀌어요. 옆 「절단 판정」 탭에 코어마다 절단절체·코어절체·그냥 절단이 나와요.">${cutPick?'✂ 자를 케이블 고르는 중 (끄기)':'✂ 자를 케이블'}</button>`);$('cutBtn').onclick=()=>toggleCutPick()}
   if(view==='before'){$('gridBtn').insertAdjacentHTML('afterend',`<button class="chip btn${overwriteOn?' ow-on':''}" id="owBtn" title="켜면 이미 연결된 코어도 옛 연결을 끊고 새로 이어요. 코어ID·내역은 그대로예요.">${overwriteOn?'✎ 현장선번 덮어쓰기 중 (끄기)':'현장선번 덮어쓰기'}</button>`);$('owBtn').onclick=toggleOverwrite}
   box.insertAdjacentHTML('afterbegin',grip);
   box.insertAdjacentHTML('beforeend','<button class="chip btn tb-min" title="도구 상자 최소화">–</button><div class="coreinfo" id="coreInfo"></div>');coreInfo();
@@ -5008,6 +5016,56 @@ function bindMid(n){
   const r=$('midRedo');if(r)r.onclick=()=>go('redo');
   const u=$('midUnset');if(u)u.onclick=()=>{if(window.confirm('중접함체를 풀까요?\n이미 이어 둔 연결은 그대로 둬요. 연결까지 되돌리려면 Ctrl+Z를 누르세요.'))go('unset')};
   const p=$('midPair');if(p)p.onclick=()=>{const a=box.querySelector('[data-mk="a"]').value,b=box.querySelector('[data-mk="b"]').value;if(a===b){if(msg){msg.textContent='서로 다른 두 케이블을 고르세요';msg.className='ed-msg bad'}return}go('pair',{pair:[a,b]})};
+}
+/* V367 (user: 자를 케이블 고르면 코어마다 절단인지 코어절체인지, 신호가 살아 있는지 자동으로 나누고 목록):
+   「✂ 자를 케이블」 켜고 케이블을 누르면 기설 → 절단 → 철거 → 기설. 「절단 판정」 탭 = 코어ID 한 줄씩
+   (신호 ON·확인필요 = 절단 케이블을 지나면 절단절체, 철거만이면 코어절체 · 신호없음 = 그냥 절단 · 예외) + 후도면 배치됨/아직. */
+var cutPick=false,cutFilter='move';
+const CUT_NEXT={'기설':'절단','절단':'철거','철거':'기설'};
+const CUT_J={'절단절체':'#d32f2f','코어절체':'#2f5fc4','그냥 절단':'#64748b','예외':'#7c3aed'};
+const CUT_S={on:['신호 ON','#15803d'],off:['신호없음','#64748b'],chk:['신호확인필요','#b45309'],mix:['양단 안맞음','#ea580c'],hold:['보류','#9333ea'],exc:['예외','#7c3aed']};
+function toggleCutPick(on){cutPick=on==null?!cutPick:!!on;if(cutPick){if(view==='after')setView('before');if(tool!=='select')setTool('select');sel={kind:null,id:null};sideTab='cut'}
+  svg.style.cursor=cutPick?'pointer':(tool==='select'?'':'crosshair');
+  toast(cutPick?'자를 케이블을 누르세요 · 누를 때마다 기설 → 절단 → 철거 → 기설 · Esc로 끝':'자를 케이블 고르기를 껐어요');renderTools();draw();renderSide()}
+function cutClick(c){
+  if(!LIVE)return false;
+  if(c.role==='신설'){toast('신설 케이블은 자를 케이블로 고를 수 없어요');return true}
+  if(!c.in_before){toast('전도면에 없는 케이블이에요');return true}
+  const next=CUT_NEXT[c.role]||'절단';
+  edit('cable_cut',{view:'before',cables:[c.id],status:next},cableName(c)+' → '+next).then(res=>{if(res&&res.ok){sideTab='cut';sel={kind:null,id:null};renderSide()}});
+  return true}
+function cutRows(){const P=D.cut||{},rows=P.rows||[];
+  if(cutFilter==='move')return rows.filter(r=>r.sig!=='off'&&r.sig!=='exc');
+  if(cutFilter==='cut')return rows.filter(r=>r.judge==='절단절체');
+  if(cutFilter==='transfer')return rows.filter(r=>r.judge==='코어절체');
+  if(cutFilter==='off')return rows.filter(r=>r.sig==='off');
+  if(cutFilter==='chk')return rows.filter(r=>r.sig==='chk'||r.sig==='mix'||r.sig==='hold');
+  if(cutFilter==='wait')return rows.filter(r=>r.sig!=='off'&&r.sig!=='exc'&&!r.placed);
+  return rows}
+function cutSlots(r){return (r.slots||[]).map(s=>{const c=C[s[0]];return (c?cableName(c):s[0])+' '+s[1]+'번'}).join(' · ')}
+function cutPanel(){
+  const P=D.cut||{},k=P.counts||{},cs=P.cables||[],rows=cutRows();
+  const chip=(f,t,n,c)=>`<button class="chip btn${cutFilter===f?' on':''}" data-cf="${f}" style="--c:${c}">${t} <b>${n||0}</b></button>`;
+  return `<div class="list" id="cutBox">
+   <div class="ed-note" style="margin:4px 2px 8px">${LIVE?`<button class="mini${cutPick?' primary':''}" id="cutToggle">${cutPick?'✂ 고르는 중 · 끄기':'✂ 자를 케이블 고르기'}</button> `:''}케이블을 누를 때마다 <b>기설 → 절단 → 철거 → 기설</b>로 바뀌어요.<br>그 케이블을 지나는 코어를 프로그램이 나눠요: 신호 ON·확인필요 코어는 <b style="color:#d32f2f">절단절체</b>(절단 케이블을 지남) 또는 <b style="color:#2f5fc4">코어절체</b>(철거 케이블만 지남), 신호없음은 <b>그냥 절단</b>.</div>
+   <div class="meta" style="margin:6px 0"><div><span>옮길 코어</span><b>${k.move||0}</b></div><div><span>후도면 배치됨</span><b style="color:#15803d">${k.placed||0}</b></div><div><span>아직</span><b style="color:${k.wait?'#c62828':'inherit'}">${k.wait||0}</b></div></div>
+   <div style="display:flex;gap:4px;flex-wrap:wrap;margin:4px 2px 8px">${chip('move','옮길 코어',k.move,'#0f172a')}${chip('cut','절단절체',k.cut,'#d32f2f')}${chip('transfer','코어절체',k.transfer,'#2f5fc4')}${chip('off','그냥 절단',k.off,'#64748b')}${chip('chk','신호 확인',(k.chk||0)+(k.hold||0),'#b45309')}${chip('wait','아직 안 옮김',k.wait,'#c62828')}${chip('all','전체',k.total,'#334155')}</div>
+   <h4 style="--c:#d32f2f">자를 케이블 <span class="cnt">${cs.length}</span></h4>
+   ${cs.length?cs.map((s,i)=>`<button data-cc="${i}"><i style="--c:${s.role==='절단'?'#d32f2f':'#111'}"></i><span><span class="t">${esc(s.name||s.cable)} ${esc(s.spec)} <span class="st ghost" style="--c:${s.role==='절단'?'#d32f2f':'#111'}">${esc(s.role)}</span></span><span class="d">사용 ${s.used} · ON ${s.on} · 신호없음 ${s.off} · 확인필요 ${s.chk} · 옮길 코어 ${s.move}${C[s.cable]?' · '+esc(ends(C[s.cable])):''}</span></span></button>`).join(''):'<div class="ok">아직 자를 케이블이 없어요. 위 「✂ 자를 케이블 고르기」를 켜고 도면에서 케이블을 누르세요.</div>'}
+   <h4 style="--c:#0f172a">코어 판정 <span class="cnt">${rows.length}</span> <button class="mini" id="cutCopy" style="margin-left:auto">엑셀 복사</button></h4>
+   ${rows.length?rows.slice(0,800).map((r,i)=>{const s=CUT_S[r.sig]||CUT_S.chk;return `<button data-cr="${i}"><i style="--c:${CUT_J[r.judge]||'#334155'}"></i><span><span class="t">${esc(r.id||'(ID 없음)')} <span class="st" style="--c:${CUT_J[r.judge]||'#334155'}">${esc(r.judge)}</span> <span class="st ghost" style="--c:${s[1]}">${s[0]}</span>${r.sig!=='off'&&r.sig!=='exc'?(r.placed?' <span class="st ghost" style="--c:#15803d">후도면 배치됨</span>':' <span class="st ghost" style="--c:#c62828">아직</span>'):''}</span><span class="d">${r.detail?esc(r.detail)+' · ':''}${esc(cutSlots(r))} · ${esc(r.todo)}</span></span></button>`}).join('')+(rows.length>800?`<div class="sub">… ${rows.length-800}개 더 있어요 (엑셀 복사에는 모두 들어가요)</div>`:''):'<div class="ok">이 칸에 해당하는 코어가 없어요.</div>'}
+  </div>`}
+function bindCut(){
+  const box=$('cutBox');if(!box)return;const P=D.cut||{},rows=cutRows();
+  const t=$('cutToggle');if(t)t.onclick=()=>toggleCutPick();
+  box.querySelectorAll('[data-cf]').forEach(b=>b.onclick=()=>{cutFilter=b.dataset.cf;renderSide()});
+  box.querySelectorAll('[data-cc]').forEach(b=>b.onclick=()=>{const s=(P.cables||[])[+b.dataset.cc],c=s&&C[s.cable];if(!c)return;if(!shown(c))setView('before');if(cutPick){toggleCutPick(false)}select('cable',c.id);if(c.mid)focusOn(c.mid[0],c.mid[1])});
+  box.querySelectorAll('[data-cr]').forEach(b=>b.onclick=()=>{const r=rows[+b.dataset.cr];if(!r)return;
+    if(LIVE&&r.id){if(view==='after')setView('before');traceId=r.id;runTrace();return}
+    const c=C[(r.slots[0]||[])[0]];if(!c)return;if(!shown(c))setView('before');select('cable',c.id);if(c.mid)focusOn(c.mid[0],c.mid[1])});
+  const cp=$('cutCopy');if(cp)cp.onclick=()=>{const out=[['코어ID','코어명','판정','신호','후도면','지나는 자를 케이블','할 일'].join('\t')];
+    rows.forEach(r=>out.push([r.id,r.detail,r.judge,(CUT_S[r.sig]||CUT_S.chk)[0],r.sig==='off'||r.sig==='exc'?'':r.placed?'배치됨':'아직',cutSlots(r),r.todo].map(v=>String(v==null?'':v).replace(/[\t\n]/g,' ')).join('\t')));
+    clip(out.join('\n'),'절단 판정 '+rows.length+'줄')};
 }
 function autoMarksOn(){return LIVE&&view!=='before'}
 const AUTO_K={'부족':['코어 모자람','#c62828'],'확인':['확인 필요','#b45309'],'대기':['신설 케이블 기다림','#64748b']};

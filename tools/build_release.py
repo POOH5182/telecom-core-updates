@@ -143,6 +143,8 @@ def prepare_payload():
             baseline += '\n\n# BEGIN TELECOM MID SPLICE\n' + (ROOT / 'planning' / 'mid_splice.py').read_text(encoding='utf-8')
         if version >= 365:
             baseline += '\n\n# BEGIN TELECOM RN PORTS\n' + (ROOT / 'planning' / 'rn_ports.py').read_text(encoding='utf-8')
+        if version >= 367:
+            baseline += '\n\n# BEGIN TELECOM CUT PLAN\n' + (ROOT / 'planning' / 'cut_plan.py').read_text(encoding='utf-8')
         workflow.write_text(baseline + marker + (ROOT / 'cloud' / 'client.py').read_text(encoding='utf-8'), encoding='utf-8')
     manifest = build_release(ROOT / 'app', ROOT / 'dist')
     payload = (ROOT / 'dist' / manifest['package']).read_bytes()
