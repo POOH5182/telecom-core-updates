@@ -1,5 +1,9 @@
 # Telecom Core updater project
 
+- V370 / 261221.04v (user: 시스템 파일 = 원래 전도면에 넣던 함체 표와 같음). importFiles(files): many files at once (drop /
+  #fiInput multiple); a file giving one unnamed table gets name = file name without extension; all groups -> one modal
+  (fiState.file = 파일 N개). importFile(file) kept as a wrapper. check_file_import.py extended.
+
 - V369 / 261221.03v (user: 시스템에서 받은 파일 끌어다 놓으면 함체·케이블·코어 연결 자동). Page only, no server upload
   (work_server body limit 64 KB): fiUnzip (zip central dir) + DecompressionStream('deflate-raw') + DOMParser read xlsx
   (sharedStrings, inlineStr, numbers); csv/tsv/txt via fiCsv (utf-8 fatal else euc-kr; tab/;/, sniff). fiGroups: header =

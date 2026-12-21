@@ -5167,15 +5167,24 @@ function fiGroups(sheets){
     else out.push({name:used.length>1?String(s.name).slice(0,60):'',table:rows.slice(h),sheet:s.name})});
   return out}
 let fiState=null;
-async function importFile(file){
+/* V370 (user: 시스템 파일 = 원래 전도면에 넣던 함체 표와 같음): 함체마다 파일 하나인 경우가 많아서 파일 여러 개를 한 번에
+   놓을 수 있어요. 표 하나짜리 파일은 파일 이름 = 함체 이름 (예: 강남1함체.xlsx). */
+async function importFile(file){return importFiles([file])}
+async function importFiles(files){
   if(!LIVE){toast('프로그램에서 연 작업도면에서만 파일을 불러올 수 있어요');return}
-  let groups;
-  try{const buf=await file.arrayBuffer();groups=fiGroups(await fiRead(file.name,buf))}
-  catch(e){toast(String(e&&e.message||e)||'파일을 읽지 못했어요');return}
-  if(!groups.length){toast('파일에서 표를 찾지 못했어요 (1행 제목 + 아래 선번)');return}
+  files=[...(files||[])].filter(Boolean);if(!files.length)return;
+  let groups=[];const bad=[];
+  for(const file of files){
+    try{const gs=fiGroups(await fiRead(file.name,await file.arrayBuffer())),base=String(file.name).replace(/\.[^.]+$/,'').trim().slice(0,60);
+      if(gs.length===1&&!gs[0].name)gs[0].name=base;
+      if(!gs.length)bad.push(file.name+' (표 없음)');groups=groups.concat(gs.map(g=>Object.assign(g,{file:file.name})))}
+    catch(e){bad.push(file.name+' · '+(String(e&&e.message||e)||'읽지 못함'))}}
+  if(!groups.length){toast(bad.length?bad.join(' / '):'파일에서 표를 찾지 못했어요 (1행 제목 + 아래 선번)');return}
+  if(bad.length)toast('못 읽은 파일: '+bad.join(' / '));
   if(view!=='before')setView('before');sel={kind:null,id:null};sideTab='build';
-  if(groups.length===1){const g=groups[0];bdGrid=g.table.map(r=>r.slice());bdPrev=null;if(g.name)bdName=g.name;bdSyncText();bdMsg=`「${file.name}」을 불러왔어요 · ${g.table.length-1}줄`+(bdName?'':' · 함체 이름을 쓰고 미리보기를 누르세요');bdBad=false;renderSide();if(bdName)buildCheck();return}
-  fiState={file:file.name,groups:groups.map(g=>Object.assign(g,{st:'',msg:''})),busy:false};renderSide();fiShow()}
+  const label=files.length===1?files[0].name:`파일 ${files.length}개`;
+  if(groups.length===1){const g=groups[0];bdGrid=g.table.map(r=>r.slice());bdPrev=null;if(g.name)bdName=g.name;bdSyncText();bdMsg=`「${label}」을 불러왔어요 · ${g.table.length-1}줄`+(bdName?' · 함체 이름이 맞는지 보고 미리보기·도면에 넣기':' · 함체 이름을 쓰고 미리보기를 누르세요');bdBad=false;renderSide();if(bdName)buildCheck();return}
+  fiState={file:label,groups:groups.map(g=>Object.assign(g,{st:'',msg:''})),busy:false};renderSide();fiShow()}
 function fiShow(){
   const m=$('bulkModal');if(!m||!fiState)return;const F=fiState,done=F.groups.filter(g=>g.st==='saved').length;
   const ST={'':['대기','#64748b'],ok:['미리보기 OK','#15803d'],warn:['확인 필요','#b45309'],bad:['오류','#c62828'],saved:['넣음 ✓','#1565c0']};
@@ -5210,7 +5219,7 @@ async function fiRun(save){
   document.addEventListener('dragenter',e=>{if(!has(e))return;e.preventDefault();depth++;document.body.classList.add('fi-over')});
   document.addEventListener('dragover',e=>{if(has(e))e.preventDefault()});
   document.addEventListener('dragleave',e=>{if(!has(e))return;depth=Math.max(0,depth-1);if(!depth)document.body.classList.remove('fi-over')});
-  document.addEventListener('drop',e=>{if(!has(e))return;e.preventDefault();depth=0;document.body.classList.remove('fi-over');const f=e.dataTransfer.files&&e.dataTransfer.files[0];if(f)importFile(f)})})();
+  document.addEventListener('drop',e=>{if(!has(e))return;e.preventDefault();depth=0;document.body.classList.remove('fi-over');const f=[...((e.dataTransfer&&e.dataTransfer.files)||[])];if(f.length)importFiles(f)})})();
 function autoMarksOn(){return LIVE&&view!=='before'}
 const AUTO_K={'부족':['코어 모자람','#c62828'],'확인':['확인 필요','#b45309'],'대기':['신설 케이블 기다림','#64748b']};
 function autoPanel(){
@@ -5276,7 +5285,7 @@ function buildPanel(){
   const log=(st.log||[]).map(x=>`<div class="bk-log${x.undone?' undone':''}"><span><b>${esc(x.name||'')}</b> ${x.created?'새 함체':'기존 함체'} · ${x.rows}줄 · 새 케이블 ${x.made||0} · 이음 ${x.joined||0}${(x.issues||[]).length?` · 확인 ${(x.issues||[]).length}건`:''}<br><small>${esc(String(x.time||'').replace('T',' '))} · ${esc(x.who||'')}${x.undone?' · 되돌림':''}</small></span>${x.undone?'':`<button class="mini" data-bdu="${esc(x.id)}">되돌리기</button>`}</div>`).join('');
   return `<div class="list" id="buildBox">
    <div class="ed-note" style="margin:4px 2px 8px">함체 이름을 쓰고, 그 함체 엑셀표를 <b>1행 제목부터</b> 복사해 Ctrl+V 하세요.<br>A 코어ID · B 코어명 · C부터 1행 「케이블ID/규격」(예 100000232939/72C), 아래 선번<br>함체·케이블이 없으면 새로 만들고, 다른 함체 표에 같은 케이블ID가 나오면 두 함체를 이어요. 함체를 하나씩 넣으면 전도면이 쭉 이어집니다.<br><b>중간 통과</b>(케이블이 이 함체를 그냥 지나감)는 같은 케이블ID를 두 칸(들어오는 쪽, 나가는 쪽)으로 쓰세요. 표에서 다른 케이블과 연결한 코어만 여기서 갈라지고, 나머지 코어는 그대로 지나가요.</div>
-   <div class="fi-drop" id="fiDrop"><b>📂 시스템 파일 끌어다 놓기</b> · 엑셀(xlsx)·CSV 파일을 여기(또는 도면 아무 곳)에 놓거나 <button class="mini" id="fiPick" style="width:auto;display:inline-block">파일 고르기</button><br><small>함체 열이 있거나 시트가 함체마다 나뉘어 있으면 함체 여러 개를 한 번에 만들어요. 함체 하나 표면 아래 칸에 채워 줘요.</small><input type="file" id="fiInput" accept=".xlsx,.xlsm,.csv,.tsv,.txt" style="display:none"></div>
+   <div class="fi-drop" id="fiDrop"><b>📂 시스템 파일 끌어다 놓기</b> · 엑셀(xlsx)·CSV 파일을 여기(또는 도면 아무 곳)에 놓거나 <button class="mini" id="fiPick" style="width:auto;display:inline-block">파일 고르기</button><br><small>전도면에 넣던 함체 표 그대로예요. 파일 이름 = 함체 이름 (예: 강남1함체.xlsx). 파일 여러 개를 한 번에 놓거나, 함체 열·시트별로 나뉜 파일이면 함체 여러 개를 한 번에 만들어요.</small><input type="file" id="fiInput" multiple accept=".xlsx,.xlsm,.csv,.tsv,.txt" style="display:none"></div>
    <div class="if-row"><label>함체 이름</label><div><input data-k="bdname" maxlength="60" placeholder="예: 강남1함체" value="${esc(bdName)}"></div></div>
    ${bdGridHtml()}
    <div class="bd-gtools"><small>엑셀에서 복사해 아무 칸에 Ctrl+V · 칸을 눌러 바로 고치기 · Enter 아래 칸 · Tab 옆 칸</small><button class="mini" data-act="bdrow">+ 줄</button><button class="mini" data-act="bdcolm">+ 열</button></div>
@@ -5324,7 +5333,7 @@ async function buildSave(){
 }
 function bindBuild(){
   const box=$('buildBox');if(!box)return;
-  const fp=$('fiPick'),fin=$('fiInput');if(fp&&fin){fp.onclick=()=>fin.click();fin.onchange=()=>{const f=fin.files&&fin.files[0];if(f)importFile(f);fin.value=''}}
+  const fp=$('fiPick'),fin=$('fiInput');if(fp&&fin){fp.onclick=()=>fin.click();fin.onchange=()=>{const f=[...(fin.files||[])];if(f.length)importFiles(f);fin.value=''}}
   if(bdStatus===null)buildLoad();
   const nm=box.querySelector('[data-k="bdname"]'),grid=$('bdGrid');
   nm.addEventListener('input',()=>{bdName=nm.value;if(bdPrev){bdPrev=null;const s=box.querySelector('.bd-prev');if(s)s.style.opacity='.4'}});

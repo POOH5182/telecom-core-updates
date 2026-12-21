@@ -1,6 +1,7 @@
-"""V369 시스템 파일 끌어다 놓기 (HTML 「표로 만들기」): 엑셀(xlsx)·CSV를 브라우저에서 바로 읽음.
+"""V369-V370 시스템 파일 끌어다 놓기 (HTML 「표로 만들기」): 엑셀(xlsx)·CSV를 브라우저에서 바로 읽음.
 - 함체 열(함체·접속함·시설명)이 있으면 그 값으로, 시트가 여러 개면 시트 이름으로 함체를 나눔
 - 함체 하나면 표로 만들기 칸에 채움, 여러 개면 「모두 미리보기 / 모두 도면에 넣기」로 차례로 node_build
+- V370: 파일 여러 개를 한 번에 놓기, 표 하나짜리 파일은 파일 이름 = 함체 이름
 - 나눈 표를 실제 node_build 에 넣으면 같은 케이블ID끼리 함체가 이어짐
 (테스트 데이터는 모두 지어낸 값)"""
 import io
@@ -65,7 +66,7 @@ class BuildApp(FakeApp):
 class FileImportTests(unittest.TestCase):
     def test_page_has_import(self):
         src=Path(__file__).resolve().parents[1].joinpath('planning','work_views.py').read_text(encoding='utf-8')
-        for needle in ("async function importFile(file)","function fiGroups(sheets)","id=\"fiDrop\"","DecompressionStream('deflate-raw')","fiRun(true)"):self.assertIn(needle,src)
+        for needle in ("async function importFile(file)","function fiGroups(sheets)","id=\"fiDrop\"","DecompressionStream('deflate-raw')","fiRun(true)","async function importFiles(files)",'id="fiInput" multiple'):self.assertIn(needle,src)
         print('PASS page has file drop, xlsx/csv reader, groups, save-all')
 
     def test_browser_read_and_build(self):
@@ -80,6 +81,7 @@ class FileImportTests(unittest.TestCase):
             try:
                 (d/'page.html').write_text(app.work_view_text(live='T'),encoding='utf-8')
                 (d/'a.xlsx').write_bytes(xlsx([('시트1',NODE_COL)]));(d/'b.xlsx').write_bytes(xlsx(SHEETS));(d/'c.csv').write_bytes(CSV.encode('cp949'))
+                (d/'시험함체라.xlsx').write_bytes(xlsx([('Sheet1',SHEETS[1][1])]));(d/'시험함체마.csv').write_bytes(CSV.encode('utf-8-sig'))
                 js=d/'run.js';js.write_text(BROWSER_JS,encoding='utf-8')
                 r=subprocess.run([node,str(js),str(d)],capture_output=True,text=True,timeout=120,encoding='utf-8')
                 if 'SKIPBROWSER' in r.stdout:print('SKIP chromium not available');return
@@ -134,6 +136,14 @@ function check(c,m){if(!c){console.log('FAIL '+m);process.exit(1)}}
   await pg.waitForFunction(()=>fiState&&!fiState.busy&&fiState.groups.every(g=>g.st),null,{timeout:8000});
   const ed=calls.filter(x=>x[0]==='edit'&&x[1].op==='node_build').map(x=>x[1].name);
   check(ed.length===2&&ed[0]==='시험함체가'&&ed[1]==='시험함체나','save-all edits '+JSON.stringify(ed));
+  // V370 many files at once: single-table file -> file name = enclosure name
+  await pg.evaluate(()=>{$('bulkModal').classList.remove('open');fiState=null});
+  await pg.setInputFiles('#fiInput',[path.join(dir,'시험함체라.xlsx'),path.join(dir,'시험함체마.csv')]);
+  await pg.waitForFunction(()=>fiState&&fiState.groups.length===2,null,{timeout:5000});
+  const nm=await pg.evaluate(()=>fiState.groups.map(g=>g.name));check(nm[0]==='시험함체라'&&nm[1]==='시험함체마','file names '+JSON.stringify(nm));
+  await pg.evaluate(()=>{$('bulkModal').classList.remove('open');fiState=null});
+  await pg.setInputFiles('#fiInput',path.join(dir,'시험함체라.xlsx'));
+  await pg.waitForFunction(()=>bdName==='시험함체라'&&bdGrid[1]&&bdGrid[1][0]==='F1',null,{timeout:5000});
   check(!errors.length,'page errors: '+errors.join(' | '));
   console.log('ALLOK');await browser.close();
 })();
