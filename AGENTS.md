@@ -1,5 +1,15 @@
 # Telecom Core updater project
 
+- V371 / 261221.05v (user: 작업 후 현장 신호 측정표를 넣으면 후도면 예상 코어와 자동 비교, 다른 코어만 빨간색). Page only:
+  side tab 'measure' 「현장대조」 (during/after, after 점검). msParse(sheets): list format = header row (first 10 rows) with
+  케이블 column + 번호/선번 column (+ 코어ID, 신호/측정/dBm, 함체 optional); else grid = 표로 만들기 shape (A 코어ID, C.. cable
+  headers 'ID/규격', cell = 선번). msSig: ON/OFF, O/X, 있음/없음, dBm > -40 = on. msFind matches 후도면 cables (VISIBLE.after)
+  by cable_id / cableName / id (part before '/'). Expected = slot.a + 전도면 signal of that ID (any on = on, all off = off, else
+  slot.sa); empty slot = off. bad = 코어ID 다름 / 빈 코어 ID / 신호 없음(예상 ON) / 신호 있음(예상 OFF) / no cable / no number /
+  empty value; miss = expected-on slots on measured cables not in the table. msCompare cached per D (recomputes after edits).
+  Map: cable label red g.ms-badge 「측정 다름 N」; slotTags red 「측정 다름」. Text saved per drawing via prefs set.measure
+  {drawing,text} -> value.measures (<=60000 chars, 50 drawings; page skips save over 50 KB body). Drop file with the tab open
+  -> msFile (body.ms-mode overlay). .tabs now flex-wrap (10 tabs). check_field_measure.py.
 - V370 / 261221.04v (user: 시스템 파일 = 원래 전도면에 넣던 함체 표와 같음). importFiles(files): many files at once (drop /
   #fiInput multiple); a file giving one unnamed table gets name = file name without extension; all groups -> one modal
   (fiState.file = 파일 N개). importFile(file) kept as a wrapper. check_file_import.py extended.

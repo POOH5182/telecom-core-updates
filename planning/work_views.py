@@ -2763,6 +2763,8 @@ tbody tr.rsel td.no{box-shadow:inset 3px 0 0 #7c3aed}
 .tools .ow-on{background:#b91c1c!important;color:#fff!important;border-color:#b91c1c!important}
 .fi-drop{margin:4px 2px 10px;padding:10px 12px;border:2px dashed #94a3b8;border-radius:12px;background:#f8fafc;font-size:12.5px;line-height:1.6}
 .fi-over::after{content:'📂 여기에 놓으면 시스템 파일을 불러와요';position:fixed;inset:0;display:flex;align-items:center;justify-content:center;font-size:26px;font-weight:bold;color:#1e3a8a;background:rgba(219,234,254,.82);border:6px dashed #2563eb;z-index:9999;pointer-events:none}
+.fi-over.ms-mode::after{content:'📂 여기에 놓으면 현장 측정표를 대조해요'}
+#msBox button.ms-bad{background:#fff1f1}
 .fi-tbl{border-collapse:collapse;width:100%;font-size:12.5px}.fi-tbl td,.fi-tbl th{border-bottom:1px solid #e2e8f0;padding:5px 8px;text-align:left}.fi-tbl .bad{color:#c62828}.fi-tbl .ok{color:#15803d}
 .cut-chip{display:inline-flex;gap:4px;align-items:center;padding:3px 9px;border-radius:999px;border:1.5px solid var(--c);color:var(--c);background:#fff;font-size:12px;cursor:pointer;user-select:none}
 .cut-chip.on{background:var(--c);color:#fff}
@@ -2860,8 +2862,8 @@ tbody tr.rsel td.no{box-shadow:inset 3px 0 0 #7c3aed}
 .st-btn{border:1.5px solid var(--c);color:var(--c);background:#fff;border-radius:6px;padding:4px 12px;font-size:12px;font-weight:700}
 .st-btn.on{background:var(--c);color:#fff}
 .mini.danger{color:var(--bad);border-color:#f3c0c0}
-.tabs{display:flex;gap:2px;padding:8px 12px 0;border-bottom:1px solid var(--line-2)}
-.tab{border:0;background:none;padding:7px 12px;font-size:12.5px;color:var(--ink-3);border-bottom:2px solid transparent;margin-bottom:-1px}
+.tabs{display:flex;flex-wrap:wrap;gap:2px;padding:8px 12px 0;border-bottom:1px solid var(--line-2)}
+.tab{border:0;background:none;padding:7px 10px;white-space:nowrap;font-size:12.5px;color:var(--ink-3);border-bottom:2px solid transparent;margin-bottom:-1px}
 .tab span{font-size:11px;color:var(--ink-4)}
 .tab.on{color:var(--navy);font-weight:700;border-bottom-color:var(--gold)}
 .tr-in{display:flex;gap:6px}.tr-in input{flex:1;border:1px solid var(--line);border-radius:6px;padding:7px 9px;font-family:var(--mono);font-size:12.5px}
@@ -3606,6 +3608,7 @@ function draw(){
     const hov=on=>labHover(L,on);[g,L].forEach(q=>{q.addEventListener('mouseenter',()=>hov(true));q.addEventListener('mouseleave',()=>hov(false))});
     const b=cableBadge(c);
     if(b){const bw=b[0].length*7+14;el('rect',{x:x-bw/2,y:y+13,width:bw,height:17,rx:8.5,fill:b[1],stroke:'#fff','stroke-width':1.5},L);const bt=el('text',{x,y:y+21.5,'dominant-baseline':'central','text-anchor':'middle','font-size':10,'font-weight':'bold',fill:'#fff','font-family':'var(--font)'},L);bt.textContent=b[0]}
+    {const mb=msBadCable(c.id);if(mb){const t='측정 다름 '+mb,bw=t.length*8+16,mg=el('g',{class:'ms-badge'},L);el('rect',{x:x-bw/2,y:y-34,width:bw,height:19,rx:9.5,fill:'#c62828',stroke:'#fff','stroke-width':2},mg);const mt=el('text',{x,y:y-24.5,'dominant-baseline':'central','text-anchor':'middle','font-size':10.5,'font-weight':'bold',fill:'#fff','font-family':'var(--font)'},mg);mt.textContent=t}}
     if(autoMarksOn()&&isMain(c.id)){const mx=x-w/2-4,mg=el('g',{class:'main-mark'},L);el('rect',{x:mx-38,y:y-10,width:38,height:20,rx:10,fill:AUTO_MAIN_C,stroke:'#fff','stroke-width':2},mg);const mt=el('text',{x:mx-19,y,'dominant-baseline':'central','text-anchor':'middle','font-size':10.5,'font-weight':'bold',fill:'#fff','font-family':'var(--font)'},mg);mt.textContent='★메인'}
     L.addEventListener('click',e=>{e.stopPropagation();if(cutPick&&cutClick(c))return;if(corePick&&pickRouteCable(c))return;select('cable',c.id);autoRoute(c)});
   });
@@ -4270,6 +4273,7 @@ function renderSide(){
   if(LIVE){const au=D.auto||{},bad=(au.problems||[]).filter(p=>p.kind!=='대기').length;tabs.push(['auto','자동 배치',au.on===false?'끔':bad||null])}
   tabs.push(['cut','절단판정',((D.cut||{}).counts||{}).move||null]);
   if(view!=='before')tabs.splice(0,0,['acheck','점검',acheckTotal()||'✓']);
+  if(view!=='before')tabs.splice(1,0,['measure','현장대조',msBadCount()||null]);
   if(LIVE)tabs.push(['survey','선번조사결과입력',null]);
   if(LIVE)tabs.push(['build','표로 만들기',bdStatus?(bdStatus.open||[]).length+(bdStatus.issues||[]).length+(issues.before||[]).filter(i=>i.kind==='끊김').length||null:null]);
   const head=`<div class="side-h"><div class="crumb">작업도면 요약 · ${VIEWS.find(x=>x[0]===view)[1]}</div><div class="title-row"><h2>${esc(M.name||'')}</h2></div>
@@ -4283,6 +4287,7 @@ function renderSide(){
   if(sideTab==='auto'&&LIVE){$('side').innerHTML=head+autoPanel();bindTabs();bindAuto();return}
   if(sideTab==='cut'){$('side').innerHTML=head+cutPanel();bindTabs();bindCut();return}
   if(sideTab==='acheck'&&view!=='before'){$('side').innerHTML=head+acheckPanel();bindTabs();bindAcheck();return}
+  if(sideTab==='measure'&&view!=='before'){$('side').innerHTML=head+msPanel();bindTabs();bindMeasure();return}
   $('side').innerHTML=head+`
    ${matchList()}${phaseList()}
    <div class="list">
@@ -4437,6 +4442,7 @@ function mmSides(){return stage?['after']:view==='before'?['before']:view==='aft
 function slotMismatch(c,r,side){return ((D.mismatch||{})[side]||{})[c.id+'#'+r.n]}
 function slotTags(c,r){const f=D.field||{},t=(f.slots||{})[c.id+'#'+r.n],out=[];
   mmSides().forEach(sd=>{if(slotMismatch(c,r,sd))out.push(`<span class="st" style="--c:#9a3412" title="양끝은 연결돼 있지만 경로의 코어ID·내역이 서로 달라요 · 전+후도면·후도면에서 코어 줄을 눌러 「경로 내역 맞추기」">연결됨·내역 다름${mmSides().length>1?(sd==='before'?' (전)':' (후)'):''}</span>`)});
+  {const ms=msSlot(c.id,r.n);if(ms)out.push(`<span class="st ms-tag" style="--c:#c62828" title="현장 측정표와 후도면이 달라요: ${esc(ms)}">측정 다름 · ${esc(ms)}</span>`)}
   if(t&&t.t)out.push(`<span class="st" style="--c:#b91c1c" title="시스템(임시도면)과 현장반영이 다른 말단 · 함체를 눌러 확정하세요">${esc(t.t)}</span>`);
   else if(t&&t.c)out.push(`<span class="st ghost" style="--c:#15803d">${esc(t.c)}</span>`);
   if(view!=='before'&&((D.auto||{}).fixed||{})[c.id+'#'+r.n])out.push(`<span class="st" style="--c:#7c2d12" title="마음에 들어서 고정한 배분 · 다시 배치해도 안 바뀌어요">📌 고정</span>`);
@@ -5113,6 +5119,123 @@ function bindAcheck(){
 }
 function acheckToast(){if(!LIVE||view==='before')return;const n=acheckTotal();
   setTimeout(()=>toast(n?`후도면 점검: 확인할 줄 ${n}개 · 오른쪽 「후도면 점검」 탭`:'후도면 점검 통과 ✅ 끊김·충돌·내역 다름·빠진 말단 없음'),2300)}
+/* V371 (user: 작업 후 현장에서 받은 신호 측정표를 넣으면 후도면에서 예상한 코어와 자동으로 비교, 다른 코어만 빨간색):
+   「현장대조」 탭 (후도면·전+후도면). 붙여 넣기·파일(xlsx·csv)·끌어다 놓기. 목록형(케이블ID|코어번호|코어ID|신호) 또는
+   표로 만들기 모양(A 코어ID · B 코어명 · C부터 케이블ID/규격, 칸 = 선번). 예상 = 후도면 그 칸의 코어ID + 전도면 신호.
+   측정표는 도면마다 이 컴퓨터 설정(prefs measures)에 저장, 도면이 바뀌면 다시 대조. */
+let msRows=null,msText='',msMsg='',msFilter='bad',msLoaded=false,msCache=null,msSkip=0,msFmt='';
+const MS_NUM=/번호|선번|심선|core\s*no|^no\.?$|^#$/i,MS_ID=/코어\s*id|코어아이디|회선|core\s*id|^id$/i,MS_SIG=/신호|측정|광|레벨|dbm|power|signal|결과|상태/i;
+const msKey=v=>String(v==null?'':v).replace(/\s+/g,'').toLowerCase();
+function msSig(v){const s=String(v==null?'':v).trim().toLowerCase();if(!s)return '';
+  if(/^(on|o|ㅇ|있음|유|정상|ok|양호|y|yes|1|○|◯|●|v|✓|✔)$/.test(s))return 'on';
+  if(/^(off|x|ㅌ|×|없음|무|los|불량|ng|n|no|0|단선|✗|✘)$/.test(s))return 'off';
+  const m=s.replace(/,/g,'.').match(/-?\d+(\.\d+)?/);if(m&&/dbm|^-/.test(s)){const f=parseFloat(m[0]);return f>-40?'on':'off'}
+  if(/없|los|단선|불량/.test(s))return 'off';if(/있|정상|양호/.test(s))return 'on';return ''}
+function msCables(){return cables.filter(c=>VISIBLE.after.includes(c.role)&&(c.in_after||!D.has_after))}
+function msFind(tok){const raw=String(tok||'').trim();if(!raw)return null;const keys=[msKey(raw),msKey(raw.split('/')[0])];
+  for(const k of keys){if(!k)continue;const hit=msCables().filter(c=>msKey(c.cable_id)===k||msKey(cableName(c))===k||msKey(c.id)===k);if(hit.length)return hit[0]}
+  return null}
+function msParse(sheets){
+  const out=[];let skip=0,fmt='';
+  sheets.forEach(s=>{const rows=(s.rows||[]).filter(r=>r.some(Boolean));if(!rows.length)return;
+    let h=-1,col={};
+    for(let i=0;i<Math.min(rows.length,10)&&h<0;i++){const r=rows[i],c={};
+      r.forEach((x,j)=>{const t=String(x||'');if(!t)return;
+        if(/케이블|cable/i.test(t)&&!/코어/.test(t)&&!MS_NUM.test(t.replace(/케이블|cable/ig,''))){if(c.cab==null)c.cab=j}
+        else if(MS_ID.test(t)){if(c.id==null)c.id=j}
+        else if(MS_NUM.test(t)){if(c.num==null)c.num=j}
+        else if(MS_SIG.test(t)){if(c.sig==null)c.sig=j}
+        else if(FI_NODE.test(t)){if(c.node==null)c.node=j}});
+      if(c.cab!=null&&c.num!=null){h=i;col=c}}
+    if(h>=0){fmt=fmt||'list';
+      rows.slice(h+1).forEach((r,i)=>{const nm=String(r[col.num]||'').match(/\d+/),cab=String(r[col.cab]||'').trim();
+        if(!cab||!nm){skip++;return}
+        out.push({cab,n:+nm[0],id:col.id!=null?String(r[col.id]||'').trim():'',sig:col.sig!=null?msSig(r[col.sig]):'',rs:col.sig!=null?String(r[col.sig]||'').trim():'',node:col.node!=null?String(r[col.node]||'').trim():'',sheet:s.name,line:h+i+2})});return}
+    /* 표로 만들기 모양: 1행 = (코어ID, 코어명, 케이블ID/규격…), 칸 = 그 케이블 선번 */
+    const hi=rows.findIndex(r=>r.filter(Boolean).length>=2);if(hi<0)return;let head=rows[hi].slice();
+    const nc=head.findIndex((x,j)=>j>=2&&FI_NODE.test(x)&&!/케이블|cable/i.test(x));
+    const cut=r=>nc>=0?r.filter((_,j)=>j!==nc):r;head=cut(head);if(head.length<3)return;fmt=fmt||'grid';
+    rows.slice(hi+1).forEach((r0,i)=>{const r=cut(r0),id=String(r[0]||'').trim();let any=false;
+      for(let j=2;j<head.length;j++){const nm=String(r[j]||'').match(/\d+/);if(!nm||!String(head[j]||'').trim())continue;any=true;
+        out.push({cab:String(head[j]).trim(),n:+nm[0],id,sig:'',rs:'',node:'',sheet:s.name,line:hi+i+2})}
+      if(!any&&r.some(Boolean))skip++})});
+  return {rows:out,skip,fmt}}
+function msExpectSig(){const m={};
+  for(const cid in cores){const c=C[cid];if(!c||!c.in_before)continue;
+    (cores[cid]||[]).forEach(r=>{const k=msKey(r.b);if(!k)return;const s=r.sb||'';
+      if(s==='on')m[k]='on';else if(s==='off'){if(m[k]==null)m[k]='off'}else if(m[k]!=='on')m[k]='?'})}
+  return m}
+function msEnsure(){if(msLoaded||msRows)return;const t=((prefs||{}).measures||{})[M.name||''];if(t){msLoaded=true;msText=String(t);msLoad(msText,true)}}
+function msLoad(text,quiet){const p=msParse([{name:'',rows:fiCsv(String(text||''))}]);msRows=p.rows;msSkip=p.skip;msFmt=p.fmt;msCache=null;
+  if(!quiet)msMsg=p.rows.length?`측정 ${p.rows.length}줄을 읽었어요${p.skip?` · 못 읽은 줄 ${p.skip}개`:''}`:'측정 줄을 찾지 못했어요 · 제목 줄에 「케이블」과 「코어번호」 칸이 있어야 해요 (또는 표로 만들기 모양)'}
+function msCompare(){msEnsure();if(!msRows)return null;if(msCache&&msCache.d===D)return msCache.res;
+  const exp=msExpectSig(),res={rows:[],bad:[],ok:[],miss:[],slot:{},cab:{}},seen=new Set(),cabs=new Set();
+  msRows.forEach(m=>{const c=msFind(m.cab),row={m,c:c?c.id:null,n:m.n,exp:'',det:'',esig:'',why:[]};
+    if(!c){row.why.push('후도면에 이 케이블이 없어요')}
+    else{cabs.add(c.id);const s=(cores[c.id]||[]).find(r=>r.n===m.n);
+      if(!s)row.why.push(`이 케이블에 ${m.n}번이 없어요`);
+      else{seen.add(c.id+'#'+m.n);const eid=String(s.a||'').trim(),k=msKey(eid),es=eid?(exp[k]&&exp[k]!=='?'?exp[k]:(s.sa==='on'||s.sa==='off'?s.sa:'?')):'off';
+        row.exp=eid;row.det=s.ad||'';row.esig=es;
+        if(m.id&&msKey(m.id)!==k)row.why.push(eid?'코어ID 다름':'후도면은 빈 코어인데 코어ID가 있어요');
+        if(m.sig==='off'&&es==='on')row.why.push('신호 없음 (예상 ON)');
+        if(m.sig==='on'&&es==='off')row.why.push(eid?'신호 있음 (예상 OFF)':'빈 코어인데 신호 있음');
+        if(!m.id&&!m.sig)row.why.push('측정값이 비어 있어요')}}
+    res.rows.push(row);(row.why.length?res.bad:res.ok).push(row);
+    if(row.why.length&&row.c){res.slot[row.c+'#'+row.n]=row.why.join(' · ');res.cab[row.c]=(res.cab[row.c]||0)+1}});
+  cabs.forEach(cid=>(cores[cid]||[]).forEach(s=>{const eid=String(s.a||'').trim();if(!eid||seen.has(cid+'#'+s.n))return;const k=msKey(eid),es=exp[k]&&exp[k]!=='?'?exp[k]:s.sa;
+    if(es==='on')res.miss.push({m:null,c:cid,n:s.n,exp:eid,det:s.ad||'',esig:'on',why:['측정표에 없어요']})}));
+  msCache={d:D,res};return res}
+function msSlot(cid,n){if(view==='before')return '';const r=msCompare();return r?r.slot[cid+'#'+n]||'':''}
+function msBadCable(cid){if(view==='before')return 0;const r=msCompare();return r?r.cab[cid]||0:0}
+function msBadCount(){const r=msCompare();return r?r.bad.length:null}
+const MS_SIGT={on:'ON',off:'OFF','?':'확인필요','':'-'};
+function msListRows(R){return msFilter==='bad'?R.bad:msFilter==='miss'?R.miss:msFilter==='ok'?R.ok:R.rows}
+function msPanel(){const R=msCompare();
+  const chip=(f,t,n,c)=>`<span class="cut-chip${msFilter===f?' on':''}" data-mf="${f}" style="--c:${c}">${t} <b>${n||0}</b></span>`;
+  const L=R?msListRows(R):[];
+  const line=(x,i)=>{const cb=C[x.c]||{},bad=x.why.length&&x.m,col=bad?'#c62828':x.m?'#15803d':'#64748b';
+    const got=x.m?[x.m.id?'코어ID '+x.m.id:'',x.m.sig?'신호 '+MS_SIGT[x.m.sig]+(x.m.rs&&x.m.rs.toUpperCase()!==MS_SIGT[x.m.sig]?' ('+x.m.rs+')':''):''].filter(Boolean).join(' · '):'측정 안 함';
+    return `<button data-mr="${i}"${bad?' class="ms-bad"':''}><i style="--c:${col}"></i><span><span class="t">${esc(cb.id?cableName(cb):(x.m?x.m.cab:''))} ${x.n}번 ${bad?`<span class="st" style="--c:#c62828">${esc(x.why.join(' · '))}</span>`:x.m?'<span class="st ghost" style="--c:#15803d">맞음</span>':'<span class="st ghost" style="--c:#64748b">측정 안 함</span>'}</span><span class="d">예상 ${esc(x.exp||'(빈 코어)')}${x.det?' '+esc(x.det):''} · ${MS_SIGT[x.esig]||'-'} → 측정 ${esc(got||'-')}</span></span></button>`};
+  return `<div class="list" id="msBox">
+   <div class="ed-note" style="margin:4px 2px 8px">작업 후 현장에서 받은 <b>신호 측정표</b>를 붙여 넣거나 파일을 끌어다 놓으세요. 후도면에서 예상한 코어와 비교해서 <b style="color:#c62828">다른 코어만 빨갛게</b> 보여 줘요 (도면의 케이블에도 「측정 다름」 배지).</div>
+   <details class="infoform" style="margin:0 2px 6px"><summary>표 모양 보기</summary><div class="ed-note">① <b>목록형</b>: 1행 제목 = <b>케이블ID · 코어번호</b> (꼭) + <b>코어ID</b> · <b>신호</b> (있으면). 신호는 ON/OFF, O/X, 있음/없음, dBm 숫자(-40보다 크면 ON).<br>② <b>표로 만들기 모양</b>: A 코어ID · B 코어명 · C부터 1행 「케이블ID/규격」, 아래 칸에 선번.<br>예상 신호 = 그 코어ID의 전도면 신호. 측정표에 나온 케이블에서 예상 ON인데 측정이 없는 번호는 「측정 안 함」.</div></details>
+   <textarea id="msText" rows="6" style="width:100%;box-sizing:border-box;font-family:Consolas,monospace;font-size:12px" placeholder="엑셀에서 복사해서 붙여 넣기 (Ctrl+V)&#10;케이블ID	코어번호	코어ID	신호&#10;K-200	1	C0001	ON">${esc(msText)}</textarea>
+   ${msMsg?`<div class="ed-note" id="msMsg" style="margin:4px 2px">${esc(msMsg)}</div>`:''}<div class="ed-b" style="margin:4px 2px 8px"><button class="mini" id="msSample" title="지금 후도면으로 연습용 측정표를 만들어요 (한 줄은 일부러 다르게)">예시 만들기</button><button class="mini" id="msPick">파일 고르기</button><button class="mini" id="msClear">지우기</button><button class="mini primary" id="msRun">대조하기</button><input type="file" id="msFile" accept=".xlsx,.xlsm,.csv,.tsv,.txt" style="display:none"></div>
+   ${R?`${R.bad.length?`<div class="bd-msg bad" style="margin:4px 2px 8px">예상과 다른 코어 <b>${R.bad.length}</b>개</div>`:`<div class="ok" style="margin:4px 2px 8px;font-size:14px">✅ 측정 ${R.rows.length}줄 모두 후도면과 같아요</div>`}
+   <div class="meta" style="margin:6px 0;grid-template-columns:repeat(4,1fr)"><div><span>측정</span><b>${R.rows.length}</b></div><div><span>맞음</span><b style="color:#15803d">${R.ok.length}</b></div><div><span>다름</span><b style="color:${R.bad.length?'#c62828':'#15803d'}">${R.bad.length}</b></div><div><span>측정 안 함</span><b style="color:${R.miss.length?'#b45309':'inherit'}">${R.miss.length}</b></div></div>
+   <div style="display:flex;gap:4px;flex-wrap:wrap;margin:4px 2px 8px">${chip('bad','다름',R.bad.length,'#c62828')}${chip('miss','측정 안 함',R.miss.length,'#b45309')}${chip('ok','맞음',R.ok.length,'#15803d')}${chip('all','전체',R.rows.length,'#334155')}<span class="cut-chip" id="msCopy" style="--c:#0f172a;margin-left:auto">📋 엑셀 복사</span></div>
+   ${L.length?L.slice(0,800).map(line).join('')+(L.length>800?`<div class="sub">… ${L.length-800}개 더 (엑셀 복사에는 모두 들어가요)</div>`:''):'<div class="ok">이 칸에 해당하는 줄이 없어요.</div>'}`:'<div class="ed-note">아직 넣은 측정표가 없어요.</div>'}
+  </div>`}
+function msSave(){if(!LIVE)return;const t=msText.length>200000?'':msText;
+  if(new Blob([t]).size>50000){msMsg+=' · 표가 커서 저장은 못 했어요 (지금 화면에서는 대조돼요)';return}
+  const all=Object.assign({},(prefs||{}).measures||{});if(t)all[M.name||'']=t;else delete all[M.name||''];prefs.measures=all;
+  api('prefs',{set:{measure:{drawing:M.name||'',text:t}}}).catch(()=>{})}
+function msApply(text,label){msText=String(text||'');if(!msText.trim()){msRows=null;msCache=null;msMsg='';msSave();sideTab='measure';renderSide();draw();return}
+  msLoad(msText);if(label)msMsg=label+' · '+msMsg;msSave();if(view==='before')setView('after');sideTab='measure';msFilter='bad';renderSide();draw();
+  const R=msCompare();if(R&&R.rows.length)toast(R.bad.length?`현장대조: 예상과 다른 코어 ${R.bad.length}개 (빨간색)`:'현장대조: 측정한 코어가 모두 후도면과 같아요 ✅')}
+async function msFile(file){let sheets;
+  try{sheets=await fiRead(file.name,await file.arrayBuffer())}catch(e){toast(String(e&&e.message||e)||'파일을 읽지 못했어요');return}
+  const p=msParse(sheets);if(!p.rows.length){msMsg=`「${file.name}」에서 측정 줄을 찾지 못했어요`;sideTab='measure';renderSide();return}
+  /* 여러 시트도 한 목록으로 (목록형 글로 바꿔 저장) */
+  const text=['케이블ID\t코어번호\t코어ID\t신호',...p.rows.map(r=>[r.cab,r.n,r.id,r.rs||(r.sig?MS_SIGT[r.sig]:'')].map(v=>String(v).replace(/[\t\n]/g,' ')).join('\t'))].join('\n');
+  msApply(text,`「${file.name}」`)}
+function msSampleText(){const out=['케이블ID\t코어번호\t코어ID\t신호'],exp=msExpectSig();let flipped=false;
+  msCables().filter(c=>c.cable_id&&(cores[c.id]||[]).some(s=>s.a)).slice(0,3).forEach(c=>(cores[c.id]||[]).filter(s=>s.a).slice(0,6).forEach(s=>{
+    let id=s.a,sg=(exp[msKey(s.a)]==='off'?'OFF':'ON');if(!flipped){flipped=true;sg=sg==='ON'?'OFF':'ON'}
+    out.push([c.cable_id,s.n,id,sg].join('\t'))}));
+  return out.length>1?out.join('\n'):''}
+function bindMeasure(){const box=$('msBox');if(!box)return;const R=msCompare(),L=R?msListRows(R):[];
+  const ta=$('msText');ta.addEventListener('keydown',e=>e.stopPropagation());ta.addEventListener('input',()=>{msText=ta.value});
+  $('msRun').onclick=()=>msApply(ta.value);
+  $('msClear').onclick=()=>{ta.value='';msApply('')};
+  $('msPick').onclick=()=>$('msFile').click();
+  $('msFile').onchange=e=>{const f=e.target.files&&e.target.files[0];if(f)msFile(f)};
+  $('msSample').onclick=()=>{const t=msSampleText();if(!t){toast('후도면에 케이블ID와 코어ID가 있는 케이블이 없어요');return}ta.value=t;msApply(t,'예시 (첫 줄 신호를 일부러 바꿈)')};
+  box.querySelectorAll('[data-mf]').forEach(b=>b.onclick=()=>{msFilter=b.dataset.mf;renderSide()});
+  box.querySelectorAll('[data-mr]').forEach(b=>b.onclick=()=>{const x=L[+b.dataset.mr];if(!x||!C[x.c])return;const c=C[x.c];if(!shown(c))setView('after');goIssue({cable:c.id,n:[x.n]})});
+  const cp=$('msCopy');if(cp)cp.onclick=()=>{const out=[['케이블','번호','예상 코어ID','예상 내역','예상 신호','측정 코어ID','측정 신호','결과','내용'].join('\t')];
+    L.forEach(x=>{const cb=C[x.c]||{};out.push([cb.id?cableName(cb):(x.m?x.m.cab:''),x.n,x.exp,x.det,MS_SIGT[x.esig]||'',x.m?x.m.id:'',x.m?(x.m.rs||MS_SIGT[x.m.sig]||''):'',x.why.length&&x.m?'다름':x.m?'맞음':'측정 안 함',x.why.join(' · ')].map(v=>String(v==null?'':v).replace(/[\t\n]/g,' ')).join('\t'))});
+    clip(out.join('\n'),'현장대조 '+L.length+'줄')}}
 /* V369 (user: 시스템에서 받은 파일을 그대로 끌어다 놓으면 함체·케이블·코어 연결까지 한 번에):
    엑셀(xlsx)·CSV를 브라우저에서 바로 읽어요 (서버로 파일을 안 보냄). 표 = 「표로 만들기」와 같은 모양
    (A 코어ID · B 코어명 · C부터 1행 케이블ID/규격). 함체 열(함체·접속함·시설명)이 있으면 그 값으로,
@@ -5167,7 +5290,7 @@ function fiGroups(sheets){
     else out.push({name:used.length>1?String(s.name).slice(0,60):'',table:rows.slice(h),sheet:s.name})});
   return out}
 let fiState=null;
-/* V370 (user: 시스템 파일 = 원래 전도면에 넣던 함체 표와 같음): 함체마다 파일 하나인 경우가 많아서 파일 여러 개를 한 번에
+/* V371 (user: 시스템 파일 = 원래 전도면에 넣던 함체 표와 같음): 함체마다 파일 하나인 경우가 많아서 파일 여러 개를 한 번에
    놓을 수 있어요. 표 하나짜리 파일은 파일 이름 = 함체 이름 (예: 강남1함체.xlsx). */
 async function importFile(file){return importFiles([file])}
 async function importFiles(files){
@@ -5216,10 +5339,10 @@ async function fiRun(save){
   const msg=$('fiMsg');if(msg)msg.textContent=save?`함체 ${made}개를 넣었어요${bad?` · 못 넣은 함체 ${bad}개`:''}`:`미리보기 끝${bad?` · 오류 ${bad}개`:''}`;
   if(save&&made){toast(`시스템 파일에서 함체 ${made}개를 만들었어요 · 전도면 저장`);renderSide()}}
 (function(){if(!LIVE)return;let depth=0;const has=e=>e.dataTransfer&&[...(e.dataTransfer.types||[])].includes('Files');
-  document.addEventListener('dragenter',e=>{if(!has(e))return;e.preventDefault();depth++;document.body.classList.add('fi-over')});
+  document.addEventListener('dragenter',e=>{if(!has(e))return;e.preventDefault();depth++;document.body.classList.add('fi-over');document.body.classList.toggle('ms-mode',view!=='before'&&sideTab==='measure')});
   document.addEventListener('dragover',e=>{if(has(e))e.preventDefault()});
   document.addEventListener('dragleave',e=>{if(!has(e))return;depth=Math.max(0,depth-1);if(!depth)document.body.classList.remove('fi-over')});
-  document.addEventListener('drop',e=>{if(!has(e))return;e.preventDefault();depth=0;document.body.classList.remove('fi-over');const f=[...((e.dataTransfer&&e.dataTransfer.files)||[])];if(f.length)importFiles(f)})})();
+  document.addEventListener('drop',e=>{if(!has(e))return;e.preventDefault();depth=0;document.body.classList.remove('fi-over');const f=[...((e.dataTransfer&&e.dataTransfer.files)||[])];if(!f.length)return;if(view!=='before'&&sideTab==='measure'){msFile(f[0]);return}importFiles(f)})})();
 function autoMarksOn(){return LIVE&&view!=='before'}
 const AUTO_K={'부족':['코어 모자람','#c62828'],'확인':['확인 필요','#b45309'],'대기':['신설 케이블 기다림','#64748b']};
 function autoPanel(){
@@ -5858,6 +5981,7 @@ async function loadPrefs(){
   if(prefs.dash_width)setDashW(+prefs.dash_width);
   if(prefs.dash_height)setDashH(+prefs.dash_height);
   if(prefs.color_mode&&prefs.color_mode!==colorMode){colorMode=prefs.color_mode==='role'?'role':'spec';renderLegend();draw()}
+  if((prefs.measures||{})[M.name||'']&&!msRows){msEnsure();draw();renderSide()}
   if(prefs.seen_version&&prefs.seen_version!==M.version){let notes=prefs.update_notes||'';
     if(!notes){try{const n=await api('update',{action:'notes'});notes=(n&&n.ok&&n.value&&n.value.notes)||''}catch(e){}}
     showUpdated(prefs.seen_version,M.version,notes)}
