@@ -479,6 +479,22 @@ def auto_new_plan(before,after):
     locked=auto_after_locked(after)-targets
     def _hit(r,bag):return bool(bag) and (_auto_key(r.get('id')) in bag or _auto_key(r.get('idkey')) in bag)
     runs,problems=auto_new_runs(B,A,roles)
+    # V374 (user: 기설 RN 철거 -> 신설 RN): a run ending at a 짝 지은 기설 RN (its port, or the
+    # cable end there) ends at the 신설 RN instead, on the port with the same name
+    try:swap=rn_swap_map(after)
+    except NameError:swap={}
+    if swap:
+        for r in runs:
+            ends2=[];hit=False
+            for nid,s,p in r['ends']:
+                if nid in swap and (p is None or p[0]=='PORT:'+nid):
+                    new_rn=swap[nid];q=None
+                    if p is not None:
+                        want=rn_port_norm((B['slots'].get(p) or A['slots'].get(p) or {}).get('label'))
+                        q=next((x for x,row in sorted(A['slots'].items()) if x[0]=='PORT:'+new_rn and want and rn_port_norm(row.get('label'))==want),None)
+                    ends2.append((new_rn,s,q));hit=True
+                else:ends2.append((nid,s,p))
+            if hit:r['ends']=ends2;r['key']+='|rn>'+','.join(e[0] for e in ends2)
     wanted={r['key']:r for r in runs}
     runs.sort(key=lambda r:(_auto_run_node_prio(prio,r),_auto_run_prio(B,A,main,r)),reverse=True)
     # V271: keep the cores of one 12코어 유니트 together (placed one after another)
@@ -722,6 +738,11 @@ def _auto_undo_record(store,rec,B,restore=True):
         if not s:continue
         row=store.conn.execute('SELECT core_id FROM cores WHERE cable_id=? AND core_index=?',s).fetchone()
         if row and _auto_key(row[0])==key:_auto_write(store,s,('','','','',''))
+    for x in rec.get('ports') or []:
+        s=_auto_slot(x)
+        if not s:continue
+        row=store.conn.execute('SELECT core_id FROM ports WHERE node_id=? AND port_index=?',(s[0][5:],s[1])).fetchone()
+        if row and _auto_key(row[0])==key:_auto_write(store,s,('','','','',''))
     if not restore:return
     for x in rec.get('cleared') or []:
         s=_auto_slot(x)
@@ -743,7 +764,9 @@ def _auto_place(store,item,A):
     run=item['run'];steps=item['steps'];path=item['path'];ends=run['ends']
     source=None
     for nid,s,p in ends:
-        if p is not None and A['slots'].get(p):source=A['slots'][p];break
+        if p is not None and A['slots'].get(p):
+            if p[0].startswith('PORT:') and not str(A['slots'][p].get('core_id') or '').strip():continue  # V374 빈 신설 RN 포트
+            source=A['slots'][p];break
     source=source or run['row']
     values=[source.get(f) for f in AUTO_NEW_FIELDS]
     values[0]=str(values[0] or run['id'])
@@ -779,7 +802,13 @@ def _auto_place(store,item,A):
         if ends[0][2] is not None:join(ends[0][0],ends[0][2],path[0])
         for i in range(len(path)-1):join(steps[i][2],path[i],path[i+1])
         if ends[1][2] is not None:join(ends[1][0],path[-1],ends[1][2])
-    return dict(id=values[0],idkey=run.get('idkey') or '',run=run['key'],path=[list(s) for s in path],add=add,removed=removed,cleared=cleared,
+    # V374: an empty 신설 RN port at an end (RN 교체) gets the core too
+    ports=[]
+    for nid,s,p in ends:
+        if p is None or not p[0].startswith('PORT:'):continue
+        row=store.conn.execute('SELECT core_id FROM ports WHERE node_id=? AND port_index=?',(p[0][5:],p[1])).fetchone()
+        if row is not None and not str(row[0] or '').strip():_auto_write(store,p,values);ports.append([p[0],p[1]])
+    return dict(id=values[0],idkey=run.get('idkey') or '',run=run['key'],path=[list(s) for s in path],add=add,removed=removed,cleared=cleared,ports=ports,
                 turns=[dict(t) for t in item.get('turns') or []],unit=dict(item['unit']) if item.get('unit') else None,time=datetime.now().isoformat(timespec='seconds'))
 
 

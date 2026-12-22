@@ -1,5 +1,19 @@
 # Telecom Core updater project
 
+- V374 / 261222.03v (user: 기설 RN 철거되고 신설 RN 생기면 코어 끝단 처리 -> RN 교체 짝 + 포트 자동 옮김 + RN 교체 미완료 묶음 + 교체 화살표).
+  planning/rn_swap.py (bundled after cut_plan): 후도면 workflow_state 'rn_swap' {old RN: {new, at, filled [[new label, core id]]}}.
+  rn_swap_set(before,after,old,new) needs old role 철거 (work_view_node_role) and new role 신설 RN in 후도면; rn_swap_fill copies old
+  ports with core ID (before store, else after) to the new RN port with the same rn_port_norm (IN=I_P1, MPn=M_Pn, SPn=S_Pn, Pn=U_Pn),
+  empty ports only; new RN without core IDs and not kt style gets the old rnSpec via Store.ensure_ports; rn_join_plan 'join' -> connect.
+  new='' unpairs and empties filled ports still holding the same ID. rn_swap_move(after,old,core,to) moves to an empty port with its splices.
+  rn_swap_info (route rn_swap, read) rows same/moved/none + free ports + choices. work_view_after_status: ga drops ports of paired old RNs,
+  termb maps old->new, new RN same-key ports are anchors; not ready + new RN not reached -> reasons ['rn',...] + why, row.rnswap.
+  new_cable_auto: run end at a paired old RN (port or terminal) -> new RN + same-norm port, key += '|rn>..'; _auto_place writes empty end
+  ports (record 'ports', undo clears). App edit op rn_swap what set|clear|move (work_view_apply 'after', before via auto_new_open_copy
+  unless live); rn_ports op/route use 후도면 when the RN is only there. Scene rnswap [{old,new,oldname,newname}]. Page: rnSwapBox/
+  bindRnSwap/rnSwapShow (RN panel), during-view g.rn-swap arrow + dashed 신설 RN ring, AF_GROUPS/ACHECK 'rn', durName('rn').
+  check_rn_swap.py.
+
 - V373 / 261222.02v (user: 후도면 최종확인 1 한 번에 확정 2 재배정 이유별 묶음+자동 배치로 고치기 3 확정 후 잠금+바뀌면 알림).
   work_view_after_confirm_set(store,keys,on,paths=None): paths {key:["cable#n"]} saved as conf[key].path (re-confirm with a
   different path overwrites). work_view_after_status rows get apath (sorted 후도면 cable slots of comp1, <=400); a confirmation

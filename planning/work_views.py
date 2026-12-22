@@ -633,6 +633,15 @@ def work_view_after_status(before,after,during=None):
     if not scope and not offscope:return empty
     gb=_wv_graph(before,False)
     ga=_wv_graph(after,True) if after is not None else None
+    # V374 (user: 기설 RN 철거 -> 신설 RN): 짝 지은 기설 RN에서 끝나던 코어는 신설 RN에 닿으면 완료
+    try:swap=rn_swap_map(after) if after is not None else {}
+    except NameError:swap={}
+    if ga is not None and swap:
+        for s in [s for s in ga['vals'] if s[0].startswith('PORT:') and s[0][5:] in swap]:
+            ga['vals'].pop(s,None)
+            for k in list(ga['by_key']):
+                if s in ga['by_key'][k]:ga['by_key'][k]=[x for x in ga['by_key'][k] if x!=s]
+            for x in ga['adj'].pop(s,set()):ga['adj'].get(x,set()).discard(s)
     conf=work_view_after_confirmed(after) if after is not None else {}
     mmst=work_view_after_mm(after) if after is not None else dict(done={},slots=[])
     touched={(str(x[0]),int(x[1])) for x in mmst['slots'] if isinstance(x,(list,tuple)) and len(x)>1}
@@ -661,10 +670,13 @@ def work_view_after_status(before,after,during=None):
     offrows.sort(key=lambda r:str(r['id']))
     for key,it in scope:
         compb=_wv_comp(gb,gb['by_key'].get(key,()))
-        termb=_wv_terms(gb,compb)
+        termb0=_wv_terms(gb,compb)
+        swapped={x for x in termb0 if x in swap}
+        termb={swap.get(x,x) for x in termb0}
         row=dict(id=it['id'],key=key,detail=it.get('detail') or '',cable=it.get('cable'),n=it.get('n'),reasons=[],why=[],
                  ready=False,state='undone',conf='',again=False,mm=False,aslots=[],note=it.get('note') or '',bdone=it.get('bstate')=='done',
-                 bterm=[gb['names'].get(x,x) for x in sorted(termb)])
+                 bterm=[gb['names'].get(x,x) for x in sorted(termb0)])
+        if swapped:row['rnswap']=[[gb['names'].get(x,x),(ga['names'].get(swap[x],swap[x]) if ga else swap[x])] for x in sorted(swapped)]
         comp1=set()
         if ga is None:
             row['reasons']=['wait'];row['why']=['후도면이 아직 없어요']
@@ -677,6 +689,10 @@ def work_view_after_status(before,after,during=None):
                 if s[0] in ga['cab'] and s[0] not in ga['gone'] and s in ga['vals']:
                     c=gb['cab'].get(s[0]) or ('','')
                     if any(nd and nd not in gb['spl'].get(s,()) for nd in c):anchors.append(s)
+            # V374: the 신설 RN port holding this core is an end of the new path too
+            for x in swapped:
+                for s in ga['by_key'].get(key,()):
+                    if s[0]=='PORT:'+swap[x] and s not in anchors:anchors.append(s)
             anchors.sort()
             starts=anchors or sorted(ga['by_key'].get(key,()))
             # 끝 코어마다 경로 조각을 보고, 가장 긴 조각을 이 코어의 후도면 경로로 봐요
@@ -699,6 +715,11 @@ def work_view_after_status(before,after,during=None):
             else:
                 miss=', '.join(gb['names'].get(x,x) for x in sorted(termb-terma)[:3]);more=', '.join(ga['names'].get(x,x) for x in sorted(terma-termb)[:3])
                 row['reasons']=['dest'];row['why']=['전도면과 다른 곳으로 이어져요'+(f' · 전도면 끝: {miss}' if miss else '')+(f' · 후도면 끝: {more}' if more else '')]
+            # V374: 「RN 교체 미완료」 = 전도면 끝이 짝 지은 기설 RN인데 아직 신설 RN에 안 닿음
+            miss_rn=[swap[x] for x in swapped if swap[x] not in terma]
+            if miss_rn and not row['ready']:
+                row['reasons']=['rn']+[r for r in row['reasons'] if r!='dest']
+                row['why']=['신설 RN '+', '.join(ga['names'].get(x,x) for x in sorted(set(miss_rn)))+'에 아직 안 닿았어요 (기설 RN '+', '.join(gb['names'].get(x,x) for x in sorted(swapped))+' 대신)']+row['why']
             cs=sorted([s for s in comp1 if not s[0].startswith('PORT:')])
             row['apath']=[f'{s[0]}#{s[1]}' for s in cs[:400]]
             row['aslots']=[[s[0],s[1],ga['vals'][s][0],ga['vals'][s][1]] for s in cs[:12]]
@@ -736,7 +757,7 @@ def work_view_after_status(before,after,during=None):
                 if not row['ready']:aw.append('확정 뒤 연결이 전도면과 달라졌어요'+(f' ({row["why"][0]})' if row['why'] else ''))
                 row['again_why']=aw
         rows.append(row)
-    order={'wait':1,'brk':2,'dest':3}
+    order={'wait':1,'brk':2,'rn':3,'dest':4}
     rows.sort(key=lambda r:(r['state']=='done',not r['ready'],not r['again'],min([order.get(x,9) for x in r['reasons']] or [0]),str(r['id'])))
     mmrows.sort(key=lambda r:str(r['id']))
     return dict(total=len(scope),done=done,undone=len(scope)-done,ready=ready,again=again_n,mm=len(mmrows),off=len(offrows),all=len(scope)+len(offrows),
@@ -3644,6 +3665,15 @@ function draw(){
     L.addEventListener('click',e=>{e.stopPropagation();if(cutPick&&cutClick(c))return;if(corePick&&pickRouteCable(c))return;select('cable',c.id);autoRoute(c)});
   });
   const brk={};if(view!=='after')(issues.before||[]).forEach(i=>{if(i.kind==='끊김'&&i.node){(brk[i.node]=brk[i.node]||new Set()).add(i.id)}});
+  /* V374 RN 교체: 전+후도면에서 기설 RN(철거) → 신설 RN 「교체」 화살표 */
+  if(view==='during')(D.rnswap||[]).forEach(w=>{const a=N[w.old],b=N[w.new];if(!a||!b||!nodeShown(a)||!nodeShown(b))return;
+    const dx=b.x-a.x,dy=b.y-a.y,L=Math.hypot(dx,dy);if(L<80)return;const ux=dx/L,uy=dy/L,x1=a.x+ux*40,y1=a.y+uy*40,x2=b.x-ux*44,y2=b.y-uy*44;
+    const g=el('g',{class:'rn-swap'},gN);el('line',{x1,y1,x2,y2,stroke:'#fff','stroke-width':9,'stroke-linecap':'round'},g);
+    el('line',{x1,y1,x2:x2-ux*8,y2:y2-uy*8,stroke:RNSW_ARROW_C,'stroke-width':4,'stroke-dasharray':'10 6','stroke-linecap':'round'},g);
+    el('polygon',{points:`${x2},${y2} ${x2-ux*16-uy*9},${y2-uy*16+ux*9} ${x2-ux*16+uy*9},${y2-uy*16-ux*9}`,fill:RNSW_ARROW_C,stroke:'#fff','stroke-width':1.5},g);
+    const mx=(x1+x2)/2,my=(y1+y2)/2;el('rect',{x:mx-24,y:my-11,width:48,height:22,rx:11,fill:RNSW_ARROW_C,stroke:'#fff','stroke-width':2},g);
+    const t=el('text',{x:mx,y:my,'dominant-baseline':'central','text-anchor':'middle','font-size':11.5,'font-weight':'bold',fill:'#fff','font-family':'var(--font)'},g);t.textContent='🔁 교체';
+    const ti=document.createElementNS('http://www.w3.org/2000/svg','title');ti.textContent=`RN 교체: ${w.oldname} (철거) → ${w.newname} (신설)`;g.appendChild(ti)});
   nodes.filter(nodeShown).forEach(n=>{
     const on=sel.kind==='node'&&sel.id===n.id||msel.has(n.id),v=n.v||{},x=n.x,y=n.y;
     const dim=query&&!hits.has('n:'+n.id)||phaseF&&!phaseNodes.has(n.id);
@@ -3652,7 +3682,7 @@ function draw(){
     if(query&&hits.has('n:'+n.id))el('circle',{cx:x,cy:y,r:46,fill:'#ffd54f','fill-opacity':.45},g);
     /* 2026-12-03 「굵은 링 배지형」: same status fill/outline colours, only the finish changes
        (thick status ring on a white halo, soft shadow, name as a white card under the symbol). */
-    const rem=view==='during'&&n.role==='철거'?'7 5':null;
+    const rem=view==='during'&&(n.role==='철거'||n.role==='신설'&&(D.rnswap||[]).some(w=>w.new===n.id))?'7 5':null;
     if(n.open){
       el('circle',{cx:x,cy:y,r:20,fill:'#fff',stroke:'#94a3b8','stroke-width':3,'stroke-dasharray':'5 4'},g);
       const q=el('text',{x,y,'dominant-baseline':'central','text-anchor':'middle','font-size':18,'font-weight':'bold',fill:'#64748b','font-family':'var(--font)'},g);q.textContent='?';
@@ -3991,8 +4021,8 @@ function renderDash(){
       blinkCore(it.id,view==='before'||!it.after?'before':(view==='after'?'after':'during'))})}
 }
 /* V276 전+후도면 미완료 이유 색·이름, 이유(칸)를 누르면 그 코어들 케이블이 깜빡여요 */
-const DUR_C={sig:'#0284c7',mix:'#ea580c',wait:'#a16207',brk:'#b91c1c',dest:'#7c3aed',node:'#424242'};
-function durName(code){const r=((D.during||{}).reasons||[]).find(x=>x.code===code);return r?r.name:code}
+const DUR_C={rn:'#0891b2',sig:'#0284c7',mix:'#ea580c',wait:'#a16207',brk:'#b91c1c',dest:'#7c3aed',node:'#424242'};
+function durName(code){if(code==='rn')return 'RN 교체 미완료';const r=((D.during||{}).reasons||[]).find(x=>x.code===code);return r?r.name:code}
 var durBlink=false;
 function duringBlink(key){
   if(!key||!key.startsWith('d:')||key==='d:done'||key==='d:off'||key==='d:err'||key==='d:chk'||key==='d:hold'||key==='d:exc'){if(durBlink){durBlink=false;traceSet=new Set();traceResult=null;draw()}return}
@@ -4061,7 +4091,7 @@ async function afConfirmAll(){if(busy)return;const rows=afReadyRows();if(!rows.l
   try{const res=await api('edit',{op:'after_confirm',view:'after',keys:rows.map(r=>r.id),on:true,paths});if(!res.ok){toast(res.error||'저장하지 못했어요');busy=false;reload(true);return}
     applyScene(res.scene);toast(`맞는 코어 ${rows.length}개를 한 번에 최종확인 → 완료`)}catch(e){toast('프로그램과 연결이 끊겼어요.')}finally{busy=false;kpiPick=null;renderAll()}}
 /* V373 (user: 재배정 이유별 묶음): 미완료를 다시 확인·아직 안 옮김·끊김·목적지 다름으로 묶고 묶음마다 「자동 배치로 고치기」 → 바로 다시 점검 */
-const AF_GROUPS=[['again','다시 확인','#b45309','확정했는데 그 뒤로 연결이 바뀐 코어'],['wait','아직 안 옮김','#a16207','신설로 아직 안 옮긴 코어'],['brk','끊김','#b91c1c','신설로 옮겼는데 중간이 안 이어진 코어'],['dest','목적지 다름','#7c3aed','전도면과 다른 곳으로 이어진 코어']];
+const AF_GROUPS=[['again','다시 확인','#b45309','확정했는데 그 뒤로 연결이 바뀐 코어'],['wait','아직 안 옮김','#a16207','신설로 아직 안 옮긴 코어'],['brk','끊김','#b91c1c','신설로 옮겼는데 중간이 안 이어진 코어'],['rn','RN 교체 미완료','#0891b2','기설 RN 대신 신설 RN에 아직 안 닿은 코어'],['dest','목적지 다름','#7c3aed','전도면과 다른 곳으로 이어진 코어']];
 function afGroupOf(r){if(r.state==='done'||r.ready)return '';if(r.again)return 'again';return (r.reasons||[])[0]||'wait'}
 function afGroups(){const g={};AF_GROUPS.forEach(x=>g[x[0]]=[]);((D.afterst||{}).rows||[]).forEach(r=>{const k=afGroupOf(r);if(k&&g[k])g[k].push(r)});return g}
 var afFixMsg='';
@@ -5148,12 +5178,12 @@ function bindCut(){
 /* V368 (user: 후도면 자동 배치 + 끊김·충돌·내역 다름·빠진 말단을 한 화면에서 빨간 줄만 확인):
    「후도면 점검」 탭 (전+후도면·후도면) = 후도면 현황(afterst) 미완료 이유 + 후도면 충돌 + 철거됐는데 경로 없음
    + 불일치정리 + 자동 배치 못 넣은 코어를 한 목록에. 전부 0이면 「점검 통과」. 자동 배치 뒤에는 점검 결과를 알려 줘요. */
-const ACHECK=[['brk','끊김','#c62828','신설로 갔는데 어느 함체에서 안 이어졌어요'],['dest','빠진 말단','#b91c1c','원래 가던 말단까지 새 경로가 안 닿아요'],
+const ACHECK=[['rn','RN 교체 미완료','#0891b2','철거한 기설 RN 대신 신설 RN에 아직 안 닿았어요'],['brk','끊김','#c62828','신설로 갔는데 어느 함체에서 안 이어졌어요'],['dest','빠진 말단','#b91c1c','원래 가던 말단까지 새 경로가 안 닿아요'],
   ['dup','충돌','#7b1fa2','후도면 안에서 같은 코어ID가 겹치거나 오류예요'],['mm','내역 다름','#9a3412','연결은 됐는데 경로의 코어ID·내역이 서로 달라요'],
   ['auto','못 넣은 코어','#b45309','자동 배치가 신설 케이블에 못 넣었어요 (코어 모자람·확인 필요)'],['wait','아직 안 옮김','#64748b','절단·철거 케이블에만 있고 신설에 안 들어갔어요']];
 function acheckGroups(){
-  const A=D.afterst||{},g={brk:[],dest:[],dup:[],mm:[],auto:[],wait:[]},seen=new Set();
-  (A.rows||[]).forEach(r=>{if(r.state==='done')return;(r.reasons||[]).forEach(k=>{if(g[k])g[k].push({id:r.id,cable:r.acable||r.cable,n:[r.an||r.n],text:(r.why||[]).join(' · ')||'',detail:r.detail||''})})});
+  const A=D.afterst||{},g={rn:[],brk:[],dest:[],dup:[],mm:[],auto:[],wait:[]},seen=new Set();
+  (A.rows||[]).forEach(r=>{if(r.state==='done')return;((r.reasons||[]).includes('rn')?['rn']:(r.reasons||[])).forEach(k=>{if(g[k])g[k].push({id:r.id,cable:r.acable||r.cable,n:[r.an||r.n],text:(r.why||[]).join(' · ')||'',detail:r.detail||''})})});
   (issues.after||[]).forEach(i=>g.dup.push({id:i.id,cable:i.cable,n:i.n||[],text:i.text||i.kind}));
   (issues.broken||[]).forEach(i=>{const k=String(i.id||'').toLowerCase();if((A.rows||[]).some(r=>String(r.id||'').toLowerCase()===k))return;g.wait.push({id:i.id,cable:i.cable,n:i.n||[],text:i.text})});
   (A.mmrows||[]).forEach(m=>{if(!m.same)g.mm.push({id:m.id,cable:m.cable,n:[m.n],text:'경로 값: '+(m.values||[]).map(v=>v.filter(Boolean).join(' ')).filter(Boolean).slice(0,4).join(' / ')})});
@@ -5559,16 +5589,61 @@ function rnBox(n){
   const sum=i?(i.rows.length?`<div style="display:flex;gap:4px;flex-wrap:wrap;margin-top:4px">${chip('use','사용',c.use)}${chip('subonly','가입자만',c.subonly)}${chip('noid','코어ID 없음',c.noid)}${chip('idle','빈 포트',c.idle)}${chip('out','규격 밖',c.out)}${c.nolink?`<span class="bk-chip" style="--c:#b45309">케이블 연결 안 됨 ${c.nolink}</span>`:''}</div>`:'<small>아직 RN 내부를 넣지 않았어요</small>'):'<small>불러오는 중…</small>';
   return `<div class="ed-note rnbox" style="margin:6px 2px">${head}${sum}
    <div style="display:flex;gap:6px;flex-wrap:wrap;margin-top:6px">${LIVE?'<button class="mini primary" id="rnOpen" title="시스템 RN 표를 붙여 넣어 포트·코어ID·가입자를 넣어요 (전도면에 저장)">🔌 RN 내부 입력</button>':''}<button class="mini" id="rnList"${i&&(i.rows.length||i.out.length)?'':' disabled'}>👥 포트·가입자 보기</button><button class="mini" id="rnCopy"${i&&(i.rows.length||i.out.length)?'':' disabled'} title="포트 · 구분 · 코어ID · 코어내역 · 연결 · 가입자명 · 가입자번호 · 주소">📋 엑셀 복사</button></div>
-   <small>케이블끼리 잇는 코어는 아래 「선번조사결과입력」으로 넣어요.</small></div>`}
+   <small>케이블끼리 잇는 코어는 아래 「선번조사결과입력」으로 넣어요.</small></div>${rnSwapBox(n)}`}
 async function rnLoad(n){const seq=++rnSeq;
   try{const r=await api('rn_ports',{view,node:n.id});if(seq!==rnSeq)return;
-    if(r.ok){rnInfo=r.value;rnInfoNode=n.id;if(sel.kind==='node'&&sel.id===n.id)renderSide()}}catch(e){}}
+    if(r.ok&&r.value){rnInfo=r.value;rnInfoNode=n.id;if(sel.kind==='node'&&sel.id===n.id)renderSide()}}catch(e){}}
 function bindRn(n){
   if(n.type!=='rn')return;
+  bindRnSwap(n);
   if(rnInfoNode!==n.id||!rnInfo){rnInfo=null;rnInfoNode=n.id;rnLoad(n)}
   const o=$('rnOpen');if(o)o.onclick=()=>rnShow(n);
   const l=$('rnList');if(l)l.onclick=()=>rnListShow(n);
   const c=$('rnCopy');if(c)c.onclick=()=>{if(rnInfo)clip(rnInfo.tsv,`${n.name} 포트·가입자 ${rnInfo.rows.length+rnInfo.out.length}줄`)}}
+/* V374 (user: 기설 RN이 철거되고 신설 RN이 생기면 코어 끝단 처리): 철거 RN에 「대신하는 신설 RN」 짝 지정.
+   후도면 점검에서 끝이 기설 RN이던 코어는 신설 RN에 닿으면 완료, 기설 포트는 신설 같은 포트로 자동, 바뀐 것만 「다른 포트로」. */
+const RNSW_ARROW_C='#0891b2';const RNSW_C={same:'#15803d',moved:'#b45309',none:'#c62828'},RNSW_T={same:'같은 포트',moved:'다른 포트',none:'신설 RN에 없음'};
+let rnSwap=null,rnSwapNode='',rnSwapSeq=0,rnSwapStale=false;
+async function rnSwapLoad(n){const seq=++rnSwapSeq;
+  try{const r=await api('rn_swap',{node:n.id});if(seq!==rnSwapSeq)return;if(r.ok&&r.value){rnSwap=Object.assign({choices:[],rows:[],free:[],counts:{}},r.value);rnSwapStale=false;if(sel.kind==='node'&&sel.id===n.id)renderSide()}}catch(e){}}
+function rnSwapOf(id){return (D.rnswap||[]).find(x=>x.old===id)}
+function rnSwapBox(n){
+  const into=(D.rnswap||[]).filter(x=>x.new===n.id);
+  const s=rnSwapNode===n.id?rnSwap:null;
+  let body='';
+  if(into.length)body+=`<div><b>🔁 RN 교체</b> · 기설 RN ${into.map(x=>`<a href="#" class="rnsw-go" data-rnsw="${esc(x.old)}">${esc(x.oldname)}</a>`).join(', ')} 대신 들어오는 신설 RN이에요.</div>`;
+  if(n.role==='철거'){
+    if(!s)body+='<small>RN 교체 불러오는 중…</small>';
+    else if(s.pair){const c=s.counts||{};const chip=(k,v)=>v?`<span class="bk-chip" style="--c:${RNSW_C[k]}">${RNSW_T[k]} ${v}</span>`:'';
+      body+=`<div><b>🔁 RN 교체</b> → <b>${esc(s.pair.name)}</b>${s.pair.gone?' <span class="bk-chip" style="--c:#c62828">후도면에 없음</span>':''} <small>${esc(s.pair.at||'')}</small></div>
+       <div style="display:flex;gap:4px;flex-wrap:wrap;margin-top:4px">${chip('same',c.same)}${chip('moved',c.moved)}${chip('none',c.none)}${c.nolink?`<span class="bk-chip" style="--c:#b45309">케이블 연결 안 됨 ${c.nolink}</span>`:''}</div>
+       <small>후도면 점검: 이 RN에서 끝나던 코어는 신설 RN에 닿으면 완료예요.</small>
+       <div style="display:flex;gap:6px;flex-wrap:wrap;margin-top:6px"><button class="mini" id="rnswPorts"${s.rows.length?'':' disabled'}>🔌 포트 옮김 보기</button>${LIVE?'<button class="mini" id="rnswClear" title="짝을 풀고 자동으로 넣은 신설 RN 포트를 비워요">짝 풀기</button>':''}</div>`}
+    else if(!LIVE)body+='<small>🔁 RN 교체: 아직 대신할 신설 RN을 안 골랐어요.</small>';
+    else if(!s.choices.length)body+='<div><b>🔁 RN 교체</b></div><small>대신할 신설 RN이 아직 없어요. 전+후도면에서 신설 RN을 먼저 그리세요 (상태 신설).</small>';
+    else body+=`<div><b>🔁 RN 교체</b> · 이 RN을 대신하는 신설 RN</div><div style="display:flex;gap:6px;margin-top:4px"><select id="rnswPick">${s.choices.map(x=>`<option value="${esc(x.id)}">${esc(x.name)}</option>`).join('')}</select><button class="mini primary" id="rnswSet" title="기설 RN 포트의 코어를 신설 RN 같은 포트로 옮기고, 후도면 점검에서 신설 RN에 닿으면 완료로 쳐요">짝 짓기</button></div>
+      <small>짝을 지으면 포트(입력·분배·가입자)를 신설 RN의 같은 포트로 자동으로 옮겨요.</small>`}
+  else if(s&&n.role==='기설'&&s.choices.length&&!into.length)body+='<small>🔁 이 RN이 철거되면 상태를 「철거」로 바꾸고 대신할 신설 RN을 고르세요.</small>';
+  return body?`<div class="ed-note rnbox rnsw-box" style="margin:6px 2px">${body}</div>`:''}
+function bindRnSwap(n){
+  if(n.type!=='rn')return;
+  if(rnSwapNode!==n.id){rnSwap=null;rnSwapNode=n.id;rnSwapLoad(n)}
+  else if(rnSwap&&rnSwap.role&&rnSwap.role!==n.role&&!rnSwapStale){rnSwapStale=true;rnSwapLoad(n)}
+  $('side').querySelectorAll('.rnsw-go').forEach(a=>a.onclick=e=>{e.preventDefault();const o=N[a.dataset.rnsw];if(o){if(!nodeShown(o))setView('during');select('node',o.id)}});
+  const st=$('rnswSet');if(st)st.onclick=async()=>{const v=$('rnswPick').value;const res=await edit('rn_swap',{view:'after',what:'set',old:n.id,new:v},'RN 교체');if(res&&res.ok){rnSwap=null;rnSwapLoad(n)}};
+  const cl=$('rnswClear');if(cl)cl.onclick=async()=>{if(!window.confirm('RN 교체 짝을 풀까요? 자동으로 넣은 신설 RN 포트는 비워요.'))return;const res=await edit('rn_swap',{view:'after',what:'clear',old:n.id},'RN 교체 짝 풀기');if(res&&res.ok){rnSwap=null;rnSwapLoad(n)}};
+  const pt=$('rnswPorts');if(pt)pt.onclick=()=>rnSwapShow(n)}
+function rnSwapShow(n){
+  const m=$('bulkModal'),s=rnSwap;if(!m||!s||!s.pair)return;
+  const opt=r=>LIVE?`<select class="rnsw-to" data-core="${esc(r.core_id)}"><option value="">${r.to?esc(r.to)+' (지금)':'고르기'}</option>${s.free.map(f=>`<option value="${esc(f)}">${esc(f)}</option>`).join('')}</select>`:esc(r.to||'');
+  m.innerHTML=`<div class="box bk-box"><h3>🔁 RN 교체 포트 · ${esc(n.name)} → ${esc(s.pair.name)}</h3>
+   <p class="sub">기설 RN 포트의 코어를 신설 RN의 <b>같은 포트</b>로 자동으로 옮겼어요. 현장에서 다른 포트로 바뀐 것만 오른쪽에서 골라 고치세요 (빈 포트만 보여요).</p>
+   <div class="bk-wrap"><table class="bk-table"><thead><tr><th>기설 포트</th><th>코어ID</th><th>코어내역</th><th>신설 포트</th><th>상태</th><th>케이블 연결</th></tr></thead><tbody>
+   ${s.rows.map(r=>`<tr><td>${esc(r.port)}</td><td>${esc(r.core_id)}</td><td>${esc(r.detail)}</td><td>${opt(r)}</td><td><span class="bk-chip" style="--c:${RNSW_C[r.state]}">${RNSW_T[r.state]}</span></td><td>${r.state==='none'?'':r.link?'연결됨':'<span style="color:#b45309">안 됨</span>'}</td></tr>`).join('')}</tbody></table></div>
+   <div class="ed-b" style="margin-top:10px"><span class="ed-msg" id="rnswMsg"></span><button class="mini" id="bkClose">닫기 (Esc)</button></div></div>`;
+  m.classList.add('open');$('bkClose').onclick=()=>m.classList.remove('open');
+  m.querySelectorAll('.rnsw-to').forEach(x=>x.onchange=async()=>{if(!x.value)return;const res=await edit('rn_swap',{view:'after',what:'move',old:n.id,core:x.dataset.core,to:x.value},'RN 교체 포트',$('rnswMsg'));
+    if(res&&res.ok){await rnSwapLoad(n);rnSwapShow(n)}})}
 function rnRowsTable(rows,cols){
   return `<table class="bk-table"><thead><tr>${cols.map(c=>`<th>${c[1]}</th>`).join('')}</tr></thead><tbody>${rows.map(r=>`<tr class="rn-${esc(r.kind||'')}">${cols.map(c=>c[0]==='kind_label'?`<td><span class="bk-chip" style="--c:${RN_KIND_C[r.kind]||'#64748b'}">${esc(r.kind_label)}</span></td>`:`<td>${esc(Array.isArray(r[c[0]])?r[c[0]].join(', '):r[c[0]]||'')}</td>`).join('')}</tr>`).join('')}</tbody></table>`}
 function rnListShow(n){
@@ -5587,7 +5662,7 @@ function rnShow(n){
   const specs=['1:4','1:8','1-8:4','1-2-8:4','1-3-8:4','1-4-8:4'];
   const chip=(k,t)=>c[k]?`<span class="bk-chip" style="--c:${RN_KIND_C[k]}">${t} ${c[k]}줄</span>`:'';
   const cols=[['row','행'],['port','포트'],['kind_label','구분'],['core_id','코어ID'],['detail','코어내역'],['join_text','케이블 연결'],['peers','같은 코어 다른 RN'],['name','가입자명'],['no','가입자번호'],['addr','주소'],['note','메모']];
-  m.innerHTML=`<div class="box bk-box"><h3>🔌 RN 내부 입력 · ${esc(n.name)} · 전도면</h3>
+  m.innerHTML=`<div class="box bk-box"><h3>🔌 RN 내부 입력 · ${esc(n.name)} · ${n.role==='신설'?'후도면':'전도면'}</h3>
    <p class="sub">시스템 RN 표(포트 · 상태 · 코어ID · 코어내역 · 가입자)를 그대로 붙여 넣으세요. 규격대로 포트를 만들고, <b>사용+코어ID</b>는 그 포트가 코어의 끝이 돼요 (같은 코어ID 케이블 코어와 자동 연결). <b>대기</b>는 무시, <b>코어ID·내역 없는 사용</b>은 가입자만, <b>규격보다 큰 번호</b>는 「규격 밖 · 시스템 기록 부정확」으로 따로 보여요.</p>
    <div class="if-row"><label>RN 규격</label><div><input id="rnSpec" list="rnSpecs" maxlength="20" placeholder="비우면 표에서 추정 (예: 1-2-8:4)" value="${esc(rnSpec)}"><datalist id="rnSpecs">${specs.map(x=>`<option value="${x}">`).join('')}</datalist>
      <small>${p?`추정: ${esc(p.guess||'-')}${p.guess_from?' ('+esc(p.guess_from)+')':''} · 지금 쓴 규격 <b>${esc(p.spec)}</b> = 포트 ${p.ports}개`:'1-2-8:4 = 입력 1 · 1단 분배 2 · 2단 분배 8 · 가입자 4'}</small></div></div>
@@ -5845,7 +5920,7 @@ async function edit(op,body,done,msgEl){
   try{
     const res=await api('edit',Object.assign({op,view},body));
     if(res.ok&&typeof res.result==='string'&&/건너뜀|확인 필요/.test(res.result))done=res.result;
-    if(res.ok&&op==='mid_splice'&&typeof res.result==='string')done=res.result;
+    if(res.ok&&(op==='mid_splice'||op==='rn_swap')&&typeof res.result==='string')done=res.result;
     if(!res.ok){if(res.confirm)return res;const t=res.error||'저장하지 못했어요';if(msgEl){msgEl.textContent=t;msgEl.className='ed-msg bad'}else toast(t);return res}
     const acPrev=view!=='before'&&LIVE?acheckTotal():null;
     afCause=String(done||'').split(' · ')[0].slice(0,40);applyScene(res.scene);if(sel.kind==='cable'&&!C[sel.id]||sel.kind==='node'&&!N[sel.id])sel={kind:null,id:null};
