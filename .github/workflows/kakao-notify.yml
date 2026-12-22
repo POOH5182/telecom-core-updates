@@ -60,7 +60,7 @@ jobs:
   kakao-retry:
     # 첫 서버 IP가 카카오에 막혔을 때 다른 서버(macOS)에서 한 번 더
     needs: kakao
-    if: failure()
+    if: failure() && github.event.inputs.mode != 'connect'
     runs-on: macos-latest
     timeout-minutes: 5
     steps:
