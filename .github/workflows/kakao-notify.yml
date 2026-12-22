@@ -1,0 +1,58 @@
+name: 카톡 알림
+
+on:
+  workflow_run:
+    workflows: ["자동 업데이트 배포"]
+    types: [completed]
+    branches: [main]
+  schedule:
+    - cron: '17 21 * * 0'   # 매주 월요일 06:17 (한국) 토큰 갱신
+  workflow_dispatch:
+    inputs:
+      mode:
+        description: 'connect = 처음 연결, notify = 최신 버전 다시 보내기, refresh = 토큰 갱신'
+        required: true
+        default: connect
+        type: choice
+        options: [connect, notify, refresh]
+      code1:
+        description: '1번 계정 동의 후 주소창 전체 (connect 때만)'
+        required: false
+      code2:
+        description: '2번 계정 동의 후 주소창 전체 (connect 때만)'
+        required: false
+
+permissions:
+  contents: read
+
+concurrency:
+  group: kakao-notify
+  cancel-in-progress: false
+
+jobs:
+  kakao:
+    if: github.event_name != 'workflow_run' || github.event.workflow_run.conclusion == 'success'
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - name: 코드 가져오기
+        uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
+        with:
+          persist-credentials: false
+      - name: 카톡 보내기
+        env:
+          KAKAO_REST_KEY: ${{ secrets.KAKAO_REST_KEY }}
+          KAKAO_CLIENT_SECRET: ${{ secrets.KAKAO_CLIENT_SECRET }}
+          KAKAO_REFRESH_TOKEN: ${{ secrets.KAKAO_REFRESH_TOKEN }}
+          KAKAO_FRIEND_UUID: ${{ secrets.KAKAO_FRIEND_UUID }}
+          KAKAO_LAST_TAG: ${{ secrets.KAKAO_LAST_TAG }}
+          GH_TOKEN: ${{ secrets.SECRETS_WRITE_TOKEN }}
+          CODE1: ${{ github.event.inputs.code1 }}
+          CODE2: ${{ github.event.inputs.code2 }}
+          MODE: ${{ github.event.inputs.mode || (github.event_name == 'schedule' && 'refresh') || 'notify' }}
+        run: |
+          if [ -z "$KAKAO_REST_KEY" ] || { [ "$MODE" != connect ] && [ -z "$KAKAO_REFRESH_TOKEN" ]; }; then
+            echo "카톡 알림이 아직 연결되지 않았어요. 건너뜀."
+            exit 0
+          fi
+          python3 -I .github/scripts/kakao_notify.py "$MODE"
