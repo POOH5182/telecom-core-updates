@@ -56,3 +56,32 @@ jobs:
             exit 0
           fi
           python3 -I .github/scripts/kakao_notify.py "$MODE"
+
+  kakao-retry:
+    # 첫 서버 IP가 카카오에 막혔을 때 다른 서버(macOS)에서 한 번 더
+    needs: kakao
+    if: failure()
+    runs-on: macos-latest
+    timeout-minutes: 5
+    steps:
+      - name: 코드 가져오기
+        uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
+        with:
+          persist-credentials: false
+      - name: 카톡 보내기
+        env:
+          KAKAO_REST_KEY: ${{ secrets.KAKAO_REST_KEY }}
+          KAKAO_CLIENT_SECRET: ${{ secrets.KAKAO_CLIENT_SECRET }}
+          KAKAO_REFRESH_TOKEN: ${{ secrets.KAKAO_REFRESH_TOKEN }}
+          KAKAO_FRIEND_UUID: ${{ secrets.KAKAO_FRIEND_UUID }}
+          KAKAO_LAST_TAG: ${{ secrets.KAKAO_LAST_TAG }}
+          GH_TOKEN: ${{ secrets.SECRETS_WRITE_TOKEN }}
+          CODE1: ${{ github.event.inputs.code1 }}
+          CODE2: ${{ github.event.inputs.code2 }}
+          MODE: ${{ github.event.inputs.mode || (github.event_name == 'schedule' && 'refresh') || 'notify' }}
+        run: |
+          if [ -z "$KAKAO_REST_KEY" ] || { [ "$MODE" != connect ] && [ -z "$KAKAO_REFRESH_TOKEN" ]; }; then
+            echo "카톡 알림이 아직 연결되지 않았어요. 건너뜀."
+            exit 0
+          fi
+          python3 -I .github/scripts/kakao_notify.py "$MODE"

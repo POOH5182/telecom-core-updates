@@ -12,6 +12,7 @@ import os
 import re
 import subprocess
 import sys
+import time
 import urllib.error
 import urllib.parse
 import urllib.request
@@ -38,13 +39,21 @@ def http(url, data=None, token=None):
     req.add_header("Content-Type", "application/x-www-form-urlencoded;charset=utf-8")
     if token:
         req.add_header("Authorization", f"Bearer {token}")
-    try:
-        with urllib.request.urlopen(req, timeout=30) as resp:
-            return json.loads(resp.read().decode())
-    except urllib.error.HTTPError as err:
-        detail = err.read().decode(errors="replace")
-        # 카카오 오류 본문에는 토큰이 들어 있지 않다.
-        fail(f"카카오 요청 실패 {err.code} ({url.split('?')[0]}): {detail[:300]}")
+    last = None
+    for attempt in range(4):
+        try:
+            with urllib.request.urlopen(req, timeout=15) as resp:
+                return json.loads(resp.read().decode())
+        except urllib.error.HTTPError as err:
+            detail = err.read().decode(errors="replace")
+            # 카카오 오류 본문에는 토큰이 들어 있지 않다.
+            fail(f"카카오 요청 실패 {err.code} ({url.split('?')[0]}): {detail[:300]}")
+        except (urllib.error.URLError, TimeoutError, OSError) as err:
+            # 카카오가 일부 해외 서버 IP를 막으면 접속이 시간 초과된다. 잠시 뒤 다시 시도.
+            last = err
+            print(f"카카오 접속 재시도 {attempt + 1}/4: {err}", flush=True)
+            time.sleep(5)
+    fail(f"카카오 서버 접속 실패 ({url.split('?')[0]}): {last}")
 
 
 def env(name, required=True):
