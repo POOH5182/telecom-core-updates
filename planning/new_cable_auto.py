@@ -84,6 +84,15 @@ def _auto_slot(value):
     except (TypeError,ValueError,IndexError):return None
 
 
+def auto_after_locked(store):
+    """V373: core keys the user 최종확인-ed in 후도면 현황 (work_view_after_confirmed)."""
+    try:
+        row=store.conn.execute("SELECT value FROM workflow_state WHERE key='work_view_after_confirmed'").fetchone()
+        value=json.loads(row[0]) if row and row[0] else {}
+    except Exception:return set()
+    return {_auto_key(k) for k in value} if isinstance(value,dict) else set()
+
+
 def auto_new_load(store):
     """Plain dicts of one drawing: cables, nodes, slot rows, splices."""
     conn=store.conn
@@ -111,6 +120,8 @@ def auto_new_state(store):
     value['main']=sorted({str(x) for x in (value.get('main') or []) if str(x)})
     value['turn']=sorted({str(x) for x in (value.get('turn') or []) if str(x)})
     value['redo']=bool(value.get('redo'))
+    # V373 (user: 미완료 묶음마다 「자동 배치로 고치기」): only these core keys are placed again once
+    value['redo_ids']=sorted({_auto_key(x) for x in (value.get('redo_ids') or []) if _auto_key(x)})
     prio=value.get('prio') if isinstance(value.get('prio'),dict) else {}
     value['prio']={str(k):[str(x) for x in v if str(x)] for k,v in prio.items() if isinstance(v,list) and v}
     via=value.get('via') if isinstance(value.get('via'),dict) else {}
@@ -123,7 +134,8 @@ def auto_new_state(store):
 def auto_new_save(store,value,label=AUTO_NEW_LABEL):
     data=state(store);data[AUTO_NEW_KEY]=dict(off=bool(value.get('off')),records=value.get('records') or {},skip=sorted(set(value.get('skip') or [])),
         main=sorted(set(value.get('main') or [])),turn=sorted(set(value.get('turn') or [])),redo=bool(value.get('redo')),
-        prio=dict(value.get('prio') or {}),via=dict(value.get('via') or {}),route=dict(value.get('route') or {}))
+        prio=dict(value.get('prio') or {}),via=dict(value.get('via') or {}),route=dict(value.get('route') or {}),
+        redo_ids=sorted(set(value.get('redo_ids') or [])))
     write_state(store,data,label)
 
 
@@ -458,7 +470,14 @@ def auto_new_plan(before,after):
     for k,r in records.items():
         key=_auto_key(r.get('id'))
         if status[k]=='user' and key and key not in manual:plan_skip.add(key)
-    skip|=plan_skip
+    # V373: 「자동 배치로 고치기」 cores are placed again even if the user had cleared them
+    targets=set(st.get('redo_ids') or [])
+    plan_skip-=targets
+    skip=(skip|plan_skip)-targets
+    # V373 (user: 최종확인한 코어는 잠금): a 후도면 최종확인 core is kept like 📌 고정 when the
+    # tool re-plans (다시 배치, 메인·틀기·우선순위); the user's own edits still move it.
+    locked=auto_after_locked(after)-targets
+    def _hit(r,bag):return bool(bag) and (_auto_key(r.get('id')) in bag or _auto_key(r.get('idkey')) in bag)
     runs,problems=auto_new_runs(B,A,roles)
     wanted={r['key']:r for r in runs}
     runs.sort(key=lambda r:(_auto_run_node_prio(prio,r),_auto_run_prio(B,A,main,r)),reverse=True)
@@ -498,7 +517,7 @@ def auto_new_plan(before,after):
         return plan,report
     for k in records:
         if status[k]=='ok':
-            if k in wanted and (not st['redo'] or records[k].get('fixed')):plan['keep'].append(k)
+            if k in wanted and not _hit(records[k],targets) and (not st['redo'] or records[k].get('fixed') or _hit(records[k],locked)):plan['keep'].append(k)
             else:plan['remove'].append(k)
     freed=set()
     for k in plan['remove']:
@@ -661,7 +680,8 @@ def auto_new_plan(before,after):
         if unit and all(x.get('key')!=unit['key'] for x in report['units']):report['units'].append(dict(unit))
         report['placed']+=1
         if run.get('mixed'):report['mixed'].append(dict(base,ids=run['ids']))
-    plan['changed']=bool(plan['remove'] or plan['forget'] or plan['place'] or st['redo'] or plan['route_drop'])
+    plan['changed']=bool(plan['remove'] or plan['forget'] or plan['place'] or st['redo'] or plan['route_drop'] or st.get('redo_ids'))
+    plan['locked']=sorted(locked)
     slots={}
     for k in plan['keep']:
         for x in records[k].get('path') or []:
@@ -820,7 +840,7 @@ def _auto_new_apply_once(before,after):
         st['route'].pop(k,None)
         for r in records.values():
             if _auto_key(r.get('idkey'))==k or _auto_key(r.get('id'))==k:r['fixed']=False
-    st['records']=records;st['skip']=sorted(skip);st['redo']=False
+    st['records']=records;st['skip']=sorted(skip);st['redo']=False;st['redo_ids']=[]
     auto_new_save(after,st)
     shared=auto_copy_share(before,after,records)
     return dict(placed=len(plan['place']),removed=len(plan['remove']),forgot=len(plan['forget']),shared=shared,report=report,dropped=len(plan.get('route_drop') or []))
@@ -843,6 +863,13 @@ def auto_new_setting(store,what,target='',extra=None):
     elif what=='off':st['off']=True
     elif what=='reset':st['skip']=[];st['off']=False;st['redo']=True
     elif what=='run':st['redo']=True
+    elif what=='redo_ids':
+        # V373: 후도면 현황 미완료 묶음 「자동 배치로 고치기」: extra = core IDs
+        keys={_auto_key(x) for x in (extra or []) if _auto_key(x)}
+        if not keys:raise ValueError('고칠 코어가 없어요.')
+        st['redo_ids']=sorted(keys);st['skip']=[x for x in st['skip'] if _auto_key(x) not in keys]
+        for r in st['records'].values():
+            if _auto_key(r.get('id')) in keys or _auto_key(r.get('idkey')) in keys:r['fixed']=False
     elif what in ('main','turn'):
         if not target:raise ValueError('케이블이나 함체를 먼저 고르세요.')
         if what=='main' and target not in {str(r[0]) for r in store.conn.execute('SELECT id FROM cables')}:raise ValueError('후도면에 없는 케이블이에요.')
@@ -874,7 +901,7 @@ def auto_new_setting(store,what,target='',extra=None):
             if _auto_key(r.get('id'))==key:r['fixed']=False
         st['skip']=[x for x in st['skip'] if x!=key];st['redo']=True
     else:raise ValueError('자동 배치 설정을 다시 고르세요.')
-    labels={'on':' 켜기','off':' 끄기','reset':' 다시 자동으로','run':' 다시 배치','main':' 메인 케이블','turn':' 틀기 함체','fix':' 고정','unfix':' 고정 풀기','prio':' 케이블 우선순위','via':' 경로 다시 돌리기'}
+    labels={'on':' 켜기','off':' 끄기','reset':' 다시 자동으로','run':' 다시 배치','main':' 메인 케이블','turn':' 틀기 함체','fix':' 고정','unfix':' 고정 풀기','prio':' 케이블 우선순위','via':' 경로 다시 돌리기','redo_ids':' 묶음 고치기'}
     auto_new_save(store,st,AUTO_NEW_LABEL+labels[what])
     return what
 

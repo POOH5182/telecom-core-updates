@@ -1,5 +1,16 @@
 # Telecom Core updater project
 
+- V373 / 261222.02v (user: 후도면 최종확인 1 한 번에 확정 2 재배정 이유별 묶음+자동 배치로 고치기 3 확정 후 잠금+바뀌면 알림).
+  work_view_after_confirm_set(store,keys,on,paths=None): paths {key:["cable#n"]} saved as conf[key].path (re-confirm with a
+  different path overwrites). work_view_after_status rows get apath (sorted 후도면 cable slots of comp1, <=400); a confirmation
+  with path counts only while set(path)==set(apath) and ready, else again=True + again_why (빠진 칸/새 칸 names, or 전도면과
+  달라졌어요); old confirmations without path keep the V354 rule; afterst.again count. App op after_confirm passes payload
+  paths. new_cable_auto: auto_after_locked(after) = confirmed keys; plan keeps their records like fixed on redo (locked minus
+  redo_ids); auto_new_setting 'redo_ids' (extra ids; app op auto_new what=redo_ids, ids) un-fixes/un-skips those cores and
+  plan removes+re-places only them, apply clears redo_ids. Page: afConfirmAll (#afAllTop in summary, #afAll in a:undone),
+  afGroupBar groups (again/wait/brk/dest, non-ready only) with data-affix -> afFixGroup (edit redo_ids, then afFixMsg
+  re-check counts) and data-afshow (chip filter); kSub puts again before aready; applyScene compares done keys before/after
+  -> afUnlocked list (afUnlockBox, toast with afCause = edit label). check_after_lock_bundle.py.
 - V372 / 261222.01v (user: 표로 만들기 엑셀은 첫 번째 시트만, 함체 이름 = 파일 이름). Page only: fiXlsx(buf,firstOnly) /
   fiRead(name,buf,firstOnly); importFiles passes firstOnly=true (first non-hidden sheet in workbook order). If the file gives
   one group, its name is ALWAYS fiBase(file.name) (no folder, no extension, 60 chars), even over a 함체-column value. A 함체

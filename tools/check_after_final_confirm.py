@@ -112,7 +112,7 @@ class AfterFinalConfirmTests(unittest.TestCase):
         app=FakeApp(self.before,'before',self.folder)
         src=(Path(__file__).resolve().parents[1]/'app'/'telecom_core_app.pyw').read_text(encoding='utf-8')
         self.assertIn("if scene:out['scene']=self.work_view_live_scene()",src)
-        self.assertIn("work_view_after_confirm_set(store,keys,on),light=True,scene=True)",src)
+        self.assertIn("work_view_after_confirm_set(store,keys,on,paths),light=True,scene=True)",src)
         self.assertIn("work_view_after_mm_set(store,key,on,snap,slots),light=True,scene=True)",src)
         page=app.work_view_text(live='T')
         self.assertIn('function afLocal',page);self.assertIn('afLocal(it,on);kpiPick=null;renderAll();',page)
