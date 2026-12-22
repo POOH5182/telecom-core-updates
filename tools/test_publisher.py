@@ -4,7 +4,7 @@ import unittest
 from unittest.mock import patch
 from urllib.parse import parse_qs, urlsplit
 
-from publish_release import GitHubRequestError, publish, publish_with_retry
+from publish_release import GitHubRequestError, publish, publish_with_retry, release_notes_body
 
 
 class FakeAPI:
@@ -126,6 +126,16 @@ class PublisherTests(unittest.TestCase):
             publish_with_retry(self.api, {'version': 49}, self.files, 'a' * 40, 'LOT NO.', sleep=delays.append)
         self.assertEqual(delays, [])
         self.assertTrue(self.api.release['draft'])
+
+
+class ReleaseNotesBodyTests(unittest.TestCase):
+    def test_long_notes_keep_newest_whole_sections(self):
+        text = ''.join(f'## 2612{i:02d}.01v (V{i})\n\n' + ('x' * 900) + '\n\n' for i in range(99, 0, -1))
+        body = release_notes_body(text, limit=10000)
+        self.assertLessEqual(len(body), 10200)
+        self.assertTrue(body.startswith('## 261299.01v (V99)'))
+        self.assertTrue(body.rstrip().endswith('RELEASE_NOTES.md에 있어요.)'))
+        self.assertEqual(release_notes_body('## a\n\nshort\n'), '## a\n\nshort\n')
 
 
 if __name__ == '__main__':

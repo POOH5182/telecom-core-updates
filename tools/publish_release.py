@@ -119,6 +119,19 @@ def publish(api, manifest, expected, commit, notes):
     return published
 
 
+def release_notes_body(text, limit=100000):
+    """GitHub release body max 125000 characters (V374 notes passed it): newest whole sections only."""
+    if len(text) <= limit:
+        return text
+    parts = text.split('\n## ')
+    body = parts[0]
+    for part in parts[1:]:
+        if len(body) + len(part) + 4 > limit:
+            break
+        body += '\n## ' + part
+    return body.rstrip() + '\n\n(이전 버전 내용은 저장소의 RELEASE_NOTES.md에 있어요.)\n'
+
+
 def publish_with_retry(api, manifest, expected, commit, notes, sleep=time.sleep):
     # Reconcile the whole draft after an ambiguous network result. Retrying an
     # upload POST alone can duplicate an asset that GitHub already accepted.
@@ -144,7 +157,7 @@ def main():
     validate_package(archive, manifest)
     api = GitHub(os.environ['GITHUB_REPOSITORY'], os.environ['GH_TOKEN'])
     release = publish_with_retry(api, manifest, {manifest['package']: archive, 'latest.json': manifest_bytes},
-                      os.environ['GITHUB_SHA'], (ROOT / 'RELEASE_NOTES.md').read_text(encoding='utf-8'))
+                      os.environ['GITHUB_SHA'], release_notes_body((ROOT / 'RELEASE_NOTES.md').read_text(encoding='utf-8')))
     if os.environ.get('GITHUB_STEP_SUMMARY'):
         with open(os.environ['GITHUB_STEP_SUMMARY'], 'a', encoding='utf-8') as output:
             output.write(f"배포 확인: [{release['tag_name']}]({release['html_url']})\n")
