@@ -5239,7 +5239,7 @@ function bindMeasure(){const box=$('msBox');if(!box)return;const R=msCompare(),L
 /* V369 (user: 시스템에서 받은 파일을 그대로 끌어다 놓으면 함체·케이블·코어 연결까지 한 번에):
    엑셀(xlsx)·CSV를 브라우저에서 바로 읽어요 (서버로 파일을 안 보냄). 표 = 「표로 만들기」와 같은 모양
    (A 코어ID · B 코어명 · C부터 1행 케이블ID/규격). 함체 열(함체·접속함·시설명)이 있으면 그 값으로,
-   없고 시트가 여러 개면 시트 이름으로 함체를 나눠 하나씩 「표로 만들기」에 넣어요. */
+   없으면 파일 이름 = 함체 이름. V372부터 표로 만들기는 엑셀 첫 번째 시트만 읽어요. */
 function fiCol(ref){let n=0;for(const ch of String(ref).toUpperCase()){const c=ch.charCodeAt(0);if(c<65||c>90)break;n=n*26+(c-64)}return Math.max(0,n-1)}
 async function fiInflate(u8){const ds=new DecompressionStream('deflate-raw');return new Uint8Array(await new Response(new Blob([u8]).stream().pipeThrough(ds)).arrayBuffer())}
 function fiUnzip(buf){
@@ -5254,13 +5254,16 @@ function fiUnzip(buf){
 function fiTrim(rows){const out=rows.map(r=>Array.from({length:(r||[]).length},(_,j)=>String((r||[])[j]==null?'':(r||[])[j]).replace(/\s+/g,' ').trim()));
   let w=0;out.forEach(r=>{for(let j=r.length-1;j>=0;j--)if(r[j]){w=Math.max(w,j+1);break}});
   const res=out.map(r=>{const x=r.slice(0,w);while(x.length<w)x.push('');return x});while(res.length&&!res[res.length-1].some(Boolean))res.pop();return res}
-async function fiXlsx(buf){
+async function fiXlsx(buf,firstOnly){
   const get=fiUnzip(buf),X=t=>new DOMParser().parseFromString(t,'application/xml'),T=(d,n)=>[...d.getElementsByTagName(n)];
   const ss=[],sst=await get('xl/sharedStrings.xml');if(sst)T(X(sst),'si').forEach(si=>ss.push(T(si,'t').map(t=>t.textContent).join('')));
   const wbx=await get('xl/workbook.xml');if(!wbx)throw new Error('엑셀 시트를 찾지 못했어요');
   const rel={},rx=await get('xl/_rels/workbook.xml.rels');if(rx)T(X(rx),'Relationship').forEach(r=>rel[r.getAttribute('Id')]=r.getAttribute('Target'));
   const sheets=[];
-  for(const sh of T(X(wbx),'sheet')){
+  let list=T(X(wbx),'sheet');
+  /* V372 (user: 표로 만들기 엑셀은 첫 번째 시트만): 숨김이 아닌 맨 앞 시트 하나만 읽어요 */
+  if(firstOnly){const v=list.filter(x=>!/hidden/i.test(x.getAttribute('state')||''));list=(v.length?v:list).slice(0,1)}
+  for(const sh of list){
     const ra=[...sh.attributes].find(a=>/:id$/.test(a.name)),rid=sh.getAttribute('r:id')||(ra?ra.value:'');let t=rel[rid]||'';
     t=t.startsWith('/')?t.slice(1):'xl/'+t.replace(/^\.\//,'');const xml=await get(t);if(!xml)continue;const rows=[];
     T(X(xml),'row').forEach(r=>{const ri=(+r.getAttribute('r')||rows.length+1)-1,row=rows[ri]=rows[ri]||[];
@@ -5275,8 +5278,8 @@ function fiCsv(text){const first=(text.split(/\r?\n/)[0]||''),d=first.includes('
     if(q){if(ch==='"'){if(text[i+1]==='"'){cur+='"';i++}else q=false}else cur+=ch;continue}
     if(ch==='"')q=true;else if(ch===d){row.push(cur);cur=''}else if(ch==='\n'||ch==='\r'){if(ch==='\r'&&text[i+1]==='\n')i++;row.push(cur);rows.push(row);row=[];cur=''}else cur+=ch}
   if(cur||row.length){row.push(cur);rows.push(row)}return fiTrim(rows)}
-async function fiRead(name,buf){const low=String(name).toLowerCase();
-  if(/\.(xlsx|xlsm)$/.test(low))return fiXlsx(buf);
+async function fiRead(name,buf,firstOnly){const low=String(name).toLowerCase();
+  if(/\.(xlsx|xlsm)$/.test(low))return fiXlsx(buf,firstOnly);
   if(/\.xls$/.test(low))throw new Error('옛 .xls 파일은 못 읽어요. 엑셀에서 「다른 이름으로 저장 → Excel 통합 문서(xlsx)」로 바꿔 주세요.');
   return [{name:String(name).replace(/\.[^.]+$/,''),rows:fiCsv(fiText(new Uint8Array(buf)))}]}
 const FI_NODE=/함체|접속함|시설명|노드|node/i;
@@ -5292,14 +5295,16 @@ function fiGroups(sheets){
 let fiState=null;
 /* V371 (user: 시스템 파일 = 원래 전도면에 넣던 함체 표와 같음): 함체마다 파일 하나인 경우가 많아서 파일 여러 개를 한 번에
    놓을 수 있어요. 표 하나짜리 파일은 파일 이름 = 함체 이름 (예: 강남1함체.xlsx). */
+/* V372 (user): 함체 이름 = 파일 이름 (확장자 뺌, 폴더 경로 뺌). 첫 시트 표 하나면 항상 파일 이름으로 넣어요. */
+function fiBase(name){return String(name||'').split(/[\\/]/).pop().replace(/\.[^.]+$/,'').trim().slice(0,60)}
 async function importFile(file){return importFiles([file])}
 async function importFiles(files){
   if(!LIVE){toast('프로그램에서 연 작업도면에서만 파일을 불러올 수 있어요');return}
   files=[...(files||[])].filter(Boolean);if(!files.length)return;
   let groups=[];const bad=[];
   for(const file of files){
-    try{const gs=fiGroups(await fiRead(file.name,await file.arrayBuffer())),base=String(file.name).replace(/\.[^.]+$/,'').trim().slice(0,60);
-      if(gs.length===1&&!gs[0].name)gs[0].name=base;
+    try{const gs=fiGroups(await fiRead(file.name,await file.arrayBuffer(),true)),base=fiBase(file.name);
+      if(gs.length===1)gs[0].name=base;
       if(!gs.length)bad.push(file.name+' (표 없음)');groups=groups.concat(gs.map(g=>Object.assign(g,{file:file.name})))}
     catch(e){bad.push(file.name+' · '+(String(e&&e.message||e)||'읽지 못함'))}}
   if(!groups.length){toast(bad.length?bad.join(' / '):'파일에서 표를 찾지 못했어요 (1행 제목 + 아래 선번)');return}
@@ -5408,7 +5413,7 @@ function buildPanel(){
   const log=(st.log||[]).map(x=>`<div class="bk-log${x.undone?' undone':''}"><span><b>${esc(x.name||'')}</b> ${x.created?'새 함체':'기존 함체'} · ${x.rows}줄 · 새 케이블 ${x.made||0} · 이음 ${x.joined||0}${(x.issues||[]).length?` · 확인 ${(x.issues||[]).length}건`:''}<br><small>${esc(String(x.time||'').replace('T',' '))} · ${esc(x.who||'')}${x.undone?' · 되돌림':''}</small></span>${x.undone?'':`<button class="mini" data-bdu="${esc(x.id)}">되돌리기</button>`}</div>`).join('');
   return `<div class="list" id="buildBox">
    <div class="ed-note" style="margin:4px 2px 8px">함체 이름을 쓰고, 그 함체 엑셀표를 <b>1행 제목부터</b> 복사해 Ctrl+V 하세요.<br>A 코어ID · B 코어명 · C부터 1행 「케이블ID/규격」(예 100000232939/72C), 아래 선번<br>함체·케이블이 없으면 새로 만들고, 다른 함체 표에 같은 케이블ID가 나오면 두 함체를 이어요. 함체를 하나씩 넣으면 전도면이 쭉 이어집니다.<br><b>중간 통과</b>(케이블이 이 함체를 그냥 지나감)는 같은 케이블ID를 두 칸(들어오는 쪽, 나가는 쪽)으로 쓰세요. 표에서 다른 케이블과 연결한 코어만 여기서 갈라지고, 나머지 코어는 그대로 지나가요.</div>
-   <div class="fi-drop" id="fiDrop"><b>📂 시스템 파일 끌어다 놓기</b> · 엑셀(xlsx)·CSV 파일을 여기(또는 도면 아무 곳)에 놓거나 <button class="mini" id="fiPick" style="width:auto;display:inline-block">파일 고르기</button><br><small>전도면에 넣던 함체 표 그대로예요. 파일 이름 = 함체 이름 (예: 강남1함체.xlsx). 파일 여러 개를 한 번에 놓거나, 함체 열·시트별로 나뉜 파일이면 함체 여러 개를 한 번에 만들어요.</small><input type="file" id="fiInput" multiple accept=".xlsx,.xlsm,.csv,.tsv,.txt" style="display:none"></div>
+   <div class="fi-drop" id="fiDrop"><b>📂 시스템 파일 끌어다 놓기</b> · 엑셀(xlsx)·CSV 파일을 여기(또는 도면 아무 곳)에 놓거나 <button class="mini" id="fiPick" style="width:auto;display:inline-block">파일 고르기</button><br><small>전도면에 넣던 함체 표 그대로예요. 파일 이름 = 함체 이름 (예: 강남1함체.xlsx). 파일 여러 개를 한 번에 놓거나, 엑셀은 첫 번째 시트만 읽어요 (함체 열로 나뉜 파일이면 함체 여러 개).</small><input type="file" id="fiInput" multiple accept=".xlsx,.xlsm,.csv,.tsv,.txt" style="display:none"></div>
    <div class="if-row"><label>함체 이름</label><div><input data-k="bdname" maxlength="60" placeholder="예: 강남1함체" value="${esc(bdName)}"></div></div>
    ${bdGridHtml()}
    <div class="bd-gtools"><small>엑셀에서 복사해 아무 칸에 Ctrl+V · 칸을 눌러 바로 고치기 · Enter 아래 칸 · Tab 옆 칸</small><button class="mini" data-act="bdrow">+ 줄</button><button class="mini" data-act="bdcolm">+ 열</button></div>

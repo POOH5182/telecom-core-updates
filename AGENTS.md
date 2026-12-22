@@ -1,5 +1,10 @@
 # Telecom Core updater project
 
+- V372 / 261222.01v (user: 표로 만들기 엑셀은 첫 번째 시트만, 함체 이름 = 파일 이름). Page only: fiXlsx(buf,firstOnly) /
+  fiRead(name,buf,firstOnly); importFiles passes firstOnly=true (first non-hidden sheet in workbook order). If the file gives
+  one group, its name is ALWAYS fiBase(file.name) (no folder, no extension, 60 chars), even over a 함체-column value. A 함체
+  column with several values in the first sheet still splits into several 함체. 현장대조 msFile still reads all sheets.
+  check_file_import.py covers it.
 - V371 / 261221.05v (user: 작업 후 현장 신호 측정표를 넣으면 후도면 예상 코어와 자동 비교, 다른 코어만 빨간색). Page only:
   side tab 'measure' 「현장대조」 (during/after, after 점검). msParse(sheets): list format = header row (first 10 rows) with
   케이블 column + 번호/선번 column (+ 코어ID, 신호/측정/dBm, 함체 optional); else grid = 표로 만들기 shape (A 코어ID, C.. cable

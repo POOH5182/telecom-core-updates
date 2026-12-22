@@ -2,6 +2,7 @@
 - 함체 열(함체·접속함·시설명)이 있으면 그 값으로, 시트가 여러 개면 시트 이름으로 함체를 나눔
 - 함체 하나면 표로 만들기 칸에 채움, 여러 개면 「모두 미리보기 / 모두 도면에 넣기」로 차례로 node_build
 - V370: 파일 여러 개를 한 번에 놓기, 표 하나짜리 파일은 파일 이름 = 함체 이름
+- V372 (user): 표로 만들기 엑셀은 첫 번째 시트만 읽고, 표 하나면 함체 이름 = 파일 이름 (항상)
 - 나눈 표를 실제 node_build 에 넣으면 같은 케이블ID끼리 함체가 이어짐
 (테스트 데이터는 모두 지어낸 값)"""
 import io
@@ -81,6 +82,7 @@ class FileImportTests(unittest.TestCase):
             try:
                 (d/'page.html').write_text(app.work_view_text(live='T'),encoding='utf-8')
                 (d/'a.xlsx').write_bytes(xlsx([('시트1',NODE_COL)]));(d/'b.xlsx').write_bytes(xlsx(SHEETS));(d/'c.csv').write_bytes(CSV.encode('cp949'))
+                (d/'시험함체바.xlsx').write_bytes(xlsx([('엉뚱한시트이름',SHEETS[0][1]),('둘째',SHEETS[1][1])]))
                 (d/'시험함체라.xlsx').write_bytes(xlsx([('Sheet1',SHEETS[1][1])]));(d/'시험함체마.csv').write_bytes(CSV.encode('utf-8-sig'))
                 js=d/'run.js';js.write_text(BROWSER_JS,encoding='utf-8')
                 r=subprocess.run([node,str(js),str(d)],capture_output=True,text=True,timeout=120,encoding='utf-8')
@@ -115,12 +117,13 @@ function check(c,m){if(!c){console.log('FAIL '+m);process.exit(1)}}
     await route.fulfill({status:200,contentType:'application/json',body:JSON.stringify(res)})});
   await pg.route('http://local.test/',r=>r.fulfill({status:200,contentType:'text/html; charset=utf-8',body:html}));
   await pg.goto('http://local.test/');
-  const rd=async f=>pg.evaluate(async([n,b])=>{const u=Uint8Array.from(atob(b),c=>c.charCodeAt(0));return fiGroups(await fiRead(n,u.buffer))},[f,fs.readFileSync(path.join(dir,f)).toString('base64')]);
+  const rd=async(f,f1)=>pg.evaluate(async([n,b,f1])=>{const u=Uint8Array.from(atob(b),c=>c.charCodeAt(0));return fiGroups(await fiRead(n,u.buffer,f1))},[f,fs.readFileSync(path.join(dir,f)).toString('base64'),!!f1]);
   const a=await rd('a.xlsx');
   check(a.length===2&&a[0].name==='시험함체가'&&a[1].name==='시험함체나','node column groups '+JSON.stringify(a));
   check(JSON.stringify(a[0].table[0])===JSON.stringify(['코어ID','코어명','K-100/12C','K-200/12C'])&&a[0].table[1][2]==='1','table '+JSON.stringify(a[0].table));
   check(a[1].table[1][2]===''&&a[1].table[1][3]==='1','second enclosure keeps columns '+JSON.stringify(a[1].table));
   const b=await rd('b.xlsx');check(b.length===2&&b[1].name==='시험함체나'&&b[1].table[1][2]==='1','sheet groups '+JSON.stringify(b));
+  const b1=await rd('b.xlsx',true);check(b1.length===1&&b1[0].table[0].includes('K-100/12C'),'first sheet only '+JSON.stringify(b1));
   const c=await rd('c.csv');check(c.length===1&&c[0].table[1][1]==='테스트, 쉼표','cp949 csv '+JSON.stringify(c));
   console.log('GROUPS '+JSON.stringify(a));
   // one table -> 표로 만들기 칸
@@ -144,6 +147,10 @@ function check(c,m){if(!c){console.log('FAIL '+m);process.exit(1)}}
   await pg.evaluate(()=>{$('bulkModal').classList.remove('open');fiState=null});
   await pg.setInputFiles('#fiInput',path.join(dir,'시험함체라.xlsx'));
   await pg.waitForFunction(()=>bdName==='시험함체라'&&bdGrid[1]&&bdGrid[1][0]==='F1',null,{timeout:5000});
+  // V372: 시트 2개 파일 -> 첫 시트만, 함체 이름 = 파일 이름 (시트 이름 아님)
+  await pg.setInputFiles('#fiInput',path.join(dir,'시험함체바.xlsx'));
+  await pg.waitForFunction(()=>bdName==='시험함체바'&&bdGrid[0]&&bdGrid[0].includes('K-100/12C'),null,{timeout:5000});
+  check(await pg.evaluate(()=>!fiState&&!$('bulkModal').classList.contains('open')),'first sheet only -> no multi modal');
   check(!errors.length,'page errors: '+errors.join(' | '));
   console.log('ALLOK');await browser.close();
 })();
