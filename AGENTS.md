@@ -1,6 +1,5 @@
 # Telecom Core updater project
 
-<<<<<<< HEAD
 - CI split (2026-12-23, user 「ㅇㅇ 해줘」 to splitting release checks): publish.yml job `checks` = matrix shard 1..8
   (windows-latest, fail-fast false), each runs unittest + materialize + `python tools/run_release_checks.py --shard K --of 8`;
   job `publish` (needs: checks) = materialize, build_release, check_cloud_server, publish_release, verify_download.
@@ -9,14 +8,12 @@
   the end, ::error::FAILED lines). Shard count: RELEASE_SHARDS env + matrix list (test_release_checks keeps them in step).
   Logs: per-shard job, each check inside ::group::.
 
-=======
 - V394 / 261223.20v (user: 같은 번호에 다른 코어ID여도 잇긴 해야 함, 따로 표시). work_view_join_open_pairs no longer skips
   clashes: kept cable keeps its value, both sides saved in workflow_state work_view_join_clash {cable#n: {cable,n,keep,other}}
   (keep/other = {node,name,id,detail}). work_view_join_clashes(store) = still-open ones (number holds one of the two ids).
   work_view_join_clash_pick + app op join_clash_pick (mirror). node_build/open_pairs_join mirrors copy notes
   (work_view_join_clash_copy). Scene jclash (전도면). Page: slotTags 「코어ID 다름」, cable panel jcBox (two pick buttons),
   표로 만들기 tab list #jcList; bindJc.
->>>>>>> origin/main
 - V393 / 261223.19v (user 2026-12-23 「응 둘다 해줘」): (1) 후도면 현황: a scope core whose 전도면 bsig is not settled
   (AFTER_SIG_WHY: halfoff, half, chk, sys, mix, hold, undone) is never ready/done -> reasons ['sig',...] + why text first;
   AF_GROUPS 'sig' 「전도면 신호 확인 안 됨」 (no 자동 배치 button), durName('sig'). Only ready/off/exc count as settled.
