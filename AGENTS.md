@@ -1,6 +1,6 @@
 # Telecom Core updater project
 
-- V397 / 261224.01v (user: 함체 파일 넣으니 「여기에 놓으면 시스템파일을 불러와요」에서 멈춤 + 지우기·도면에 넣기를 함체 이름 위로).
+- V398 / 261224.02v (user: 함체 파일 넣으니 「여기에 놓으면 시스템파일을 불러와요」에서 멈춤 + 지우기·도면에 넣기를 함체 이름 위로).
   Could not reproduce with synthetic drops (sample file loads fine in every view); overlay made self-healing: dragover heartbeat
   (400 ms without dragover -> off), dragleave with no relatedTarget -> off, dragend/blur/keydown/mousedown -> off, drop listener
   in capture phase closes first then toasts 「불러오는 중」 and catches errors. window.fiOverlayOff. work_server
@@ -14,6 +14,12 @@
   the end, ::error::FAILED lines). Shard count: RELEASE_SHARDS env + matrix list (test_release_checks keeps them in step).
   Logs: per-shard job, each check inside ::group::.
 
+- V397 / 261224.01v (user: 코어 고칠때 0.1초로). Cable-panel core save no longer awaits: save.onclick patches the row
+  (savePending key cable#n -> {patch, old, tok}), opens the next row, queueSave() chains onto saveTail (strict order, noscene,
+  __q:1). Row mark saveMark(): 「저장 중…」 / red 「저장 안 됨: reason」 (saveFailed; old values restored; only latest tok clears
+  pending; success clears saveFailed). applyScene re-applies pending patches; api() POSTs without __q wait for saveTail while
+  savePending is non-empty (other edits, undo, quit keep order). Queue empty + any saved -> sceneSoon() once. beforeunload asks
+  while saving. check_lag_cache test_browser_quick_save covers order, timing, refusal.
 - V396 / 261223.22v (user lag request; coordinator: aim 1-2 s for core edits, results identical). completion_report can't be made
   incremental safely (shared mutated net state), so the check itself is unchanged; instead: page sends noscene:true on cable-panel
   core saves (save.onclick jobs incl. core_signal). App route wrapper work_view_scene_forget_around sets _work_view_noscene for the
