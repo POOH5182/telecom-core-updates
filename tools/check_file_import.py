@@ -1,6 +1,6 @@
 """V369-V370 시스템 파일 끌어다 놓기 (HTML 「표로 만들기」): 엑셀(xlsx)·CSV를 브라우저에서 바로 읽음.
 - 함체 열(함체·접속함·시설명)이 있으면 그 값으로, 시트가 여러 개면 시트 이름으로 함체를 나눔
-- 함체 하나면 표로 만들기 칸에 채움, 여러 개면 「모두 미리보기 / 모두 도면에 넣기」로 차례로 node_build
+- 함체 하나면 표로 만들기 칸에 채움, 여러 개면 「모두 도면에 넣기」로 차례로 node_build
 - V370: 파일 여러 개를 한 번에 놓기, 표 하나짜리 파일은 파일 이름 = 함체 이름
 - V372 (user): 표로 만들기 엑셀은 첫 번째 시트만 읽고, 표 하나면 함체 이름 = 파일 이름 (항상)
 - 나눈 표를 실제 node_build 에 넣으면 같은 케이블ID끼리 함체가 이어짐
@@ -135,6 +135,7 @@ function check(c,m){if(!c){console.log('FAIL '+m);process.exit(1)}}
   await pg.setInputFiles('#fiInput',path.join(dir,'a.xlsx'));
   await pg.waitForSelector('#fiSave',{timeout:5000});
   const mt=await pg.innerText('#bulkModal');check(mt.includes('함체 2개')||mt.includes('2</b>개')||mt.includes('2개'),'modal '+mt.slice(0,300));
+  check(!mt.includes('모두 미리보기')&&!(await pg.$('#fiCheck')),'V385 no preview-all button');
   await pg.click('#fiSave');
   await pg.waitForFunction(()=>fiState&&!fiState.busy&&fiState.groups.every(g=>g.st),null,{timeout:8000});
   const ed=calls.filter(x=>x[0]==='edit'&&x[1].op==='node_build').map(x=>x[1].name);

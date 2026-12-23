@@ -159,7 +159,7 @@ class NodeBuildTests(unittest.TestCase):
             print('SKIP chromium not available');return
         self.assertEqual(r.returncode,0,(r.stdout+r.stderr)[-1500:])
         self.assertIn('ALLOK',r.stdout,r.stdout[-1500:])
-        print('PASS browser: name + paste -> preview -> save -> open ends + log')
+        print('PASS browser: name + paste -> 도면에 넣기 (no preview) -> open ends + log')
 
 
 BROWSER_JS=r"""
@@ -189,7 +189,12 @@ function check(c,m){if(!c){console.log('FAIL '+m);process.exit(1)}}
   // paste without a name -> asks for the name
   await pg.evaluate(t=>{const c=document.querySelector('#bdGrid input[data-r="0"][data-c="0"]');c.focus();const dt=new DataTransfer();dt.setData('text/plain',t);c.dispatchEvent(new ClipboardEvent('paste',{clipboardData:dt,bubbles:true,cancelable:true}))},A.text);
   await pg.waitForTimeout(150);
+  // V385: 붙여 넣기만으로는 검사·저장 안 함, 미리보기 버튼 없음
+  check(!calls.some(c=>c[0]==='node_build'&&c[1].table),'paste does not run a preview');
+  check(!(await pg.$('[data-act="bdcheck"]'))&&!(await pg.innerText('#buildBox')).includes('미리보기'),'no preview button');
+  await pg.click('[data-act="bdsave"]');await pg.waitForTimeout(150);
   check((await pg.innerText('#buildBox')).includes('함체 이름을 먼저'),'name required');
+  check(!calls.some(c=>c[0]==='edit'),'nothing saved without a name');
   // V241: the paste lands in separate cells like Excel
   check(await pg.inputValue('#bdGrid input[data-r="0"][data-c="2"]')==='100000232939/72C','header cell C1');
   check(await pg.inputValue('#bdGrid input[data-r="1"][data-c="3"]')==='9','cell D2');
@@ -199,18 +204,11 @@ function check(c,m){if(!c){console.log('FAIL '+m);process.exit(1)}}
   check(await pg.evaluate(()=>document.activeElement.dataset.r)==='3','Enter moves down');
   await pg.fill('#bdGrid input[data-r="3"][data-c="1"]','다다다');
   await pg.fill('#buildBox [data-k="bdname"]','함체A');
-  await pg.click('[data-act="bdcheck"]');
-  await pg.waitForSelector('.bd-prev',{timeout:5000});
-  const sent=calls.find(c=>c[0]==='node_build'&&c[1].table);check(sent&&sent[1].name==='함체A'&&sent[1].table.length===8&&sent[1].table[0][2]==='100000232939/72C','table sent: '+JSON.stringify(sent&&sent[1]));
-  const box=await pg.innerText('#buildBox');check(box.includes('새 함체')&&box.includes('새 케이블 4')&&box.includes('확인 필요 3건'),'preview summary: '+box);
-  await pg.screenshot({path:path.join(dir,'shot1.png')});
-  await pg.click('[data-act="bdshow"]');await pg.waitForSelector('#bulkModal.open',{timeout:5000});
-  check((await pg.$$('#bulkModal tr.bk-error')).length===3,'three 확인 rows');
-  await pg.screenshot({path:path.join(dir,'shot2.png')});
-  await pg.keyboard.press('Escape');
   await pg.click('[data-act="bdsave"]');
   await pg.waitForFunction("document.querySelector('[data-bdu]')",null,{timeout:5000});
-  const e=calls.find(c=>c[0]==='edit');check(e&&e[1].op==='node_build'&&e[1].view==='before'&&e[1].name==='함체A','save call: '+JSON.stringify(e));
+  const e=calls.find(c=>c[0]==='edit');check(e&&e[1].op==='node_build'&&e[1].view==='before'&&e[1].name==='함체A'&&e[1].table.length===8&&e[1].table[0][2]==='100000232939/72C'&&e[1].table[3][1]==='다다다','save call: '+JSON.stringify(e));
+  check(!calls.some(c=>c[0]==='node_build'&&c[1].table),'one press saves straight away (no preview call)');
+  await pg.screenshot({path:path.join(dir,'shot1.png')});
   const done=await pg.innerText('#buildBox');check(done.includes('끝 미정 케이블')&&done.includes('100000232939')&&done.includes('되돌리기'),'after save: '+done);
   check((await pg.$$('#map circle[stroke-dasharray="5 4"]')).length===4,'4 open-end spots drawn');
   await pg.screenshot({path:path.join(dir,'shot3.png')});
