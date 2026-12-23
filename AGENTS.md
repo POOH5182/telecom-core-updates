@@ -1,5 +1,13 @@
 # Telecom Core updater project
 
+- V383 / 261223.09v (user: 후도면 함체에서 케이블 우선순위 정할 때 직관적으로 케이블에 숫자 나오게). Page only: prioMarks() at the
+  end of draw() — with a 함체 selected and prioOn(n) (autoMarksOn, hamche, >=2 shown cables) each cable gets g.prio-num (data-cable,
+  data-rank, data-state saved|draft|auto|wait) beside the 함체 along its own path, off its spec pill (else beside the line), scaled by
+  fixLabels like trace-num, pointer-events none. prioOrder(n): draft > saved + rest sorted 메인 then size (same as _auto_prio), also
+  used by prioBox/bindPrio. prioPick {node,list,base}: 「🖱 도면에서 차례로 누르기」, cable clicks -> pickPrioCable (draft = list +
+  rest, ends at n-1), the svg capture click skips select(null) for .cable while prioPick, Esc (escStep0 'prio') stops picking only.
+  #prioUndo drops the draft. check_prio_numbers.py.
+
 - V382 / 261223.08v (user: 확인 필요 「후도면 경로 없음 · 철거 케이블의 코어인데…」 사유가 틀림 — 실제는 전도면 양단 신호 확인 안 됨
   (한쪽 OFF·한쪽 미확인이라 배정 안 됨); + 후도면 현황 불일치정리↔신호없음/해지 자리 바꿈). work_view_issues: broken items get
   head/text from work_view_broken_reason(전도면 sb of every number with that 코어ID + hb wait/part): on+off -> 양단 신호 안맞음,

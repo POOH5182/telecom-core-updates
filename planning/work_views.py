@@ -3209,6 +3209,7 @@ function escStep0(){
   if(LIVE&&(tool!=='select'||cableStart||newCable)){setTool('select');return 'tool'}
   if(cutPick){toggleCutPick(false);return 'cut'}
   if(corePick){const cb=C[corePick.cable],n=corePick.n;corePick=null;draw();if(cb){sel={kind:'cable',id:cb.id};editN=n;renderCable(cb)}toast('경로 지정을 취소했어요');return 'pick'}
+  if(prioPick){const nd=N[prioPick.node];prioPick=null;draw();if(nd&&sel.kind==='node'&&sel.id===nd.id)renderNode(nd);toast('케이블 순서 고르기를 그만뒀어요');return 'prio'}
   if(routePick||boxSel.size){routePick=null;boxSel.clear();draw();clearBoxRows();return 'box'}
   if(editN!=null||rsel||rowTrace||traceSet.size||traceResult||routeCore!=null){editN=null;corePick=null;clearRowTrace();durBlink=false;draw();renderSide();return 'core'}
   if(route&&!(route.all&&allWant)){route=null;routeEnd=null;draw();renderSide();renderAllBtn();return 'route'}
@@ -3686,7 +3687,7 @@ function draw(){
       else if(rr==='절단')el('polygon',{points:star(m[0],m[1],12,5.5),fill:mv?'#facc15':'#ff1744',stroke:'#111','stroke-width':2},g);
     });
     el('path',{d:c.d,fill:'none',stroke:'transparent','stroke-width':22},g);
-    g.addEventListener('click',e=>{e.stopPropagation();if(cutPick&&cutClick(c))return;if(corePick&&pickRouteCable(c))return;select('cable',c.id);autoRoute(c)});
+    g.addEventListener('click',e=>{e.stopPropagation();if(cutPick&&cutClick(c))return;if(corePick&&pickRouteCable(c))return;if(prioPick&&pickPrioCable(c))return;select('cable',c.id);autoRoute(c)});
     /* label. V308 (user: 케이블은 규격만, 마우스를 대면 케이블ID도): the pill shows only the spec (144C);
        hovering the cable or its pill shows 「144C (케이블ID)」. Labels keep one screen size when zoomed out (fixLabels). */
     const L=el('g',{class:'cable lab-c'+(dim?' dim':'')+(rOff&&!dim?' route-off':''),'data-x':x0(c),'data-y':y0(c),'data-cid':c.id},gL),[x,y]=c.lab||c.mid;
@@ -3700,7 +3701,7 @@ function draw(){
     if(b){const bw=b[0].length*7+14;el('rect',{x:x-bw/2,y:y+13,width:bw,height:17,rx:8.5,fill:b[1],stroke:'#fff','stroke-width':1.5},L);const bt=el('text',{x,y:y+21.5,'dominant-baseline':'central','text-anchor':'middle','font-size':10,'font-weight':'bold',fill:'#fff','font-family':'var(--font)'},L);bt.textContent=b[0]}
     {const mb=msBadCable(c.id);if(mb){const t='측정 다름 '+mb,bw=t.length*8+16,mg=el('g',{class:'ms-badge'},L);el('rect',{x:x-bw/2,y:y-34,width:bw,height:19,rx:9.5,fill:'#c62828',stroke:'#fff','stroke-width':2},mg);const mt=el('text',{x,y:y-24.5,'dominant-baseline':'central','text-anchor':'middle','font-size':10.5,'font-weight':'bold',fill:'#fff','font-family':'var(--font)'},mg);mt.textContent=t}}
     if(autoMarksOn()&&isMain(c.id)){const mx=x-w/2-4,mg=el('g',{class:'main-mark'},L);el('rect',{x:mx-38,y:y-10,width:38,height:20,rx:10,fill:AUTO_MAIN_C,stroke:'#fff','stroke-width':2},mg);const mt=el('text',{x:mx-19,y,'dominant-baseline':'central','text-anchor':'middle','font-size':10.5,'font-weight':'bold',fill:'#fff','font-family':'var(--font)'},mg);mt.textContent='★메인'}
-    L.addEventListener('click',e=>{e.stopPropagation();if(cutPick&&cutClick(c))return;if(corePick&&pickRouteCable(c))return;select('cable',c.id);autoRoute(c)});
+    L.addEventListener('click',e=>{e.stopPropagation();if(cutPick&&cutClick(c))return;if(corePick&&pickRouteCable(c))return;if(prioPick&&pickPrioCable(c))return;select('cable',c.id);autoRoute(c)});
   });
   const brk={};if(view!=='after')(issues.before||[]).forEach(i=>{if(i.kind==='끊김'&&i.node){(brk[i.node]=brk[i.node]||new Set()).add(i.id)}});
   /* V374 RN 교체: 전+후도면에서 기설 RN(철거) → 신설 RN 「교체」 화살표 */
@@ -3772,7 +3773,7 @@ function draw(){
         if(msel.size>1)toast(`함체 ${msel.size}개 선택 · 하나를 끌면 함께 옮겨져요 · Esc로 해제`);renderTools();return select(msel.size===1?'node':null,msel.size===1?[...msel][0]:null)}
       msel.clear();select('node',n.id)});
   });
-  fieldBadges();routeLabels();traceNums();routeBoxes();
+  fieldBadges();routeLabels();traceNums();routeBoxes();prioMarks();
   /* V311 (user: 축소하면 연결상자가 함체 이름을 가림 -> 함체가 제일 위): number boxes go under the 함체 layer */
   {const rb=world.querySelector('g.route-boxes');if(rb)world.insertBefore(rb,gN)}
   fixLabels();
@@ -3814,6 +3815,7 @@ function fixLabels(){
   const nb=nodesG.map(g=>g.getBoundingClientRect()),keep=[];
   /* V316: cables on the traced core path keep their pill (never hidden) and the purple 「N번」 badge scales the same */
   svg.querySelectorAll('g.trace-num').forEach(g=>labScale(g,k));
+  svg.querySelectorAll('g.prio-num').forEach(g=>labScale(g,k));
   const traced=new Set([...svg.querySelectorAll('g.trace-num')].map(g=>g.dataset.cable));
   const labs=[...svg.querySelectorAll('g.lab-c')];labs.sort((a,b)=>(traced.has(b.dataset.cid)?1:0)-(traced.has(a.dataset.cid)?1:0));
   svg.querySelectorAll('g.trace-num').forEach(g=>keep.push(g.getBoundingClientRect()));
@@ -3940,6 +3942,8 @@ svg.addEventListener('click',e=>{if(drag&&drag.moved||justBanded||band)return;if
   if(e.target.closest('.node')&&(e.shiftKey||e.ctrlKey||e.metaKey)&&sel.kind==='node'&&sel.id&&!msel.size)msel.add(sel.id);
   if(LIVE&&['hamche','rn','sub'].includes(tool)&&!e.target.closest('.node')){e.stopPropagation();return addNodeAt(e)}
   if(LIVE&&tool==='cable')return;
+  /* V383: while the cables of a 함체 are being clicked in priority order the 함체 stays picked */
+  if(prioPick&&e.target.closest('.cable'))return;
   select(null,null)},true);
 $('zin').onclick=()=>{const r=svg.getBoundingClientRect();zoomAt(1/1.25,r.left+r.width/2,r.top+r.height/2)};
 $('zout').onclick=()=>{const r=svg.getBoundingClientRect();zoomAt(1.25,r.left+r.width/2,r.top+r.height/2)};
@@ -6139,30 +6143,92 @@ function bindAutoEdit(c){
     const res=await edit('auto_new',{what:'via',id,nodes:l},`${id} 경로를 다시 돌렸어요`,msg);if(res&&res.ok)viaDraft=null;back(res)};
   const ac=$('avClr');if(ac)ac.onclick=async()=>{const res=await edit('auto_new',{what:'via',id,nodes:[]},`${id} 자동 경로로 되돌렸어요`,msg);if(res&&res.ok)viaDraft=null;back(res)};
 }
-let prioDraft=null;
+let prioDraft=null,prioPick=null;
+/* V383 (user: 후도면 함체에서 케이블 우선순위 정할 때 직관적으로 케이블에 숫자 나오게): with a 함체 picked in
+   후도면·전+후도면, every cable of that 함체 gets a round number badge on the map right next to the 함체
+   (1 = first). Teal = saved, orange = changed but not saved yet, dashed white = not set (automatic order:
+   메인 first, then bigger capacity, the same rule as the auto placement). 「🖱 도면에서 차례로 누르기」: click
+   the cables on the map in order and they get 1, 2, 3 ... (click again to take it out; Esc stops). */
+function prioHere(n){return cables.filter(c=>shown(c)&&(c.a===n.id||c.b===n.id)).map(c=>c.id)}
+function prioOn(n){return !!(n&&autoMarksOn()&&n.type==='hamche'&&prioHere(n).length>=2)}
+function prioAutoRank(id){const c=C[id]||{};return [isMain(id)?1:0,+c.size||parseInt(c.spec,10)||0]}
+function prioOrder(n){
+  const here=prioHere(n),saved=((D.auto||{}).prio||{})[n.id]||[];
+  if(prioDraft&&prioDraft.node===n.id){const o=prioDraft.order.filter(x=>here.includes(x));return [...o,...here.filter(x=>!o.includes(x))]}
+  const rest=here.filter(x=>!saved.includes(x)).sort((a,b)=>{const p=prioAutoRank(a),q=prioAutoRank(b);return q[0]-p[0]||q[1]-p[1]});
+  return [...saved.filter(x=>here.includes(x)),...rest];
+}
+function prioState(n){
+  const saved=(((D.auto||{}).prio||{})[n.id]||[]).filter(x=>prioHere(n).includes(x)),o=prioOrder(n);
+  if(prioDraft&&prioDraft.node===n.id&&JSON.stringify(o)!==JSON.stringify(saved))return 'draft';
+  return saved.length?'saved':'auto';
+}
+const PRIO_C={saved:'#0e7490',draft:'#ea580c',auto:'#64748b'};
+function pickPrioCable(c){
+  const n=N[prioPick.node];
+  if(!n||sel.kind!=='node'||sel.id!==n.id){prioPick=null;return false}
+  if(c.a!==n.id&&c.b!==n.id){toast(`${n.name} 함체에 붙은 케이블만 고를 수 있어요`);return true}
+  const l=prioPick.list,i=l.indexOf(c.id);if(i>=0)l.splice(i,1);else l.push(c.id);
+  const here=prioHere(n),rest=prioPick.base.filter(x=>here.includes(x)&&!l.includes(x));
+  prioDraft={node:n.id,order:[...l,...rest]};
+  if(l.length>=here.length-1){prioPick=null;toast('순서를 다 골랐어요 · 「이 순서로 저장」을 누르세요')}
+  else toast(i>=0?`${cableName(c)} 뺐어요`:`${cableName(c)} = ${l.length}순위 · 다음 케이블을 누르세요`);
+  draw();renderNode(n);return true;
+}
+function prioMarks(){
+  if(sel.kind!=='node')return;const n=N[sel.id];if(!prioOn(n)||!nodeShown(n))return;
+  const order=prioOrder(n),st=prioState(n),col=PRIO_C[st],picking=prioPick&&prioPick.node===n.id;
+  const gP=el('g',{class:'prio-nums','pointer-events':'none'},world);
+  const probe=el('path',{d:'',fill:'none',stroke:'none'},gP),k=Math.max(1,labK||1),used={};
+  order.forEach((id,i)=>{const c=C[id];if(!c)return;
+    probe.setAttribute('d',c.d||'');let L=0;try{L=probe.getTotalLength()}catch(e){L=0}
+    let x,y,at;
+    if(L>1){const p0=probe.getPointAtLength(0),p1=probe.getPointAtLength(L),fs=Math.hypot(p0.x-n.x,p0.y-n.y)<=Math.hypot(p1.x-n.x,p1.y-n.y);
+      at=t=>{const q=probe.getPointAtLength(fs?t:L-t);return [q.x,q.y]}}
+    else{const o=N[c.a===n.id?c.b:c.a]||n,dx=o.x-n.x,dy=o.y-n.y,l=Math.hypot(dx,dy)||1;L=l;at=t=>[n.x+dx/l*t,n.y+dy/l*t]}
+    /* next to the 함체 but never on the cable's own spec pill */
+    const [lx,ly]=c.lab||c.mid||[1e9,1e9],lw=(Math.max(40,String(c.spec||cableName(c)).length*7.6+16)/2+20)*k,lh=(11+20)*k;
+    const cand=[62,50,90,120,160].map(t=>t*k).filter(t=>t<L*.6);if(!cand.length)cand.push(L*.42);
+    const free=([px,py])=>Math.abs(px-lx)>lw||Math.abs(py-ly)>lh,tt=cand.find(t=>free(at(t)));
+    if(tt!=null)[x,y]=at(tt);
+    else{/* short cable: the pill sits right by the 함체 -> put the number beside the line (above it) */
+      const t0=Math.min(cand[0],50*k),[ax,ay]=at(t0),[bx,by]=at(Math.min(L,t0+4)),dl=Math.hypot(bx-ax,by-ay)||1;let nx=-(by-ay)/dl,ny=(bx-ax)/dl;
+      if(ny>0||ny===0&&nx<0){nx=-nx;ny=-ny}x=ax+nx*30*k;y=ay+ny*30*k}
+    const key=Math.round(x/8)+','+Math.round(y/8);if(used[key]){x+=used[key]*20;y-=used[key]*20}used[key]=(used[key]||0)+1;
+    const pk=picking&&!prioPick.list.includes(id),fill=pk?'#fff':col,ink=pk?'#94a3b8':'#fff';
+    const g=el('g',{class:'prio-num','data-cable':id,'data-rank':i+1,'data-state':pk?'wait':st,'data-x':x,'data-y':y},gP);
+    el('circle',{cx:x,cy:y+2,r:17,fill:'#0e1a2f','fill-opacity':.18},g);
+    el('circle',{cx:x,cy:y,r:16,fill,stroke:pk?'#94a3b8':'#fff','stroke-width':3,'stroke-dasharray':st==='auto'&&!pk||pk?'4 3':null},g);
+    const t=el('text',{x,y,'dominant-baseline':'central','text-anchor':'middle','font-size':16,'font-weight':'bold',fill:ink,'font-family':'var(--font)'},g);t.textContent=pk?'?':String(i+1);
+    el('title',{},g).textContent=`${cableName(c)} · 우선순위 ${i+1}${st==='auto'?' (자동 순서)':st==='draft'?' (저장 전)':''}`;
+  });
+  probe.remove();
+}
 function prioBox(n){
-  if(!autoMarksOn()||n.type!=='hamche')return '';
-  const here=cables.filter(c=>shown(c)&&(c.a===n.id||c.b===n.id)).map(c=>c.id);
-  if(here.length<2)return '';
+  if(!prioOn(n))return '';
   const saved=((D.auto||{}).prio||{})[n.id]||[];
   if(prioDraft&&prioDraft.node!==n.id)prioDraft=null;
-  const order=prioDraft?prioDraft.order:[...saved.filter(x=>here.includes(x)),...here.filter(x=>!saved.includes(x))];
-  const dirty=prioDraft&&JSON.stringify(prioDraft.order)!==JSON.stringify(saved);
-  return `<details class="ed-note prio-box" style="margin:6px 2px"${prioDraft||saved.length?' open':''}><summary style="cursor:pointer"><b>케이블 우선순위</b> ${saved.length?'<span class="st" style="--c:#0e7490">정함</span>':'<small>(안 정함 · 메인→용량 큰 순)</small>'}</summary>
-   <div style="margin:4px 0">위에 있을수록 먼저 코어를 배정하고 번호를 지켜요. 아래 케이블 쪽에서 틀어요.</div>
-   ${order.map((id,i)=>{const c=C[id]||{};return `<div class="prio-row" style="display:flex;gap:6px;align-items:center;margin:2px 0"><b style="width:18px">${i+1}</b><i style="width:10px;height:10px;border-radius:5px;background:${ROLE_C[c.role]||'#64748b'}"></i><span style="flex:1">${esc(cableName(c))} <small>${esc(c.role||'')} · ${esc(c.spec||'')}</small></span><button class="mini" data-pu="${i}" ${i?'':'disabled'}>▲</button><button class="mini" data-pd="${i}" ${i<order.length-1?'':'disabled'}>▼</button></div>`}).join('')}
-   <div class="ed-b"><span class="ed-msg" data-msg="prio"></span>${saved.length?'<button class="mini" id="prioClr">우선순위 지우기</button>':''}<button class="mini primary" id="prioSave"${dirty||!saved.length?'':' disabled'}>이 순서로 저장</button></div></details>`;
+  if(prioPick&&prioPick.node!==n.id)prioPick=null;
+  const order=prioOrder(n),st=prioState(n),dirty=st==='draft',picking=!!prioPick;
+  const dot=(i,id)=>{const pk=picking&&!prioPick.list.includes(id);return `<b class="prio-dot" style="display:inline-flex;width:22px;height:22px;border-radius:11px;align-items:center;justify-content:center;font-size:12px;color:${pk?'#94a3b8':'#fff'};background:${pk?'#fff':PRIO_C[st]};border:2px ${st==='auto'||pk?'dashed':'solid'} ${pk?'#94a3b8':'#fff'};box-shadow:0 0 0 1px ${pk?'#cbd5e1':PRIO_C[st]}">${pk?'?':i+1}</b>`};
+  return `<details class="ed-note prio-box" style="margin:6px 2px"${prioDraft||saved.length||picking?' open':''}><summary style="cursor:pointer"><b>케이블 우선순위</b> ${st==='saved'?'<span class="st" style="--c:#0e7490">정함</span>':st==='draft'?'<span class="st" style="--c:#ea580c">저장 전</span>':'<small>(안 정함 · 메인→용량 큰 순)</small>'}</summary>
+   <div style="margin:4px 0">위에 있을수록 먼저 코어를 배정하고 번호를 지켜요. 아래 케이블 쪽에서 틀어요. <b>도면의 케이블 위 숫자</b>가 이 순서예요${st==='auto'?' (점선 = 아직 자동 순서)':st==='draft'?' (주황 = 저장 전)':''}.</div>
+   ${picking?`<div class="prio-pick" style="border:2px solid #ea580c;border-radius:8px;padding:6px;margin:4px 0;background:#fff7ed"><b style="color:#c2410c">🖱 도면에서 케이블을 1순위부터 차례로 누르세요</b> <small>(다시 누르면 빠져요 · Esc 그만)</small> <button class="mini" id="prioPickStop">그만</button></div>`:`<div style="margin:4px 0"><button class="mini primary" id="prioPick">🖱 도면에서 차례로 누르기</button> <small>케이블을 누르는 순서대로 1, 2, 3…</small></div>`}
+   ${order.map((id,i)=>{const c=C[id]||{};return `<div class="prio-row" style="display:flex;gap:6px;align-items:center;margin:2px 0">${dot(i,id)}<i style="width:10px;height:10px;border-radius:5px;background:${ROLE_C[c.role]||'#64748b'}"></i><span style="flex:1">${esc(cableName(c))} <small>${esc(c.role||'')} · ${esc(c.spec||'')}</small></span><button class="mini" data-pu="${i}" ${i?'':'disabled'}>▲</button><button class="mini" data-pd="${i}" ${i<order.length-1?'':'disabled'}>▼</button></div>`}).join('')}
+   <div class="ed-b"><span class="ed-msg" data-msg="prio"></span>${prioDraft?'<button class="mini" id="prioUndo">되돌리기</button>':''}${saved.length?'<button class="mini" id="prioClr">우선순위 지우기</button>':''}<button class="mini primary" id="prioSave"${dirty||!saved.length?'':' disabled'}>이 순서로 저장</button></div></details>`;
 }
 function bindPrio(n){
   const box=$('side').querySelector('.prio-box');if(!box)return;
-  const here=cables.filter(c=>shown(c)&&(c.a===n.id||c.b===n.id)).map(c=>c.id),saved=((D.auto||{}).prio||{})[n.id]||[];
-  const cur=()=>prioDraft?[...prioDraft.order]:[...saved.filter(x=>here.includes(x)),...here.filter(x=>!saved.includes(x))];
-  const mv=(i,d)=>{const o=cur(),j=i+d;if(j<0||j>=o.length)return;[o[i],o[j]]=[o[j],o[i]];prioDraft={node:n.id,order:o};renderNode(n)};
+  const cur=()=>prioOrder(n);
+  const mv=(i,d)=>{const o=cur(),j=i+d;if(j<0||j>=o.length)return;[o[i],o[j]]=[o[j],o[i]];prioDraft={node:n.id,order:o};prioPick=null;draw();renderNode(n)};
   box.querySelectorAll('[data-pu]').forEach(b=>b.onclick=()=>mv(+b.dataset.pu,-1));
   box.querySelectorAll('[data-pd]').forEach(b=>b.onclick=()=>mv(+b.dataset.pd,1));
+  const pk=$('prioPick');if(pk)pk.onclick=()=>{prioPick={node:n.id,list:[],base:cur()};toast('도면에서 1순위 케이블부터 차례로 누르세요');draw();renderNode(n)};
+  const ps=$('prioPickStop');if(ps)ps.onclick=()=>{prioPick=null;draw();renderNode(n)};
+  const un=$('prioUndo');if(un)un.onclick=()=>{prioDraft=null;prioPick=null;draw();renderNode(n)};
   const msg=box.querySelector('[data-msg="prio"]');
-  $('prioSave').onclick=async()=>{const res=await edit('auto_new',{what:'prio',node:n.id,order:cur()},'케이블 우선순위를 저장했어요 · 자동 배치 다시 맞춤',msg);if(res&&res.ok){prioDraft=null;if(N[n.id])renderNode(N[n.id])}};
-  const cl=$('prioClr');if(cl)cl.onclick=async()=>{const res=await edit('auto_new',{what:'prio',node:n.id,order:[]},'케이블 우선순위를 지웠어요',msg);if(res&&res.ok){prioDraft=null;if(N[n.id])renderNode(N[n.id])}};
+  $('prioSave').onclick=async()=>{const o=cur();const res=await edit('auto_new',{what:'prio',node:n.id,order:o},'케이블 우선순위를 저장했어요 · 자동 배치 다시 맞춤',msg);if(res&&res.ok){prioDraft=null;prioPick=null;draw();if(N[n.id])renderNode(N[n.id])}};
+  const cl=$('prioClr');if(cl)cl.onclick=async()=>{const res=await edit('auto_new',{what:'prio',node:n.id,order:[]},'케이블 우선순위를 지웠어요',msg);if(res&&res.ok){prioDraft=null;prioPick=null;draw();if(N[n.id])renderNode(N[n.id])}};
 }
 function bindEdit(c){
   bindAutoEdit(c);bindRouteTool(c);
