@@ -2956,7 +2956,7 @@ body.vresizing{cursor:row-resize;user-select:none}
 .btn-top.on{background:#2563eb;color:#fff;border-color:#2563eb}
 .table-wrap{flex:1;overflow:auto;min-height:0;padding:0 8px 8px}
 /* V249 코어 줄을 눌러도 코어 목록이 밀려 사라지지 않게: 오른쪽 칸 전체 스크롤 + 표 최소 높이 + 경로 상자 높이 제한 */
-.side:has(>.cable-h){overflow-y:auto}.side:has(>.cable-h)>.table-wrap{flex:1 0 auto;min-height:min(360px,55vh);max-height:62vh}
+.side:has(>.cable-h){overflow-y:auto}.side:has(>.cable-h){scroll-padding-top:var(--cabh,0px)}.side>.side-h.cable-h{position:sticky;top:0;z-index:6;background:var(--paper);box-shadow:0 6px 10px -10px rgba(14,26,47,.45)}.side:has(>.cable-h) .selcore,.side:has(>.cable-h) .rsel-bar{top:var(--cabh,0px)}.use-pct{color:var(--accent);font-weight:700;font-style:normal}.use-skip{display:block;color:#64748b;font-size:10.5px;font-weight:500;margin-top:1px}.side:has(>.cable-h)>.table-wrap{flex:1 0 auto;min-height:min(360px,55vh);max-height:62vh}
 /* V285 (user: 케이블 누르면 코어내역이 항상 제일 위): the core table comes right under the cable header; 코어 고치기 box (V298: above the table when a core is picked),
    코어 경로, 전체 경로 follow below it. V319 (user): 케이블 정보 고치기는 제일 위 (헤더 바로 밑) */
 .side:has(>.cable-h) #rowTraceBox{max-height:28vh;overflow:auto}
@@ -5003,10 +5003,25 @@ function openSigMenu(c,n,td){
   m.querySelectorAll('[data-sms]').forEach(x=>x.onclick=e=>{e.stopPropagation();closeSigMenu();setSignals(c,rows,x.dataset.sms)});
 }
 document.addEventListener('mousedown',e=>{const m=$('sigMenu');if(m&&!m.contains(e.target)&&!e.target.closest('td.sigc'))closeSigMenu()},true);
+/* V391 (user 2026-12-23): 사용 코어 = 코어ID 있는 칸 중 코어내역에 (ER)·해지가 없고 신호없음(OFF)이 아닌 것 + 몇 %.
+   코어내역 일괄 수정으로 줄인 내역도 원래 내역(dbOrig)에 ER·해지가 있으면 뺌. 신호확인필요(빈칸)는 사용으로 셈. */
+const USE_ER=/\(\s*ER\s*\)/i,USE_CANCEL=/해지/;
+function usedCount(c,all){
+  const sd=stage?null:view==='before'?'b':view==='after'?'a':'d',orig=dbOrig(view==='before'?'before':'after');
+  let used=0,er=0,cx=0,off=0;
+  all.forEach(r=>{const id=idOf(r);if(!id)return;
+    const sideD=stage?(slotDone(r)?'a':'b'):sd,det=sideD==='b'?r.bd:sideD==='a'?r.ad:(r.ad||r.bd),texts=[String(det||''),...((orig[id]||[]).map(String))];
+    if(texts.some(t=>USE_ER.test(t))){er++;return}
+    if(texts.some(t=>USE_CANCEL.test(t))){cx++;return}
+    if(sigOf(r,sideD)[0]==='off'){off++;return}
+    used++});
+  const parts=[er&&`(ER) ${er}`,cx&&`해지 ${cx}`,off&&`신호없음 ${off}`].filter(Boolean);
+  return {used,er,cx,off,skip:parts.length?'제외: '+parts.join(' · '):'',tip:'사용 코어 = 코어ID 있는 코어 중 코어내역에 (ER)·해지가 없고 신호없음(OFF)이 아닌 것'+(parts.length?'\n'+parts.join(', ')+'개 뺌':'')}}
+function usePct(u,n){n=+n||0;return n?`(${Math.round(u*1000/n)/10}%)`:''}
 function renderCable(c){
   closeSigMenu();const side0=$('side'),tw0=side0.querySelector('.table-wrap'),mk=side0.querySelector(':scope>.cable-h'),keep=mk&&mk.dataset.cable===c.id&&tw0?{t:tw0.scrollTop,s:side0.scrollTop}:null;
   const all=cores[c.id]||[],rows=rowsFor(c),bad=badSlots();
-  const used=all.filter(r=>idOf(r)).length,cnt={};all.forEach(r=>{if(r.s)cnt[r.s]=(cnt[r.s]||0)+1});
+  const uz=usedCount(c,all),used=uz.used,cnt={};all.forEach(r=>{if(r.s)cnt[r.s]=(cnt[r.s]||0)+1});
   const fiber=n=>{const f=FIBER[(Math.max(1,n)-1)%12];return `<span class="fc"><i style="--c:${f[1]}"></i>${f[0]}</span>`};
   let head,body;
   /* V251 칸 순서 (사용자 지시): # · 색 · 신호 · 상태 · 코어ID · 코어내역 · 연결 */
@@ -5027,7 +5042,7 @@ function renderCable(c){
   }
   $('side').innerHTML=`<div class="side-h cable-h" data-cable="${esc(c.id)}"><div class="crumb">케이블 · ${esc(ends(c))}</div>
    <div class="title-row"><h2>${esc(cableName(c))}</h2><span class="pill" style="--c:${ROLE_C[c.role]}">${esc(c.role)}</span>${movedCut(c)?'<span class="pill" style="--c:#ca8a04" title="전+후도면에서 절단 케이블 끝을 Ctrl+끌어 옮긴 케이블이에요 (전+후도면에는 절단 모양 + 노란 ★)">옮긴 절단</span>':''}${(c.phases||[]).map(p=>`<span class="pill" style="--c:#7c3aed">${esc(p)}</span>`).join('')}${autoMarksOn()&&isMain(c.id)?`<span class="pill" style="--c:${AUTO_MAIN_C}" title="자동 배치 때 이 케이블 코어를 먼저 넣고 번호를 지켜요">★ 메인</span>`:autoMarksOn()&&isAutoMain(c.id)?'<span class="pill" style="--c:#94a3b8" title="메인을 따로 안 정해서 가장 큰 용량 케이블을 메인으로 봐요">자동 메인</span>':''}${((D.field||{}).cables||{})[c.id]?`<span class="pill" style="--c:#b91c1c" title="시스템(임시도면)과 비교">${esc(D.field.cables[c.id])}</span>`:''}${infoBtn('cable')}</div>
-   <div class="meta"><div><span>규격</span><b>${esc(c.spec)}</b></div><div><span>LOT</span><b>${esc(c.lot||'-')}</b></div><div><span>사용 코어 (${VIEWS.find(x=>x[0]===view)[1]})</span><b>${used} / ${c.size||all.length}</b></div></div></div>
+   <div class="meta"><div><span>규격</span><b>${esc(c.spec)}</b></div><div><span>LOT</span><b>${esc(c.lot||'-')}</b></div><div title="${esc(uz.tip)}"><span>사용 코어 (${VIEWS.find(x=>x[0]===view)[1]})</span><b>${used} / ${c.size||all.length} <i class="use-pct">${usePct(used,c.size||all.length)}</i></b>${uz.skip?`<small class="use-skip">${esc(uz.skip)}</small>`:''}</div></div></div>
    <div class="split">${Object.entries(cnt).map(([k,v])=>`<span class="chip"><i style="--c:${STATE_C[k]}"></i>${esc(STATE_T[k]||k)} <b>${v}</b></span>`).join('')}
     ${view==='during'?`<span class="chip btn${onlyChanged?' on':''}" id="onlyChg">바뀐 칸만</span>`:''}${LIVE?`<button class="mini r" id="routeBtn" title="이 케이블의 사용 코어가 어디까지 가는지 도면에 표시">${route&&route.cable===c.id?'경로 끄기':'전체 경로'}</button>`:''}<button class="mini${LIVE?'':' r'}" id="copyOne">표 복사</button>${autoMarksOn()?`<button class="mini${isMain(c.id)?' primary':''}" id="mainBtn" title="자동 배치 때 메인 케이블 코어를 먼저 넣고, 번호가 겹치면 서브 쪽에서 틀어요">${isMain(c.id)?'★ 메인 풀기':'☆ 메인 케이블로'}</button>`:''}</div>
    ${infoForm('cable',c)}
@@ -5051,6 +5066,8 @@ function renderCable(c){
   const so=$('selCoreOff');if(so)so.onclick=()=>{editN=null;clearRowTrace();draw();renderCable(c)};
   bindRangeBar(c);
   const side=$('side');
+  /* V391: 케이블 이름·규격·사용 코어 머리 상자는 위에 고정, 아래만 스크롤 */
+  const hd=side.querySelector(':scope>.cable-h');side.style.setProperty('--cabh',(hd?hd.offsetHeight:0)+'px');
   if(keep){const tw=side.querySelector('.table-wrap');if(tw)tw.scrollTop=keep.t;side.scrollTop=keep.s;
     const ed=side.querySelector('tr.editing');if(ed)ed.scrollIntoView({block:'nearest'})}
   /* V298 (user: 코어 눌렀을 때 코어 고치기가 위로): the edit box sits right under the 선택한 코어 bar, above the core table */
