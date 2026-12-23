@@ -3201,7 +3201,7 @@ __SHARE_CSS__
       <label class="search"><span style="color:#8ea3c4">⌕</span><input id="q" placeholder="코어ID · 케이블 · 함체 찾기"></label>
       <button class="btn-top" id="copyAll" title="전도면·후도면 배정이 다른 칸을 엑셀에 붙여 넣을 수 있게 복사">절체 목록 복사</button>
       <button class="btn-top" id="allBoxes" style="display:none" title="도면 전체의 코어 연결 번호 상자를 한꺼번에 봐요 · 상자를 끌어 옮기면 그 자리에 고정되고, 케이블을 누를 때도 같은 자리에 나와요">전체 연결 상자</button>
-      <button class="btn-top" id="xlsxOut" style="display:none" title="전도면을 엑셀 파일로 만들어요 · 함체·케이블·연결 상자(글상자, 번호)·상자 잇는 선(연결선)이 모두 엑셀 도형이라 엑셀에서 옮기고 고칠 수 있어요 · 다운로드 폴더에 저장하고 바로 열어요">📊 엑셀 도형</button>
+      <button class="btn-top" id="xlsxOut" style="display:none" title="지금 보고 있는 화면 그대로 엑셀 파일로 만들어요 (보기·보이는 연결 상자·같은 자리·같은 선) · 함체·케이블·연결 상자(글상자, 번호)·상자 잇는 선이 모두 엑셀 도형이라 엑셀에서 옮기고 고칠 수 있어요 · 다운로드 폴더에 저장하고 바로 열어요">📊 엑셀 도형</button>
       <button class="btn-top" id="allBoxReset" style="display:none" title="이 도면에서 끌어 옮긴 상자 위치를 모두 지우고 자동 자리로 돌려요">상자 위치 초기화</button>
       <button class="btn-top" id="fit">전체 보기</button>
       <button class="btn-top" id="helpBtn" title="단축키 보기 (F1)">단축키</button>
@@ -3657,7 +3657,7 @@ function routeBoxes(){
   if(xcap)boxes.forEach(b=>{const BL='#1d4ed8',lines=b.rows.map((row,i)=>[...(i===0&&b.head?[[b.head,BAD]]:[]),...row.map((k,j)=>{const gk=(b.gray||[])[k];
       return [b.items[k]+(j<row.length-1||i<b.rows.length-1?', ':''),gk?'#94a3b8':b.bad[k]?BAD:BL]})]);
     xcap.boxes.push({key:b.key,x:b.x,y:b.y,w:b.w,h:b.h,lines,fill:b.stop?'#fef2f2':'#ffffff',stroke:b.allGray?'#94a3b8':b.stop||b.bad.some((x,k)=>x&&!(b.gray||[])[k])?BAD:BL,sw:b.stop?2:1.4});
-    if(b.stop)xcap.leaders.push({box:b.key,to:[b.ax,b.ay],color:BAD})});
+    {const [ex,ey]=edge(b,b.ax,b.ay);if((!allMode||b.stop)&&Math.hypot(ex-b.ax,ey-b.ay)>8)xcap.leaders.push({box:b.key,from:[ex,ey],to:[b.ax,b.ay],color:b.stop?BAD:'#1d4ed8'})}});
   boxes.forEach(b=>{const [x,y]=edge(b,b.ax,b.ay),col=b.stop?BAD:'#1d4ed8';if((!allMode||b.stop)&&Math.hypot(x-b.ax,y-b.ay)>8){el('line',{x1:x,y1:y,x2:b.ax,y2:b.ay,stroke:col,'stroke-width':1.2,'stroke-dasharray':'3 3','stroke-opacity':.7},gA);
     el('circle',{cx:b.ax,cy:b.ay,r:3.5,fill:col},gA)}});
   /* V285 (user: 상자 사이 선들끼리 안 겹치게, 최대한 직각): straight when the two boxes face each other
@@ -3689,8 +3689,8 @@ function routeBoxes(){
   arrows.forEach(([A,B,n])=>{const a=R(A),b=R(B);let pts;
     const on=pickSet.has(A.key),dim=pick&&!on,gy=A.allGray&&!on,sty={fill:'none',stroke:on?'#f59e0b':gy?'#94a3b8':'#1d4ed8',class:gy?'rt-gray-line':null,'stroke-width':on?3.2:1.6,'stroke-opacity':dim?.18:.85,'stroke-linejoin':'round','marker-end':on?'url(#rtArrowOn)':gy?'url(#rtArrowGray)':'url(#rtArrow)','marker-start':on?'url(#rtArrowOn)':gy?'url(#rtArrowGray)':'url(#rtArrow)'};
     /* V299 (user: 연결선이 케이블 그려진 방향과 다름): one cable view uses the cable shape too, like 전체 연결 상자 */
-    if(xcap)xcap.links.push({a:A.key,b:B.key,color:gy?'#94a3b8':'#1d4ed8'});
     {pts=cableShape(A,B,n);
+      if(xcap)xcap.links.push({a:A.key,b:B.key,color:on?'#f59e0b':gy?'#94a3b8':'#1d4ed8',pts:pts.map(p=>[+p[0].toFixed(1),+p[1].toFixed(1)])});
       el('path',{...sty,d:'M '+pts.map(p=>p.join(' ')).join(' L ')},on?gR:gA);return}
     const yl=Math.max(a[1],b[1]),yh=Math.min(a[3],b[3]),xl=Math.max(a[0],b[0]),xh=Math.min(a[2],b[2]);
     if(yh-yl>=6){const y=(yl+yh)/2;pts=B.x>A.x?[[a[2],y],[b[0]-1,y]]:[[a[0],y],[b[2]+1,y]]}
@@ -3810,7 +3810,7 @@ async function showAllBoxes(force){
     if(force)return;toast(`${route.summary} · 상자를 끌어 옮기면 그 자리에 고정돼요`)}catch(e){if(seq===routeSeq)toast('프로그램과 연결이 끊겼어요')}finally{if(seq===routeSeq)routeBusy=false}
 }
 /* V384 (user: 전도면 자체를 엑셀로 · 연결상자는 글상자로 바꿔서 숫자 · 그걸 잇는 선은 선 생성해서 연결): 「📊 엑셀 도형」
-   draws 전도면 once with 전체 연결 상자 and records what it draws (xcap: 함체·케이블·이름표·철거X/절단별·상자·상자 잇는 선),
+   (V389: now exactly the screen as it is — any view, only the boxes showing) records what it draws (xcap: 함체·케이블·이름표·철거X/절단별·상자·상자 잇는 선),
    then puts the screen back as it was and sends it to the program, which writes an .xlsx of Excel shapes (boxes = 글상자,
    lines = 연결선 glued to both boxes), saves it in 다운로드 and opens it. */
 let xcap=null,xlsxBusy=false;
@@ -3820,22 +3820,19 @@ function xcapPts(d,line){d=String(d||'');
   if(/^[\sML0-9.,eE+-]+$/.test(d)){const nums=d.match(/-?[0-9.]+(?:e[+-]?\d+)?/gi)||[],pts=[];for(let i=0;i+1<nums.length;i+=2)pts.push([+nums[i],+nums[i+1]]);if(pts.length>=2)return pts}
   let L=0;try{L=line.getTotalLength()}catch(e){}if(!(L>0))return [];const pts=[];for(let k=0;k<=48;k++){const q=line.getPointAtLength(L*k/48);pts.push([+q.x.toFixed(1),+q.y.toFixed(1)])}return pts}
 async function xlsxExport(){
+  /* V389 (user: 엑셀 도형으로 뺄 때 지금 보고 있는 화면 그대로 · 연결상자가 뒤죽박죽): no view switch and no extra boxes —
+     the view that is open, the boxes that are showing (전체 연결 상자 / 한 케이블 / 코어 하나 / 없음) in the same places,
+     and the same bent box-to-box lines. */
   if(!LIVE||xlsxBusy)return;
-  if(view!=='before'){setView('before');toast('전도면으로 바꿨어요 · 전도면을 엑셀 도형으로 만들어요')}
   xlsxBusy=true;const btn=$('xlsxOut');if(btn){btn.disabled=true;btn.textContent='⏳ 만드는 중…'}
-  const keep={route,routeEnd,routeCore,routePick,boxSel:[...boxSel],sel:{...sel},msel:[...msel]};
   try{
-    let all=route&&route.all&&route.view==='before'?route:null;
-    if(!all){const r=await api('route',{view:'before',all:true});if(r&&r.ok){all=r.value;all.view='before';all.all=true}}
     const cap={nodes:[],cables:[],boxes:[],links:[],leaders:[]};
-    route=all;routeEnd=null;routeCore=null;routePick=null;boxSel.clear();sel={kind:null,id:null};msel.clear();
     xcap=cap;try{draw()}finally{xcap=null}
-    route=keep.route;routeEnd=keep.routeEnd;routeCore=keep.routeCore;routePick=keep.routePick;keep.boxSel.forEach(k=>boxSel.add(k));sel=keep.sel;keep.msel.forEach(k=>msel.add(k));draw();
-    if(!cap.nodes.length&&!cap.cables.length){toast('전도면에 함체·케이블이 없어요');return}
-    const r=await api('xlsx_export',{view:'before',name:M.name||'',drawing:cap});
+    if(!cap.nodes.length&&!cap.cables.length){toast('화면에 함체·케이블이 없어요');return}
+    const r=await api('xlsx_export',{view,name:M.name||'',drawing:cap});
     if(!r||!r.ok){toast((r&&r.error)||'엑셀 파일을 만들지 못했어요');return}
     const v=r.value||{};
-    toast(`엑셀 도형으로 저장했어요 · 함체 ${v.nodes} · 케이블 ${v.cables} · 연결상자 ${v.boxes} · 연결선 ${v.links} · ${v.file}${v.opened?' (엑셀로 열어요)':' · '+(v.folder||'')}`,9000);
+    toast(`보고 있는 화면 그대로 엑셀로 저장했어요 · 함체 ${v.nodes} · 케이블 ${v.cables} · 연결상자 ${v.boxes} · 연결선 ${v.links} · ${v.file}${v.opened?' (엑셀로 열어요)':' · '+(v.folder||'')}`,9000);
   }catch(e){toast('프로그램과 연결이 끊겼어요')}
   finally{xlsxBusy=false;if(btn){btn.disabled=false;btn.textContent='📊 엑셀 도형'}}
 }

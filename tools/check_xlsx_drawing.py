@@ -75,11 +75,20 @@ class Writer(unittest.TestCase):
         self.assertIn('시험 전도면',sheet);self.assertIn('<drawing r:id="rId1"/>',sheet);self.assertIn('showGridLines="0"',sheet)
         print('PASS writer: boxes are text boxes with coloured numbers, connectors glued to both boxes, anchors valid')
 
+    def test_bent_line_like_screen(self):
+        data=dict(SAMPLE,links=[{'a':'a|c|d','b':'a|d|c','pts':[[50,-40],[0,-40],[0,80],[-30,80]]}])
+        files=parts(wf.drawing_xlsx(data)[0]);dom=minidom.parseString(files['xl/drawings/drawing1.xml'])
+        bent=[sp for sp in dom.getElementsByTagNameNS(NS_X,'sp') if sp.getElementsByTagNameNS(NS_X,'cNvPr')[0].getAttribute('name').startswith('연결선')]
+        self.assertEqual(len(bent),1,'bent box line = one freeform line');self.assertEqual(len(bent[0].getElementsByTagNameNS(NS_A,'lnTo')),3)
+        self.assertTrue(bent[0].getElementsByTagNameNS(NS_A,'headEnd') and bent[0].getElementsByTagNameNS(NS_A,'tailEnd'))
+        print('PASS writer: bent box line drawn with the same corners as the screen')
+
     def test_bad_input_and_name(self):
         with self.assertRaises(ValueError):wf.drawing_xlsx({})
         with self.assertRaises(ValueError):wf.drawing_xlsx(None)
         name=wf.drawing_xlsx_name('a/b:c*도면')
         self.assertTrue(re.fullmatch(r'a_b_c_도면_전도면_\d{6}_\d{6}\.xlsx',name),name)
+        self.assertIn('_후도면_',wf.drawing_xlsx_name('x',view='after'))
         data,_=wf.drawing_xlsx({'nodes':[{'name':'<&"x>','x':'bad','y':None}],'cables':[{'pts':[[0,0]],'label':'\x01x'}]})
         minidom.parseString(parts(data)['xl/drawings/drawing1.xml'])
         print('PASS writer: bad input refused, odd names escaped, safe file name')
@@ -101,7 +110,9 @@ class AppExport(fm.Fixture):
             r=App.work_view_xlsx_export(self.app,{'view':'before','name':'시험','drawing':SAMPLE,'open':False})
             self.assertTrue(r['ok']);p=Path(r['value']['path']);self.assertTrue(p.exists());self.assertEqual(p.parent,Path(d))
             self.assertTrue(p.name.startswith('시험_전도면_'));self.assertEqual(r['value']['links'],1)
-            with self.assertRaises(ValueError):App.work_view_xlsx_export(self.app,{'view':'after','drawing':SAMPLE})
+            r=App.work_view_xlsx_export(self.app,{'view':'during','name':'시험','drawing':SAMPLE,'open':False})
+            self.assertIn('_전_후도면_',r['value']['file'],'V389: any view, named after it')
+            with self.assertRaises(ValueError):App.work_view_xlsx_export(self.app,{'view':'x','drawing':SAMPLE})
         print('PASS app: file saved in the export folder, only from before view')
 
     def test_page(self):
@@ -120,6 +131,7 @@ class AppExport(fm.Fixture):
             body=json.loads((d/'sent.json').read_text(encoding='utf-8'))
             if os.environ.get('XLSX_SHOT'):shutil.copy(d/'shot.png',os.environ['XLSX_SHOT']+'-page.png')
         self.assertEqual(body['view'],'before');cap=body['drawing']
+        self.assertTrue(all(len(l.get('pts') or [])>=2 for l in cap['links']),'screen line corners sent')
         self.assertEqual(len(cap['nodes']),7);self.assertEqual(len(cap['cables']),6)
         self.assertTrue(cap['boxes'] and cap['links'],'전체 연결 상자 captured')
         keys={b['key'] for b in cap['boxes']}
@@ -129,7 +141,7 @@ class AppExport(fm.Fixture):
         data,summary=wf.drawing_xlsx(dict(cap,title='시험'))
         self.assertEqual(summary['links'],len(cap['links']))
         if os.environ.get('XLSX_SHOT'):Path(os.environ['XLSX_SHOT']+'.xlsx').write_bytes(data)
-        print('PASS browser: xlsx button sends nodes, cables, all boxes and links of the before view and puts the screen back')
+        print('PASS browser: xlsx button sends exactly the screen (open view, boxes showing, same places, line corners)')
 
 
 BROWSER_JS=r"""
@@ -147,16 +159,24 @@ function check(c,m){if(!c){console.log('FAIL '+m);process.exit(1)}}
   await pg.route('http://local.test/',r=>r.fulfill({status:200,contentType:'text/html; charset=utf-8',body:html}));
   await pg.goto('http://local.test/');
   check(await pg.$eval('#xlsxOut',e=>e.style.display!=='none'),'button shown');
-  await pg.evaluate(()=>setView('after'));
-  await pg.click('#xlsxOut');
+  // 후도면 with no boxes showing -> sends 후도면, no boxes, view stays
+  await pg.evaluate(()=>setView('after'));await pg.click('#xlsxOut');
   for(let i=0;i<50&&!sent;i++)await pg.waitForTimeout(100);
-  check(sent,'export request sent');
-  check(await pg.evaluate(()=>view==='before'),'switched to 전도면');
-  check(await pg.evaluate(()=>!route&&!document.querySelector('g.route-box')),'screen back without boxes');
+  check(sent,'export request sent');let j=JSON.parse(sent);
+  check(j.view==='after'&&j.drawing.boxes.length===0,'after view, no boxes: '+j.view+' '+j.drawing.boxes.length);
+  check(await pg.evaluate(()=>view==='after'),'view not switched');
+  // 전도면 with 전체 연결 상자 on -> the boxes on screen, same places
+  sent=null;await pg.evaluate(()=>setView('before'));await pg.click('#allBoxes');await pg.waitForTimeout(400);
+  const onScreen=await pg.evaluate(()=>[...document.querySelectorAll('g.route-box')].map(g=>{const [x,y]=boxCenter(g);return {k:g.dataset.key,x,y}}));
+  check(onScreen.length>0,'boxes on screen');
+  await pg.click('#xlsxOut');for(let i=0;i<50&&!sent;i++)await pg.waitForTimeout(100);
+  check(sent,'second export');j=JSON.parse(sent);
+  check(j.drawing.boxes.length===onScreen.length,'same box count '+j.drawing.boxes.length+' vs '+onScreen.length);
+  check(onScreen.every(o=>j.drawing.boxes.some(b=>b.key===o.k&&Math.abs(b.x-o.x)<0.5&&Math.abs(b.y-o.y)<0.5)),'same places');
+  check(await pg.evaluate(()=>route&&route.all&&document.querySelectorAll('g.route-box').length>0),'boxes still on screen');
   check(await pg.evaluate(()=>xcap===null&&!xlsxBusy),'capture cleared');
-  check((await pg.$eval('#toast',e=>e.textContent)).includes('엑셀 도형으로 저장'),'toast');
+  check((await pg.$eval('#toast',e=>e.textContent)).includes('보고 있는 화면 그대로'),'toast');
   fs.writeFileSync(path.join(dir,'sent.json'),sent);
-  await pg.evaluate(()=>showAllBoxes());await pg.waitForTimeout(300);
   await pg.screenshot({path:path.join(dir,'shot.png')});
   check(!errors.length,'page errors: '+errors.join(' | '));
   console.log('ALLOK');await browser.close();

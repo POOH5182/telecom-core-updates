@@ -187,7 +187,7 @@ jobs:
         run: python tools/check_auto_fix_move.py
       - name: 후도면 함체 케이블 우선순위 숫자(도면 케이블 위 1·2·3, 차례로 누르기) 검증
         run: python tools/check_prio_numbers.py
-      - name: 전도면 엑셀 도형 내보내기(함체·케이블·연결 상자=글상자+번호, 상자 잇는 선=연결선, 다운로드 폴더 저장) 검증
+      - name: 엑셀 도형 내보내기 = 보고 있는 화면 그대로(보기·보이는 연결 상자·같은 자리·꺾인 선, 상자=글상자+번호) 검증
         run: python tools/check_xlsx_drawing.py
       - name: 코어내역 일괄 수정(같은 코어ID 전체·전도면후도면, 원래 내역 보관·시스템 비교, 찾아 바꾸기, 한 번에 되돌리기) 검증
         run: python tools/check_detail_bulk.py

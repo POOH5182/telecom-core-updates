@@ -1,5 +1,11 @@
 # Telecom Core updater project
 
+- V390 / 261223.16v (user: 엑셀 도형으로 뺄 때 지금 보고 있는 화면 그대로, 연결상자가 뒤죽박죽). xlsxExport() no longer switches to
+  전도면 or fetches 전체 연결 상자: it draws once with xcap in the current view/route state and sends {view,...}. Links carry the screen
+  corners (cableShape pts): 3+ points -> freeform path with arrows (not glued), 2 points -> glued straight connector. Leaders = every
+  dashed box->cable line the screen draws (from/to). App accepts any view in XLSX_VIEW_NAMES; file name uses the view label
+  (전+후도면 -> 전_후도면). check_xlsx_drawing.py updated.
+
 - V389 / 261223.15v (user: 함체 정보에 규격·함체id 입력 칸, 신설은 함체id 필요없음). Store already had extra hamcheSpec/hamcheId
   (hamche_details / set_hamche_details, old Tk fields). Scene node edit[view] now has spec, hid. App op node_info takes optional
   spec (normalize_hamche_spec) and hid; missing key = keep saved value; mirrored to the other drawing like name/status.

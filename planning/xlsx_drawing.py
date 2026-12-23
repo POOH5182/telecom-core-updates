@@ -1,4 +1,4 @@
-"""V384: 전도면을 엑셀 도형으로 내보내기.
+"""V384: 전도면을 엑셀 도형으로 내보내기. V389: 지금 보고 있는 화면 그대로 (보기·보이는 상자·꺾인 선).
 
 User (2026-12-23): 전도면 자체를 엑셀 형식으로. 연결상자는 글상자로 바꿔서 숫자를 넣고,
 그걸 연결하는 선은 선(연결선)으로 만들어 이어 주기. 엑셀 파일 그대로.
@@ -91,7 +91,7 @@ class _XdSheet:
         return out
 
     def shape(self,name,x,y,w,h,geom='rect',fill=None,line=None,line_w=1.0,dash=False,paras=None,size=10,
-              bold=True,text_box=False,adj=None,custom=None):
+              bold=True,text_box=False,adj=None,custom=None,head=None,tail=None):
         """Box shape. paras = [[(text, color), ...], ...] one list per line."""
         sid=self.new_id();ex,ey=self.emu(x,y);cx=max(1,int(round(w*XLSX_EMU)));cy=max(1,int(round(h*XLSX_EMU)))
         if custom:geo=custom
@@ -100,7 +100,7 @@ class _XdSheet:
         body=(f'<xdr:sp macro="" textlink=""><xdr:nvSpPr><xdr:cNvPr id="{sid}" name="{_xd_text(name,80)} {sid}"/>'
               +('<xdr:cNvSpPr txBox="1"/>' if text_box else '<xdr:cNvSpPr/>')+'</xdr:nvSpPr>'
               +f'<xdr:spPr><a:xfrm><a:off x="{ex}" y="{ey}"/><a:ext cx="{cx}" cy="{cy}"/></a:xfrm>{geo}{fill_xml}'
-              f'{self.line_xml(line,line_w,dash)}</xdr:spPr>')
+              f'{self.line_xml(line,line_w,dash,head,tail)}</xdr:spPr>')
         if paras:
             body+=('<xdr:txBody><a:bodyPr vertOverflow="overflow" horzOverflow="overflow" wrap="none" lIns="19050" tIns="0" rIns="19050" bIns="0" rtlCol="0" anchor="ctr"><a:noAutofit/></a:bodyPr><a:lstStyle/>'
                    +''.join(f'<a:p><a:pPr algn="ctr"/>{self.runs_xml(p,size,bold)}<a:endParaRPr lang="ko-KR" altLang="en-US" sz="{int(size*100)}"/></a:p>' for p in paras)
@@ -108,7 +108,7 @@ class _XdSheet:
         body+='</xdr:sp>'
         self.anchor(ex,ey,cx,cy,body);return sid
 
-    def path(self,name,points,color,width,dash=False,closed=False,fill=None):
+    def path(self,name,points,color,width,dash=False,closed=False,fill=None,head=None,tail=None):
         """Free-form polyline (cables, X marks, polygons)."""
         pts=[(_xd_num(p[0]),_xd_num(p[1])) for p in points if isinstance(p,(list,tuple)) and len(p)>=2]
         if len(pts)<2:return None
@@ -118,7 +118,7 @@ class _XdSheet:
         cmds=f'<a:moveTo>{pt(pts[0])}</a:moveTo>'+''.join(f'<a:lnTo>{pt(p)}</a:lnTo>' for p in pts[1:])+('<a:close/>' if closed else '')
         custom=('<a:custGeom><a:avLst/><a:gdLst/><a:ahLst/><a:cxnLst/><a:rect l="0" t="0" r="r" b="b"/>'
                 f'<a:pathLst><a:path w="{W}" h="{H}"'+('' if fill else ' fill="none"')+f'>{cmds}</a:path></a:pathLst></a:custGeom>')
-        return self.shape(name,x0,y0,w,h,fill=fill,line=color,line_w=width,dash=dash,custom=custom)
+        return self.shape(name,x0,y0,w,h,fill=fill,line=color,line_w=width,dash=dash,custom=custom,head=head,tail=tail)
 
     def connector(self,name,p1,p2,color,width,start=None,end=None,dash=False,head=None,tail=None):
         """Straight connector glued to shapes: start/end = (shape id, site idx)."""
@@ -206,15 +206,23 @@ def drawing_xlsx(data,now=None):
     for l in links:
         a=str(l.get('a') or '');b=str(l.get('b') or '')
         if a not in box_ids or b not in box_ids:continue
-        A=box_geo[a];B=box_geo[b]
-        sa,pa=_xd_box_side(A,B['x'],B['y']);sb,pb=_xd_box_side(B,A['x'],A['y'])
-        sh.connector('연결선',pa,pb,l.get('color') or '#1d4ed8',1.6,start=(box_ids[a],sa),end=(box_ids[b],sb),head='triangle',tail='triangle')
+        A=box_geo[a];B=box_geo[b];color=l.get('color') or '#1d4ed8'
+        pts=[(_xd_num(p[0]),_xd_num(p[1])) for p in (l.get('pts') or []) if isinstance(p,(list,tuple)) and len(p)>=2]
+        if len(pts)>=3:
+            # V389 (user: 보고 있는 화면 그대로): the same bent line as on screen (ㄱ자), arrows at both ends
+            sh.path('연결선',pts,color,1.6,head='triangle',tail='triangle')
+        else:
+            sa,pa=_xd_box_side(A,B['x'],B['y']);sb,pb=_xd_box_side(B,A['x'],A['y'])
+            if len(pts)==2:pa,pb=pts[0],pts[1]
+            sh.connector('연결선',pa,pb,color,1.6,start=(box_ids[a],sa),end=(box_ids[b],sb),head='triangle',tail='triangle')
         made_links+=1
     for l in leaders:
         k=str(l.get('box') or '');to=l.get('to')
         if k not in box_ids or not isinstance(to,(list,tuple)) or len(to)<2:continue
         tx,ty=_xd_num(to[0]),_xd_num(to[1]);s,p=_xd_box_side(box_geo[k],tx,ty)
-        sh.connector('끊김 표시선',p,(tx,ty),l.get('color') or '#dc2626',1.2,start=(box_ids[k],s),dash=True,tail='oval')
+        fr=l.get('from')
+        if isinstance(fr,(list,tuple)) and len(fr)>=2:p=(_xd_num(fr[0]),_xd_num(fr[1]))
+        sh.connector('상자 표시선',p,(tx,ty),l.get('color') or '#dc2626',1.2,start=(box_ids[k],s),dash=True,tail='oval')
     sh.parts.extend(box_parts)
     # 4) 함체 (symbol + name card on top)
     for n in nodes:
@@ -237,7 +245,7 @@ def drawing_xlsx(data,now=None):
             sh.shape('함체 이름',x-lw/2,y+41,lw,26,geom='roundRect',adj=20000,fill=n.get('name_fill') or '#ffffff',line=n.get('border') or '#1565c0',line_w=1.2,
                      paras=[[(name,n.get('name_ink') or '#222222')]],size=9.5,text_box=True)
     summary=dict(nodes=len(nodes),cables=len(cables),boxes=len(boxes),links=made_links,shapes=sh.count)
-    title=str(data.get('title') or '전도면')
+    title=str(data.get('title') or '도면')
     stamp=(now or _xd_dt.now()).strftime('%Y-%m-%d %H:%M')
     return _xd_package(title,f'{title} · {stamp} · 함체 {len(nodes)} · 케이블 {len(cables)} · 연결상자 {len(boxes)} · 연결선 {made_links}',sh),summary
 
@@ -291,6 +299,10 @@ def _xd_package(sheet_title,caption,sh):
     return buf.getvalue()
 
 
-def drawing_xlsx_name(drawing,now=None):
+XLSX_VIEW_NAMES={'before':'전도면','after':'후도면','during':'전+후도면'}
+
+
+def drawing_xlsx_name(drawing,now=None,view='before'):
     base=_xd_re.sub(r'[\\/:*?"<>|\x00-\x1f]','_',str(drawing or '').strip())[:60].strip(' .') or '도면'
-    return f'{base}_전도면_{(now or _xd_dt.now()).strftime("%y%m%d_%H%M%S")}.xlsx'
+    label=XLSX_VIEW_NAMES.get(view,'전도면').replace('+','_')
+    return f'{base}_{label}_{(now or _xd_dt.now()).strftime("%y%m%d_%H%M%S")}.xlsx'
