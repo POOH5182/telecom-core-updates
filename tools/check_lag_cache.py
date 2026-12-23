@@ -4,7 +4,13 @@
 2. The 작업도면 data (scene) is kept while nothing changed: the page reload on window
    focus answers at once. Any change in the open drawing or in the other drawing files
    makes it rebuild. The other drawing's in-memory copy is reused only while its file is
-   unchanged and nobody wrote to the copy."""
+   unchanged and nobody wrote to the copy.
+V396: core saves in the cable panel send noscene (answer without the whole data), the row
+shows the typed value, the next row opens at once and the data is fetched once in the
+background (「검사 중…」 mark); typing in the next row survives that redraw."""
+import json
+import shutil
+import subprocess
 import sys
 import tempfile
 import time
@@ -91,6 +97,65 @@ class LagCacheTests(unittest.TestCase):
         self.assertIn("if self.__dict__.get('_work_view_refresh_stale'):",src.split('    def work_view_unveil(self):',1)[1][:700])
         self.assertIn('WORK_VIEW_READ_ROUTES',src)
         print('PASS hidden old window skips repaint; painted again when shown')
+
+    def test_noscene_answer(self):
+        run=App.work_view_scene_forget_around(self.app,self.app.work_view_edit_core)
+        res=run({'view':'before','cable':self.k,'n':3,'id':'X3','detail':'빠른 저장','noscene':True})
+        self.assertTrue(res['ok']);self.assertNotIn('scene',res);self.assertFalse(self.app.__dict__.get('_work_view_noscene'))
+        self.assertIn('빠른 저장',wf.html_view_json(self.app.work_view_live_scene()['cores']),'data fetched after has the save')
+        res=run({'view':'before','cable':self.k,'n':4,'id':'X4','detail':'보통 저장'})
+        self.assertIn('scene',res);self.assertIn('보통 저장',wf.html_view_json(res['scene']['cores']))
+        print('PASS noscene save answers without data; next fetch has it; normal save still answers with data')
+
+    def test_browser_quick_save(self):
+        node=shutil.which('node')
+        if not node or subprocess.run([node,'-e',"require('playwright')"],capture_output=True,text=True).returncode:
+            print('SKIP playwright (node) not installed');return
+        page=self.app.work_view_text(live='T');scene=self.app.work_view_live_scene()
+        rows=scene['cores'][self.k];row=next(r for r in rows if r['n']==1);row['b']='NEW1';row['bd']='새 내역'
+        with tempfile.TemporaryDirectory() as d:
+            d=Path(d);(d/'page.html').write_text(page,encoding='utf-8');(d/'scene.json').write_text(wf.html_view_json(scene),encoding='utf-8')
+            js=d/'run.js';js.write_text(BROWSER_JS,encoding='utf-8')
+            r=subprocess.run([node,str(js),str(d),self.k],capture_output=True,text=True,timeout=120,encoding='utf-8')
+        if 'SKIPBROWSER' in r.stdout:print('SKIP chromium not available');return
+        self.assertEqual(r.returncode,0,(r.stdout+r.stderr)[-1500:]);self.assertIn('ALLOK',r.stdout,r.stdout[-1500:])
+        print('PASS browser: save -> next row at once, 검사 중 mark, data later, typing kept')
+
+
+BROWSER_JS=r"""
+const {chromium}=require('playwright');const fs=require('fs'),path=require('path');
+const dir=process.argv[2],cab=process.argv[3];const html=fs.readFileSync(path.join(dir,'page.html'),'utf8'),scene=fs.readFileSync(path.join(dir,'scene.json'),'utf8');
+function check(c,m){if(!c){console.log('FAIL '+m);process.exit(1)}}
+(async()=>{
+  let browser;try{browser=await chromium.launch()}catch(e){console.log('SKIPBROWSER');return}
+  const pg=await browser.newPage({viewport:{width:1500,height:900}});const errors=[],bodies=[];let scenes=0;
+  pg.on('pageerror',e=>errors.push(String(e)));pg.on('dialog',d=>d.accept());
+  await pg.route('http://local.test/**',r=>r.fulfill({status:200,contentType:'text/html; charset=utf-8',body:html}));
+  await pg.route('**/api/**',async route=>{const req=route.request(),name=req.url().split('/api/')[1].split('?')[0];
+    if(name.startsWith('live'))return route.abort();
+    if(name==='scene'){scenes++;await new Promise(r=>setTimeout(r,1500));return route.fulfill({status:200,contentType:'application/json',body:'{"ok":true,"value":'+scene+'}'})}
+    const b=req.postData()?JSON.parse(req.postData()):null;bodies.push([name,b]);
+    await route.fulfill({status:200,contentType:'application/json',body:JSON.stringify({ok:true,where:'전도면',result:'저장'})})});
+  await pg.goto('http://local.test/?t=T');await pg.waitForTimeout(500);
+  await pg.evaluate(c=>{setView('before');sel={kind:'cable',id:c};editN=1;renderCable(C[c])},cab);await pg.waitForTimeout(200);
+  const idIn='.editbox input[data-side="before"][data-f="id"]';
+  await pg.fill(idIn,'NEW1');await pg.fill('.editbox input[data-side="before"][data-f="detail"]','새 내역');
+  const t0=Date.now();await pg.click('#edSave');
+  await pg.waitForFunction(()=>editN===2,null,{timeout:1000});const waited=Date.now()-t0;
+  check(waited<1200,'next row opened without waiting for the data: '+waited+'ms');
+  const core=bodies.find(b=>b[0]==='core');check(core&&core[1].noscene===true&&core[1].id==='NEW1','core save sent noscene: '+JSON.stringify(bodies));
+  check(await pg.evaluate(()=>{const m=document.getElementById('chkBusy');return !!m&&m.style.display!=='none'}),'검사 중 mark shown');
+  check(await pg.evaluate(c=>(cores[c]||[]).find(x=>x.n===1).b,cab)==='NEW1','row 1 shows the typed id at once');
+  await pg.fill(idIn,'');await pg.type(idIn,'ABC');
+  await pg.waitForFunction(()=>{const m=document.getElementById('chkBusy');return m&&m.style.display==='none'},null,{timeout:5000});
+  check(scenes===1,'data fetched once: '+scenes);
+  const typed=await pg.evaluate(s=>document.querySelector(s).value,idIn);check(typed==='ABC','typing in the next row kept through the redraw: '+typed);
+  check(await pg.evaluate(s=>document.activeElement===document.querySelector(s),idIn),'cursor stays in the next row');
+  check(await pg.evaluate(c=>(cores[c]||[]).find(x=>x.n===1).bd,cab)==='새 내역','data from the program applied');
+  check(errors.length===0,'page errors: '+errors.join(' | '));
+  console.log('ALLOK');await browser.close();
+})();
+"""
 
 
 if __name__=='__main__':

@@ -6708,21 +6708,41 @@ function bindEdit(c){
       if(sg!==(r[s[0]==='before'?'sb':'sa']||''))sigs.push({op:'core_signal',view:s[0],cable:c.id,n:editN,signal:sg,label:s[1]+' 신호'})});
     jobs.push(...sigs);
     if(!jobs.length){$('edMsg').textContent='바뀐 내용이 없어요.';return}
-    busy=true;save.disabled=true;$('edMsg').textContent='저장 중…';
+    busy=true;save.disabled=true;$('edMsg').textContent='저장 중…';let saved=0;
+    /* V396 (렉 줄이기): saves answer without the whole 작업도면 data (noscene); the row shows the
+       typed values at once, the next row opens, and the data is fetched once in the background
+       (「검사 중…」) — same data as before, the user just doesn't wait for it. */
     try{
       for(const j of jobs){
-        let res=await api(j.op==='core_signal'?'edit':'core',j);
-        if(!res.ok&&res.confirm){if(!window.confirm(res.confirm))continue;res=await api('edit',Object.assign({},j,{confirm:true}))}
-        if(!res.ok){$('edMsg').textContent=j.label+': '+(res.error||'저장하지 못했어요');$('edMsg').className='ed-msg bad';return}
-        applyScene(res.scene);
+        const body=Object.assign({},j,{noscene:true});
+        let res=await api(j.op==='core_signal'?'edit':'core',body);
+        if(!res.ok&&res.confirm){if(!window.confirm(res.confirm))continue;res=await api('edit',Object.assign({},body,{confirm:true}))}
+        if(!res.ok){$('edMsg').textContent=j.label+': '+(res.error||'저장하지 못했어요');$('edMsg').className='ed-msg bad';if(saved)sceneSoon();return}
+        saved++;applyScene(res.scene);
+        if(r){if(j.op==='core_signal')r[j.view==='before'?'sb':'sa']=j.signal;else{const k=j.view==='before'?['b','bd']:['a','ad'];r[k[0]]=j.id;r[k[1]]=j.detail}}
       }
-      toast(jobs.map(j=>j.label).join('·')+' '+editN+'번 저장됨');const next=editN+1;
+      toast(jobs.map(j=>j.label).join('·')+' '+editN+'번 저장됨 · 검사는 뒤에서 해요');const next=editN+1;
       editN=(cores[c.id]||[]).some(x=>x.n===next)?next:null;renderAll();
       const f=$('side').querySelector('.editbox input');if(f)f.focus();
+      if(saved)sceneSoon();
     }catch(e){$('edMsg').textContent='프로그램과 연결이 끊겼어요. 프로그램이 켜져 있는지 확인하고 다시 여세요.';$('edMsg').className='ed-msg bad'}
     finally{busy=false;if(save)save.disabled=false}
   };
 }
+/* V396: fetch the 작업도면 data after quick saves. Only the newest answer is used; what the user is
+   typing in the side panel (values, cursor) is kept through the redraw. */
+let sceneSeq=0,sceneWait=0;
+function checkingMark(on){let m=$('chkBusy');if(!m&&on){m=document.createElement('div');m.id='chkBusy';m.textContent='검사 중… (저장은 끝났어요)';
+  m.style.cssText='position:fixed;right:16px;bottom:56px;z-index:60;background:#fff8e1;border:1px solid #e0b84a;color:#6b5200;border-radius:8px;padding:5px 10px;font-size:12px;box-shadow:0 2px 6px rgba(0,0,0,.12)';document.body.appendChild(m)}
+  if(m)m.style.display=on?'':'none'}
+function sideSnap(){const out={vals:[],focus:null,start:null,end:null,editN};const a=document.activeElement;
+  $('side').querySelectorAll('input[data-f],select[data-f]').forEach(i=>{const k=(i.dataset.side||i.dataset.al||'')+'|'+i.dataset.f;out.vals.push([k,i.value]);if(i===a){out.focus=k;try{out.start=i.selectionStart;out.end=i.selectionEnd}catch(e){}}});return out}
+function sideRestore(snap){if(!snap||snap.editN!==editN)return;const map=new Map(snap.vals);
+  $('side').querySelectorAll('input[data-f],select[data-f]').forEach(i=>{const k=(i.dataset.side||i.dataset.al||'')+'|'+i.dataset.f;if(map.has(k))i.value=map.get(k);
+    if(k===snap.focus){i.focus();try{if(snap.start!=null)i.setSelectionRange(snap.start,snap.end)}catch(e){}}})}
+async function sceneSoon(){const my=++sceneSeq;sceneWait++;checkingMark(true);
+  try{const res=await api('scene');if(my===sceneSeq&&res&&res.ok){const snap=sideSnap();applyScene(res.value);renderAll();sideRestore(snap)}}
+  catch(e){}finally{sceneWait--;if(!sceneWait)checkingMark(false)}}
 async function api(name,body){
   const res=await fetch(body===undefined?'/api/'+name:'/api/'+name,{method:body===undefined?'GET':'POST',headers:{'X-Telecom-Token':M.token,'Content-Type':'application/json'},body:body===undefined?undefined:JSON.stringify(body),cache:'no-store'});
   return res.json();

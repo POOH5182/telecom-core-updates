@@ -8,6 +8,13 @@
   the end, ::error::FAILED lines). Shard count: RELEASE_SHARDS env + matrix list (test_release_checks keeps them in step).
   Logs: per-shard job, each check inside ::group::.
 
+- V396 / 261223.22v (user lag request; coordinator: aim 1-2 s for core edits, results identical). completion_report can't be made
+  incremental safely (shared mutated net state), so the check itself is unchanged; instead: page sends noscene:true on cable-panel
+  core saves (save.onclick jobs incl. core_signal). App route wrapper work_view_scene_forget_around sets _work_view_noscene for the
+  call; work_view_apply then answers without 'scene'. Page patches the saved row (b/bd, a/ad, sb/sa), opens the next row, then
+  sceneSoon(): one api('scene'), newest answer only (sceneSeq), #chkBusy 「검사 중… (저장은 끝났어요)」, sideSnap/sideRestore keep
+  typed values+cursor of inputs[data-f] through renderAll. Save answer 0.2-0.45 s on the 60-함체 test drawing; background check
+  unchanged (~4-6 s). Other edit paths still answer with the scene. check_lag_cache test_noscene_answer + test_browser_quick_save.
 - V395 / 261223.21v (user: 렉이 좀 심하다 렉좀 줄여). Measured on a 60-함체 drawing (288C/144C/72C, ~9k cores): browser render
   fast (0.1-0.3 s); the lag was server-side on the Tk thread. (1) App.refresh() returns early via work_view_skip_refresh() while
   _work_view_main and the Tk window is withdrawn/alpha<=0.05 with no viewable Toplevel (sets _work_view_refresh_stale;
