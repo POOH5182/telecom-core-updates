@@ -1,5 +1,14 @@
 # Telecom Core updater project
 
+- V375 / 261223.01v (user: 총 몇 코어 작업했는지 · 차수별 · 함체별로 체크).
+  planning/work_tally.py (bundled after rn_swap): work_tally(nodes,cables,cores,splices,cut,phase,cable_tags). 작업 코어 = 후도면
+  splice whose (node, unordered slot pair) is not in 전도면 splices at the same node (both sides 철거/절단 skipped). Core key = splice
+  core id, else row a/b, else slot; total dedupes across 함체. Phase = phase.core[core id] > row ph > phase.cable[cable] > cable_tags,
+  신설 side first, short name (1차작업 -> 1차), else TALLY_NONE '차수 없음'. plan/placed per phase from cut rows (sig not off/exc).
+  work_view_data puts a phase-less tally; App.work_view_scene recomputes with work_view_phase_info(self.store) + cable_phase_tags
+  -> scene tally. Page: side tab 'tally' 「작업집계」 (tallyPanel/bindTally, filter tallyF, 📋 copy). 「작업 끝」 checks = keys
+  'node|phase' in prefs tally_checks[drawing] (App.work_view_prefs key tally_check {drawing,key,on}). check_work_tally.py.
+
 - V374 / 261222.03v (user: 기설 RN 철거되고 신설 RN 생기면 코어 끝단 처리 -> RN 교체 짝 + 포트 자동 옮김 + RN 교체 미완료 묶음 + 교체 화살표).
   planning/rn_swap.py (bundled after cut_plan): 후도면 workflow_state 'rn_swap' {old RN: {new, at, filled [[new label, core id]]}}.
   rn_swap_set(before,after,old,new) needs old role 철거 (work_view_node_role) and new role 신설 RN in 후도면; rn_swap_fill copies old
