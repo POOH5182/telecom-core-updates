@@ -33,6 +33,9 @@ def put(store,cable,number,core_id):
 class FakeApp:
     work_view_stores=code['App'].work_view_stores
     work_view_scene=code['App'].work_view_scene
+    work_view_scene_build=code['App'].work_view_scene_build
+    work_view_scene_key=code['App'].work_view_scene_key
+    work_view_scene_forget=code['App'].work_view_scene_forget
     work_view_after_takeover_once=code['App'].work_view_after_takeover_once
     work_view_text=code['App'].work_view_text
     work_view_live_scene=code['App'].work_view_live_scene

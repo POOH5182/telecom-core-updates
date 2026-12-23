@@ -8,6 +8,16 @@
   the end, ::error::FAILED lines). Shard count: RELEASE_SHARDS env + matrix list (test_release_checks keeps them in step).
   Logs: per-shard job, each check inside ::group::.
 
+- V395 / 261223.21v (user: 렉이 좀 심하다 렉좀 줄여). Measured on a 60-함체 drawing (288C/144C/72C, ~9k cores): browser render
+  fast (0.1-0.3 s); the lag was server-side on the Tk thread. (1) App.refresh() returns early via work_view_skip_refresh() while
+  _work_view_main and the Tk window is withdrawn/alpha<=0.05 with no viewable Toplevel (sets _work_view_refresh_stale;
+  work_view_unveil repaints). Hidden repaint cost 3-8 s per HTML edit and blocked after every 함체 move flush. (2) work_view_scene
+  = cache by work_view_scene_key (live store id/path/kind/data_revision/total_changes + work_view_file_stamp of the other gis/
+  before/after files: size+mtime_ns, non-empty -wal, SQLite header counter); body moved to work_view_scene_build; returns a
+  shallow copy. Forgotten in work_view_apply/history and by a wrapper on every page route not in WORK_VIEW_READ_ROUTES.
+  (3) work_view_stores(keep=True) keeps the other drawing's :memory: copy while its file stamp holds and its total_changes is
+  unchanged. FakeApp needs work_view_scene_build/_key/_forget. check_lag_cache.py. Edit still ~5 s on that drawing (both
+  completion_reports rebuilt) - next step if still slow: incremental completion or scene parts per side.
 - V394 / 261223.20v (user: 같은 번호에 다른 코어ID여도 잇긴 해야 함, 따로 표시). work_view_join_open_pairs no longer skips
   clashes: kept cable keeps its value, both sides saved in workflow_state work_view_join_clash {cable#n: {cable,n,keep,other}}
   (keep/other = {node,name,id,detail}). work_view_join_clashes(store) = still-open ones (number holds one of the two ids).
