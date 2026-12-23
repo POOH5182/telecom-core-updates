@@ -102,7 +102,7 @@ class AppExport(fm.Fixture):
             self.assertTrue(r['ok']);p=Path(r['value']['path']);self.assertTrue(p.exists());self.assertEqual(p.parent,Path(d))
             self.assertTrue(p.name.startswith('시험_전도면_'));self.assertEqual(r['value']['links'],1)
             with self.assertRaises(ValueError):App.work_view_xlsx_export(self.app,{'view':'after','drawing':SAMPLE})
-        print('PASS app: file saved in the export folder, only from 전도면')
+        print('PASS app: file saved in the export folder, only from before view')
 
     def test_page(self):
         page=self.app.work_view_text(live='T')
