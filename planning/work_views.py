@@ -623,6 +623,15 @@ def _wv_terms(g,comp):
     return out
 
 
+AFTER_SIG_WHY={'halfoff':'전도면 양단 신호 확인 안 됨 · 한쪽은 OFF, 다른 쪽은 확인 안 됐어요',
+               'half':'전도면 양단 신호 확인 안 됨 · 한쪽은 ON, 다른 쪽은 확인 안 됐어요',
+               'chk':'전도면 신호 확인 안 됨 · 양쪽 다 신호를 확인 안 했어요',
+               'sys':'전도면 신호 확인 안 됨 · 양쪽 다 신호를 확인 안 했어요 (시스템상 끊김)',
+               'mix':'전도면 양단 신호 안맞음 · 한쪽 ON, 한쪽 OFF예요',
+               'hold':'전도면 보류 · 신호를 정해야 해요',
+               'undone':'전도면 신호 확인 안 됨'}
+
+
 def work_view_after_status(before,after,during=None):
     """V354 후도면 현황 rows. V362 (user): 대상 = 전도면 작업코어 전부 (전도면 현황과 같은 코어).
     전도면 신호없음(OFF) 코어는 연결 안 해도 되는 코어 -> 「신호없음/해지」 칸 (offrows, 전도면 케이블·번호·내역만)."""
@@ -745,6 +754,13 @@ def work_view_after_status(before,after,during=None):
                     row['mm']=True
                     mmrows.append(dict(id=it['id'],key=key,cable=row.get('acable'),n=row.get('an'),values=uniq,same=not now,snap=snap,
                                        slots=[[s[0],s[1],ga['vals'][s][0],ga['vals'][s][1]] for s in cs[:200]]))
+        # V393 (user 2026-12-23: 신호가 확인 안 된 코어가 남아 있으면 후도면 현황이 100%가 안 되게 미완료로):
+        # a core whose 전도면 signal is not settled (한쪽만, 둘 다 모름, 양단 안맞음, 보류) is never ready/완료.
+        sw=AFTER_SIG_WHY.get(it.get('bsig') or '')
+        if sw:
+            row['ready']=False
+            row['reasons']=['sig']+[r for r in row['reasons'] if r!='sig']
+            row['why']=[sw]+row['why']
         c=conf.get(key)
         # V373: 확정 잠금 - the path saved at 최종확인 must stay the same, else 「다시 확인」 + why
         snap=c.get('path') if isinstance(c,dict) and isinstance(c.get('path'),list) else None
@@ -762,7 +778,7 @@ def work_view_after_status(before,after,during=None):
                 if not row['ready']:aw.append('확정 뒤 연결이 전도면과 달라졌어요'+(f' ({row["why"][0]})' if row['why'] else ''))
                 row['again_why']=aw
         rows.append(row)
-    order={'wait':1,'brk':2,'rn':3,'dest':4}
+    order={'sig':0,'wait':1,'brk':2,'rn':3,'dest':4}
     rows.sort(key=lambda r:(r['state']=='done',not r['ready'],not r['again'],min([order.get(x,9) for x in r['reasons']] or [0]),str(r['id'])))
     mmrows.sort(key=lambda r:str(r['id']))
     return dict(total=len(scope),done=done,undone=len(scope)-done,ready=ready,again=again_n,mm=len(mmrows),off=len(offrows),all=len(scope)+len(offrows),
@@ -4320,7 +4336,7 @@ function renderDash(){
 }
 /* V276 전+후도면 미완료 이유 색·이름, 이유(칸)를 누르면 그 코어들 케이블이 깜빡여요 */
 const DUR_C={rn:'#0891b2',sig:'#0284c7',mix:'#ea580c',wait:'#a16207',brk:'#b91c1c',dest:'#7c3aed',node:'#424242'};
-function durName(code){if(code==='rn')return 'RN 교체 미완료';const r=((D.during||{}).reasons||[]).find(x=>x.code===code);return r?r.name:code}
+function durName(code){if(code==='rn')return 'RN 교체 미완료';if(code==='sig')return '전도면 신호 확인 안 됨';const r=((D.during||{}).reasons||[]).find(x=>x.code===code);return r?r.name:code}
 var durBlink=false;
 function duringBlink(key){
   if(!key||!key.startsWith('d:')||key==='d:done'||key==='d:off'||key==='d:err'||key==='d:chk'||key==='d:hold'||key==='d:exc'){if(durBlink){durBlink=false;traceSet=new Set();traceResult=null;draw()}return}
@@ -4390,13 +4406,13 @@ async function afConfirmAll(){if(busy)return;const rows=afReadyRows();if(!rows.l
   try{const res=await api('edit',{op:'after_confirm',view:'after',keys:rows.map(r=>r.id),on:true,paths});if(!res.ok){toast(res.error||'저장하지 못했어요');busy=false;reload(true);return}
     applyScene(res.scene);toast(`맞는 코어 ${rows.length}개를 한 번에 최종확인 → 완료`)}catch(e){toast('프로그램과 연결이 끊겼어요.')}finally{busy=false;kpiPick=null;renderAll()}}
 /* V373 (user: 재배정 이유별 묶음): 미완료를 다시 확인·아직 안 옮김·끊김·목적지 다름으로 묶고 묶음마다 「자동 배치로 고치기」 → 바로 다시 점검 */
-const AF_GROUPS=[['again','다시 확인','#b45309','확정했는데 그 뒤로 연결이 바뀐 코어'],['wait','아직 안 옮김','#a16207','신설로 아직 안 옮긴 코어'],['brk','끊김','#b91c1c','신설로 옮겼는데 중간이 안 이어진 코어'],['rn','RN 교체 미완료','#0891b2','기설 RN 대신 신설 RN에 아직 안 닿은 코어'],['dest','목적지 다름','#7c3aed','전도면과 다른 곳으로 이어진 코어']];
+const AF_GROUPS=[['again','다시 확인','#b45309','확정했는데 그 뒤로 연결이 바뀐 코어'],['sig','전도면 신호 확인 안 됨','#0284c7','전도면에서 양쪽 끝 신호가 확인 안 된 코어 · 전도면에서 신호를 정해야 완료할 수 있어요'],['wait','아직 안 옮김','#a16207','신설로 아직 안 옮긴 코어'],['brk','끊김','#b91c1c','신설로 옮겼는데 중간이 안 이어진 코어'],['rn','RN 교체 미완료','#0891b2','기설 RN 대신 신설 RN에 아직 안 닿은 코어'],['dest','목적지 다름','#7c3aed','전도면과 다른 곳으로 이어진 코어']];
 function afGroupOf(r){if(r.state==='done'||r.ready)return '';if(r.again)return 'again';return (r.reasons||[])[0]||'wait'}
 function afGroups(){const g={};AF_GROUPS.forEach(x=>g[x[0]]=[]);((D.afterst||{}).rows||[]).forEach(r=>{const k=afGroupOf(r);if(k&&g[k])g[k].push(r)});return g}
 var afFixMsg='';
 function afGroupBar(){const g=afGroups(),rd=afReadyRows().length;const any=AF_GROUPS.some(x=>g[x[0]].length);if(!any&&!rd&&!afFixMsg)return '';
   return `<div class="af-groups">${rd?`<div class="af-g"><span class="st" style="--c:#15803d">연결 같음 · 확인 대기</span><b>${rd}</b>${LIVE?'<button class="mini primary" id="afAll" title="끊김 없고 목적지가 전도면과 같은 코어를 모두 최종확인해요">✓ 맞는 것 모두 확정</button>':''}</div>`:''}
-    ${AF_GROUPS.filter(x=>g[x[0]].length).map(x=>`<div class="af-g" title="${esc(x[3])}"><span class="st" style="--c:${x[2]}">${x[1]}</span><b>${g[x[0]].length}</b>${LIVE&&view!=='before'?`<button class="mini" data-affix="${x[0]}" title="이 묶음 코어를 신설 자동 배치로 다시 넣고 바로 다시 점검해요 (직접 넣은 코어는 그대로)">자동 배치로 고치기</button>`:''}<button class="mini" data-afshow="${x[0]}" title="이 묶음만 목록에 보여요">보기</button></div>`).join('')}
+    ${AF_GROUPS.filter(x=>g[x[0]].length).map(x=>`<div class="af-g" title="${esc(x[3])}"><span class="st" style="--c:${x[2]}">${x[1]}</span><b>${g[x[0]].length}</b>${LIVE&&view!=='before'&&x[0]!=='sig'?`<button class="mini" data-affix="${x[0]}" title="이 묶음 코어를 신설 자동 배치로 다시 넣고 바로 다시 점검해요 (직접 넣은 코어는 그대로)">자동 배치로 고치기</button>`:''}<button class="mini" data-afshow="${x[0]}" title="이 묶음만 목록에 보여요">보기</button></div>`).join('')}
     ${afFixMsg?`<div class="d af-fixmsg">${esc(afFixMsg)}</div>`:''}</div>`}
 async function afFixGroup(k){const rows=afGroups()[k]||[];if(!rows.length)return;const ids=rows.map(r=>r.id),keys=new Set(rows.map(r=>r.key));
   const name=(AF_GROUPS.find(x=>x[0]===k)||[])[1]||'';
@@ -5611,7 +5627,7 @@ function tallyChips(n,all){const f=all?'':tallyF;const out=Object.entries(n.phas
   const ns=((D.phase||{}).names||[]).map(pshort);out.sort((a,b)=>{const i=ns.indexOf(a.t),j=ns.indexOf(b.t);return (i<0?999:i)-(j<0?999:j)});
   const pv=f?((n.prep_phases||{})[f]||0):(n.prep||0);if(pv)out.push({k:n.id+'|준비',t:'준비',v:pv,prep:true});return out}
 function tallyNodeDone(n,chk,all){const cs=tallyChips(n,all);return cs.length>0&&cs.every(c=>chk.has(c.k))}
-function tallyChipHtml(c,chk,attr){const on=chk.has(c.k);return `<span class="cut-chip${on?' on':''}" ${attr}="${esc(c.k)}" style="--c:${on?'#15803d':c.prep?TALLY_PREP_C:'#7c3aed'}" title="${c.prep?'준비작업코어 (신설 함체에서 신설↔신설) · ':''}눌러서 ${on?'체크 풀기':'작업 끝 체크'}">${on?'✓ ':''}${esc(c.prep?'준비작업':c.t)} <b>${c.v}</b></span>`}
+function tallyChipHtml(c,chk,attr){const on=chk.has(c.k);return `<span class="cut-chip${on?' on':''}" ${attr}="${esc(c.k)}" style="--c:${on?'#15803d':c.prep?TALLY_PREP_C:'#7c3aed'}" title="${c.prep?'준비작업코어 (신설↔신설) · ':''}눌러서 ${on?'체크 풀기':'작업 끝 체크'}">${on?'✓ ':''}${esc(c.prep?'준비작업':c.t)} <b>${c.v}</b></span>`}
 function tallyPanel(){
   const T=D.tally||{},chk=tallyChecks(),ps=tallyPhases(),nodes=(T.nodes||[]).filter(n=>tallyChips(n).length);
   const fPrep=tallyF?((ps.find(p=>p.name===tallyF)||{}).prep||0):(T.prep||0);
@@ -5620,10 +5636,10 @@ function tallyPanel(){
   const doneNodes=nodes.filter(n=>tallyNodeDone(n,chk)).length;
   const chip=(f,t,n)=>`<span class="cut-chip${tallyF===f?' on':''}" data-tf="${esc(f)}" style="--c:#7c3aed">${esc(t)} <b>${n||0}</b></span>`;
   return `<div class="list" id="tallyBox">
-   <div class="ed-note" style="margin:4px 2px 8px"><b>작업한 코어</b> = 후도면에서 <b>새로 이은 코어</b>예요 (전도면 같은 함체에 없던 접속). <b style="color:#0891b2">준비작업코어</b> = 신설 함체에서 양쪽 다 신설 케이블로 이은 코어 (따로 셈). 차수는 코어 차수, 없으면 케이블 차수를 따라요.<br>함체 줄의 차수 칸을 누르면 <b style="color:#15803d">작업 끝 ✓</b>로 체크돼요 (이 PC에 도면마다 저장).</div>
+   <div class="ed-note" style="margin:4px 2px 8px"><b>작업한 코어</b> = 후도면에서 <b>새로 이은 코어</b>예요 (전도면 같은 함체에 없던 접속). <b style="color:#0891b2">준비작업코어</b> = 양쪽 다 신설 케이블로 이은 코어 (기설·신설 함체 모두, 따로 셈). 차수는 코어 차수, 없으면 케이블 차수를 따라요.<br>함체 줄의 차수 칸을 누르면 <b style="color:#15803d">작업 끝 ✓</b>로 체크돼요 (이 PC에 도면마다 저장).</div>
    ${T.total||T.prep?'':`<div class="ok" style="margin:4px 2px 8px">${T.has_after?'아직 후도면에서 새로 이은 코어가 없어요.':'후도면이 아직 없어요. 신설 케이블을 그리고 코어를 이으면 여기에 세어져요.'}</div>`}
    <div class="meta" style="margin:6px 0;grid-template-columns:repeat(3,1fr)"><div><span>${tallyF?esc(tallyF)+' ':''}작업 코어</span><b>${fTotal}</b></div><div><span>작업 끝 ✓ 코어</span><b style="color:#15803d">${doneCores}</b></div><div><span>함체 ✓</span><b>${doneNodes}/${nodes.length}</b></div></div>
-   <div class="meta" style="margin:6px 0;grid-template-columns:repeat(3,1fr)"><div title="신설 함체에서 양쪽 다 신설 케이블로 이은 코어 (작업 코어와 따로 셈)"><span>준비작업코어</span><b style="color:${TALLY_PREP_C}">${fPrep}</b></div><div title="절단 판정의 옮길 코어 (신호 ON·확인필요)"><span>옮길 코어(계획)</span><b>${T.plan||0}</b></div><div><span>후도면 배치됨</span><b style="color:${(T.placed||0)<(T.plan||0)?'#c62828':'#15803d'}">${T.placed||0}</b></div></div>
+   <div class="meta" style="margin:6px 0;grid-template-columns:repeat(3,1fr)"><div title="양쪽 다 신설 케이블로 이은 코어 (작업 코어와 따로 셈)"><span>준비작업코어</span><b style="color:${TALLY_PREP_C}">${fPrep}</b></div><div title="절단 판정의 옮길 코어 (신호 ON·확인필요)"><span>옮길 코어(계획)</span><b>${T.plan||0}</b></div><div><span>후도면 배치됨</span><b style="color:${(T.placed||0)<(T.plan||0)?'#c62828':'#15803d'}">${T.placed||0}</b></div></div>
    <h4 style="--c:#7c3aed">차수별 <span class="cnt">${ps.length}</span> <span class="cut-chip" id="tallyCopy" style="--c:#0f172a;margin-left:auto" title="차수별·함체별 집계를 엑셀 표로 복사">📋 엑셀 복사</span></h4>
    ${ps.length?`<table class="tally-t" style="width:100%;border-collapse:collapse;font-size:12.5px;margin:2px 0 8px"><tr style="color:#64748b;text-align:right"><th style="text-align:left">차수</th><th>작업 코어</th><th>함체</th><th>함체 ✓</th><th>준비</th><th>옮길 코어</th><th>배치됨</th></tr>${ps.map(p=>{const pn=(T.nodes||[]).filter(n=>(n.phases||{})[p.name]),pd=pn.filter(n=>chk.has(n.id+'|'+p.name)).length;
      return `<tr data-tp="${esc(p.name)}" style="cursor:pointer;text-align:right;border-top:1px solid #e2e8f0${tallyF===p.name?';background:#f5f3ff':''}"><td style="text-align:left;padding:4px 2px"><b style="color:#6d28d9">${esc(p.name)}</b></td><td><b>${p.cores}</b></td><td>${p.nodes}</td><td style="color:${pd&&pd===pn.length?'#15803d':'inherit'}">${pd}/${pn.length}</td><td style="color:${TALLY_PREP_C}">${p.prep||0}</td><td>${p.plan}</td><td style="color:${p.placed<p.plan?'#c62828':'inherit'}">${p.placed}</td></tr>`}).join('')}</table>`:''}

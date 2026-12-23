@@ -1,5 +1,11 @@
 # Telecom Core updater project
 
+- V393 / 261223.19v (user 2026-12-23 「응 둘다 해줘」): (1) 후도면 현황: a scope core whose 전도면 bsig is not settled
+  (AFTER_SIG_WHY: halfoff, half, chk, sys, mix, hold, undone) is never ready/done -> reasons ['sig',...] + why text first;
+  AF_GROUPS 'sig' 「전도면 신호 확인 안 됨」 (no 자동 배치 button), durName('sig'). Only ready/off/exc count as settled.
+  check_after_final_confirm.test_unconfirmed_signal_is_undone. (2) work_tally prep = both cables 신설 at ANY node (V381 needed
+  node role 신설) — patch from the 작업 코어 수 집계 thread; check_work_tally.
+
 - V392 / 261223.18v (user: 파일로 함체 만들 때 처음 놓이는 자리가 격자와 다름). work_views.py BUILD_GRID=40 (= page GRID):
   _build_free_point snaps x,y to 40 and steps 80 down when crowded; empty drawing start 320,320; 이음 spot snapped. All 표로 만들기
   / file / temp / 끝 미정 nodes land on the grid. check_system_import test_new_nodes_on_grid.

@@ -88,6 +88,19 @@ class AfterFinalConfirmTests(unittest.TestCase):
         st=self.status();self.assertEqual([x['id'] for x in st['mmrows']],['X5']);self.assertEqual(self.by(st)['X2']['state'],'done')
         print('PASS mismatch coexists with done and leaves only on mm-done button')
 
+    def test_unconfirmed_signal_is_undone(self):
+        # V393 (user): 전도면 신호가 확인 안 된 코어(한쪽 OFF·한쪽 모름 등)는 후도면에서 연결이 같아도 미완료
+        for it in self.during['rows']:
+            if it['id']=='X1':it['bsig']='halfoff'
+            if it['id']=='X2':it['bsig']='chk'
+        W.work_view_after_confirm_set(self.after,['X1','X2'],True)
+        st=self.status();r=self.by(st)
+        for k in ('X1','X2'):
+            self.assertEqual(r[k]['state'],'undone',r[k]);self.assertFalse(r[k]['ready']);self.assertEqual(r[k]['reasons'][0],'sig',r[k])
+        self.assertIn('한쪽은 OFF',r['X1']['why'][0]);self.assertIn('신호 확인 안 됨',r['X2']['why'][0])
+        self.assertEqual(st['done'],0);self.assertEqual(st['undone'],st['total'])
+        print('PASS unconfirmed 전도면 signal stays 미완료 in 후도면 현황')
+
     def test_confirm_needs_ready(self):
         W.work_view_after_confirm_set(self.after,['X1','X3'],True)
         st=self.status();r=self.by(st)

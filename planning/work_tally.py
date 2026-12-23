@@ -6,6 +6,7 @@
 - 계획: 절단 판정의 옮길 코어(신호 ON·확인필요) 수와 후도면 배치됨 수, 차수별
 - 차수 = 코어 차수 (없으면 케이블 차수, V206 규칙 = 코어 줄의 ph). 신설 쪽 줄을 먼저 봄.
 - V379 (user): 신설 함체에서 양쪽 다 신설 케이블로 이은 코어 = 「준비작업코어」 (작업 코어와 따로 셈).
+  V393 (user): 기설 함체에서도 신설↔신설이면 준비작업코어.
 
 Nothing here writes a drawing; work_view_data puts the result in the scene (D.tally).
 The page keeps each 함체·차수 「작업 끝」 check in this PC's settings (prefs tally_checks).
@@ -80,7 +81,8 @@ def work_tally(nodes,cables,cores,splices,cut=None,phase=None,cable_tags=None):
             core=core or next((i for i in (side_id(s) for s in sides) if i),'')
             key=_tally_key(core) or f'#{s1[0]}#{s1[1]}'
             new=any(roles.get(s[0])=='신설' for s in (s1,s2))
-            prep=node_role.get(node)=='신설' and roles.get(s1[0])=='신설' and roles.get(s2[0])=='신설'
+            # V393 (user): 기설 함체에서도 양쪽 다 신설 케이블이면 준비작업코어
+            prep=roles.get(s1[0])=='신설' and roles.get(s2[0])=='신설'
             item=per_node.setdefault(node,dict(id=node,name=names.get(node,''),type=kinds.get(node,'hamche'),role=node_role.get(node,''),
                                                 cores=set(),splices=0,new=0,swap=0,phases={},list=[],prep=set(),prep_phases={}))
             if prep:

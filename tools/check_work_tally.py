@@ -90,14 +90,14 @@ class WorkTallyTests(unittest.TestCase):
         nodes=[dict(id='S',role='신설',row=dict(name='신설함체',type='hamche')),dict(id='K',role='기설',row=dict(name='기설함체',type='hamche'))]
         cables=[dict(id='n1',role='신설'),dict(id='n2',role='신설'),dict(id='o',role='기설')]
         cores={'n1':[dict(n=1,a='P1',ph=['1차']),dict(n=2,a='P2',ph=['1차'])],'n2':[dict(n=1,a='P1',ph=['1차'])],'o':[dict(n=2,a='P2',ph=['1차'])]}
-        spl=dict(before={},after={'S':[['n1',1,'n2',1,'P1'],['n1',2,'o',2,'P2']],'K':[['n2',1,'o',1,'P1']]})
+        spl=dict(before={},after={'S':[['n1',1,'n2',1,'P1'],['n1',2,'o',2,'P2']],'K':[['n2',1,'n1',1,'P1']]})
         T=W.work_tally(nodes,cables,cores,spl,{})
         by={n['name']:n for n in T['nodes']}
         self.assertEqual((by['신설함체']['prep'],by['신설함체']['cores']),(1,1),by['신설함체'])
-        self.assertEqual(by['기설함체']['prep'],0,'new-new at an old node is normal work')
-        self.assertEqual((T['prep'],T['total']),(1,2))
+        self.assertEqual((by['기설함체']['prep'],by['기설함체']['cores']),(1,0),'V393: new-new at an old node is prep too')
+        self.assertEqual((T['prep'],T['total']),(1,1))
         self.assertEqual(T['phases'][0]['prep'],1)
-        print('PASS prep cores = new-new joins at a new node, counted apart')
+        print('PASS prep cores = new-new joins at any node, counted apart')
 
     def test_prefs_check_saved(self):
         app=code['App']
