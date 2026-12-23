@@ -60,7 +60,7 @@ class WorkTallyTests(unittest.TestCase):
         self.assertEqual((nodes['함체 가']['cores'],nodes['함체 가']['new'],nodes['함체 가']['swap']),(2,2,0))
         self.assertEqual(T['plan'],3,'3 ON cores on the cut cable');self.assertEqual(T['placed'],2)
         self.assertEqual([p['name'] for p in T['phases']],[W.TALLY_NONE])
-        print('PASS tally counts only new joins in 후도면, plan vs placed')
+        print('PASS tally counts only new joins in after drawing, plan vs placed')
 
     def test_phase_split(self):
         names=self.app.work_view_scene()['phase']['names']
@@ -84,7 +84,7 @@ class WorkTallyTests(unittest.TestCase):
         by={n['name']:n for n in T['nodes']}
         self.assertEqual((by['A']['swap'],by['B']['new']),(1,1))
         self.assertEqual(by['B']['phases'],{'3차':1},'신설 side phase first')
-        print('PASS pure tally: dedupe across 함체, 기설끼리, 신설 side phase')
+        print('PASS pure tally: dedupe across nodes, old-old joins, new-cable side phase')
 
     def test_prefs_check_saved(self):
         app=code['App']
