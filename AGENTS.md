@@ -1,5 +1,9 @@
 # Telecom Core updater project
 
+- V379 / 261223.05v (user: 후도면 경로지정 배치 중 ESC로 취소했는데 취소 안 되고 남아서 오류). Page only: escStep0 cancels corePick
+  (「경로 지정해서 배치」 pick mode) right after cutPick, like #rpCancel (keeps the core edit box, re-renders the cable). The 'core'
+  step and setView also clear corePick, so map clicks never stay captured by pickRouteCable. check_auto_route_pick + check_esc_step_back.
+
 - V378 / 261223.04v (user: 아니야 다시 원래대로). Reverts V377: #klAct stays above the 현황 list (V376 behavior). Do NOT move the
   현황 detail box under the clicked row again. check_kpi_detail_under.py removed.
 

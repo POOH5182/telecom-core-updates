@@ -3122,7 +3122,7 @@ function renderHeader(){
   renderStages();
   $('strip').innerHTML=`<span>●</span>${stage?esc(stageText()):v[1]+' 보기 · '+esc(v[2])}<span class="right">${esc(note)} · ${esc(D.created||M.created||'')} 기준 · ${LIVE?'코어 줄을 눌러 바로 수정':'보기 전용'}</span>`;
 }
-function setView(v){view=v;stage=null;const wasAll=route&&route.all;if(route&&route.view!==v){route=null;routeEnd=null}if((wasAll||allWant)&&!route)setTimeout(()=>showAllBoxes(true),0);if(rowTrace&&rowTrace.view!==v)clearRowTrace();try{localStorage.setItem('workview.mode',v)}catch(e){}
+function setView(v){view=v;stage=null;corePick=null;const wasAll=route&&route.all;if(route&&route.view!==v){route=null;routeEnd=null}if((wasAll||allWant)&&!route)setTimeout(()=>showAllBoxes(true),0);if(rowTrace&&rowTrace.view!==v)clearRowTrace();try{localStorage.setItem('workview.mode',v)}catch(e){}
   if(sel.kind==='cable'&&C[sel.id]&&!shown(C[sel.id]))sel={kind:null,id:null};
   if(sel.kind==='node'&&N[sel.id]&&!nodeShown(N[sel.id]))sel={kind:null,id:null};
   runSearch();renderHeader();renderDash();renderLegend();draw();renderSide();renderFoot();renderTools();renderPhaseBar()}
@@ -3168,14 +3168,17 @@ async function deleteSelected(){
 /* V343 (사용자: 전체 연결 상자를 켠 상태에선 ESC 처음 화면 = 상자 켜진 상태. 다른 케이블 누르면 그 케이블 것만,
    ESC로 돌아가면 다시 전체 상자. 끈 상태에선 끈 채로): allWant = 사용자가 「전체 연결 상자」를 켰는지.
    ESC가 한 칸 뒤로 간 뒤 allWant인데 상자가 없으면 다시 켠다. 전체 상자 자체는 ESC로 끄지 않는다 (버튼으로만). */
+/* V379 (사용자: 후도면 「경로 지정해서 배치」 중 ESC로 취소했는데 경로 지정이 계속 남아 오류): ESC 한 번 = 경로 지정 취소
+   (「취소」 버튼과 같음, 코어 고치기 칸은 남김). 코어 칸을 닫거나 보기를 바꿔도 경로 지정을 끈다. */
 function escStep(){const r=escStep0();if(allWant&&!route&&LIVE)showAllBoxes(true);return r}
 function escStep0(){
   if(closeSigMenu())return 'sigmenu';
   if($('help').classList.contains('open')){toggleHelp(false);return 'help'}
   if(LIVE&&(tool!=='select'||cableStart||newCable)){setTool('select');return 'tool'}
   if(cutPick){toggleCutPick(false);return 'cut'}
+  if(corePick){const cb=C[corePick.cable],n=corePick.n;corePick=null;draw();if(cb){sel={kind:'cable',id:cb.id};editN=n;renderCable(cb)}toast('경로 지정을 취소했어요');return 'pick'}
   if(routePick||boxSel.size){routePick=null;boxSel.clear();draw();clearBoxRows();return 'box'}
-  if(editN!=null||rsel||rowTrace||traceSet.size||traceResult||routeCore!=null){editN=null;clearRowTrace();durBlink=false;draw();renderSide();return 'core'}
+  if(editN!=null||rsel||rowTrace||traceSet.size||traceResult||routeCore!=null){editN=null;corePick=null;clearRowTrace();durBlink=false;draw();renderSide();return 'core'}
   if(route&&!(route.all&&allWant)){route=null;routeEnd=null;draw();renderSide();renderAllBtn();return 'route'}
   if(msel.size){msel.clear();draw();renderTools();return 'msel'}
   if(sel.kind){select(null,null);return 'sel'}

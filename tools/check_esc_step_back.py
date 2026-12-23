@@ -26,10 +26,20 @@ class EscStepTests(rt.RowTraceTests):
         self.assertIn('function escStep()',page)
         self.assertIn("if(k==='Escape'){escStep();return}",page)
         self.assertIn("if(e.key==='Escape'){e.preventDefault();e.stopPropagation();escStep()}",page,'edit box Esc = same step')
-        i=page.index('function escStep()');body=page[i:i+1200]
+        i=page.index('function escStep()');body=page[i:i+2000]
         order=[body.index(x) for x in ("return 'help'","return 'tool'","return 'box'","return 'core'","return 'route'","return 'msel'","return 'sel'")]
         self.assertEqual(order,sorted(order),'newest state goes first')
         print('PASS escStep order: help, tool, box, core path, cable route, multi select, selection')
+
+    def test_esc_cancels_route_pick(self):
+        """V379: Esc during 「경로 지정해서 배치」 cancels the pick (corePick) like the 취소 button."""
+        page=self.app.work_view_text(live='T')
+        i=page.index('function escStep0()');body=page[i:i+2000]
+        self.assertIn("if(corePick){",body,'Esc must cancel route pick')
+        self.assertLess(body.index("return 'pick'"),body.index("return 'core'"),'route pick goes before core edit box')
+        self.assertIn("editN=null;corePick=null;",body,'closing the core box also ends the pick')
+        self.assertIn("function setView(v){view=v;stage=null;corePick=null;",page,'view change ends the pick')
+        print('PASS Esc cancels route pick (corePick) before closing core box; view change clears it')
 
     def test_browser_esc_steps(self):
         node=shutil.which('node')

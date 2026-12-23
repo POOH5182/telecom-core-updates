@@ -103,6 +103,16 @@ function check(c,m){if(!c){console.log('FAIL '+m);process.exit(1)}}
   check(await pg.evaluate("document.querySelectorAll('.route-pick').length")===3,'picked cables highlighted');
   await pg.screenshot({path:path.join(dir,'shot2.png')});
   await pg.click('#rpCancel');check(await pg.evaluate("corePick")===null,'cancel');
+  // V379: Esc cancels the pick (user: ESC로 취소했는데 경로 지정이 계속 남아 오류)
+  await pg.click('#rpStart');check(await pg.evaluate("!!corePick"),'pick mode again');
+  await pg.click('body',{position:{x:5,y:5}}).catch(()=>{});await pg.evaluate("document.activeElement&&document.activeElement.blur()");
+  await pg.evaluate("corePick||(editN=2,renderCable(C[sel.id||'"+K+"']),document.querySelector('#rpStart').click())");
+  await pg.keyboard.press('Escape');
+  check(await pg.evaluate("corePick")===null,'Esc cancels route pick');
+  check(await pg.evaluate("document.querySelectorAll('.route-pick').length")===0,'Esc removes pick highlight');
+  check(!(await pg.innerText('#side')).includes('경로 지정 중'),'pick box gone after Esc');
+  await pg.evaluate(q=>{document.querySelector(`#world g.cable[data-id="${q}"]`).dispatchEvent(new MouseEvent('click',{bubbles:true}))},Q);
+  check(await pg.evaluate("sel.id")===Q,'after Esc a cable click selects normally');
   check(!errors.length,'page errors: '+errors.join(' | '));
   console.log('ALLOK');await browser.close();
 })();
