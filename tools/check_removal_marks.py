@@ -18,7 +18,8 @@ class RemovalMarks(unittest.TestCase):
     def test_marks_avoid_label(self):
         t=page()
         self.assertIn('function removalMarks(c,rr,line)',t)
-        self.assertIn('removalMarks(c,rr,line).forEach(m=>{',t,'draw uses the label-aware marks')
+        # V384: draw keeps the marks in rmk (also sent to the 엑셀 도형 export) before drawing them
+        self.assertTrue('removalMarks(c,rr,line).forEach(m=>{' in t or ('const rmk=removalMarks(c,rr,line);' in t and 'rmk.forEach(m=>{' in t),'draw uses the label-aware marks')
         self.assertNotIn('(c.marks||[]).forEach(m=>{',t,'old marks (hidden under label) not drawn directly')
         body=t[t.index('function removalMarks'):t.index('function star(')]
         for need in ("rr==='철거'||rr==='철거대기'||rr==='절단'",'getTotalLength','getPointAtLength','cableName(c)','cableBadge(c)','Math.floor(L/150)','.filter(free)'):
