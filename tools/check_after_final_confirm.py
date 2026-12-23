@@ -167,7 +167,7 @@ function check(c,m){if(!c){console.log('FAIL '+m);process.exit(1)}}
   await pg.goto('http://local.test/');
   await pg.evaluate(()=>{select(null,null);setView('after')});
   const kp=await pg.$$eval('#dash [data-kpi]',e=>e.map(x=>x.dataset.kpi));
-  check(JSON.stringify(kp)===JSON.stringify(['a:done','a:undone','a:mm','a:off']),'four tiles: '+JSON.stringify(kp)+' '+errors.join('|'));
+  check(JSON.stringify(kp)===JSON.stringify(['a:done','a:undone','a:off','a:mm']),'four tiles: '+JSON.stringify(kp)+' '+errors.join('|'));
   check(!(await pg.$('#wcBox')),'no work-core line in after view');
   const und=await pg.$eval('#dash [data-kpi="a:undone"]',e=>e.textContent);check(und.includes('5')&&und.includes('확인 대기'),'undone 5 with waiting count: '+und);
   await pg.click('#dash [data-kpi="a:off"]');

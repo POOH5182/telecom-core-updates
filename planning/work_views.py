@@ -914,15 +914,45 @@ def work_view_issues(cables,cores):
     for cable in cables:
         if cable['role'] in WORK_VIEW_VISIBLE['after']:
             after_ids.update(work_view_key(r['a']) for r in cores.get(cable['id'],()) if r['a'])
+    # V382 (user: 한쪽 OFF·한쪽 확인 안 돼서 배정 안 된 코어인데 사유가 「후도면 경로 없음」으로 뜸):
+    # the 사유 says why it was not placed, from the 전도면 signals of every number with that 코어ID.
+    sig_by_key={}
+    for cable in cables:
+        if not cable.get('in_before',True):continue
+        for r in cores.get(cable['id'],()):
+            key=work_view_key(r['b'])
+            if not key:continue
+            g=sig_by_key.setdefault(key,{'sig':set(),'wait':False})
+            g['sig'].add(str(r.get('sb') or '').strip().lower())
+            h=r.get('hb')
+            if h and (h[0] if isinstance(h,(list,tuple)) else '') in ('wait','part'):g['wait']=True
     broken={}
     for cable in cables:
         if cable['role'] not in WORK_VIEW_REMOVED:continue
         for r in cores.get(cable['id'],()):
             key=work_view_key(r['b'])
             if key and key not in after_ids and key not in broken:
-                broken[key]=dict(kind='끊김',cable=cable['id'],n=[r['n']],id=r['b'],text=f"{cable['role']} 케이블의 코어인데 후도면 경로가 없음")
+                head,text=work_view_broken_reason(sig_by_key.get(key),cable['role'])
+                broken[key]=dict(kind='끊김',cable=cable['id'],n=[r['n']],id=r['b'],head=head,text=text)
     issues['broken']=list(broken.values())
     return issues
+
+
+def work_view_broken_reason(group,role):
+    """V382: (사유 제목, 설명) for a 철거·절단 core that has no 후도면 path, judged by its 전도면 signals."""
+    sig=set((group or {}).get('sig') or ())
+    wait=bool((group or {}).get('wait'))
+    blank=bool(sig&{'','unknown','확인필요'})
+    if 'on' in sig and 'off' in sig:
+        return '전도면 양단 신호 안맞음','한쪽 ON·한쪽 OFF라 코어 배정이 안 됐어요'
+    if sig&{'on','off'} and (wait or blank):
+        sv='OFF' if 'off' in sig else 'ON'
+        return '전도면 양단 신호 확인 안 됨',f'한쪽은 {sv}, 다른 쪽은 확인 안 돼서 코어 배정이 안 됐어요'
+    if not sig&{'on','off','mismatch','errcore','exception'}:
+        return '전도면 신호 확인 안 됨','양쪽 다 신호를 확인 안 해서 코어 배정이 안 됐어요'
+    if sig=={'off'}:
+        return '전도면 신호없음','양쪽 OFF라 코어 배정이 안 됐어요'
+    return '후도면 경로 없음',f"{role} 케이블의 코어인데 후도면 경로가 없음"
 
 
 def work_view_counts(cables,cores,work=None,issues=None):
@@ -4081,7 +4111,7 @@ function afterBody(){const g=D.afterst||{},t=g.total||0,d=g.done||0,r=g.ready||0
   return `<div class="rate"><span class="big">${pct(d,t)}</span><span class="of">전도면 작업코어 ${t+o}개 · 연결할 코어 ${t}개 중 ${d}개 완료${o?` · 신호없음/해지 ${o}개`:''}</span></div>
    <div class="bar"><i style="width:${t?100*d/t:0}%;background:var(--ok)"></i><i style="width:${t?100*r/t:0}%;background:#16a34a;opacity:.45"></i><i style="width:${t?100*Math.max(0,u-r)/t:0}%;background:var(--need)"></i></div>
    <div class="kpis">${tile('a:done','var(--ok)','완료',d,'후도면에서 최종확인한 코어 · 고르면 확정 풀기')}${tile('a:undone','var(--need)','미완료',u+(r?`<small> · 확인 대기 ${r}</small>`:''),'최종확인 안 한 코어 · 연결이 전도면과 같으면 맨 위(확인 대기)에서 최종확인')}
-   ${tile('a:mm','#9a3412','불일치정리',g.mm||0,'경로의 코어ID·내역이 서로 달라요 · 완료와 함께 있을 수 있고 「정리완료」를 눌러야 빠져요')}${tile('a:off','#64748b','신호없음/해지',o,'전도면에서 신호없음(OFF)인 코어 · 후도면에서 연결 안 해도 돼요 · 고르면 전도면 케이블·번호·내역')}</div>
+   ${tile('a:off','#64748b','신호없음/해지',o,'전도면에서 신호없음(OFF)인 코어 · 후도면에서 연결 안 해도 돼요 · 고르면 전도면 케이블·번호·내역')}${tile('a:mm','#9a3412','불일치정리',g.mm||0,'경로의 코어ID·내역이 서로 달라요 · 완료와 함께 있을 수 있고 「정리완료」를 눌러야 빠져요')}</div>
    ${afUnlockBox()}${g.again?`<div class="err-note" style="background:#fffbeb;color:#92400e">🔒 확정 잠금: 최종확인한 코어는 자동 배치가 옮기지 않아요. 확정 뒤 경로가 바뀐 코어 <b>${g.again}개</b>는 「다시 확인」이에요.</div>`:''}
    ${!(t+o)?'<div class="err-note">전도면 작업코어가 아직 없어요. 전도면 현황의 작업코어가 그대로 후도면 작업코어가 돼요.</div>':r?`<div class="err-note" style="background:#f0fdf4;color:#166534">최종확인을 기다리는 코어 <b>${r}개</b> (연결이 전도면과 같음).${LIVE?' <button class="mini primary" id="afAllTop" title="끊김 없고 목적지가 전도면과 같은 코어를 모두 최종확인해요">✓ 맞는 것 모두 확정</button>':' 미완료를 누르면 맨 위에 있어요.'}</div>`:t&&d===t?'<div class="err-note ok">✓ 연결할 코어가 모두 완료됐어요.</div>':''}`}
 function offActs(it){
@@ -4210,7 +4240,7 @@ function issBox(){
     /* V288 (user): 줄에는 코어ID · 코어명 · 사유 세 가지만, 코어ID를 누르면 도면에 그 코어 경로 */
     const kc=i.kind==='끊김'?'#b71c1c':i.kind==='중복'?'#c62828':'#7b1fa2',side=issSide(i);
     const cr=(cores[i.cable]||[]).find(x=>x.n===nums[0])||{},name=(side==='after'?(cr.ad||cr.bd):(cr.bd||cr.ad))||'';
-    const why=(i.broken?'후도면 경로 없음':i.kind||'')+(i.text?' · '+i.text:'');
+    const why=(i.broken?(i.head||'후도면 경로 없음'):i.kind||'')+(i.text?' · '+i.text:'');
     return `<div class="iss-it${issPick===k?' on':''}"><div class="iss-row"><span class="iss-l">코어ID</span>${i.id?`<button class="iss-id" data-ia="trace" data-ik="${k}" title="눌러서 도면에 이 코어 경로 보기 (${esc(cableName(cb))} ${nums.join(',')}번)">${esc(i.id)}</button>`:'<b>(ID 없음)</b>'}</div>
       <div class="iss-row"><span class="iss-l">코어명</span><span>${name?esc(name):'-'}</span></div>
       <div class="iss-row"><span class="iss-l">사유</span><span class="iss-why" style="color:${kc}">${esc(why)}</span></div>
@@ -4290,7 +4320,7 @@ function kpiCollect(key){
       slots:sl.map(x=>({cable:x[0],n:x[1],id:x[2],det:x[3]})),text:(ids.length>1?'코어ID 다름':'')+(dets.length>1?(ids.length>1?' · ':'')+'내역 다름':'')})})}
   /* V306: 전도면 미완료 = 양쪽 신호 ON(최종확인 대기)을 맨 위로 */
   if(key.startsWith('d:')&&view==='before'){const o={ready:0,off:1,exc:2,mix:3,sys:4,chk:5,undone:6,hold:7};out.sort((a,b)=>(a.state===b.state?0:a.state==='undone'?-1:1)||(o[a.bsig]??8)-(o[b.bsig]??8))}
-  else if(key==='broken'){(issues.broken||[]).forEach(i=>out.push({id:i.id,cable:i.cable,n:(i.n||[])[0],text:i.text||'끊김'}))}
+  else if(key==='broken'){(issues.broken||[]).forEach(i=>out.push({id:i.id,cable:i.cable,n:(i.n||[])[0],text:(i.head?i.head+' · ':'')+(i.text||'끊김')}))}
   else if(key.startsWith('r:')){const r=key.slice(2);cables.forEach(c=>{if(c.role===r&&vis(c))out.push({id:cableName(c),cable:c.id,n:null,text:ends(c)})})}
   return out}
 function kpiListBox(){
@@ -5276,7 +5306,7 @@ function acheckGroups(){
   const A=D.afterst||{},g={rn:[],brk:[],dest:[],dup:[],mm:[],auto:[],wait:[]},seen=new Set();
   (A.rows||[]).forEach(r=>{if(r.state==='done')return;((r.reasons||[]).includes('rn')?['rn']:(r.reasons||[])).forEach(k=>{if(g[k])g[k].push({id:r.id,cable:r.acable||r.cable,n:[r.an||r.n],text:(r.why||[]).join(' · ')||'',detail:r.detail||''})})});
   (issues.after||[]).forEach(i=>g.dup.push({id:i.id,cable:i.cable,n:i.n||[],text:i.text||i.kind}));
-  (issues.broken||[]).forEach(i=>{const k=String(i.id||'').toLowerCase();if((A.rows||[]).some(r=>String(r.id||'').toLowerCase()===k))return;g.wait.push({id:i.id,cable:i.cable,n:i.n||[],text:i.text})});
+  (issues.broken||[]).forEach(i=>{const k=String(i.id||'').toLowerCase();if((A.rows||[]).some(r=>String(r.id||'').toLowerCase()===k))return;g.wait.push({id:i.id,cable:i.cable,n:i.n||[],text:(i.head?i.head+' · ':'')+(i.text||'')})});
   (A.mmrows||[]).forEach(m=>{if(!m.same)g.mm.push({id:m.id,cable:m.cable,n:[m.n],text:'경로 값: '+(m.values||[]).map(v=>v.filter(Boolean).join(' ')).filter(Boolean).slice(0,4).join(' / ')})});
   ((D.auto||{}).problems||[]).forEach(p=>{if(p.kind!=='대기')g.auto.push({id:p.id,cable:p.cable,n:[p.n],text:p.text||p.kind})});
   return g}

@@ -1,5 +1,12 @@
 # Telecom Core updater project
 
+- V382 / 261223.08v (user: 확인 필요 「후도면 경로 없음 · 철거 케이블의 코어인데…」 사유가 틀림 — 실제는 전도면 양단 신호 확인 안 됨
+  (한쪽 OFF·한쪽 미확인이라 배정 안 됨); + 후도면 현황 불일치정리↔신호없음/해지 자리 바꿈). work_view_issues: broken items get
+  head/text from work_view_broken_reason(전도면 sb of every number with that 코어ID + hb wait/part): on+off -> 양단 신호 안맞음,
+  on|off + blank -> 양단 신호 확인 안 됨, all blank -> 신호 확인 안 됨, all off -> 신호없음, else 후도면 경로 없음. Page uses
+  i.head||'후도면 경로 없음' (issBox, KPI broken list, 차수 wait list). After tiles order: done, undone, off, mm.
+  check_broken_signal_reason.py; check_after_final_confirm tile order updated.
+
 - V381 / 261223.07v (user: 신설함체 기준 양단 신설케이블로 연결되는 코어는 준비작업코어로 + 코어수 체크를 후도면에 나오게).
   work_tally: splice at a node with role 신설 where both cables are 신설 = prep (TALLY_PREP), NOT in cores/splices/phases;
   node prep/prep_phases, phase prep, totals prep/prep_splices. A new-new join at a 기설 node stays normal work (my reading).
