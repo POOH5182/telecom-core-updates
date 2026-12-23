@@ -50,11 +50,23 @@ class StatusValue(unittest.TestCase):
         self.assertEqual({r['id']:r['bsig'] for r in st['rows']},{'W-1':'half'})
         print('PASS both ends ON with a blank middle number waits for final confirm; a number to check keeps it undone')
 
+    def test_off_needs_both_ends(self):
+        """V380: OFF waits for final confirm only when every end number is OFF; one end OFF = halfoff."""
+        cables=[cable('CUT','절단'),cable('END','기설')]
+        a=core(1,'O-1','O-1','off');e=core(1,'O-1','O-1','off',s='유지')
+        st=wf.work_view_during_status([node('A'),node('B')],cables,{'CUT':[a],'END':[e]},None,None)
+        self.assertEqual({r['id']:r['bsig'] for r in st['rows']},{'O-1':'off'})
+        st=wf.work_view_during_status([node('A'),node('B')],cables,{'CUT':[a],'END':[dict(e,sb='')]},None,None)
+        self.assertEqual({r['id']:r['bsig'] for r in st['rows']},{'O-1':'halfoff'})
+        st=wf.work_view_during_status([node('A'),node('B')],cables,{'CUT':[a],'END':[dict(e,sb='')]},None,{'o-1':{'at':'x'}})
+        self.assertEqual((st['rows'][0]['bstate'],st['bdone']),('undone',0))
+        print('PASS OFF needs both ends OFF before final confirm; one end OFF stays undone')
+
     def test_confirmed_goes_done(self):
         st,r=self.rows({'r-1':{'at':'x'},'m-4':{'at':'x'},'d-6':{'at':'y'},'f-5':{'at':'z'}})
-        self.assertEqual(r['R-1']['bstate'],'done');self.assertEqual(r['D-6']['bstate'],'done');self.assertEqual(r['F-5']['bstate'],'off')  # V354: confirmed OFF -> 신호없음 tile
+        self.assertEqual(r['R-1']['bstate'],'done');self.assertEqual(r['D-6']['bstate'],'done');self.assertEqual(r['F-5']['bstate'],'done')  # V380: confirmed both-OFF -> 완료
         self.assertEqual(r['M-4']['bstate'],'undone')   # not both ON -> confirmation does not count
-        self.assertEqual((st['bdone'],st['bcomplete'],st['bundone'],st['bready'],st['boff'],st['boffc']),(2,2,5,1,1,1))
+        self.assertEqual((st['bdone'],st['bcomplete'],st['bundone'],st['bready'],st['boff'],st['boffc']),(3,3,5,1,1,1))
         st0,_=self.rows()
         self.assertEqual((st['done'],st['undone'],st['chk'],st['hold']),(st0['done'],st0['undone'],st0['chk'],st0['hold']))
         print('PASS confirmed both-ON cores count as done, confirmed OFF goes to no-signal; stale confirmation ignored; during view unchanged')
@@ -127,7 +139,7 @@ function check(c,m){if(!c){console.log('FAIL '+m);process.exit(1)}}
   await pg.evaluate(()=>{select(null,null);setView('before')});
   /* V314 (user): 전도면 현황 = 완료·미완료 / 보류·예외 / 신호없음 */
   const keys=await pg.$$eval('#dash .kpis [data-kpi]',a=>a.map(x=>x.dataset.kpi));
-  check(JSON.stringify(keys)===JSON.stringify(['d:done','d:undone','d:off','d:hold']),'before tiles order: '+JSON.stringify(keys)+' '+errors.join('|'));
+  check(JSON.stringify(keys)===JSON.stringify(['d:done','d:undone','d:hold']),'before tiles order: '+JSON.stringify(keys)+' '+errors.join('|'));
   const un=await pg.$('#dash [data-kpi="d:undone"]');check(un,'undone tile');
   check((await un.textContent()).includes('확인 대기'),'undone tile shows waiting count: '+(await un.textContent()));
   await un.click();
@@ -162,10 +174,13 @@ function check(c,m){if(!c){console.log('FAIL '+m);process.exit(1)}}
   const hi=await pg.$$eval('#dash [data-kl] .t',a=>a.map(x=>x.textContent).indexOf('H-9'));await pg.click('#dash [data-kl="'+hi+'"]');
   check(await pg.$('#excGo')&&await pg.$('#excNote'),'hold row: exception with note');
   await pg.evaluate(()=>{kpiSel='d:hold';kpiPick=null;renderAll()});check((await pg.$$('#dash [data-kl]')).length===1,'hold tile lists H-9');
-  /* V354 (user): 신호없음은 미완료에서 최종확인하면 신호없음 칸으로 · 고르면 확정 풀기 */
-  await pg.evaluate(()=>{const r=D.during.rows[0];D.during.rows.push(Object.assign({},r,{id:'F-8',bstate:'off',bsub:'off',bsig:'off',bconf:'x'}),Object.assign({},r,{id:'F-7',bstate:'undone',bsub:'off',bsig:'off',bconf:''}));D.during.boffc=1;kpiSel='d:off';kpiPick=null;renderAll()});
-  let offIds=await pg.$$eval('#dash [data-kl] .t',a=>a.map(x=>x.textContent));check(JSON.stringify(offIds)===JSON.stringify(['F-8']),'off tile lists confirmed OFF only: '+JSON.stringify(offIds));
+  /* V380 (user): 양쪽 OFF 신호없음도 최종확인하면 완료 · 완료 안 「신호없음」 버튼으로 따로 보기 · 확정 풀기 */
+  await pg.evaluate(()=>{const r=D.during.rows[0];D.during.rows.push(Object.assign({},r,{id:'F-8',bstate:'done',bsub:'off',bsig:'off',bconf:'x'}),Object.assign({},r,{id:'F-7',bstate:'undone',bsub:'off',bsig:'off',bconf:''}));D.during.boffc=1;kpiSel='d:done';kpiPick=null;renderAll()});
+  const dchips=await pg.$$eval('#dash [data-ksub]',a=>a.map(x=>x.dataset.ksub));check(dchips.includes('off'),'done list has no-signal chip: '+JSON.stringify(dchips));
+  await pg.click('#dash [data-ksub="off"]');
+  let offIds=await pg.$$eval('#dash [data-kl] .t',a=>a.map(x=>x.textContent));check(JSON.stringify(offIds)===JSON.stringify(['F-8']),'done + no-signal chip lists confirmed OFF only: '+JSON.stringify(offIds));
   await pg.click('#dash [data-kl="0"]');const ub=await pg.$('#cfGo');check(ub&&(await ub.textContent()).includes('확정 풀기'),'confirmed OFF: unconfirm button');
+  await pg.click('#dash [data-ksub="*"]');
   await pg.evaluate(()=>{kpiSel='d:undone';kpiPick=null;renderAll()});offIds=await pg.$$eval('#dash [data-kl] .t',a=>a.map(x=>x.textContent));
   check(offIds.includes('F-7')&&!offIds.includes('F-8'),'unconfirmed OFF waits in undone: '+JSON.stringify(offIds));
   /* V354 (user): 현황 칸 아래 가장자리를 끌어서 높이 늘리기 */

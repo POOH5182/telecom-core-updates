@@ -474,22 +474,24 @@ def work_view_during_status(nodes,cables,cores,exc_notes=None,confirmed=None):
         # of the core (0~1 splice links) is ON; blank middle numbers don't matter.
         ends=[x for x in sl if (x[5] if len(x)>5 else 0)<=1] or sl
         ready=sig=='on' and bool(sl) and all(x[3]=='on' for x in ends)
-        bsig=('ready' if ready else 'off' if sig=='off' else 'exc' if sig=='exc' else 'hold' if sig=='errcore' else 'mix' if sig=='mismatch'
+        # V380 (user): 신호없음도 양쪽 끝이 모두 OFF로 확인돼야 최종확인 대기 (한쪽만 OFF = 'halfoff').
+        offready=sig=='off' and bool(sl) and all(x[3]=='off' for x in ends)
+        bsig=('ready' if ready else 'off' if offready else 'halfoff' if sig=='off' else 'exc' if sig=='exc' else 'hold' if sig=='errcore' else 'mix' if sig=='mismatch'
               else 'sys' if sig=='' and (it.get('extra') or it.get('sys')) else 'chk' if sig=='' else 'half' if sig=='on' else 'undone')
         it['bsig']=bsig;it['bsub']=bsig
         if bsig=='off':boff+=1
         elif bsig=='exc':bexc+=1
         elif bsig=='hold':bhold+=1
         if bsig in ('ready','off','exc') and key and key in conf:
-            # V354 (user): 신호없음은 미완료에 먼저 있다가 최종확인하면 「신호없음」 칸으로 (완료 아님).
+            # V380 (user): 양쪽 OFF 신호없음도 미완료에서 최종확인하면 완료 (신호없음 칸 없앰, 완료 안에서 「신호없음」으로 따로 보기).
             it['bconf']=str((conf.get(key) or {}).get('at') or '')
-            if bsig=='off':it['bstate']='off';boffc+=1
-            else:it['bstate']='done';bdone+=1
+            it['bstate']='done';bdone+=1
+            if bsig=='off':boffc+=1
             continue
         it['bstate']='undone'
         if bsig in ('ready','off','exc'):bready+=1
     return dict(total=total,done=done,undone=undone,off=off,err=err,chk=chk,sys=sysn,hold=hold,exc=exc,finished=bool(total) and done==total,by_reason=by_reason,
-                btotal=btotal,bdone=bdone,boff=boff,boffc=boffc,bexc=bexc,bcomplete=bdone,bundone=btotal-bdone-boffc,bready=bready,bhold=bhold,
+                btotal=btotal,bdone=bdone,boff=boff,boffc=boffc,bexc=bexc,bcomplete=bdone,bundone=btotal-bdone,bready=bready,bhold=bhold,
                 reasons=[dict(code=c,name=n,text=t) for c,n,t in WORK_DURING_REASONS],rows=rows)
 
 
@@ -4046,12 +4048,13 @@ function statusBody(sub,before){
     /* V321 (user): 완료 = 최종확인한 코어만 (양쪽 ON·신호없음·예외 모두 미완료에서 최종확인) · 미완료 = 나머지 (보류·시스템상 끊김 포함)
        보류·예외·신호없음 칸 = 그 상태 코어 수 (최종확인 전·후 모두) */
     /* V354 (user): 칸 = 완료 · 미완료 / 신호없음 · 보류 (예외 칸 없앰). 신호없음은 미완료에서 최종확인하면 신호없음 칸으로 */
-    const bo=g.boffc||0,fin=bc+bo;
-    return `<div class="rate"><span class="big">${pct(fin,tt)}</span><span class="of">작업코어 ${tt}개 중 ${bc}개 완료${bo?` · 신호없음 ${bo}개`:''}${sub?' · '+sub:''}</span></div>
-     <div class="bar"><i style="width:${tt?100*bc/tt:0}%;background:var(--ok)"></i><i style="width:${tt?100*bo/tt:0}%;background:#64748b"></i><i style="width:${tt?100*br/tt:0}%;background:#16a34a;opacity:.45"></i><i style="width:${tt?100*bh/tt:0}%;background:#a16207"></i><i style="width:${tt?100*Math.max(0,bu-br-bh)/tt:0}%;background:var(--need)"></i></div>
-     <div class="kpis">${tile('d:done','var(--ok)','완료',bc,'미완료에서 최종확인한 코어 (양쪽 ON · 예외) · 고르면 확정 풀기')}${tile('d:undone','var(--need)','미완료',bu+(br?`<small> · 확인 대기 ${br}</small>`:''),'최종확인 안 한 코어 (신호확인필요·시스템상 끊김·보류·양단 안맞음, 최종확인 전 신호없음·예외 포함) · 확인 대기가 맨 위에 와요')}
-     ${tile('d:off','#64748b','신호없음',bo,'미완료에서 최종확인한 신호 OFF 코어 · 고르면 확정 풀기')}${tile('d:hold','#a16207','보류',bh,'보류로 넘긴 코어 (미완료에 포함) · 고르면 사유 적고 예외로')}</div>
-     ${br?`<div class="err-note" style="background:#f0fdf4;color:#166534">최종확인을 기다리는 코어 <b>${br}개</b> (양쪽 ON · 신호없음 · 예외). 미완료를 누르면 맨 위에 있어요.</div>`:tt&&fin===tt?'<div class="err-note ok">✓ 작업코어가 모두 끝났어요.</div>':''}`}
+    /* V380 (user): 신호없음 칸 없앰 · 양쪽 OFF도 최종확인하면 완료 · 완료/미완료 안 「신호없음」 버튼으로 따로 보기 */
+    const bo=g.boffc||0,fin=bc;
+    return `<div class="rate"><span class="big">${pct(fin,tt)}</span><span class="of">작업코어 ${tt}개 중 ${bc}개 완료${bo?` (신호없음 ${bo}개 포함)`:''}${sub?' · '+sub:''}</span></div>
+     <div class="bar"><i style="width:${tt?100*bc/tt:0}%;background:var(--ok)"></i><i style="width:${tt?100*br/tt:0}%;background:#16a34a;opacity:.45"></i><i style="width:${tt?100*bh/tt:0}%;background:#a16207"></i><i style="width:${tt?100*Math.max(0,bu-br-bh)/tt:0}%;background:var(--need)"></i></div>
+     <div class="kpis">${tile('d:done','var(--ok)','완료',bc,'미완료에서 최종확인한 코어 (양쪽 ON · 양쪽 OFF 신호없음 · 예외) · 고르면 확정 풀기')}${tile('d:undone','var(--need)','미완료',bu+(br?`<small> · 확인 대기 ${br}</small>`:''),'최종확인 안 한 코어 (신호확인필요·시스템상 끊김·보류·양단 안맞음, 최종확인 전 신호없음·예외 포함) · 확인 대기가 맨 위에 와요')}
+     ${tile('d:hold','#a16207','보류',bh,'보류로 넘긴 코어 (미완료에 포함) · 고르면 사유 적고 예외로')}</div>
+     ${br?`<div class="err-note" style="background:#f0fdf4;color:#166534">최종확인을 기다리는 코어 <b>${br}개</b> (양쪽 ON · 양쪽 OFF 신호없음 · 예외). 미완료를 누르면 맨 위에 있어요.</div>`:tt&&fin===tt?'<div class="err-note ok">✓ 작업코어가 모두 끝났어요.</div>':''}`}
   return `<div class="rate"><span class="big">${pct(d,t)}</span><span class="of">${before?'진행':'전+후도면 진행'} · 옮길 코어 ${t}개 중 ${d}개 완료${sub?' · '+sub:''}</span></div>
      <div class="bar"><i style="width:${t?100*d/t:0}%;background:var(--ok)"></i><i style="width:${t?100*(g.chk||0)/t:0}%;background:#0284c7"></i><i style="width:${t?100*(g.hold||0)/t:0}%;background:#a16207"></i><i style="width:${t?100*un/t:0}%;background:var(--need)"></i></div>
      <div class="kpis">${tile('d:done','var(--ok)','완료',d,'신호 ON이고 코어 연결이 끝까지 된 코어')}${tile('d:undone','var(--need)','미완료',un,'신호 ON인데 코어 연결이 아직 덜 된 코어')}
@@ -4165,11 +4168,11 @@ function cfSlots(it){const sl=it.bslots||[];if(!sl.length)return '';
   return `<div class="cf-sl">${sl.map(x=>`<div class="mm-sl"><span>${esc(cableName(C[x[0]]||{}))} ${x[1]}번</span><b style="color:${x[3]==='on'?'#d00000':x[3]==='off'?'#111':'#0284c7'}">${x[3]==='on'?'ON':x[3]==='off'?'OFF':x[3]==='mismatch'?'안맞음':x[3]==='errcore'?'보류':x[4]==='wait'?'확인필요':'-'}</b><span class="d">${esc(x[2]||'내역 없음')}</span></div>`).join('')}</div>`}
 function cfActs(it){
   const same=it.bsame,bs=it.bsig||'ready',kind=bs==='off'?'<span class="st" style="--c:#64748b">신호없음</span>':bs==='exc'?'<span class="st" style="--c:#7c3aed">예외</span>':'',tag=kind+(bs==='ready'?`<span class="st" style="--c:${same?'#15803d':'#c2410c'}">${same?'내역 같음':'내역다름 · 나중에 확인'}</span>`:'');
-  const btn=!LIVE?'':(it.state==='done'||it.state==='off')?`<button class="mini" id="cfGo" data-on="0" title="다시 미완료로 돌려요">확정 풀기</button>`:`<button class="mini primary" id="cfGo" data-on="1" title="${bs==='off'?'확인했어요 · 신호없음 칸으로 넘겨요':'확인했어요 · 완료로 넘겨요'}">최종확인</button>`;
+  const btn=!LIVE?'':(it.state==='done'||it.state==='off')?`<button class="mini" id="cfGo" data-on="0" title="다시 미완료로 돌려요">확정 풀기</button>`:`<button class="mini primary" id="cfGo" data-on="1" title="확인했어요 · 완료로 넘겨요">최종확인</button>`;
   return `<div class="kl-act"><b>${esc(it.id)}</b>${tag}${it.bconf?`<span class="d">확인 ${esc(it.bconf)}</span>`:''}${btn}</div>${cfSlots(it)}`}
 async function cfSet(it,on){if(busy)return;busy=true;
   try{const res=await api('edit',{op:'core_confirm',view:'before',keys:[it.id],on});if(!res.ok){toast(res.error||'저장하지 못했어요');return}
-    applyScene(res.scene);toast(`${it.id} ${on?(it.bsig==='off'?'최종확인 → 신호없음':'최종확인 → 완료'):'확정 풀기 → 미완료'}`)}catch(e){toast('프로그램과 연결이 끊겼어요.')}finally{busy=false;kpiPick=null;renderAll()}}
+    applyScene(res.scene);toast(`${it.id} ${on?'최종확인 → 완료':'확정 풀기 → 미완료'}`)}catch(e){toast('프로그램과 연결이 끊겼어요.')}finally{busy=false;kpiPick=null;renderAll()}}
 async function excNote(it,note){const res=await api('edit',{op:'exc_note',view:'before',key:it.nkey||it.id,note});
   if(!res.ok){toast(res.error||'사유를 저장하지 못했어요');return null}applyScene(res.scene);return res}
 /* V283 (user): 「확인 필요 목록 보기」 → 현황 칸 밑에 목록이 펼쳐지고 줄마다 바로 처리.
@@ -4234,7 +4237,7 @@ async function errAllOff(){
 var kpiSel=null,kpiItems=[];
 /* V320 (user: 현황에서 코어 상태에 따라 원하는 상태만 보기): 전도면 완료·미완료 목록 위 상태 버튼 (눌러서 켜고 끄기) */
 var kpiOnly={};
-const KSUB_T={ready:['양쪽 ON','#15803d'],diff:['내역다름','#c2410c'],half:['한쪽만 ON','#0369a1'],off:['신호없음','#64748b'],exc:['예외','#7c3aed'],mix:['양단 안맞음','#ea580c'],sys:['시스템상 끊김','#b91c1c'],chk:['신호확인필요','#0284c7'],undone:['기타 미완료','#9f1239'],hold:['보류','#a16207'],'s:done':['완료','#15803d'],'s:undone':['미완료','#dc2626'],'s:off':['신호없음 (최종확인)','#64748b'],aready:['연결 같음 · 확인 대기','#15803d'],again:['다시 확인','#b45309'],adone:['완료','#15803d'],amm:['완료 · 불일치정리','#c2410c'],asame:['내역 맞춤','#15803d'],aoff:['전도면 신호없음','#64748b'],aoffc:['전도면 신호없음 · 최종확인','#475569'],adiff:['내역 다름','#9a3412']};
+const KSUB_T={ready:['양쪽 ON','#15803d'],diff:['내역다름','#c2410c'],half:['한쪽만 ON','#0369a1'],off:['신호없음','#64748b'],exc:['예외','#7c3aed'],mix:['양단 안맞음','#ea580c'],sys:['시스템상 끊김','#b91c1c'],chk:['신호확인필요','#0284c7'],undone:['기타 미완료','#9f1239'],hold:['보류','#a16207'],'s:done':['완료','#15803d'],'s:undone':['미완료','#dc2626'],'s:off':['신호없음 (최종확인)','#64748b'],halfoff:['한쪽만 OFF','#475569'],aready:['연결 같음 · 확인 대기','#15803d'],again:['다시 확인','#b45309'],adone:['완료','#15803d'],amm:['완료 · 불일치정리','#c2410c'],asame:['내역 맞춤','#15803d'],aoff:['전도면 신호없음','#64748b'],aoffc:['전도면 신호없음 · 최종확인','#475569'],adiff:['내역 다름','#9a3412']};
 /* V321 (user): 모든 현황 칸에서 상태별 보기. 전도면 완료·미완료 = 상태별, 보류·예외·신호없음 = 완료/미완료, 전+후도면 = 상태·이유별 */
 function kSub(it){if(it.aoff)return it.conf?'aoffc':'aoff';if(it.av)return it.state==='done'?(it.amark?'amm':'adone'):it.again?'again':it.ready?'aready':'r:'+((it.reasons||[])[0]||'wait');if(it.amm)return it.same?'asame':'adiff';if(it.bv)return (kpiSel==='d:hold'||kpiSel==='d:exc'||kpiSel==='d:off')?'s:'+it.state:(it.state==='done'&&it.bsig==='ready'&&!it.bsame)?'diff':(it.bsig||'undone');return it.state==='undone'&&(it.reasons||[]).length?'r:'+it.reasons[0]:it.state}
 function kSubT(k){if(KSUB_T[k])return KSUB_T[k];if(k.startsWith('r:'))return [durName(k.slice(2)),DUR_C[k.slice(2)]||'#64748b'];return [{done:'완료',undone:'미완료',chk:'신호확인필요',hold:'보류',exc:'예외',off:'신호없음'}[k]||k,'#475569']}

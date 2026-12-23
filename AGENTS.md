@@ -1,5 +1,11 @@
 # Telecom Core updater project
 
+- V380 / 261223.06v (user: 전도면 신호없음도 양쪽 OFF 확인되면 미완료에서 기다렸다 최종확인 -> 완료; 신호없음 칸 없애고 완료·미완료
+  안에서 따로 보기). work_view_during_status: bsig 'off' only when every END number (jb<=1) is OFF, else 'halfoff' (한쪽만 OFF,
+  not ready). Confirmed off -> bstate 'done' (bdone; boffc still counts them), bundone = btotal-bdone. 전도면 tiles = d:done,
+  d:undone, d:hold (no d:off, no d:exc). kSub gives done/undone off rows chip 'off' (신호없음). After-status still sends bsig off
+  to offscope. Checks: check_final_confirm.py (test_off_needs_both_ends, browser chips), check_errcore.py (no off tile).
+
 - V379 / 261223.05v (user: 후도면 경로지정 배치 중 ESC로 취소했는데 취소 안 되고 남아서 오류). Page only: escStep0 cancels corePick
   (「경로 지정해서 배치」 pick mode) right after cutPick, like #rpCancel (keeps the core edit box, re-renders the cable). The 'core'
   step and setView also clear corePick, so map clicks never stay captured by pickRouteCable. check_auto_route_pick + check_esc_step_back.
