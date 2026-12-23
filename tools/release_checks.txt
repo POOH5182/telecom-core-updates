@@ -1,0 +1,182 @@
+# 배포 전 Windows 검사 목록 (publish.yml이 여러 묶음으로 나눠 동시에 실행)
+# 한 줄 = 명령 | 검사 이름 | 걸린 초(모르면 비워 둠). 새 검사는 맨 아래에 한 줄 추가.
+# 묶음 나누기: tools/run_release_checks.py (걸린 초로 고르게 나눔)
+
+tools/check_facility_display.py --emit-screenshots | 함체 RN 클릭 규격·ID·전산화번호·앞으로 표시·설정 검증 | 9
+tools/check_cable_display.py --emit-screenshots | 기존 설정 규격 기본화·선택 케이블 앞으로·클릭 상세·누락 테두리 검증 | 4
+tools/check_survey_status.py --emit-screenshots | 임시도면 명칭·함체 RN 선번조사·상태표시 설정·기록 보존 검증 | 4
+tools/check_route_legend.py | 코어확인 클릭 경로·코어번호만 표시·깜빡이는 색 안내표·RN 배정 포트 표시 검증 | 13
+tools/smoke_windows.py | Windows 화면 및 저장 확인 | 11
+tools/check_drawing_delete.py --emit-screenshots | 도면 목록 삭제·취소·작업 보관·다른 PC 재등장 방지 검증 | 7
+tools/check_window_navigation.py --emit-screenshots | RN 편집 화면 전환·뒤로 앞으로·Alt 방향키·입력 보존·닫기 검증 | 5
+tools/check_main_navigation.py | 주 도면 창 한 창 이동·뒤로 앞으로·입력창 유지·참고 도면 분리 검증 | 5
+tools/check_window_close.py | 창 X·Ctrl W 전체 닫기·저장 전 입력 확인·뒤로 유지 검증 | 5
+tools/check_allocation_matrix.py --emit-screenshots | 다중 케이블 비교·역방향 정렬·독립 배정창·끝점 보존·Ctrl W 검증 | 6
+tools/check_rn_allocation.py --emit-screenshots | RN 출발·케이블 5번·RN IN 도착 배정·검토·취소·완료·실행취소 검증 | 5
+tools/check_rn_path.py --emit-screenshots | RN 내부 선택 경로·실제 점멸·입력 보존·후도면 IN 배정 표시 검증 | 7
+tools/check_rn_identity.py --emit-screenshots | RN 내부 코어ID·내역 사전입력·붙여넣기·저장·취소·실행취소 검증 | 5
+tools/check_rn_terminal.py --emit-screenshots | RN 명시적 끝단·내부 미접속 허용·기본 규칙·취소·실행취소 검증 | 5
+tools/check_field_route_identity.py --emit-screenshots | 현장 케이블 ID·내역 연결 구간 반영·RN·신호 보존·취소·실행취소 검증 | 5
+tools/check_temporary_route_rename.py | 연결된 임시코어 한쪽 ID·코어명 수정 시 경로 전체 반영 검증 | 2
+tools/check_temporary_split_route.py | 같은 이름 임시코어 끊어진 구간 함께 경로 표시 검증 | 2
+tools/check_temporary_allocation_join.py | 도면에서 코어배정한 임시코어 함체별 자동 접속 검증 | 3
+tools/check_exception_release_allocation.py | 예외 완료 코어 예외 해제 후 도면에서 코어배정 검증 | 3
+tools/check_field_same_id_join.py | 현장반영 같은 코어ID 끝 함체에서 이어 연결 검증 | 2
+tools/check_temporary_not_ok.py | 확인필요 임시코어 끝 함체 NOT OK 제외·NOT OK 0 숨김 검증 | 2
+tools/check_temporary_typed_id.py | 임시코어N 직접 입력 시 그 번호 그대로·중복 번호 안내 검증 | 3
+tools/check_temporary_split_incomplete.py | 임시코어 구간 미완료 안내·같은 임시코어 자동 이어 연결 검증 | 4
+tools/check_after_cut_cable_note.py | 후도면 절단 케이블 미완료코어 표시 검증 | 2
+tools/check_offmap_links.py | 후도면 도면 밖 연결 표시·불일치 다시 경고 검증 | 3
+tools/check_cut_terminal_route.py | 후도면 절단 케이블이 가던 끝단(MDF) 미도달 시 미완료 검증 | 2
+tools/check_copy_overall_signal.py | 코어내역 전체복사 신호를 같은 코어 전체 신호(ON 우선)로 출력 검증 | 2
+tools/check_cable_route_overview.py | 케이블 클릭 시 모든 코어 경로·말단별 도착 코어 수 표시 검증 | 3
+tools/check_cable_common_cores.py | 케이블 두 개 Ctrl+클릭 시 겹치는 코어(각 케이블 번호) 목록 검증 | 2
+tools/check_cable_choice_buttons.py | 신설 케이블 노란 테두리 제외·케이블 상태 규격 버튼식 두 줄 선택·Space 저장 검증 | 3
+tools/check_parallel_cables.py | 같은 두 함체 사이 케이블 여러 개 평행 직선·이름표 안 겹침 검증 | 3
+tools/check_work_phase.py | 케이블·코어 작업차수 지정(코어 개별 차수 우선, 같은 코어 경로 전체 표시) 검증 | 3
+tools/check_html_view.py | HTML 화면으로 보기(실제 도면·코어·차수, 보기 전용) 검증 | 3
+tools/check_work_views.py | 작업도면 전·중·후(칸별 작업전·작업후 배정, 보기별 충돌, HTML에서 코어·케이블·시설·접속 수정, 붙여넣기, 코어 추적, 작업 목록, 작업차수·함체 잠금·도면 전환, 보기별 함체 위치·바로 옮기기, 단축키·실행취소, 여러 개 옮기기·격자, 작업차수 걸러 보기, 코어 신호, 케이블 전체 경로, 한 도면으로 동작(두 파일 같이 수정·코어절체 칸 유지·후도면 자동 준비), 작업차수 단계 보기(철거 케이블 끝까지 유지), 시스템·현장 말단 비교·확정·임시코어 확정, 연결됨·내역 다름·경로 내역 맞추기, 케이블 단위 비교, 차수 점검, 날짜식 버전 표시, 시작 시 HTML만·기존 프로그램 탭·창 숨김·HTML에서 종료·다시 실행 시 다시 열기, 내부 서버) 검증 | 18
+tools/check_test_drawing.py | 테스트 도면(여러 경우가 담긴 연습용 새 도면, 기존 도면 덮어쓰기 없음, HTML 버튼) 검증 | 5
+tools/check_work_view_design.py | 작업도면 HTML 디자인(굵은 링 배지형 함체·RN·가입자, 이름 카드, 색 케이블 이름표, 뜻 있는 색 유지) 검증 | 2
+tools/check_header_layout.py | 공유 줄이 보여도 위쪽 헤더 크기 그대로(도면 칸만 늘어남) 검증 | 1
+tools/check_during_removal_style.py | 작업중 철거·절단 케이블이 작업전과 같은 모양(점선 아님) 검증 | 2
+tools/check_removal_marks.py | 철거 X·절단 별 표시가 케이블 이름표에 가려지지 않음(짧은 케이블도 보임) 검증 | 2
+tools/check_view_names.py | 보기 이름 전도면·후도면·전+후도면 순서, 보기마다 평행 케이블 가운데 정리 검증 | 1
+tools/check_open_before_view.py | 도면 처음 열면 전도면부터 보이기 검증 | 2
+tools/check_work_view_row_trace.py | 작업도면 HTML 케이블 창 코어 줄 클릭 시 코어 경로 표시(보라색, 경로 칸, 철거 칸은 작업전 ID) 검증 | 2
+tools/check_esc_step_back.py | ESC 누르면 한 칸씩 뒤로(코어 경로 → 케이블 경로 → 선택 → 처음, 전체 연결 상자 켠 상태 유지) 검증 | 3
+tools/check_fiber_colors.py | 12C 코어 색 순서(청 등 녹 적 황 자 갈 흑 백 회 연청 연등, 13번부터 반복) 검증 | 0
+tools/check_trace_core_numbers.py | 코어 누르면 경로의 케이블마다 몇 번인지 보라색 N번 배지(작업전·중·후, 화면 그대로) 검증 | 2
+tools/check_node_panel_trim.py | 함체 패널에 시설 안 접속·연결된 케이블 목록 없음 검증 | 1
+tools/check_tools_drag.py | 가운데 도구 상자 끌어서 옮기기·최소화 검증 | 2
+tools/check_key_move_snap.py | 방향키로 함체·연결 상자 옮기기 + 상자 끌 때 연결 상자와 가로·세로 일직선 맞춤 검증 | 2
+tools/check_cable_route_numbers.py | 케이블 누르면 경로 함체마다 케이블별 번호 상자 + 연결 화살표(작업전·중·후) 검증 | 2
+tools/check_after_mismatch_tile.py | 작업후 현황 불일치 정리 칸(연결됨·내역 다름 경로 수, 목록, 경로 내역 맞추기) 검증 | 2
+tools/check_after_final_confirm.py | 후도면 현황 새로 만들기(전도면 완료 중 신호없음 제외 · 완료/미완료/불일치정리 · 최종확인 · 정리완료) 검증 | 4
+tools/check_after_lock_bundle.py | 후도면 최종확인 한번에·미완료 묶음 자동 배치로 고치기·확정 잠금과 풀림 알림 검증 | 4
+tools/check_field_inbox.py | 불일치 정리함(시스템과 다른 말단 모아보기, 확정, 전도면 확정 완료, 변경 기록·하나씩 되돌리기) 검증 | 2
+tools/check_node_bulk.py | 함체 엑셀표 일괄 입력(코어ID·코어명·케이블ID/규격 선번, 미리보기 색칠·충돌 차단, 저장·연결, 기록 하나씩 되돌리기) 검증 | 3
+tools/check_node_copy.py | 함체별 코어내역 엑셀 복사(전도면 시스템 내역·선번조사결과, 후도면 코어내역) 검증 | 3
+tools/check_rn_ports.py | RN 내부 입력(규격대로 포트, 사용·대기·가입자만·규격 밖, 같은 코어ID 케이블 자동 연결, 가입자 칸, 엑셀 복사)과 RN 차수 표시 검증 | 3
+tools/check_cut_plan.py | 자를 케이블 고르기(누를 때마다 기설·절단·철거)와 절단 판정(코어마다 절단절체·코어절체·그냥 절단·신호, 후도면 배치됨/아직, 엑셀 복사) 검증 | 4
+tools/check_after_check.py | 후도면 점검 탭(끊김·빠진 말단·충돌·내역 다름·못 넣은 코어·아직 안 옮김 한 목록, 점검 통과, 자동 배치 다시 하고 점검) 검증 | 3
+tools/check_rn_swap.py | RN 교체(철거 기설 RN에 신설 RN 짝, 후도면 점검 신설 RN에 닿으면 완료, RN 교체 미완료 묶음, 포트 자동 옮김·다른 포트로, 자동 배치 신설 RN 포트, 교체 화살표) 검증 | 4
+tools/check_work_tally.py | 작업집계 탭(후도면에서 새로 이은 코어 총합·차수별·함체별, 계획·배치됨, 함체·차수 작업 끝 체크 저장) 검증 | 4
+tools/check_file_import.py | 시스템 파일 끌어다 놓기(엑셀 xlsx·CSV 읽기, 함체 열·시트별로 함체 나누기, 모두 미리보기·모두 도면에 넣기, 같은 케이블ID 잇기) 검증 | 1
+tools/check_field_measure.py | 현장대조 탭(현장 신호 측정표 붙여 넣기·파일, 목록형·표로 만들기 모양, 후도면 예상 코어ID·신호와 비교, 다른 코어만 빨간색, 측정 안 함, 케이블 배지, 도면마다 저장) 검증 | 4
+tools/check_node_build.py | 표로 작업전도면 만들기(함체 이름+엑셀표, 함체·케이블 자동 생성, 같은 케이블ID로 잇기, 끝 미정·오류 목록, 하나씩 되돌리기, 엑셀 같은 칸 입력, 오른쪽 칸 넓히기) 검증 | 4
+tools/check_system_import.py | 시스템 엑셀(접속함체 코어연결 정보) 그대로 표로 만들기(필요한 칸만, 연결 접속점 = 임시 함체, 확정하면 임시 빠짐·같은 이름 함체로 합침, 그 이름 표 넣으면 저절로 확정, 같은 케이블ID 임시·끝 미정 알아서 잇기) 검증 | 4
+tools/check_branch_test.py | 분기 예시 테스트 도면(함체 10개, 3분기·4분기, 고리, 끊긴 코어 3개·말단 제외)과 표로 만들기 중간 통과(같은 케이블ID 두 칸, 순서 상관없이 케이블 나눔, 되돌리기) 검증 | 3
+tools/check_free_move.py | 함체를 화면 위쪽·왼쪽 빈 곳으로도 옮기기(숨은 벽 40 없앰, 음수 위치 유지, 기존 프로그램 스크롤 영역 확장) 검증 | 3
+tools/check_ctrl_multi_select.py | 함체 하나 누르고 Ctrl+클릭으로 여러 개 선택(다시 Ctrl+클릭하면 빼기, 함께 옮기기, 빈 곳 누르면 해제) 검증 | 7
+tools/check_multi_delete.py | 여러 개 고른 함체를 Delete·「N개 지우기」로 한 번에 지우기(붙은 케이블 함께, 한 번 묻기, Ctrl+Z 한 번에 되돌리기) 검증 | 6
+tools/check_core_list_stays.py | 케이블 창에서 코어 줄을 눌러도 코어 목록이 그대로 보임 검증 | 2
+tools/check_new_cable_auto.py | 작업중 신설 케이블 선번 자동 배치(신호 ON만, 같은 번호 우선, 양끝 연결, 전도면 바뀌면 다시 맞춤, 직접 넣은 것 유지, 되돌리기) 검증 | 10
+tools/check_mid_splice.py | 작업중·작업후 중접함체(같은 번호 모두 중접, 중접 안 되는 코어 빼기, 내역 없으면 임시코어, 다시 중접, 자동 배치와 함께) 검증 | 13
+tools/check_main_turn_allocation.py | 작업후 코어 자동배분 기준(메인 케이블 먼저, 용량 큰 순, 기설 같은 선번, 틀기 함체에서만 틀기, 12코어 유니트 통째로) 검증 | 8
+tools/check_auto_fix_move.py | 자동 배분 손보기(고정, 번호 옮기기·유니트 통째로, 경로 다시 돌리기, 함체별 케이블 우선순위) 검증 | 9
+tools/check_prio_numbers.py | 후도면 함체 케이블 우선순위 숫자(도면 케이블 위 1·2·3, 차례로 누르기) 검증 | 2
+tools/check_xlsx_drawing.py | 엑셀 도형 내보내기 = 보고 있는 화면 그대로(보기·보이는 연결 상자·같은 자리·꺾인 선, 상자=글상자+번호) 검증 | 2
+tools/check_detail_bulk.py | 코어내역 일괄 수정(같은 코어ID 전체·전도면후도면, 원래 내역 보관·시스템 비교, 찾아 바꾸기, 한 번에 되돌리기) 검증 | 4
+tools/check_hamche_details.py | 함체 정보 규격·함체 ID 칸(전도면·후도면 저장, 신설은 함체 ID 숨김·옛 값 유지, 함체 창 제목 밑 표시) 검증 | 3
+tools/check_cable_use_pct.py | 케이블 사용 코어 %((ER)·해지·신호없음 제외) + 케이블 머리 상자 위 고정 검증 | 2
+tools/check_auto_route_pick.py | 경로 지정 배치(기설 코어 누르고 신설 케이블 차례로 골라 자동 배치, 고치고 확정) 검증 | 8
+tools/check_temporary_no_break.py | 임시코어는 끊김 오류에서 빼기(연결 상자 빨간 번호·끊김 상자·미접속·미완료 아님) 검증 | 2
+tools/check_overwrite_links.py | 현장선번 덮어쓰기 모드(옛 연결 끊고 새로 잇기, 코어ID·내역 그대로, 되돌리기) + 코어 줄 누르면 코어ID·코어명·신호 표시 검증 | 2
+tools/check_info_button.py | 시설·케이블 정보 고치기를 오른쪽 위 버튼으로 열고 닫기 검증 | 2
+tools/check_work_cores.py | 현황 카드 작업코어 목록(작업전 전부, 후에는 신호 ON 들어감/아직, 신호없음) + 격자 40칸 기본 켜짐 검증 | 3
+tools/check_cable_copy_drag.py | 작업중 절단 케이블 끝 Ctrl+끌어 다른 함체에 붙이기(신설 복사·연결·되돌리기) + 케이블 끌면 화면 이동 안 함 검증 | 10
+tools/check_signal_states.py | 코어 신호 4가지(신호확인필요·ON·OFF·양단신호 안맞음) + 한쪽 ON/한쪽 OFF·안 이어진 ON 코어 자동 양단신호 안맞음 검증 | 3
+tools/check_signal_opposite.py | 신호 없던 반대쪽에 반대 신호 넣으면 그 번호만 바뀌고 양단신호 안맞음 검증 | 2
+tools/check_off_clear.py | 한쪽 OFF도 확인필요 표시 + 양단 OFF 최종확인 시 후도면 경로 빈 코어 검증 | 3
+tools/check_during_status.py | 작업중 현황 진행 % + 완료·미완료·신호없음, 미완료 이유 6가지(신호 미확정·양단 안맞음·아직 안 옮김·끊김·목적지 다름·철거 함체 기설) 검증 | 2
+tools/check_errcore.py | 에러코어(임시로 미완료·확인 필요에서 빠짐, OFF로 바꿔야 마무리) + 확인 필요 목록 바로 처리 검증 | 4
+tools/check_broken_signal_reason.py | 확인 필요 사유 = 전도면 양단 신호 상태 + 후도면 현황 칸 순서 검증 | 1
+tools/check_final_confirm.py | 작업전 미완료 안에서 최종확인(신호확인필요·보류 포함, 양쪽 ON 맨 위, 내역 같음/다름, 완료·확정 풀기) 검증 | 2
+tools/check_core_trace_focus.py | 코어 경로 보일 때 다른 케이블 누르면 케이블 정보만, 코어 경로 때 나머지 케이블 흐리게 검증 | 1
+tools/check_core_range_signal.py | 케이블 코어 목록 Shift+클릭 범위 선택 + 신호 칸 클릭 메뉴 → 신호 한번에 바꾸기(한 번에 되돌리기) 검증 | 2
+tools/check_zoom_labels.py | 도면 축소해도 함체 이름·케이블 규격·코어 N번 배지 같은 크기, 케이블은 규격만 + 마우스 올리면 케이블ID 검증 | 3
+tools/check_cut_takeover.py | 한 함체에 기설·절단·신설 3개 케이블 같은 코어ID → 충돌 아님, 기설↔신설 연결(저장된 도면은 열 때 한 번) 검증 | 5
+tools/check_new_drawing_field.py | 새 도면이 바로 HTML 작업도면(작업전)으로 열림, 임시도면은 HTML 버튼으로 바로 현장반영 전환 검증 | 2
+tools/check_update_button.py | HTML 업데이트 확인·지금 업데이트, 새 버전 실행 시 남아 있던 예전 버전 닫고 새 버전으로 열기 검증 | 2
+tools/check_breaks_colors.py | 끊긴 코어 표시·케이블 규격별 색·업데이트 바뀐 내용/완료 알림·화면 설정 저장 검증 | 2
+tools/check_update_dialog.py | 「업데이트 확인」 한 번 누르면 업데이트 확인 창(지금 버전·새 버전·바뀐 내용·지금 업데이트) 검증 | 2
+tools/check_page_close_exit.py | HTML 화면 닫으면 프로그램 종료, 바로 다시 켜도 화면 다시 열기·꺼질 때까지 기다리기("이미 실행 중" 없음) 검증 | 10
+tools/check_drawing_picker.py | HTML 도면 고르기(시작할 때 기존 창 안 뜸, 도면 목록·열기·새 도면) 검증 | 4
+tools/check_html_only.py | 기존 프로그램 삭제(HTML만 · 기존 프로그램 탭·버튼·창 없음) 검증 | 1
+tools/check_drawing_delete.py | HTML 도면 고르기 - 줄 고르고 위쪽 공유·삭제, 열기 버튼으로만 들어가기, 도면 삭제(확인창·삭제 보관함·열린 도면 보호) 검증 | 4
+tools/check_shared_drawings.py | 도면 공유(별칭·사람 추가·한 번에 한 명만 수정·보기 전용·편집 시작·창 닫으면 풀림·고친 기록) 검증 | 2
+tools/check_login_view.py | HTML Google 로그인 화면(로그인 창과 같은 동작, 로그인 창 숨김, 승인 후 작업도면으로 이동) 검증 | 3
+tools/check_work_core_status.py | 작업코어 현황(절단·철거 케이블, 철거 함체·RN 코어) 집계·도면현황 전환 검증 | 4
+tools/check_reassign_rejoin.py | 후도면 지웠다 다시 배정한 코어 양옆 자동 재연결 검증 | 2
+tools/check_core_auto_assign.py | 후도면 코어배정 자동배정·틀어도 되는 함체·같은 번호 우선 검증 | 6
+tools/check_save_confirm.py | 선택번호배정 저장 확인창 네·아니오 Enter·Space 검증 | 2
+tools/check_signal_batch.py | 케이블 코어 Shift·Ctrl 다중 선택 신호 일괄 변경·한번에 실행취소 검증 | 4
+tools/check_signal_mix.py | 신호 섞임 케이블별 ON·OFF 표시·섞인 코어 목록·변경 전 경고·빈 코어 OFF 유지 검증 | 4
+tools/check_core_exception_lists.py | 미완료·오류 겹침은 오류코어 하나로·예외로 빼기(신호 유지)·케이블 창 노란 줄 검증 | 7
+tools/check_cable_check_mark.py | 케이블 확인 표시 테두리색·우클릭 메뉴·보기설정 켜기끄기·잠금 허용·실행취소 검증 | 4
+tools/check_cable_end_move.py | 케이블 끝 끌어서·우클릭으로 다른 함체로 옮기기·코어내역 유지·이전 접속 해제·확인창·실행취소 검증 | 3
+tools/check_core_layout_map.py --emit-screenshots | 함체 통합 연결도·초기 전체 보기·박스 이동·구간 점멸·실시간 갱신 검증 | 13
+tools/check_reference_core_status.py --emit-screenshots | 새 창 케이블 우측 신호·연결 상태·선택 갱신·단계 격리 검증 | 9
+tools/check_reference_core_trace.py --emit-screenshots | 새 창 코어ID 표시·실제 클릭 경로·단계 격리·점멸 정리 검증 | 12
+tools/check_stage_window_chrome.py | 단계별 창 제목·역할·색상·모니터 위치 분리 검증 | 2
+tools/check_reference_drawing.py --emit-screenshots | GIS·현장·후도면 다중 창·색상·내역·저장본 분리·창 유지 검증 | 14
+tools/check_after_workbench_entry.py | 후도면 없는 현장반영·작업실 버튼·창 생성 중단·입력 보존 검증 | 4
+tools/check_stage_delete.py --emit-screenshots | GIS·현장반영·후도면 단계 삭제·이전 복귀·백업·되돌리기 검증 | 10
+tools/check_core_layout.py --emit-screenshots | 전체 선번 연결도·실시간 갱신·두 경로 교환·미리보기·입력 보존 검증 | 8
+tools/check_worklist_range.py --emit-screenshots | 작업목록 셀 범위·행·열 드래그·엑셀 복사·입력 보존 검증 | 9
+tools/check_drawing_tools.py --emit-screenshots | 오른쪽 도구편집 톱니·체크·순서·재실행·입력 보존 검증 | 10
+tools/check_missing_work_status.py | 누락 코어 끊김·예외·해지 사유·삭제 기록·집계 검증 | 11
+tools/check_field_work_endpoints.py | 현장 끝단 신호·임시ID 변경·중복 작업 제거·실제 연결 완료 검증 | 20
+tools/check_work_basis.py | GIS·과거 작업목록 제외·현장반영 후도면 기준·목록 복사 검증 | 23
+tools/check_routes_find.py | 찾기 종료 강조해제·도면 이동·케이블 내 Ctrl+F·입력 보존 검증 | 10
+tools/check_work_eligibility.py | 작업목록 실제 ID·ON 임시코어·빈 ID 제외·진행표 수량 검증 | 4
+tools/check_save_status.py | 저장 확인·스페이스바·완료 대기·클라우드 실패 재시도 검증 | 8
+tools/check_popup_monitor.py | 부모 모니터 중앙·3화면 음수 좌표·중첩 팝업·기본 알림 검증 | 6
+tools/check_combobox_dropdown.py | 콤보박스 목록 열기 오류 없음 검증 | 2
+tools/check_work_classification.py | 현장 작업방법 유지·절단 우선·선번 접속 절체·Windows 전체목록 검증 | 6
+tools/check_completion.py | 케이블 3번 상태 미완료·연결 후 표시·실행취소·입력 보존 검증 | 9
+tools/check_manual_allocation.py | 빈 74번 재배정·이전 제외 정리·접속·실행취소 검증 | 12
+tools/check_map_allocation.py | 주 도면 74번 클릭·예약 구분·배정 검토·취소·실행취소 검증 | 7
+tools/check_core_worklist.py | 코어확인 신호·이름 반영·셀 복사·전체 목록 복사·실행취소 검증 | 6
+tools/check_temporary_merge.py | 임시코어 실제 경로 통합·실제 ID 보존·내역·RN·잠금·실행취소 검증 | 6
+tools/check_after_autoconnect.py | 후도면 두 대상 자동접속·3개 중복 오류·OFF 미배정 제외·실행취소 검증 | 6
+tools/check_connection_repair.py | 접속 상대 변경·옛 접속 정리·정확한 오류 위치·Windows 함체창 검증 | 7
+tools/check_after_identity.py | 현장 경로 ID·내역 전체 반영·후도면 삭제 구간·원본 보존 검증 | 10
+tools/check_auto_allocation.py | 후도면 자동 선번·삭제 전 코어 복원·함체 접속·규칙·전체 취소 검증 | 7
+tools/check_after_assignment.py | 후도면 실제 접속 완료·절단 철거 표시 분리·RN·미배정 표시 검증 | 5
+tools/check_desktop_design.py | 데스크톱 디자인·작은 화면 배치·상태색·입력 보존 검증 | 5
+tools/check_existing_field_basis.py | 기존 선번 초기 적용·조사자료 없이 완료 점검·현장 재검사 검증 | 9
+tools/check_desktop_launch.py | CMD 자동 종료·GUI 유지·중복 방지·업데이트 복구 검증 | 61
+tools/check_desktop_shortcut.py | 바탕화면 아이콘(검은 창 없이 업데이트 확인 후 HTML 바로 열기·실행.bat 바로가기 변환·지운 아이콘 존중) 검증 | 7
+tools/check_core_identity_swap.py | 후도면 코어 옮기기·양쪽 접속·기존 내역 교환·실행취소 검증 | 9
+tools/check_exception_completion.py | 예외코어 완료 집계·목록 제외·실제 접속 보존 검증 | 6
+tools/check_disconnected_completion.py | OFF·신호 ON 아닌 끊김 집계 제외·예외 완료·화면 검증 | 8
+tools/check_temporary_assignment.py | 함체 임시코어 배정필요 제외·실제 ID 재계산·화면 검증 | 5
+tools/check_excluded_allocation.py | 배정 제외 코어 확인 후 직접 배정·거절 시 변경 없음 검증 | 3
+tools/check_unassign_allocation.py | 저장된 배정 번호 배정취소·다시 배정·잠금·실행취소 검증 | 2
+tools/check_release_other_number.py | 다른 코어가 쓰는 번호 비우기·배정안·잠금 거절·실행취소 검증 | 3
+tools/check_range_splice.py | 함체 번호 범위 직결·건너뜀·ID 충돌·실행취소 검증 | 2
+tools/check_node_pair_summary.py | 함체 코어내역 V2 두 줄 쌍·Excel 복사 검증 | 2
+tools/check_connection_highlight.py | 실제 접속 구간·겹침 색상·타이머 깜빡임·함체 안내 검증 | 13
+tools/check_off_assignment.py | OFF 배정 제외·실제 충돌 유지·화면 갱신 검증 | 9
+tools/check_node_diagram.py | 함체 코어 연결도·임시 완료 상태·ID 충돌 케이블 표시 검증 | 8
+tools/check_close_cleanup.py | 깜빡이는 코어확인 창이 열린 채 종료해도 오류창 없음·예약 동작 정리 검증 | 4
+tools/check_incomplete_allocation.py | 미완료 목록에서 바로 도면 코어배정 검증 | 3
+tools/smoke_cloud_windows.py | Windows 로그인과 도면 동기화 검증 | 8
+tools/check_drawing_copy.py | 내 도면 복사·원본 보존·독립 동기화·실제 버튼 검증 | 14
+tools/check_new_cable_dash.py | 신설 케이블 긴 대시 표시·굵기별 점선 방지 검증 | 3
+tools/check_after_plan.py | 후도면 전체 점검과 선번 재배치 보존 검증 | 6
+tools/check_after_routes.py | 후도면 최소 케이블 경로·OK NOK·직접 지정 및 도면 보존 검증 | 9
+tools/check_edit_history.py | Excel 빈칸 보존과 수정 이력 복원 검증 | 6
+tools/check_field_survey.py | GIS·현장 조사 비교와 도면 보존 검증 | 5
+tools/check_field_slots.py | 현장 선번·케이블별 내역·최종 확정과 배치대기 정리 검증 | 22
+tools/check_field_performance.py --check | 현장 함체 열기 성능·캐시 갱신·기존 확정 호환 검증 | 9
+tools/check_core_trace.py | 현장 실제 코어추적·신호 귀속·자동 OK와 미완료 목록 검증 | 17
+tools/check_field_gis.py | GIS 선택 반영·기존 연결 정리·표시 설정·전체 잠금 토글 검증 | 11
+tools/check_node_summary.py | 함체 같은 ID 한 행·숫자 표기·수정 위치와 실제 연결 보존 검증 | 7
+tools/check_locks_rn.py | 자동 잠금과 정보 복사·RN 내부 접속 검증 | 5
+tools/check_field_sheet.py | 현장 Excel 표 추가와 불일치 보존·수동 수정 검증 | 6
+tools/check_field_overlay.py | GIS 선번 유지·신규 임시 자동 OK·수동 수정 검증 | 10
+tools/check_field_compare.py | GIS 원본 비교·내역 교체·보존과 함체 수정 화면 검증 | 7
+tools/check_table_sort.py | 표 제목 3단계 정렬과 코어 수정·붙여넣기·경로 보존 검증 | 4

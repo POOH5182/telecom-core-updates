@@ -38,7 +38,8 @@ AGENTS.md의 버전별 규칙(V48~최신)은 이 파일보다 구체적이며, �
   `launcher_min`은 호환되는 한 1 유지. 설치된 실행기(`tools/telecom_updater.py`)와 `실행.bat` 호환을 깨지 않는다.
 - 이미 배포된 버전의 파일을 덮어쓰지 않고 항상 새 버전으로 배포한다.
 - `RELEASE_NOTES.md` 맨 위에 새 버전 설명(한국어)을 추가하고, `AGENTS.md` 맨 위에 새 버전 규칙을 기록한다.
-- 변경 기능용 검사(`tools/check_*.py`)를 추가·갱신하고 `.github/workflows/publish.yml`에 단계로 넣는다.
+- 변경 기능용 검사(`tools/check_*.py`)를 추가·갱신하고 `tools/release_checks.txt` 맨 아래에 한 줄(`명령 | 이름 | 초`)로 넣는다.
+  (2026-12-23부터 publish.yml은 이 목록을 Windows 8대로 나눠 동시에 돌린다. publish.yml에 검사 단계를 직접 넣지 않는다.)
 - 소스·payload·노트·검사를 한 커밋으로 `main`에 push하면 Actions(Windows)가 검증 후 Release를 게시한다.
 
 ## 검증과 완료 보고

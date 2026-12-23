@@ -1,5 +1,13 @@
 # Telecom Core updater project
 
+- CI split (2026-12-23, user 「ㅇㅇ 해줘」 to splitting release checks): publish.yml job `checks` = matrix shard 1..8
+  (windows-latest, fail-fast false), each runs unittest + materialize + `python tools/run_release_checks.py --shard K --of 8`;
+  job `publish` (needs: checks) = materialize, build_release, check_cloud_server, publish_release, verify_download.
+  NEW CHECKS GO IN tools/release_checks.txt (`command | name | seconds`), NOT as publish.yml steps. Split = longest-first by
+  the seconds column (blank = 8 s); every check runs once, a failing check does not stop its shard (all failures listed at
+  the end, ::error::FAILED lines). Shard count: RELEASE_SHARDS env + matrix list (test_release_checks keeps them in step).
+  Logs: per-shard job, each check inside ::group::.
+
 - V393 / 261223.19v (user 2026-12-23 「응 둘다 해줘」): (1) 후도면 현황: a scope core whose 전도면 bsig is not settled
   (AFTER_SIG_WHY: halfoff, half, chk, sys, mix, hold, undone) is never ready/done -> reasons ['sig',...] + why text first;
   AF_GROUPS 'sig' 「전도면 신호 확인 안 됨」 (no 자동 배치 button), durName('sig'). Only ready/off/exc count as settled.
