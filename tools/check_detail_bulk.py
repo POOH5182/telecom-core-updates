@@ -93,7 +93,7 @@ class DetailBulkTests(unittest.TestCase):
         detail(self.app.store,self.k1,2,'진짜 다름')
         text=json.dumps(W.work_view_field_compare(self.app.store,ref,self.m),ensure_ascii=False,default=str)
         self.assertIn('내역 다름',text)
-        print('PASS system compare treats short 내역 as the original')
+        print('PASS system compare treats short detail as the original')
 
     def test_page_has_tab(self):
         page=Path(__file__).resolve().parents[1].joinpath('planning','work_views.py').read_text(encoding='utf-8')
