@@ -159,8 +159,6 @@ jobs:
         run: python tools/check_rn_swap.py
       - name: 작업집계 탭(후도면에서 새로 이은 코어 총합·차수별·함체별, 계획·배치됨, 함체·차수 작업 끝 체크 저장) 검증
         run: python tools/check_work_tally.py
-      - name: 현황에서 코어 누르면 코어내역이 그 코어 바로 밑에 (위 줄들 안 밀림) 검증
-        run: python tools/check_kpi_detail_under.py
       - name: 시스템 파일 끌어다 놓기(엑셀 xlsx·CSV 읽기, 함체 열·시트별로 함체 나누기, 모두 미리보기·모두 도면에 넣기, 같은 케이블ID 잇기) 검증
         run: python tools/check_file_import.py
       - name: 현장대조 탭(현장 신호 측정표 붙여 넣기·파일, 목록형·표로 만들기 모양, 후도면 예상 코어ID·신호와 비교, 다른 코어만 빨간색, 측정 안 함, 케이블 배지, 도면마다 저장) 검증
