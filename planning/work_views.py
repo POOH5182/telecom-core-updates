@@ -2667,6 +2667,7 @@ body.vresizing{cursor:row-resize;user-select:none}
 .mini.ksub{opacity:.85}.mini.ksub.on{opacity:1;text-decoration:none;border-color:var(--c);color:var(--c);background:color-mix(in srgb,var(--c) 9%,#fff)}
 .kpis.kpis3{grid-template-columns:1fr 1fr 1fr}
 .kpis.kpis4{grid-template-columns:1fr 1fr}
+#klAct{flex-shrink:0}#klAct.kl-under{margin:0 0 4px 10px;border-left:3px solid #7c3aed;padding-left:4px}#klAct:empty{display:none}
 .kl-act{display:flex;gap:4px;align-items:center;flex-wrap:wrap;margin:6px 0 2px;padding:5px 6px;border-radius:8px;background:#f5f3ff}.kl-act:empty{display:none}
 .mm-act{display:block;background:#fff7ed}.mm-sl{display:grid;grid-template-columns:auto auto 1fr;gap:6px;font-size:12px;padding:1px 0}.mm-sl b{color:#9a3412}
 .mm-pick{display:flex;flex-wrap:wrap;gap:4px;margin:5px 0 3px}.mm-in{display:grid;grid-template-columns:1fr 1fr auto;gap:4px}.mm-in input{min-width:0;font:inherit;font-size:12px;padding:3px 5px;border:1px solid #fdba74;border-radius:6px}.kl-act b{margin-right:4px;font-size:12px;color:#6d28d9}
@@ -3998,6 +3999,7 @@ function renderDash(){
   $('dash').querySelectorAll('[data-kpi]').forEach(t=>{t.classList.toggle('on',kpiSel===t.dataset.kpi);t.onclick=()=>{kpiSel=kpiSel===t.dataset.kpi?null:t.dataset.kpi;kpiPick=null;renderDash();/* V316 (user): 칸을 눌러도 깜빡이지 않고, 목록에서 코어 하나를 눌렀을 때만 그 코어 경로 */if(durBlink)duringBlink(null)}});
   $('dash').querySelectorAll('[data-kl]').forEach(b=>b.onclick=()=>{const i=+b.dataset.kl,it=kpiItems[i];if(!it)return;
     $('dash').querySelectorAll('[data-kl].on,[data-wc].on').forEach(x=>x.classList.remove('on'));b.classList.add('on');kpiPick=i;wcPick=null;
+    klPlace(b);requestAnimationFrame(()=>{const ka=$('klAct');if(ka&&ka.scrollIntoView)ka.scrollIntoView({block:'nearest'})});
     if(it.aoff){const ka=$('klAct');if(ka)ka.innerHTML=offActs(it);return}/* V362: 신호없음/해지 = 전도면 케이블·번호·내역만 */
     if(!it.n){const c=C[it.cable];if(c){traceSet=new Set([c.id]);traceResult=null;draw()}return}
     if(it.mm){const ka=$('klAct');if(ka){ka.innerHTML=mmActs(it);bindMmActs(it)}traceResult=null;traceSet=new Set(it.cables.filter(x=>C[x]));draw();return}
@@ -4017,6 +4019,7 @@ function renderDash(){
   $('dash').querySelectorAll('[data-ksub]').forEach(b=>b.onclick=()=>{const k=b.dataset.ksub,hk=kpiSel+'|'+view,h=new Set(kpiOnly[hk]||[]);
     /* V340 (user: 중복 못 고르고 하나씩 누를 때마다 그걸로 필터): one state at a time; the same one again = 전체 */
     const was=h.has(k)&&h.size===1;h.clear();if(k!=='*'&&!was)h.add(k);kpiOnly[hk]=[...h];kpiPick=null;renderDash()});
+  if(kpiPick!=null)klPlace($('dash').querySelector(`[data-kl="${kpiPick}"]`));
   if(kpiPick!=null&&kpiItems[kpiPick]&&kpiItems[kpiPick].mm)bindMmActs(kpiItems[kpiPick]);
   const wb=$('wcBox');if(wb){wb.addEventListener('toggle',()=>{wcOpen=wb.open});
     wb.querySelectorAll('[data-wc]').forEach(b=>b.onclick=()=>{const i=+b.dataset.wc,it=wcList[i];if(!it)return;
@@ -4296,6 +4299,9 @@ function kpiListBox(){
 function kpiNum(key,slots){const u=kpiCollect(key).length;return `<b>${u}<small>코어${u!==slots?' · '+slots+'칸':''}</small></b>`}
 /* V263 (user): 현황표에서 코어를 눌러도 보던 화면·보기는 그대로, 경로만 깜빡여요. */
 var kpiPick=null,wcPick=null;
+/* V377 (user: 현황에서 코어를 누르면 코어내역이 코어 위가 아니라 밑에 · 다른 코어 누를 때마다 위치가 바뀌지 않게):
+   코어내역 상자(#klAct)를 누른 코어 줄 바로 밑으로 옮겨요. 목록 위 줄들이 밀리지 않아요. */
+function klPlace(b){const ka=$('klAct');if(!ka||!b||!b.parentNode)return;if(b.nextSibling!==ka)b.after(ka);ka.classList.add('kl-under')}
 /* V311 (user: 케이블 경로가 빛나는 중에 미완료 목록 등에서 코어 하나 누르면 그 코어로 넘어가야 함): a core picked from a
    list drops the cable route (glow + boxes) and shows only that core's path */
 function dropRoute(){if(route){route=null;routeEnd=null;routeCore=null;routeSeq++;if(typeof renderAllBtn==='function')renderAllBtn();draw()}}

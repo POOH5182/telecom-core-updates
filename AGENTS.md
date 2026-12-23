@@ -1,5 +1,9 @@
 # Telecom Core updater project
 
+- V377 / 261223.03v (user: 현황에서 코어 누르면 코어내역이 코어 위 말고 밑에, 누를 때마다 위치 바뀜). Page only: klPlace(b) moves
+  #klAct (현황 kpi-list detail box) right after the clicked [data-kl] row (class kl-under, purple left rule); renderDash re-places it
+  under kpiPick. Rows above never shift. check_kpi_detail_under.py.
+
 - V376 / 261223.02v (user: 함체를 눌러서도 나오고, 따로 볼 수 있는 것도). Page only: renderNode adds nodeTallyBox(n) (#ntBox,
   after midBox) from D.tally.nodes: cores, new/swap, phase chips data-ntk (same prefs keys 'node|phase' as the tab via tallySet),
   details list (id, phase, slot a <-> slot b), #ntAll -> sideTab 'tally'. No tally row -> one-line note + button. check_work_tally.py.
