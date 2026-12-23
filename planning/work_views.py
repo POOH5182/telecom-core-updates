@@ -1964,17 +1964,25 @@ def _build_key(value):
     return str(value or '').strip().casefold()
 
 
+BUILD_GRID=40  # V391 (user): 표·파일로 만든 함체도 화면 40칸 격자 위에 (page GRID와 같음)
+
+
+def _build_snap(v):
+    return int(round(float(v)/BUILD_GRID))*BUILD_GRID
+
+
 def _build_free_point(store,x,y,skip=()):
     points=[(float(n['x']),float(n['y'])) for n in store.nodes() if n['id'] not in skip]
+    x=_build_snap(max(40,x));y=_build_snap(max(40,y))
     for _ in range(40):
         if all((x-a)**2+(y-b)**2>=95**2 for a,b in points):break
-        y+=70
-    return round(max(40,x)),round(max(40,y))
+        y+=2*BUILD_GRID
+    return x,y
 
 
 def _build_new_place(store):
     rows=[n for n in store.nodes()]
-    if not rows:return 300,300
+    if not rows:return 320,320
     xs=sorted(float(n['x']) for n in rows);ys=sorted(float(n['y']) for n in rows)
     return _build_free_point(store,xs[-1]+320,ys[len(ys)//2])
 
@@ -2170,7 +2178,7 @@ def work_view_build_run(store,name,table):
         split=next((c for c in columns if c['action']=='나눔' and c['pass_']=='in'),None)
         if hole:
             c=next(x for x in cables if x['id']==hole['cable']);spot=nodes[str(c['n1id'] if is_open(c['n1id']) else c['n2id'])]
-            x,y=float(spot['x']),float(spot['y'])
+            x,y=_build_snap(spot['x']),_build_snap(spot['y'])
         elif split:
             c=next(x for x in cables if x['id']==split['cable']);a=nodes[str(c['n1id'])];b=nodes[str(c['n2id'])]
             x,y=_build_free_point(store,(float(a['x'])+float(b['x']))/2,(float(a['y'])+float(b['y']))/2+60)

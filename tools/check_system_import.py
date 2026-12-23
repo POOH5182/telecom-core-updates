@@ -147,6 +147,12 @@ class SystemImportTests(unittest.TestCase):
         res=self.build('시험함체',SYS_A);self.assertTrue(res['ok'],res)
         self.assertEqual(len([c for c in self.s.cables() if c['cable_id']=='900000000003']),1)
 
+    def test_new_nodes_on_grid(self):
+        self.assertTrue(self.build('시험함체',SYS_A)['ok']);self.assertTrue(self.build('가함체',SYS_GA)['ok'])
+        self.assertTrue(self.build('딴함체',[['코어ID','코어명','ZZ/12C'],['1','x','1']])['ok'])
+        for n in self.s.nodes():
+            self.assertEqual((float(n['x'])%40,float(n['y'])%40),(0.0,0.0),(n['name'],n['x'],n['y']))
+
     def test_page_marks(self):
         html=W.WORK_VIEW_TEMPLATE
         for mark in ('function fiSystem','function fiSysName','function tempBtn','node_temp_confirm','n.open&&!n.temp','function joinOpenPairs','open_pairs_join'):
