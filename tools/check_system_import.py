@@ -107,6 +107,7 @@ class SystemImportTests(unittest.TestCase):
             if 'SKIPBROWSER' in r.stdout:print('SKIP chromium not available');return
             self.assertEqual(r.returncode,0,(r.stdout+r.stderr)[-1500:])
             g=json.loads([x for x in r.stdout.splitlines() if x.startswith('GROUP ')][0][6:])
+            self.assertIn('OVERLAYOK',r.stdout,r.stdout[-800:])
         self.assertEqual(g['name'],'시험함체');self.assertTrue(g['system'])
         res=self.build(g['name'],g['table']);self.assertTrue(res['ok'],res)
         self.assertEqual(sorted(n['name'] for n in self.s.nodes()),sorted(['시험함체','임시 가함체','임시 나함체','임시 다함체']))
@@ -160,7 +161,7 @@ class SystemImportTests(unittest.TestCase):
 
     def test_page_marks(self):
         html=W.WORK_VIEW_TEMPLATE
-        for mark in ('function fiSystem','function fiSysName','function tempBtn','node_temp_confirm','n.open&&!n.temp','function joinOpenPairs','open_pairs_join','function jcBox','join_clash_pick','코어ID 다름'):
+        for mark in ('function fiSystem','function fiSysName','function tempBtn','node_temp_confirm','n.open&&!n.temp','function joinOpenPairs','open_pairs_join','function jcBox','join_clash_pick','코어ID 다름','window.fiOverlayOff'):
             self.assertIn(mark,html)
 
 
@@ -177,6 +178,16 @@ const dir=process.argv[2];const html=fs.readFileSync(path.join(dir,'page.html'),
   const g=await pg.evaluate(async([n,b])=>{const u=Uint8Array.from(atob(b),c=>c.charCodeAt(0));const gs=fiGroups(await fiRead(n,u.buffer,true));
     return gs.length===1?Object.assign(gs[0],{name:gs[0].system?fiSysName(fiBase(n)):fiBase(n)}):{bad:gs.length}},[f,fs.readFileSync(path.join(dir,f)).toString('base64')]);
   console.log('GROUP '+JSON.stringify(g));if(errors.length){console.log('FAIL '+errors.join(' | '));process.exit(1)}
+  // V397: the drop overlay closes by itself when dragover stops (dropped outside / Esc / lost dragleave)
+  const dt=await pg.evaluateHandle(()=>{const d=new DataTransfer();d.items.add(new File(['x'],'a.csv'));return d});
+  await pg.dispatchEvent('body','dragenter',{dataTransfer:dt});await pg.dispatchEvent('body','dragover',{dataTransfer:dt});
+  const on1=await pg.evaluate(()=>document.body.classList.contains('fi-over'));await pg.waitForTimeout(900);
+  const on2=await pg.evaluate(()=>document.body.classList.contains('fi-over'));
+  if(!on1||on2){console.log('FAIL overlay '+on1+' '+on2);process.exit(1)}
+  // V397: 지우기·도면에 넣기 above 함체 이름
+  const order=await pg.evaluate(()=>{setView('before');sel={kind:null,id:null};sideTab='build';renderSide();const h=document.getElementById('side').innerHTML;return [h.indexOf('data-act="bdsave"'),h.indexOf('data-k="bdname"')]});
+  if(!(order[0]>0&&order[0]<order[1])){console.log('FAIL button order '+order);process.exit(1)}
+  console.log('OVERLAYOK');
   await browser.close()})();
 """
 

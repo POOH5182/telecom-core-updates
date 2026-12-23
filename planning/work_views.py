@@ -6011,11 +6011,22 @@ async function fiRun(save){
   F.busy=false;fiShow();bdStatus=null;
   const msg=$('fiMsg');if(msg)msg.textContent=save?`함체 ${made}개를 넣었어요${bad?` · 못 넣은 함체 ${bad}개`:''}`:`미리보기 끝${bad?` · 오류 ${bad}개`:''}`;
   if(save&&made){toast(`시스템 파일에서 함체 ${made}개를 만들었어요 · 전도면 저장`);renderSide()}}
-(function(){if(!LIVE)return;let depth=0;const has=e=>e.dataTransfer&&[...(e.dataTransfer.types||[])].includes('Files');
-  document.addEventListener('dragenter',e=>{if(!has(e))return;e.preventDefault();depth++;document.body.classList.add('fi-over');document.body.classList.toggle('ms-mode',view!=='before'&&sideTab==='measure')});
-  document.addEventListener('dragover',e=>{if(has(e))e.preventDefault()});
-  document.addEventListener('dragleave',e=>{if(!has(e))return;depth=Math.max(0,depth-1);if(!depth)document.body.classList.remove('fi-over')});
-  document.addEventListener('drop',e=>{if(!has(e))return;e.preventDefault();depth=0;document.body.classList.remove('fi-over');const f=[...((e.dataTransfer&&e.dataTransfer.files)||[])];if(!f.length)return;if(view!=='before'&&sideTab==='measure'){msFile(f[0]);return}importFiles(f)})})();
+/* V397 (user: 파일을 넣으니 「여기에 놓으면 시스템 파일을 불러와요」에서 멈춤): 끌기 안내가 남지 않게
+   - dragover가 0.4초 동안 안 오면(창 밖에 놓음·Esc·브라우저가 dragleave를 빠뜨림) 안내를 닫아요
+   - 놓으면 먼저 안내를 닫고 「불러오는 중」을 보여 주고, 읽다가 오류가 나면 이유를 알려요 */
+(function(){if(!LIVE)return;let depth=0,lastOver=0,timer=null;const has=e=>{const t=e.dataTransfer&&e.dataTransfer.types;return !!t&&[...t].some(x=>String(x).toLowerCase()==='files')};
+  const off=()=>{depth=0;lastOver=0;if(timer){clearInterval(timer);timer=null}document.body.classList.remove('fi-over')};
+  const on=()=>{lastOver=Date.now();document.body.classList.add('fi-over');document.body.classList.toggle('ms-mode',view!=='before'&&sideTab==='measure');
+    if(!timer)timer=setInterval(()=>{if(Date.now()-lastOver>400)off()},150)};
+  window.fiOverlayOff=off;
+  document.addEventListener('dragenter',e=>{if(!has(e))return;e.preventDefault();depth++;on()});
+  document.addEventListener('dragover',e=>{if(!has(e))return;e.preventDefault();try{e.dataTransfer.dropEffect='copy'}catch(x){}on()});
+  document.addEventListener('dragleave',e=>{if(!has(e))return;depth=Math.max(0,depth-1);if(!depth||!e.relatedTarget)off()});
+  ['dragend','blur','keydown','mousedown'].forEach(k=>window.addEventListener(k,()=>{if(document.body.classList.contains('fi-over'))off()}));
+  document.addEventListener('drop',async e=>{if(!has(e))return;e.preventDefault();off();const f=[...((e.dataTransfer&&e.dataTransfer.files)||[])];
+    if(!f.length){toast('놓은 것에서 파일을 찾지 못했어요. 탐색기에서 파일을 끌어 오거나 「파일 고르기」를 쓰세요.');return}
+    try{if(view!=='before'&&sideTab==='measure'){await msFile(f[0]);return}toast(`「${f.length===1?f[0].name:'파일 '+f.length+'개'}」 불러오는 중…`);await importFiles(f)}
+    catch(x){toast('파일을 불러오지 못했어요: '+String(x&&x.message||x))}},true)})();
 function autoMarksOn(){return LIVE&&view!=='before'}
 const AUTO_K={'부족':['코어 모자람','#c62828'],'확인':['확인 필요','#b45309'],'대기':['신설 케이블 기다림','#64748b']};
 function autoPanel(){
@@ -6078,11 +6089,12 @@ function buildPanel(){
   return `<div class="list" id="buildBox">
    <div class="ed-note" style="margin:4px 2px 8px">함체 이름을 쓰고, 그 함체 엑셀표를 <b>1행 제목부터</b> 복사해 Ctrl+V 하세요.<br>A 코어ID · B 코어명 · C부터 1행 「케이블ID/규격」(예 100000232939/72C), 아래 선번<br>함체·케이블이 없으면 새로 만들고, 다른 함체 표에 같은 케이블ID가 나오면 두 함체를 이어요. 함체를 하나씩 넣으면 전도면이 쭉 이어집니다.<br><b>중간 통과</b>(케이블이 이 함체를 그냥 지나감)는 같은 케이블ID를 두 칸(들어오는 쪽, 나가는 쪽)으로 쓰세요. 표에서 다른 케이블과 연결한 코어만 여기서 갈라지고, 나머지 코어는 그대로 지나가요.</div>
    <div class="fi-drop" id="fiDrop"><b>📂 시스템 파일 끌어다 놓기</b> · 엑셀(xlsx)·CSV 파일을 여기(또는 도면 아무 곳)에 놓거나 <button class="mini" id="fiPick" style="width:auto;display:inline-block">파일 고르기</button><br><small>전도면에 넣던 함체 표 그대로예요. 파일 이름 = 함체 이름 (예: 강남1함체.xlsx). 파일 여러 개를 한 번에 놓거나, 엑셀은 첫 번째 시트만 읽어요 (함체 열로 나뉜 파일이면 함체 여러 개).</small><input type="file" id="fiInput" multiple accept=".xlsx,.xlsm,.csv,.tsv,.txt" style="display:none"></div>
+   <!-- V397 (user): 「지우기」「도면에 넣기」는 함체 이름 바로 위 -->
+   ${bdMsg?`<div class="bd-msg${bdBad?' bad':''}">${esc(bdMsg)}</div>`:''}
+   <div class="ed-b"><span class="ed-msg" data-msg="bd"></span><button class="mini" data-act="bdclear">지우기</button><button class="mini primary" data-act="bdsave">도면에 넣기</button></div>
    <div class="if-row"><label>함체 이름</label><div><input data-k="bdname" maxlength="60" placeholder="예: 강남1함체" value="${esc(bdName)}"></div></div>
    ${bdGridHtml()}
    <div class="bd-gtools"><small>엑셀에서 복사해 아무 칸에 Ctrl+V · 칸을 눌러 바로 고치기 · Enter 아래 칸 · Tab 옆 칸</small><button class="mini" data-act="bdrow">+ 줄</button><button class="mini" data-act="bdcolm">+ 열</button></div>
-   ${bdMsg?`<div class="bd-msg${bdBad?' bad':''}">${esc(bdMsg)}</div>`:''}
-   <div class="ed-b"><span class="ed-msg" data-msg="bd"></span><button class="mini" data-act="bdclear">지우기</button><button class="mini primary" data-act="bdsave">도면에 넣기</button></div>
    <h4 style="--c:#b71c1c">끊긴 코어 <span class="cnt">${brks.length}</span></h4>
    ${brks.length?brks.map((i,k)=>`<button data-bdk="${k}"><i style="--c:#b71c1c"></i><span><span class="t">${esc(i.id)} · ${esc(i.name)}</span><span class="d">${esc(i.text)}</span></span></button>`).join(''):'<div class="ok">함체에서 끊긴 코어가 없어요.</div>'}
    <h4 style="--c:#64748b">끝 미정 케이블 <span class="cnt">${(st.open||[]).length}</span></h4>

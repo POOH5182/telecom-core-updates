@@ -1,5 +1,11 @@
 # Telecom Core updater project
 
+- V397 / 261224.01v (user: 함체 파일 넣으니 「여기에 놓으면 시스템파일을 불러와요」에서 멈춤 + 지우기·도면에 넣기를 함체 이름 위로).
+  Could not reproduce with synthetic drops (sample file loads fine in every view); overlay made self-healing: dragover heartbeat
+  (400 ms without dragover -> off), dragleave with no relatedTarget -> off, dragend/blur/keydown/mousedown -> off, drop listener
+  in capture phase closes first then toasts 「불러오는 중」 and catches errors. window.fiOverlayOff. work_server
+  WORK_SERVER_BIG_ROUTES += 'edit','node_build' (288C system sheets with long 코어명 can pass 64 KB). buildPanel: bdMsg + ed-b
+  (지우기/도면에 넣기) moved above the 함체 이름 row. check_system_import browser part checks overlay + order.
 - CI split (2026-12-23, user 「ㅇㅇ 해줘」 to splitting release checks): publish.yml job `checks` = matrix shard 1..8
   (windows-latest, fail-fast false), each runs unittest + materialize + `python tools/run_release_checks.py --shard K --of 8`;
   job `publish` (needs: checks) = materialize, build_release, check_cloud_server, publish_release, verify_download.

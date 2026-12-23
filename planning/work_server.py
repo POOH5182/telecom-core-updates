@@ -27,7 +27,8 @@ from urllib.parse import urlparse as _wv_urlparse, parse_qs as _wv_parse_qs
 WORK_SERVER_MAX_BODY=64*1024
 # V384 엑셀 도형 내보내기: the page sends the whole drawing (shapes), so this one route may be bigger.
 WORK_SERVER_BIG_BODY=16*1024*1024
-WORK_SERVER_BIG_ROUTES=('xlsx_export',)
+# V397: 288코어 시스템 엑셀은 코어명이 길어 표로 만들기(edit)·검사 요청이 64 KB를 넘을 수 있음
+WORK_SERVER_BIG_ROUTES=('xlsx_export','edit','node_build')
 WORK_SERVER_LIVE_PING=15
 
 
