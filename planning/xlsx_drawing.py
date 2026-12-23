@@ -198,7 +198,7 @@ def drawing_xlsx(data,now=None):
         for line in b.get('lines') or []:
             if isinstance(line,list):paras.append([(str(r[0]),r[1] if len(r)>1 else '#1d4ed8') for r in line if isinstance(r,(list,tuple)) and r])
         sid=sh.shape('연결상자',x-w/2,y-h/2,w,h,fill=b.get('fill') or '#ffffff',line=b.get('stroke') or '#1d4ed8',
-                     line_w=_xd_num(b.get('sw'),1.4),paras=paras or [[('','#1d4ed8')]],size=10,text_box=True)
+                     line_w=_xd_num(b.get('sw'),1.4),paras=paras or [[('','#1d4ed8')]],size=max(5.0,min(30.0,_xd_num(b.get('fs'),10))),text_box=True)
         key=str(b.get('key') or sid);box_ids[key]=sid;box_geo[key]=dict(x=x,y=y,w=w,h=h)
     box_parts=sh.parts[box_xml_start:];del sh.parts[box_xml_start:]
     # connectors go under the boxes (same as the page)

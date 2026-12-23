@@ -174,6 +174,7 @@ function check(c,m){if(!c){console.log('FAIL '+m);process.exit(1)}}
   check(j.drawing.boxes.length===onScreen.length,'same box count '+j.drawing.boxes.length+' vs '+onScreen.length);
   check(onScreen.every(o=>j.drawing.boxes.some(b=>b.key===o.k&&Math.abs(b.x-o.x)<0.5&&Math.abs(b.y-o.y)<0.5)),'same places');
   check(await pg.evaluate(()=>route&&route.all&&document.querySelectorAll('g.route-box').length>0),'boxes still on screen');
+  for(let i=0;i<30&&!(await pg.evaluate(()=>xcap===null&&!xlsxBusy));i++)await pg.waitForTimeout(100);
   check(await pg.evaluate(()=>xcap===null&&!xlsxBusy),'capture cleared');
   check((await pg.$eval('#toast',e=>e.textContent)).includes('보고 있는 화면 그대로'),'toast');
   fs.writeFileSync(path.join(dir,'sent.json'),sent);
