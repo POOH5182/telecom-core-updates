@@ -102,7 +102,7 @@ class AppExport(fm.Fixture):
             self.assertTrue(r['ok']);p=Path(r['value']['path']);self.assertTrue(p.exists());self.assertEqual(p.parent,Path(d))
             self.assertTrue(p.name.startswith('시험_전도면_'));self.assertEqual(r['value']['links'],1)
             with self.assertRaises(ValueError):App.work_view_xlsx_export(self.app,{'view':'after','drawing':SAMPLE})
-        print('PASS app: file saved in the export folder, only from 전도면')
+        print('PASS app: file saved in the export folder, only from before view')
 
     def test_page(self):
         page=self.app.work_view_text(live='T')
@@ -129,7 +129,7 @@ class AppExport(fm.Fixture):
         data,summary=wf.drawing_xlsx(dict(cap,title='시험'))
         self.assertEqual(summary['links'],len(cap['links']))
         if os.environ.get('XLSX_SHOT'):Path(os.environ['XLSX_SHOT']+'.xlsx').write_bytes(data)
-        print('PASS browser: 📊 엑셀 도형 sends 함체·케이블·전체 연결 상자·연결선 of 전도면 and puts the screen back')
+        print('PASS browser: xlsx button sends nodes, cables, all boxes and links of the before view and puts the screen back')
 
 
 BROWSER_JS=r"""

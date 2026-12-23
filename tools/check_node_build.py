@@ -159,7 +159,7 @@ class NodeBuildTests(unittest.TestCase):
             print('SKIP chromium not available');return
         self.assertEqual(r.returncode,0,(r.stdout+r.stderr)[-1500:])
         self.assertIn('ALLOK',r.stdout,r.stdout[-1500:])
-        print('PASS browser: name + paste -> 도면에 넣기 (no preview) -> open ends + log')
+        print('PASS browser: name + paste -> one save press (no preview) -> open ends + log')
 
 
 BROWSER_JS=r"""
