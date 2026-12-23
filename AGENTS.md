@@ -1,8 +1,13 @@
 # Telecom Core updater project
 
-- V391 / 261223.17v (user: 파일로 함체 만들 때 처음 놓이는 자리가 격자와 다름). work_views.py BUILD_GRID=40 (= page GRID):
+- V392 / 261223.18v (user: 파일로 함체 만들 때 처음 놓이는 자리가 격자와 다름). work_views.py BUILD_GRID=40 (= page GRID):
   _build_free_point snaps x,y to 40 and steps 80 down when crowded; empty drawing start 320,320; 이음 spot snapped. All 표로 만들기
   / file / temp / 끝 미정 nodes land on the grid. check_system_import test_new_nodes_on_grid.
+- V391 / 261223.17v (user: 케이블 사용 코어에 % + (ER)·해지 포함 내역 제외 + 신호없음 제외 + 케이블 머리 상자 위치 고정).
+  work_views.py usedCount(c,all): used = idOf(r) && no /\(\s*ER\s*\)/i and no /해지/ in the view's 내역 or dbOrig originals
+  && sigOf(r,side)[0]!=='off' (blank 신호확인필요 counts). usePct -> "(31.9%)"; "제외: ..." small line + title tip.
+  .side>.side-h.cable-h sticky top:0; renderCable sets --cabh = header height; .selcore/.rsel-bar top:var(--cabh);
+  scroll-padding-top var(--cabh). check_cable_use_pct.py.
 - V390 / 261223.16v (user: 엑셀 도형으로 뺄 때 지금 보고 있는 화면 그대로, 연결상자가 뒤죽박죽). xlsxExport() no longer switches to
   전도면 or fetches 전체 연결 상자: it draws once with xcap in the current view/route state and sends {view,...}. Links carry the screen
   corners (cableShape pts): 3+ points -> freeform path with arrows (not glued), 2 points -> glued straight connector. Leaders = every
