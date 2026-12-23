@@ -3715,6 +3715,13 @@ function draw(){
     el('rect',{x:x-lw/2,y:ny,width:lw,height:26,rx:7,fill:n.name_fill||'#fff',stroke:'#d5dde8','stroke-width':1},NG);
     el('rect',{x:x-lw/2,y:ny,width:lw,height:4,rx:2,fill:n.border||'#1565c0'},NG);
     const t=el('text',{x,y:ny+14.5,'dominant-baseline':'central','text-anchor':'middle','font-size':12.5,'font-weight':'bold',fill:n.name_ink||'#222','font-family':'var(--font)'},NG);t.textContent=name;
+    /* V379 (user: 코어수 체크하는거 후도면에 나오게): 후도면 함체마다 작업 코어 수 배지 (✓ = 작업 끝 모두 체크) */
+    if(view==='after'){const tn=((D.tally||{}).nodes||[]).find(q=>q.id===n.id);
+      if(tn){const done=tallyNodeDone(tn,tallyChecks(),true),t=(done?'✓ ':'')+'작업 '+tn.cores+(tn.prep?' · 준비 '+tn.prep:''),bw=t.length*8.4+16,bx=x-22-bw,by=y-44;
+        const tg=el('g',{class:'tally-badge',style:'cursor:pointer'},g);el('rect',{x:bx,y:by,width:bw,height:20,rx:10,fill:done?'#15803d':'#7c3aed',stroke:'#fff','stroke-width':2},tg);
+        const tt=el('text',{x:bx+bw/2,y:by+10,'dominant-baseline':'central','text-anchor':'middle','font-size':11,'font-weight':'bold',fill:'#fff','font-family':'var(--font)'},tg);tt.textContent=t;
+        el('title',{},tg).textContent='작업집계: 새로 이은 코어 '+tn.cores+'개'+(tn.prep?' · 준비작업코어 '+tn.prep+'개':'')+(done?' · 작업 끝 체크 완료':'')+' · 누르면 함체 창';
+        tg.addEventListener('click',e=>{e.stopPropagation();select('node',n.id)})}}
     if(brk[n.id]){const t=`끊김 ${brk[n.id].size}`,bw=t.length*9+16,bx=x+22,by=y-44;
       const bg=el('g',{class:'brk-badge',style:'cursor:pointer'},g);el('rect',{x:bx,y:by,width:bw,height:20,rx:10,fill:'#c62828',stroke:'#fff','stroke-width':2},bg);
       const tt=el('text',{x:bx+bw/2,y:by+10,'dominant-baseline':'central','text-anchor':'middle','font-size':11,'font-weight':'bold',fill:'#fff','font-family':'var(--font)'},bg);tt.textContent=t;
@@ -3987,12 +3994,15 @@ function renderDash(){
   body+=kpiListBox();
   /* V354 (user): 전도면·후도면의 「작업코어 N 신호 ON…」 줄은 없앰 (전+후도면만) */
   if(view==='during')body+=workCoresBox();
+  if(view==='after'&&D.tally&&(D.tally.total||D.tally.prep)){const T=D.tally,chk=tallyChecks(),tn=T.nodes||[],dn=tn.filter(q=>tallyNodeDone(q,chk,true)).length;
+    body+=`<div class="dash-f" id="dashTally" style="cursor:pointer;border-top:1px solid #e2e8f0" title="누르면 작업집계 탭">작업집계 · 작업 코어 <b style="color:#6d28d9">${T.total||0}</b>${T.prep?` · 준비작업 <b style="color:${TALLY_PREP_C}">${T.prep}</b>`:''} · 함체 ✓ <b style="color:${dn&&dn===tn.length?'#15803d':'inherit'}">${dn}/${tn.length}</b></div>`}
   const extra=view==='after'?(k.broken||0):0;
   foot=(iss||extra)?`<div class="dash-f badf">확인 필요 ${iss+extra}건<button id="showIss">${issOpen?'목록 닫기':'목록 보기'}</button></div>${issOpen?issBox():''}`:`<div class="dash-f good">이 보기 안에서 겹치는 코어 없음</div>`;
   const fc=Object.keys((D.field||{}).cables||{}).length+((D.field||{}).missing||[]).length;
   const fu=fieldTotals();if((fu.d||fc)&&view!=='after')foot+=fu.d&&!fu.u?`<div class="dash-f good">✓ 전도면 확정 완료 · 시스템과 다른 말단 ${fu.d}칸 모두 확정${fc?` · 케이블 차이 ${fc}`:''}<button id="showField">정리함</button></div>`:`<div class="dash-f ${fu.u?'badf':'good'}">시스템과 다른 말단 ${fu.d}칸 · 확정 안 함 ${fu.u}칸${fc?` · 케이블 차이 ${fc}`:''}<button id="showField">정리함</button></div>`;
   $('dash').innerHTML=`<div class="dash-h"><b>${VIEWS.find(x=>x[0]===view)[1]} 현황</b><span class="tag">${D.has_after?'후도면 기준':'후도면 없음'}</span></div><div class="dash-b">${body}</div>${foot}<div class="dash-grip" id="dashGrip" title="끌어서 현황 칸 넓이 조절 · 두 번 누르면 원래 넓이"></div><div class="dash-vgrip" id="dashVGrip" title="아래로 끌어서 현황 칸 높이 늘리기 · 두 번 누르면 원래 높이"></div>`;
   const sb=$('showIss');if(sb)sb.onclick=()=>{issOpen=!issOpen;renderDash()};
+  const dt=$('dashTally');if(dt)dt.onclick=()=>{sel={kind:null,id:null};sideTab='tally';renderSide()};
   bindIssBox();
   const eo=$('errAllOff');if(eo)eo.onclick=()=>errAllOff();
   ['afAll','afAllTop'].forEach(i=>{const b=$(i);if(b)b.onclick=afConfirmAll});
@@ -5196,57 +5206,64 @@ function tallyPhases(){const T=D.tally||{},ns=((D.phase||{}).names||[]).map(psho
 function tallyChecks(){try{return new Set((((prefs||{}).tally_checks)||{})[M.name||'']||[])}catch(e){return new Set()}}
 function tallySet(key,on){try{prefs.tally_checks=prefs.tally_checks||{};const s=new Set(prefs.tally_checks[M.name||'']||[]);if(on)s.add(key);else s.delete(key);prefs.tally_checks[M.name||'']=[...s]}catch(e){}
   if(LIVE)api('prefs',{set:{tally_check:{drawing:M.name||'',key,on:!!on}}}).catch(()=>{})}
-function tallyNodeDone(n,chk){const ps=Object.keys(n.phases||{}).filter(p=>!tallyF||p===tallyF);return ps.length>0&&ps.every(p=>chk.has(n.id+'|'+p))}
+/* V379 (user): 신설 함체에서 양쪽 신설 케이블로 이은 코어 = 준비작업코어 (따로 셈, 체크 칸 「준비」) */
+const TALLY_PREP_C='#0891b2';
+function tallyChips(n,all){const f=all?'':tallyF;const out=Object.entries(n.phases||{}).filter(([p])=>!f||p===f).map(([p,v])=>({k:n.id+'|'+p,t:p,v,prep:false}));
+  const ns=((D.phase||{}).names||[]).map(pshort);out.sort((a,b)=>{const i=ns.indexOf(a.t),j=ns.indexOf(b.t);return (i<0?999:i)-(j<0?999:j)});
+  const pv=f?((n.prep_phases||{})[f]||0):(n.prep||0);if(pv)out.push({k:n.id+'|준비',t:'준비',v:pv,prep:true});return out}
+function tallyNodeDone(n,chk,all){const cs=tallyChips(n,all);return cs.length>0&&cs.every(c=>chk.has(c.k))}
+function tallyChipHtml(c,chk,attr){const on=chk.has(c.k);return `<span class="cut-chip${on?' on':''}" ${attr}="${esc(c.k)}" style="--c:${on?'#15803d':c.prep?TALLY_PREP_C:'#7c3aed'}" title="${c.prep?'준비작업코어 (신설 함체에서 신설↔신설) · ':''}눌러서 ${on?'체크 풀기':'작업 끝 체크'}">${on?'✓ ':''}${esc(c.prep?'준비작업':c.t)} <b>${c.v}</b></span>`}
 function tallyPanel(){
-  const T=D.tally||{},chk=tallyChecks(),ps=tallyPhases(),nodes=(T.nodes||[]).filter(n=>!tallyF||(n.phases||{})[tallyF]);
+  const T=D.tally||{},chk=tallyChecks(),ps=tallyPhases(),nodes=(T.nodes||[]).filter(n=>tallyChips(n).length);
+  const fPrep=tallyF?((ps.find(p=>p.name===tallyF)||{}).prep||0):(T.prep||0);
   const doneCores=(T.nodes||[]).reduce((t,n)=>t+Object.entries(n.phases||{}).reduce((u,[p,v])=>u+((!tallyF||p===tallyF)&&chk.has(n.id+'|'+p)?v:0),0),0);
   const fTotal=tallyF?((ps.find(p=>p.name===tallyF)||{}).cores||0):(T.total||0);
   const doneNodes=nodes.filter(n=>tallyNodeDone(n,chk)).length;
   const chip=(f,t,n)=>`<span class="cut-chip${tallyF===f?' on':''}" data-tf="${esc(f)}" style="--c:#7c3aed">${esc(t)} <b>${n||0}</b></span>`;
   return `<div class="list" id="tallyBox">
-   <div class="ed-note" style="margin:4px 2px 8px"><b>작업한 코어</b> = 후도면에서 <b>새로 이은 코어</b>예요 (전도면 같은 함체에 없던 접속). 차수는 코어 차수, 없으면 케이블 차수를 따라요.<br>함체 줄의 차수 칸을 누르면 <b style="color:#15803d">작업 끝 ✓</b>로 체크돼요 (이 PC에 도면마다 저장).</div>
-   ${T.total?'':`<div class="ok" style="margin:4px 2px 8px">${T.has_after?'아직 후도면에서 새로 이은 코어가 없어요.':'후도면이 아직 없어요. 신설 케이블을 그리고 코어를 이으면 여기에 세어져요.'}</div>`}
+   <div class="ed-note" style="margin:4px 2px 8px"><b>작업한 코어</b> = 후도면에서 <b>새로 이은 코어</b>예요 (전도면 같은 함체에 없던 접속). <b style="color:#0891b2">준비작업코어</b> = 신설 함체에서 양쪽 다 신설 케이블로 이은 코어 (따로 셈). 차수는 코어 차수, 없으면 케이블 차수를 따라요.<br>함체 줄의 차수 칸을 누르면 <b style="color:#15803d">작업 끝 ✓</b>로 체크돼요 (이 PC에 도면마다 저장).</div>
+   ${T.total||T.prep?'':`<div class="ok" style="margin:4px 2px 8px">${T.has_after?'아직 후도면에서 새로 이은 코어가 없어요.':'후도면이 아직 없어요. 신설 케이블을 그리고 코어를 이으면 여기에 세어져요.'}</div>`}
    <div class="meta" style="margin:6px 0;grid-template-columns:repeat(3,1fr)"><div><span>${tallyF?esc(tallyF)+' ':''}작업 코어</span><b>${fTotal}</b></div><div><span>작업 끝 ✓ 코어</span><b style="color:#15803d">${doneCores}</b></div><div><span>함체 ✓</span><b>${doneNodes}/${nodes.length}</b></div></div>
-   <div class="meta" style="margin:6px 0;grid-template-columns:repeat(3,1fr)"><div><span>접속 수</span><b>${T.splices||0}</b></div><div title="절단 판정의 옮길 코어 (신호 ON·확인필요)"><span>옮길 코어(계획)</span><b>${T.plan||0}</b></div><div><span>후도면 배치됨</span><b style="color:${(T.placed||0)<(T.plan||0)?'#c62828':'#15803d'}">${T.placed||0}</b></div></div>
+   <div class="meta" style="margin:6px 0;grid-template-columns:repeat(3,1fr)"><div title="신설 함체에서 양쪽 다 신설 케이블로 이은 코어 (작업 코어와 따로 셈)"><span>준비작업코어</span><b style="color:${TALLY_PREP_C}">${fPrep}</b></div><div title="절단 판정의 옮길 코어 (신호 ON·확인필요)"><span>옮길 코어(계획)</span><b>${T.plan||0}</b></div><div><span>후도면 배치됨</span><b style="color:${(T.placed||0)<(T.plan||0)?'#c62828':'#15803d'}">${T.placed||0}</b></div></div>
    <h4 style="--c:#7c3aed">차수별 <span class="cnt">${ps.length}</span> <span class="cut-chip" id="tallyCopy" style="--c:#0f172a;margin-left:auto" title="차수별·함체별 집계를 엑셀 표로 복사">📋 엑셀 복사</span></h4>
-   ${ps.length?`<table class="tally-t" style="width:100%;border-collapse:collapse;font-size:12.5px;margin:2px 0 8px"><tr style="color:#64748b;text-align:right"><th style="text-align:left">차수</th><th>작업 코어</th><th>함체</th><th>함체 ✓</th><th>접속</th><th>옮길 코어</th><th>배치됨</th></tr>${ps.map(p=>{const pn=(T.nodes||[]).filter(n=>(n.phases||{})[p.name]),pd=pn.filter(n=>chk.has(n.id+'|'+p.name)).length;
-     return `<tr data-tp="${esc(p.name)}" style="cursor:pointer;text-align:right;border-top:1px solid #e2e8f0${tallyF===p.name?';background:#f5f3ff':''}"><td style="text-align:left;padding:4px 2px"><b style="color:#6d28d9">${esc(p.name)}</b></td><td><b>${p.cores}</b></td><td>${p.nodes}</td><td style="color:${pd&&pd===pn.length?'#15803d':'inherit'}">${pd}/${pn.length}</td><td>${p.splices}</td><td>${p.plan}</td><td style="color:${p.placed<p.plan?'#c62828':'inherit'}">${p.placed}</td></tr>`}).join('')}</table>`:''}
+   ${ps.length?`<table class="tally-t" style="width:100%;border-collapse:collapse;font-size:12.5px;margin:2px 0 8px"><tr style="color:#64748b;text-align:right"><th style="text-align:left">차수</th><th>작업 코어</th><th>함체</th><th>함체 ✓</th><th>준비</th><th>옮길 코어</th><th>배치됨</th></tr>${ps.map(p=>{const pn=(T.nodes||[]).filter(n=>(n.phases||{})[p.name]),pd=pn.filter(n=>chk.has(n.id+'|'+p.name)).length;
+     return `<tr data-tp="${esc(p.name)}" style="cursor:pointer;text-align:right;border-top:1px solid #e2e8f0${tallyF===p.name?';background:#f5f3ff':''}"><td style="text-align:left;padding:4px 2px"><b style="color:#6d28d9">${esc(p.name)}</b></td><td><b>${p.cores}</b></td><td>${p.nodes}</td><td style="color:${pd&&pd===pn.length?'#15803d':'inherit'}">${pd}/${pn.length}</td><td style="color:${TALLY_PREP_C}">${p.prep||0}</td><td>${p.plan}</td><td style="color:${p.placed<p.plan?'#c62828':'inherit'}">${p.placed}</td></tr>`}).join('')}</table>`:''}
    ${ps.length>1?`<div style="display:flex;gap:4px;flex-wrap:wrap;margin:4px 2px 8px">${chip('','전체',T.total)}${ps.map(p=>chip(p.name,p.name,p.cores)).join('')}</div>`:''}
    <h4 style="--c:#0f172a">함체별${tallyF?' · '+esc(tallyF):''} <span class="cnt">${nodes.length}</span></h4>
-   ${nodes.length?nodes.map(n=>{const done=tallyNodeDone(n,chk),own=Object.entries(n.phases||{}).filter(([p])=>!tallyF||p===tallyF),cnt=own.reduce((t,[,v])=>t+v,0);
-     return `<div class="tally-n" style="display:flex;flex-wrap:wrap;align-items:center;gap:4px 6px;padding:6px 4px;border-top:1px solid #e2e8f0;${done?'background:#f0fdf4':''}"><button data-tn="${esc(n.id)}" style="flex:1 1 100%;min-width:0;text-align:left;background:none;border:0;padding:0;cursor:pointer"><span class="t" style="display:block;font-weight:700">${done?'✅ ':''}${esc(n.name||'(이름 없음)')} <span style="color:#6d28d9">${cnt}코어</span></span><span class="d" style="display:block;font-size:11.5px;color:#64748b">신설 접속 ${n.new} · 기설끼리 ${n.swap}${n.role&&n.role!=='기설'?' · '+esc(n.role):''}</span></button>
-       <span style="display:flex;gap:3px;flex-wrap:wrap">${own.map(([p,v])=>{const on=chk.has(n.id+'|'+p);return `<span class="cut-chip${on?' on':''}" data-tk="${esc(n.id+'|'+p)}" style="--c:${on?'#15803d':'#7c3aed'}" title="눌러서 ${on?'체크 풀기':'작업 끝 체크'}">${on?'✓ ':''}${esc(p)} <b>${v}</b></span>`}).join('')}</span></div>`}).join(''):'<div class="ok">이 차수에 새로 이은 함체가 없어요.</div>'}
+   ${nodes.length?nodes.map(n=>{const done=tallyNodeDone(n,chk),own=tallyChips(n),cnt=own.filter(c=>!c.prep).reduce((t,c)=>t+c.v,0),pc=own.filter(c=>c.prep).reduce((t,c)=>t+c.v,0);
+     return `<div class="tally-n" style="display:flex;flex-wrap:wrap;align-items:center;gap:4px 6px;padding:6px 4px;border-top:1px solid #e2e8f0;${done?'background:#f0fdf4':''}"><button data-tn="${esc(n.id)}" style="flex:1 1 100%;min-width:0;text-align:left;background:none;border:0;padding:0;cursor:pointer"><span class="t" style="display:block;font-weight:700">${done?'✅ ':''}${esc(n.name||'(이름 없음)')} <span style="color:#6d28d9">${cnt}코어</span>${pc?` <span style="color:${TALLY_PREP_C}">+ 준비 ${pc}</span>`:''}</span><span class="d" style="display:block;font-size:11.5px;color:#64748b">신설 접속 ${n.new} · 기설끼리 ${n.swap}${n.prep?' · 준비작업 '+n.prep:''}${n.role&&n.role!=='기설'?' · '+esc(n.role):''}</span></button>
+       <span style="display:flex;gap:3px;flex-wrap:wrap">${own.map(c=>tallyChipHtml(c,chk,'data-tk')).join('')}</span></div>`}).join(''):'<div class="ok">이 차수에 새로 이은 함체가 없어요.</div>'}
   </div>`}
 /* V376 (user: 함체를 눌러서도 나오고, 따로 볼 수 있는 것도): 함체 창 위에 그 함체 작업 코어 수 · 차수 칸 체크 · 코어 목록 */
 function nodeTallyBox(n){
   const t=((D.tally||{}).nodes||[]).find(x=>x.id===n.id);
   if(!t)return `<div class="ed-note tally-node" id="ntBox" style="margin:6px 2px">작업집계 · 이 함체에서 새로 이은 코어가 없어요 <button class="mini" id="ntAll" style="width:auto">작업집계 전체 보기</button></div>`;
-  const chk=tallyChecks(),ps=Object.entries(t.phases||{}),ns=((D.phase||{}).names||[]).map(pshort);
-  ps.sort((a,b)=>{const i=ns.indexOf(a[0]),j=ns.indexOf(b[0]);return (i<0?999:i)-(j<0?999:j)});
-  const done=ps.length&&ps.every(([p])=>chk.has(n.id+'|'+p));
+  const chk=tallyChecks(),cs=tallyChips(t,true);
+  const done=tallyNodeDone(t,chk,true);
   const sl=s=>{const c=C[s[0]];return (c?cableName(c):String(s[0]).replace(/^PORT:/,'포트 '))+' '+s[1]+'번'};
   return `<div class="ed-note tally-node" id="ntBox" style="margin:6px 2px;${done?'background:#f0fdf4':''}">
-   <div style="display:flex;align-items:center;gap:6px;flex-wrap:wrap"><b style="color:#6d28d9">${done?'✅ ':''}작업집계 · ${t.cores}코어</b><span style="color:#64748b">신설 접속 ${t.new} · 기설끼리 ${t.swap}</span><button class="mini" id="ntAll" style="width:auto;margin-left:auto">작업집계 전체 보기</button></div>
-   <div style="display:flex;gap:3px;flex-wrap:wrap;margin:6px 0 4px">${ps.map(([p,v])=>{const on=chk.has(n.id+'|'+p);return `<span class="cut-chip${on?' on':''}" data-ntk="${esc(n.id+'|'+p)}" style="--c:${on?'#15803d':'#7c3aed'}" title="눌러서 ${on?'체크 풀기':'작업 끝 체크'}">${on?'✓ ':''}${esc(p)} <b>${v}</b></span>`}).join('')}</div>
-   <details${t.cores<=12?' open':''}><summary style="cursor:pointer;color:#475569">새로 이은 코어 ${t.list.length}개${t.list.length<t.splices?' (앞 '+t.list.length+'개)':''}</summary>
-    <div style="max-height:220px;overflow:auto;font-size:12px;margin-top:4px">${t.list.map(x=>`<div style="padding:2px 0;border-top:1px solid #eef2f7"><b>${esc(x.id||'(ID 없음)')}</b> <span style="color:#7c3aed">${esc(x.phase)}</span> · ${esc(sl(x.a))} ↔ ${esc(sl(x.b))}${x.new?'':' <span style="color:#64748b">(기설끼리)</span>'}</div>`).join('')}</div></details>
+   <div style="display:flex;align-items:center;gap:6px;flex-wrap:wrap"><b style="color:#6d28d9">${done?'✅ ':''}작업집계 · ${t.cores}코어</b>${t.prep?`<b style="color:${TALLY_PREP_C}">+ 준비작업 ${t.prep}</b>`:''}<span style="color:#64748b">신설 접속 ${t.new} · 기설끼리 ${t.swap}</span><button class="mini" id="ntAll" style="width:auto;margin-left:auto">작업집계 전체 보기</button></div>
+   <div style="display:flex;gap:3px;flex-wrap:wrap;margin:6px 0 4px">${cs.map(c=>tallyChipHtml(c,chk,'data-ntk')).join('')}</div>
+   <details${t.cores<=12?' open':''}><summary style="cursor:pointer;color:#475569">새로 이은 코어 ${t.list.length}개${t.list.length<t.splices+(t.prep||0)?' (앞 '+t.list.length+'개)':''}</summary>
+    <div style="max-height:220px;overflow:auto;font-size:12px;margin-top:4px">${t.list.map(x=>`<div style="padding:2px 0;border-top:1px solid #eef2f7"><b>${esc(x.id||'(ID 없음)')}</b> <span style="color:#7c3aed">${esc(x.phase)}</span> · ${esc(sl(x.a))} ↔ ${esc(sl(x.b))}${x.prep?' <span style="color:#0891b2">(준비작업)</span>':x.new?'':' <span style="color:#64748b">(기설끼리)</span>'}</div>`).join('')}</div></details>
   </div>`}
 function bindNodeTally(n){
   const box=$('ntBox');if(!box)return;
-  box.querySelectorAll('[data-ntk]').forEach(b=>b.onclick=()=>{const k=b.dataset.ntk,on=!tallyChecks().has(k);tallySet(k,on);renderNode(n);toast(on?'작업 끝으로 체크했어요':'체크를 풀었어요')});
+  box.querySelectorAll('[data-ntk]').forEach(b=>b.onclick=()=>{const k=b.dataset.ntk,on=!tallyChecks().has(k);tallySet(k,on);renderNode(n);draw();renderDash();toast(on?'작업 끝으로 체크했어요':'체크를 풀었어요')});
   const a=$('ntAll');if(a)a.onclick=()=>{sel={kind:null,id:null};sideTab='tally';draw();renderSide()};
 }
 function bindTally(){
   const box=$('tallyBox');if(!box)return;const T=D.tally||{};
   box.querySelectorAll('[data-tf]').forEach(b=>b.onclick=()=>{tallyF=b.dataset.tf;renderSide()});
   box.querySelectorAll('[data-tp]').forEach(b=>b.onclick=()=>{tallyF=tallyF===b.dataset.tp?'':b.dataset.tp;renderSide()});
-  box.querySelectorAll('[data-tk]').forEach(b=>b.onclick=()=>{const k=b.dataset.tk,on=!tallyChecks().has(k);tallySet(k,on);renderSide();
+  box.querySelectorAll('[data-tk]').forEach(b=>b.onclick=()=>{const k=b.dataset.tk,on=!tallyChecks().has(k);tallySet(k,on);renderSide();draw();renderDash();
     toast(on?'작업 끝으로 체크했어요':'체크를 풀었어요')});
   box.querySelectorAll('[data-tn]').forEach(b=>b.onclick=()=>{const n=N[b.dataset.tn];if(!n)return;if(view==='before'&&n.role==='신설')setView('after');select('node',n.id);focusOn(n.x,n.y)});
   const cp=$('tallyCopy');if(cp)cp.onclick=()=>{const chk=tallyChecks(),out=[['구분','함체','차수','작업 코어','함체 수','접속','옮길 코어(계획)','후도면 배치됨','작업 끝'].join('\t')];
     out.push(['총합','','',T.total||0,(T.nodes||[]).length,T.splices||0,T.plan||0,T.placed||0,''].join('\t'));
+    if(T.prep)out.push(['준비작업코어 총합','','',T.prep,'',T.prep_splices||0,'','',''].join('\t'));
     tallyPhases().forEach(p=>{const pn=(T.nodes||[]).filter(n=>(n.phases||{})[p.name]);out.push(['차수','',p.name,p.cores,p.nodes,p.splices,p.plan,p.placed,pn.filter(n=>chk.has(n.id+'|'+p.name)).length+'/'+pn.length].join('\t'))});
-    (T.nodes||[]).forEach(n=>Object.entries(n.phases||{}).forEach(([p,v])=>out.push(['함체',n.name,p,v,'','','','',chk.has(n.id+'|'+p)?'✓':''].map(x=>String(x==null?'':x).replace(/[\t\n]/g,' ')).join('\t'))));
+    (T.nodes||[]).forEach(n=>tallyChips(n,true).forEach(c=>out.push([c.prep?'함체 준비작업':'함체',n.name,c.prep?'준비작업':c.t,c.v,'','','','',chk.has(c.k)?'✓':''].map(x=>String(x==null?'':x).replace(/[\t\n]/g,' ')).join('\t'))));
     clip(out.join('\n'),'작업 집계 '+(out.length-1)+'줄')};
 }
 /* V368 (user: 후도면 자동 배치 + 끊김·충돌·내역 다름·빠진 말단을 한 화면에서 빨간 줄만 확인):

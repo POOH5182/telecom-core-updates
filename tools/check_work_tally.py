@@ -86,6 +86,19 @@ class WorkTallyTests(unittest.TestCase):
         self.assertEqual(by['B']['phases'],{'3차':1},'신설 side phase first')
         print('PASS pure tally: dedupe across nodes, old-old joins, new-cable side phase')
 
+    def test_prep_cores_new_to_new_at_new_node(self):
+        nodes=[dict(id='S',role='신설',row=dict(name='신설함체',type='hamche')),dict(id='K',role='기설',row=dict(name='기설함체',type='hamche'))]
+        cables=[dict(id='n1',role='신설'),dict(id='n2',role='신설'),dict(id='o',role='기설')]
+        cores={'n1':[dict(n=1,a='P1',ph=['1차']),dict(n=2,a='P2',ph=['1차'])],'n2':[dict(n=1,a='P1',ph=['1차'])],'o':[dict(n=2,a='P2',ph=['1차'])]}
+        spl=dict(before={},after={'S':[['n1',1,'n2',1,'P1'],['n1',2,'o',2,'P2']],'K':[['n2',1,'o',1,'P1']]})
+        T=W.work_tally(nodes,cables,cores,spl,{})
+        by={n['name']:n for n in T['nodes']}
+        self.assertEqual((by['신설함체']['prep'],by['신설함체']['cores']),(1,1),by['신설함체'])
+        self.assertEqual(by['기설함체']['prep'],0,'new-new at an old node is normal work')
+        self.assertEqual((T['prep'],T['total']),(1,2))
+        self.assertEqual(T['phases'][0]['prep'],1)
+        print('PASS prep cores = new-new joins at a new node, counted apart')
+
     def test_prefs_check_saved(self):
         app=code['App']
         src=Path(__file__).resolve().parents[1].joinpath('app','telecom_core_app.pyw').read_text(encoding='utf-8')
@@ -138,6 +151,10 @@ function check(c,m){if(!c){console.log('FAIL '+m);process.exit(1)}}
   await pg.click('[data-ntk]');await pg.waitForTimeout(200);
   t=await pg.innerText('#ntBox');check(!t.includes('✅'),'node box uncheck: '+t.slice(0,300));
   await pg.click('#ntAll');await pg.waitForSelector('#tallyBox',{timeout:5000});
+  // V379: 후도면 지도 배지 + 현황 줄
+  check(await pg.evaluate(()=>view==='after'&&document.querySelectorAll('g.tally-badge').length===1),'after map tally badge');
+  const dl=await pg.$('#dashTally');check(dl,'after dash tally line');check((await dl.innerText()).includes('작업 코어'),'dash line text');
+  await pg.evaluate(()=>{setView('before')});check(await pg.evaluate(()=>document.querySelectorAll('g.tally-badge').length===0),'no badge in before view');
   check(!errors.length,'page errors: '+errors.join(' | '));
   console.log('ALLOK');await browser.close();
 })();

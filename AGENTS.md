@@ -1,5 +1,12 @@
 # Telecom Core updater project
 
+- V381 / 261223.07v (user: 신설함체 기준 양단 신설케이블로 연결되는 코어는 준비작업코어로 + 코어수 체크를 후도면에 나오게).
+  work_tally: splice at a node with role 신설 where both cables are 신설 = prep (TALLY_PREP), NOT in cores/splices/phases;
+  node prep/prep_phases, phase prep, totals prep/prep_splices. A new-new join at a 기설 node stays normal work (my reading).
+  Page: tallyChips(n,all) = phase chips + one 「준비작업」 chip key 'node|준비'; tallyNodeDone uses all chips. 후도면 only:
+  g.tally-badge left of the node (작업 N · 준비 M, green ✓ when all chips checked, click -> select node) + #dashTally line under
+  후도면 현황 (click -> tally tab). Check toggles redraw map + dash. check_work_tally.py.
+
 - V380 / 261223.06v (user: 전도면 신호없음도 양쪽 OFF 확인되면 미완료에서 기다렸다 최종확인 -> 완료; 신호없음 칸 없애고 완료·미완료
   안에서 따로 보기). work_view_during_status: bsig 'off' only when every END number (jb<=1) is OFF, else 'halfoff' (한쪽만 OFF,
   not ready). Confirmed off -> bstate 'done' (bdone; boffc still counts them), bundone = btotal-bdone. 전도면 tiles = d:done,
