@@ -1,5 +1,10 @@
 # Telecom Core updater project
 
+- V389 / 261223.15v (user: 함체 정보에 규격·함체id 입력 칸, 신설은 함체id 필요없음). Store already had extra hamcheSpec/hamcheId
+  (hamche_details / set_hamche_details, old Tk fields). Scene node edit[view] now has spec, hid. App op node_info takes optional
+  spec (normalize_hamche_spec) and hid; missing key = keep saved value; mirrored to the other drawing like name/status.
+  Page infoForm (hamche): 규격 input data-k=hspec, 함체 ID row data-hidrow hidden while status 신설 (+ data-hidnote), 신설 save sends
+  no hid (old ID kept). hamcheLine(n) under the node title: 규격 · 함체 ID (신설 = 규격 only). check_hamche_details.py.
 - V388 / 261223.14v (user: 같은 케이블ID인데 한쪽은 임시 함체, 한쪽은 끝 미정으로 안 이어짐 — 알아서 연결). work_view_open_pairs(store):
   cable ID (key via _sys_ident) on exactly 2 cables, each one real end + one open end (끝 미정/임시), different real ends.
   work_view_join_open_pairs: keep the bigger cable, fill its empty numbers from the other, re-point the other's splices at its real

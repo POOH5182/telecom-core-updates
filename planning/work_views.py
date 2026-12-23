@@ -5190,9 +5190,16 @@ function bindFix(){
   side.querySelectorAll('[data-cc]').forEach(b=>b.onclick=()=>{const c=C[b.dataset.cc];if(!c)return;if(!shown(c))setView('before');select('cable',c.id);if(c.mid)focusOn(c.mid[0],c.mid[1])});
 }
 /* V347 (user): 함체 패널에 「시설 안 접속」 칸과 「이 보기에서 연결된 케이블」 목록은 안 보여요. */
+/* V389 (user): 함체 규격·함체 ID를 함체 창 제목 밑에 보여줘요 (신설은 함체 ID 없음) */
+function hamcheLine(n){
+  if(n.type!=='hamche')return '';const v=(n.edit||{})[target()]||(n.edit||{}).before||(n.edit||{}).after;if(!v)return '';
+  const parts=[`규격 <b>${v.spec?esc(v.spec):'미입력'}</b>`];
+  if(v.status!=='신설')parts.push(`함체 ID <b>${v.hid?esc(v.hid):'미입력'}</b>`);
+  return `<div class="ed-note hamche-line" id="hamcheLine" style="margin:4px 0 0">${parts.join(' · ')}</div>`;
+}
 function renderNode(n){
   $('side').innerHTML=`<div class="side-h"><div class="crumb">${esc(n.type_label||'시설')}</div>
-   <div class="title-row"><h2>${esc(n.name)}</h2><span class="pill" style="--c:${ROLE_C[n.role]||'#1565c0'}">${esc(n.role)}</span>${autoMarksOn()&&isTurn(n.id)?`<span class="pill" style="--c:${AUTO_TURN_C}">↻ 틀기 함체</span>`:''}${autoMarksOn()&&isMid(n.id)?`<span class="pill" style="--c:${MID_C}">↔ 중접함체</span>`:''}${infoBtn('node')}</div></div>
+   <div class="title-row"><h2>${esc(n.name)}</h2><span class="pill" style="--c:${ROLE_C[n.role]||'#1565c0'}">${esc(n.role)}</span>${autoMarksOn()&&isTurn(n.id)?`<span class="pill" style="--c:${AUTO_TURN_C}">↻ 틀기 함체</span>`:''}${autoMarksOn()&&isMid(n.id)?`<span class="pill" style="--c:${MID_C}">↔ 중접함체</span>`:''}${infoBtn('node')}</div>${hamcheLine(n)}</div>
    ${midBox(n)}
    ${nodeTallyBox(n)}
    ${autoMarksOn()&&n.type==='hamche'?`<div class="ed-note" style="margin:6px 2px;display:flex;gap:6px;align-items:center;flex-wrap:wrap"><button class="mini${isTurn(n.id)?' primary':''}" id="turnBtn">${isTurn(n.id)?'↻ 틀기 함체 풀기':'↻ 여기서 틀기'}</button><span>양쪽 번호가 다를 때 이 함체에서만 선번을 틀고, 나머지는 직결해요.</span></div>`:''}
@@ -5350,6 +5357,9 @@ function infoForm(kind,x){
      <div class="if-row"><label>LOT</label><input data-k="lot" value="${esc(v.lot)}"></div>`:
     `<div class="if-row"><label>이름</label><input data-k="name" value="${esc(v.name)}"></div>
      <div class="if-row"><label>상태</label><div class="st-group">${statusButtons(v.status)}</div></div>
+     ${x.type==='hamche'?`<div class="if-row"><label>규격</label><input data-k="hspec" value="${esc(v.spec||'')}" placeholder="예: 288C"></div>
+     <div class="if-row" data-hidrow="1"${v.status==='신설'?' style="display:none"':''}><label>함체 ID</label><input data-k="hid" value="${esc(v.hid||'')}" placeholder="시스템 함체 ID"></div>
+     <div class="ed-note" data-hidnote="1"${v.status==='신설'?'':' style="display:none"'}>신설 함체는 함체 ID가 필요 없어요.</div>`:''}
      ${view==='during'&&x.moved?`<div class="if-row"><label>배치</label><div><button type="button" class="mini" data-reset="1">전+후도면 배치 되돌리기 (전도면 위치로)</button></div></div>`:''}
      ${x.type==='hamche'?`<div class="if-row"><label>잠금</label><div><button type="button" class="mini${v.locked?' lock-on':''}" data-lock="1">${v.locked?'🔒 잠김 · 누르면 해제':'🔓 풀림 · 누르면 잠금'}</button></div></div>`:''}`;
   return `<div class="infoform if-open" id="infoBox"><div class="if-hd"><b>${kind==='cable'?'케이블':'시설'} 정보 고치기</b> <small>${targetName()}에 저장</small><button class="mini" data-infoclose="1" title="닫기">닫기 ✕</button></div>${rows}
@@ -5364,7 +5374,8 @@ function bindInfo(kind,x){
   bindInfoBtn();
   if(!LIVE)return;const box=$('infoBox');if(!box||!box.querySelector('[data-save]'))return;
   const v=x.edit[target()];let status=v.status;
-  box.querySelectorAll('.st-btn').forEach(b=>b.onclick=()=>{status=b.dataset.st;box.querySelectorAll('.st-btn').forEach(y=>y.classList.toggle('on',y===b))});
+  const hidShow=()=>{const r=box.querySelector('[data-hidrow]'),t=box.querySelector('[data-hidnote]');if(r)r.style.display=status==='신설'?'none':'';if(t)t.style.display=status==='신설'?'':'none'};
+  box.querySelectorAll('.st-btn').forEach(b=>b.onclick=()=>{status=b.dataset.st;box.querySelectorAll('.st-btn').forEach(y=>y.classList.toggle('on',y===b));hidShow()});
   const val=k=>{const i=box.querySelector(`[data-k="${k}"]`);return i?i.value.trim():''};
   const msg=box.querySelector('[data-msg]');
   box.querySelector('[data-save]').onclick=async()=>{
@@ -5372,7 +5383,12 @@ function bindInfo(kind,x){
       const ns=parseInt(val('spec'))||1,os=parseInt(v.spec)||1;
       if(ns<os&&!window.confirm(`${v.spec}에서 ${val('spec')}로 줄이면 ${ns+1}번 이후 코어와 연결이 지워져요. 계속할까요?`))return;
       await edit('cable_info',{cable:x.id,status,spec:val('spec'),cable_id:val('cable_id'),lot:val('lot')},'케이블 정보를 저장했어요',msg);
-    }else await edit('node_info',{node:x.id,name:val('name'),status},'시설 정보를 저장했어요',msg);
+    }else{
+      // V389: 함체 규격·함체 ID (신설은 함체 ID 안 보내서 저장된 값 그대로)
+      const body={node:x.id,name:val('name'),status};
+      if(x.type==='hamche'){body.spec=val('hspec');if(status!=='신설')body.hid=val('hid')}
+      await edit('node_info',body,'시설 정보를 저장했어요',msg);
+    }
   };
   const rs=box.querySelector('[data-reset]');
   if(rs)rs.onclick=()=>edit('node_move',{node:x.id,x:0,y:0,reset:true},'전+후도면 배치를 되돌렸어요',msg);
