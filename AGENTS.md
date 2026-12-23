@@ -1,6 +1,6 @@
 # Telecom Core updater project
 
-- V385 / 261223.11v (user: 코어내역이 너무 길어서 도면 전체 코어내역을 한 번에 임의로 고치고 싶음 + 원래 긴 내역 보관·반복 글자
+- V386 / 261223.12v (user: 코어내역이 너무 길어서 도면 전체 코어내역을 한 번에 임의로 고치고 싶음 + 원래 긴 내역 보관·반복 글자
   지우기/바꾸기·한 번에 되돌리기 3가지 모두). planning/detail_bulk.py (bundled after xlsx_drawing): detail_bulk_apply(store,changes,
   log_id,who) writes 새 내역 to every slot (cores + ports) with that exact 코어ID via _write_core_identity, keeps the first 원래 내역
   list in workflow_state work_view_detail_orig (dropped when set back to it), logs one entry (work_view_detail_log, 15, slots
@@ -11,6 +11,13 @@
   📋 copy (코어ID·지금 내역·원래 내역·칸 수), paste preview (col A id, col B new; header skipped; unknown IDs listed),
   find/replace preview, dbPending -> edit('detail_bulk'), 기록 ↶ 되돌리기, list filter + 원래대로. coreInfo shows 원래 내역.
   check_detail_bulk.py.
+- V385 / 261223.11v (user: 표로 만들기 미리보기는 왜 있어? 체크는 다른 방법으로 할 테니 「도면에 넣기」만, 미리보기 없애도 됨).
+  Page only (work_views.py): buildPanel has no preview block/「미리보기」 button; one 「도면에 넣기」 (data-act bdsave) -> buildSave()
+  checks name + >=2 rows then edit('node_build') straight away. buildCheck/buildShow removed; A1 paste, single-file import and
+  「표로 만들기에서 열기」 only fill the grid (no auto check). fiShow: 「모두 미리보기」 (#fiCheck) removed, only 「모두 도면에 넣기」.
+  Problem rows (충돌 = other 코어ID already there, 규격 밖, 3+ 선번…) are still skipped by work_view_build_commit (never overwrite),
+  and stay listed under 「넣은 표의 오류·확인」; message says so. 선번조사결과입력 keeps its preview (it replaces links).
+  check_node_build / check_file_import browser parts updated.
 
 - V384 / 261223.10v (user: 전도면 자체를 엑셀 형식으로, 연결상자는 글상자+숫자, 상자 잇는 선은 선 생성해서 연결; 「전도면만 일단」).
   planning/xlsx_drawing.py (bundled after work_tally, stdlib zipfile + DrawingML, no openpyxl): drawing_xlsx(data) -> (bytes, summary),

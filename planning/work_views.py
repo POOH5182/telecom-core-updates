@@ -1113,7 +1113,7 @@ def work_view_field_compare(field,reference,node_id=None,every=False):
             size=max([n for (c,n) in cores if c==cid]+[n for (c,n) in ref_cores if c==cid]+[0])
             for n in range(1,size+1):
                 slot=(cid,n);sys_id,sys_detail=text(ref_cores.get(slot));fld_id,fld_detail=text(cores.get(slot))
-                # V385: 일괄 수정으로 줄인 내역 = 원래 (시스템) 내역과 같은 것으로 봄
+                # V386: 일괄 수정으로 줄인 내역 = 원래 (시스템) 내역과 같은 것으로 봄
                 if fld_id==sys_id and fld_detail!=sys_detail and detail_same_as_orig(short_map,fld_id,fld_detail,sys_detail):fld_detail=sys_detail
                 sp=ref_link.get((nid,slot));fp=link.get((nid,slot))
                 if not (sys_id or sys_detail or fld_id or fld_detail or sp or fp):continue
@@ -4522,7 +4522,7 @@ function bindSameJoin(){
 }
 /* V213 side tabs: 작업 목록 (작업필요코어 진행표) and 코어 추적 */
 let sideTab='check',workFilter='todo',traceId='',traceResult=null,traceSet=new Set(),traceBusy=false;
-/* V385 (user): 코어내역 일괄 수정 — 도면 전체 코어ID·내역 목록, 엑셀 복사 → 고쳐서 붙여넣기,
+/* V386 (user): 코어내역 일괄 수정 — 도면 전체 코어ID·내역 목록, 엑셀 복사 → 고쳐서 붙여넣기,
    찾아 바꾸기(「(OK)」 지우기 등), 원래 긴 내역 보관(도면엔 짧은 내역), 저장 한 번 = 기록 하나 → 되돌리기.
    저장은 전도면·후도면 둘 다 같은 코어ID로. */
 var dbPending=null,dbFilter='',dbFind='',dbRep='',dbPaste='';
@@ -5661,22 +5661,22 @@ async function importFiles(files){
   if(bad.length)toast('못 읽은 파일: '+bad.join(' / '));
   if(view!=='before')setView('before');sel={kind:null,id:null};sideTab='build';
   const label=files.length===1?files[0].name:`파일 ${files.length}개`;
-  if(groups.length===1){const g=groups[0];bdGrid=g.table.map(r=>r.slice());bdPrev=null;if(g.name)bdName=g.name;bdSyncText();bdMsg=`「${label}」을 불러왔어요 · ${g.table.length-1}줄`+(bdName?' · 함체 이름이 맞는지 보고 미리보기·도면에 넣기':' · 함체 이름을 쓰고 미리보기를 누르세요');bdBad=false;renderSide();if(bdName)buildCheck();return}
+  if(groups.length===1){const g=groups[0];bdGrid=g.table.map(r=>r.slice());bdPrev=null;if(g.name)bdName=g.name;bdSyncText();bdMsg=`「${label}」을 불러왔어요 · ${g.table.length-1}줄`+(bdName?' · 함체 이름이 맞으면 「도면에 넣기」':' · 함체 이름을 쓰고 「도면에 넣기」를 누르세요');bdBad=false;renderSide();return}
   fiState={file:label,groups:groups.map(g=>Object.assign(g,{st:'',msg:''})),busy:false};renderSide();fiShow()}
 function fiShow(){
   const m=$('bulkModal');if(!m||!fiState)return;const F=fiState,done=F.groups.filter(g=>g.st==='saved').length;
-  const ST={'':['대기','#64748b'],ok:['미리보기 OK','#15803d'],warn:['확인 필요','#b45309'],bad:['오류','#c62828'],saved:['넣음 ✓','#1565c0']};
+  const ST={'':['대기','#64748b'],ok:['확인 OK','#15803d'],warn:['확인 필요','#b45309'],bad:['오류','#c62828'],saved:['넣음 ✓','#1565c0']};
   m.innerHTML=`<div class="box bk-box"><h3>시스템 파일 불러오기 · ${esc(F.file)}</h3>
-    <p class="sub">함체 <b>${F.groups.length}</b>개를 찾았어요. 「모두 미리보기」로 확인하고 「모두 도면에 넣기」를 누르면 함체마다 <b>표로 만들기</b>를 차례로 해요 (같은 케이블ID끼리 자동으로 이어짐). 넣은 뒤에도 「표로 만들기」 기록에서 하나씩 되돌릴 수 있어요.</p>
+    <p class="sub">함체 <b>${F.groups.length}</b>개를 찾았어요. 「모두 도면에 넣기」를 누르면 함체마다 <b>표로 만들기</b>를 차례로 해요 (같은 케이블ID끼리 자동으로 이어짐). 넣은 뒤에도 「표로 만들기」 기록에서 하나씩 되돌릴 수 있어요.</p>
     <div class="bk-wrap"><table class="fi-tbl"><tr><th>함체 이름</th><th>줄</th><th>케이블 열</th><th>상태</th><th>내용</th><th></th></tr>
     ${F.groups.map((g,i)=>{const s=ST[g.st]||ST[''];return `<tr><td><input data-fin="${i}" value="${esc(g.name)}" maxlength="60" placeholder="함체 이름" style="width:150px"></td><td>${g.table.length-1}</td><td>${Math.max(0,(g.table[0]||[]).length-2)}</td><td><span class="bk-chip" style="--c:${s[1]}">${s[0]}</span></td><td class="${g.st==='bad'?'bad':''}">${esc(g.msg)}</td><td><button class="mini" data-fio="${i}">표로 만들기에서 열기</button></td></tr>`}).join('')}</table></div>
-    <div class="ed-b" style="margin-top:10px"><span class="ed-msg" id="fiMsg">${done?`넣음 ${done} / ${F.groups.length}`:''}</span><button class="mini" id="fiClose">닫기 (Esc)</button><button class="mini" id="fiCheck"${F.busy?' disabled':''}>모두 미리보기</button><button class="mini primary" id="fiSave"${F.busy?' disabled':''}>모두 도면에 넣기</button></div></div>`;
+    <div class="ed-b" style="margin-top:10px"><span class="ed-msg" id="fiMsg">${done?`넣음 ${done} / ${F.groups.length}`:''}</span><button class="mini" id="fiClose">닫기 (Esc)</button><button class="mini primary" id="fiSave"${F.busy?' disabled':''}>모두 도면에 넣기</button></div></div>`;
   m.classList.add('open');
   m.querySelectorAll('[data-fin]').forEach(i=>i.addEventListener('input',()=>{const g=F.groups[+i.dataset.fin];g.name=i.value;if(g.st!=='saved'){g.st='';g.msg=''}}));
   m.querySelectorAll('[data-fin]').forEach(i=>i.addEventListener('keydown',e=>e.stopPropagation()));
-  m.querySelectorAll('[data-fio]').forEach(b=>b.onclick=()=>{const g=F.groups[+b.dataset.fio];bdGrid=g.table.map(r=>r.slice());bdName=g.name;bdPrev=null;bdSyncText();bdMsg='';m.classList.remove('open');sideTab='build';renderSide();if(bdName)buildCheck()});
+  m.querySelectorAll('[data-fio]').forEach(b=>b.onclick=()=>{const g=F.groups[+b.dataset.fio];bdGrid=g.table.map(r=>r.slice());bdName=g.name;bdPrev=null;bdSyncText();bdMsg='';m.classList.remove('open');sideTab='build';renderSide()});
   $('fiClose').onclick=()=>m.classList.remove('open');
-  $('fiCheck').onclick=()=>fiRun(false);$('fiSave').onclick=()=>fiRun(true)}
+  $('fiSave').onclick=()=>fiRun(true)}
 async function fiRun(save){
   const F=fiState;if(!F||F.busy)return;F.busy=true;fiShow();let made=0,bad=0;
   for(const g of F.groups){
@@ -5751,13 +5751,9 @@ function bindAuto(){
     const res=await edit('auto_new',{what:w},T[w],msg);if(res&&res.ok){sideTab='auto';renderSide()}});
 }
 function buildPanel(){
-  const p=bdPrev,c=p&&p.counts||{},t=p&&p.total||{},st=bdStatus||{};
+  const st=bdStatus||{};
   if(view!=='before')return `<div class="list"><div class="ed-note" style="margin:6px 2px">표로 만들기는 <b>전도면</b> 보기에서 써요. 숫자키 <b>1</b>을 누르거나 위 「전도면」을 고르세요.</div></div>`;
-  const chips=p?Object.keys(BULK_ST).filter(k=>c[k]).map(k=>`<span class="bk-chip" style="--c:${BULK_ST[k][1]}">${BULK_ST[k][0]} ${c[k]}줄</span>`).join(''):'';
-  const cols=p?p.columns.map(x=>{const a=BD_ACT[x.action];return `<div class="bd-col${x.error?' bad':''}"><b>${esc(x.col)}열</b> ${esc(x.name||x.title)}${x.spec?` <small>${esc(x.spec)}</small>`:''} ${a?`<span class="bk-chip" style="--c:${a[1]}">${a[0]}${(x.action==='이음'||x.action==='나눔')&&x.other?(x.pass_==='out'?' → ':' ← ')+esc(x.other):''}</span>`:''}${x.pass_?`<span class="bk-chip" style="--c:#7c3aed">중간 통과 · ${x.pass_==='in'?'들어오는 쪽':'나가는 쪽'}${x.pass_==='in'?' · 그냥 지나감 '+(x.passed||0)+'코어':''}</span>`:''}${x.error?`<div class="bk-warn bad">${esc(x.error)}</div>`:x.warn?`<div class="bk-warn">${esc(x.warn)}</div>`:''}</div>`}).join(''):'';
-  const issue=i=>`<div class="bd-issue ${esc(i.kind)}">${esc(i.text)}</div>`;
   const brks=(issues.before||[]).filter(i=>i.kind==='끊김');
-  const pIssues=p?(p.issues||[]).filter(i=>i.kind!=='warn'||!/^[A-Z]+열/.test(i.text)):[];
   const opens=(st.open||[]).map(o=>`<button data-bdn="${esc(o.node)}"><i style="--c:#94a3b8"></i><span><span class="t">${esc(o.cable_id||'(ID 없음)')} · ${esc(o.spec)}</span><span class="d">${esc(o.name)} → 끝 미정 · 반대쪽 함체 표를 넣으면 이어져요</span></span></button>`).join('');
   const left=(st.issues||[]).map(i=>`<button data-bdn="${esc(i.node)}"><i style="--c:${i.kind==='warn'?'#b45309':'#c62828'}"></i><span><span class="t">${esc(i.name)}</span><span class="d">${esc(i.text)}</span></span></button>`).join('');
   const log=(st.log||[]).map(x=>`<div class="bk-log${x.undone?' undone':''}"><span><b>${esc(x.name||'')}</b> ${x.created?'새 함체':'기존 함체'} · ${x.rows}줄 · 새 케이블 ${x.made||0} · 이음 ${x.joined||0}${(x.issues||[]).length?` · 확인 ${(x.issues||[]).length}건`:''}<br><small>${esc(String(x.time||'').replace('T',' '))} · ${esc(x.who||'')}${x.undone?' · 되돌림':''}</small></span>${x.undone?'':`<button class="mini" data-bdu="${esc(x.id)}">되돌리기</button>`}</div>`).join('');
@@ -5768,11 +5764,7 @@ function buildPanel(){
    ${bdGridHtml()}
    <div class="bd-gtools"><small>엑셀에서 복사해 아무 칸에 Ctrl+V · 칸을 눌러 바로 고치기 · Enter 아래 칸 · Tab 옆 칸</small><button class="mini" data-act="bdrow">+ 줄</button><button class="mini" data-act="bdcolm">+ 열</button></div>
    ${bdMsg?`<div class="bd-msg${bdBad?' bad':''}">${esc(bdMsg)}</div>`:''}
-   <div class="ed-b"><span class="ed-msg" data-msg="bd"></span><button class="mini" data-act="bdclear">지우기</button><button class="mini primary" data-act="bdcheck">미리보기</button></div>
-   ${p?`<div class="bd-prev"><div class="sp-h">미리보기 · 「${esc(p.name)}」 ${p.created?'<span class="bk-chip" style="--c:#00a843">새 함체</span>':'<span class="bk-chip" style="--c:#64748b">기존 함체</span>'}</div>
-     ${cols}<div class="bk-sum">${chips}<span class="bk-tot">새 케이블 ${p.made} · 이음 ${p.joined} · 코어 ${t.cores||0}칸 · 연결 ${t.splices||0}개</span></div>
-     ${pIssues.length?`<div class="sp-h" style="color:#c62828">확인 필요 ${pIssues.length}건 (그 줄은 빼고 저장)</div>${pIssues.slice(0,40).map(issue).join('')}${pIssues.length>40?`<div class="bd-issue">… ${pIssues.length-40}건 더 (표 크게 보기)</div>`:''}`:''}
-     <div class="ed-b"><button class="mini" data-act="bdshow">표 크게 보기</button><button class="mini primary" data-act="bdsave">도면에 넣기</button></div></div>`:''}
+   <div class="ed-b"><span class="ed-msg" data-msg="bd"></span><button class="mini" data-act="bdclear">지우기</button><button class="mini primary" data-act="bdsave">도면에 넣기</button></div>
    <h4 style="--c:#b71c1c">끊긴 코어 <span class="cnt">${brks.length}</span></h4>
    ${brks.length?brks.map((i,k)=>`<button data-bdk="${k}"><i style="--c:#b71c1c"></i><span><span class="t">${esc(i.id)} · ${esc(i.name)}</span><span class="d">${esc(i.text)}</span></span></button>`).join(''):'<div class="ok">함체에서 끊긴 코어가 없어요.</div>'}
    <h4 style="--c:#64748b">끝 미정 케이블 <span class="cnt">${(st.open||[]).length}</span></h4>
@@ -5785,45 +5777,28 @@ function buildPanel(){
 async function buildLoad(){
   const seq=++bdSeq;try{const r=await api('node_build',{});if(seq!==bdSeq)return;if(r.ok){bdStatus=r.value.status||{};if(sideTab==='build'&&!sel.kind)renderSide()}}catch(e){}
 }
-async function buildCheck(){
-  bdSyncText();const rows=bdRows();bdPrev=null;
+async function buildSave(){
+  // V385: 미리보기 없이 바로 도면에 넣기. 다른 코어ID가 이미 있는 줄·규격 밖 줄은 넣지 않고 아래 「넣은 표의 오류·확인」에 남김.
+  bdSyncText();const rows=bdRows();
   if(!bdName.trim()){bdMsg='함체 이름을 먼저 입력하세요';bdBad=true;renderSide();const i=$('side').querySelector('[data-k="bdname"]');if(i)i.focus();return}
   if(rows.length<2){bdMsg='1행 제목과 그 아래 선번을 함께 붙여 넣으세요';bdBad=true;renderSide();return}
-  bdMsg='검사 중…';bdBad=false;renderSide();const seq=++bdSeq;
-  try{const r=await api('node_build',{name:bdName,table:rows});if(seq!==bdSeq)return;
-    if(!r.ok){bdMsg=r.error||'검사하지 못했어요';bdBad=true;renderSide();return}
-    bdPrev=r.value;bdStatus=r.value.status||bdStatus;bdMsg='';renderSide();
-  }catch(e){bdMsg='프로그램과 연결이 끊겼어요';bdBad=true;renderSide()}
-}
-function buildShow(){
-  const m=$('bulkModal');if(!m||!bdPrev)return;
-  m.innerHTML=`<div class="box bk-box"><h3>표로 만들기 미리보기 · ${esc(bdPrev.name)} · 전도면</h3>
-    <p class="sub"><span class="bk-chg-key">파란 칸</span>은 넣으면 바뀌는 선번, <b style="color:#c62828">빨간 줄</b>은 이미 다른 코어ID가 있어 막은 줄, <b style="color:#b45309">주황 줄</b>은 확인이 필요한 줄이에요 (둘 다 넣지 않음).</p>
-    <div class="bk-wrap">${bulkTable(Object.assign({},bdPrev,{columns:bdPrev.columns.filter(x=>x.cable)}))}</div>
-    <div class="ed-b" style="margin-top:10px"><button class="mini" id="bkClose">닫기 (Esc)</button><button class="mini primary" id="bkSave2">도면에 넣기</button></div></div>`;
-  m.classList.add('open');$('bkClose').onclick=()=>m.classList.remove('open');$('bkSave2').onclick=()=>{m.classList.remove('open');buildSave()};
-}
-async function buildSave(){
-  if(!bdPrev)return;const rows=bdRows();
   const res=await edit('node_build',{name:bdName,table:rows},'표를 넣었어요',null);
-  if(res&&res.ok){const r=res.result||{};toast((r.text||'표를 넣었어요')+' · 전도면 저장');bdPrev=null;bdText='';bdGrid=[];bdName='';bdMsg=r.text||'';bdBad=false;
+  if(res&&res.ok){const r=res.result||{};toast((r.text||'표를 넣었어요')+' · 전도면 저장');bdText='';bdGrid=[];bdName='';bdMsg=(r.text||'')+(/확인 필요/.test(r.text||'')?' · 넣지 않은 줄은 아래 「넣은 표의 오류·확인」에 있어요':'');bdBad=false;
     const n=N[r.node];if(n)focusOn(n.x,n.y);sideTab='build';sel={kind:null,id:null};renderSide();buildLoad()}
+  else if(res&&res.error){bdMsg=res.error;bdBad=true;renderSide()}
 }
 function bindBuild(){
   const box=$('buildBox');if(!box)return;
   const fp=$('fiPick'),fin=$('fiInput');if(fp&&fin){fp.onclick=()=>fin.click();fin.onchange=()=>{const f=[...(fin.files||[])];if(f.length)importFiles(f);fin.value=''}}
   if(bdStatus===null)buildLoad();
   const nm=box.querySelector('[data-k="bdname"]'),grid=$('bdGrid');
-  nm.addEventListener('input',()=>{bdName=nm.value;if(bdPrev){bdPrev=null;const s=box.querySelector('.bd-prev');if(s)s.style.opacity='.4'}});
-  const stale=()=>{if(bdPrev){bdPrev=null;const s=box.querySelector('.bd-prev');if(s)s.style.opacity='.4'}};
+  nm.addEventListener('input',()=>{bdName=nm.value});
   nm.addEventListener('keydown',e=>{e.stopPropagation();if(e.key==='Enter'){e.preventDefault();const f=grid.querySelector('input[data-r="0"][data-c="0"]');if(f)f.focus()}});
-  bindGrid(grid,bdGrid,()=>{bdSyncText();stale()},a1=>{bdSyncText();bdPrev=null;if(a1)buildCheck();else renderSide()});
+  bindGrid(grid,bdGrid,()=>{bdSyncText()},()=>{bdSyncText();renderSide()});
   box.querySelector('[data-act="bdrow"]').onclick=()=>{bdFill();bdGrid.push(bdGrid[0].map(()=>''));renderSide()};
   box.querySelector('[data-act="bdcolm"]').onclick=()=>{bdFill();bdGrid.forEach(r=>r.push(''));renderSide()};
-  box.querySelector('[data-act="bdcheck"]').onclick=()=>{bdSyncText();bdName=nm.value;buildCheck()};
-  box.querySelector('[data-act="bdclear"]').onclick=()=>{bdText='';bdGrid=[];bdName='';bdPrev=null;bdMsg='';bdBad=false;renderSide()};
-  const sh=box.querySelector('[data-act="bdshow"]');if(sh)sh.onclick=buildShow;
-  const sv=box.querySelector('[data-act="bdsave"]');if(sv)sv.onclick=buildSave;
+  box.querySelector('[data-act="bdclear"]').onclick=()=>{bdText='';bdGrid=[];bdName='';bdMsg='';bdBad=false;renderSide()};
+  box.querySelector('[data-act="bdsave"]').onclick=()=>{bdName=nm.value;buildSave()};
   const brks=(issues.before||[]).filter(i=>i.kind==='끊김');
   box.querySelectorAll('[data-bdk]').forEach(b=>b.onclick=()=>{const i=brks[+b.dataset.bdk];if(i)goIssue(i)});
   box.querySelectorAll('[data-bdn]').forEach(b=>b.onclick=()=>{const n=N[b.dataset.bdn];if(n){focusOn(n.x,n.y);select('node',n.id)}});
