@@ -38,7 +38,7 @@ class HamcheDetails(fm.Fixture):
         # empty values clear
         r=self.e(op='node_info',view='before',node=self.nm,name='M2',status='기설',spec='',hid='')
         ed=node_edit(r['scene'],self.nm)['before'];self.assertEqual((ed['spec'],ed['hid']),('',''),ed)
-        print('PASS node_info saves hamche spec/ID on both drawings, 신설 keeps old ID, empty clears')
+        print('PASS node_info saves hamche spec/ID on both drawings, new-role keeps old ID, empty clears')
 
     def test_page(self):
         page=self.app.work_view_text(live='T')
@@ -54,7 +54,7 @@ class HamcheDetails(fm.Fixture):
             if os.environ.get('HAMCHE_SHOT') and (d/'shot.png').exists():shutil.copy(d/'shot.png',os.environ['HAMCHE_SHOT'])
         if 'SKIPBROWSER' in r.stdout:print('SKIP chromium not available');return
         self.assertEqual(r.returncode,0,(r.stdout+r.stderr)[-1500:]);self.assertIn('ALLOK',r.stdout,r.stdout[-1500:])
-        print('PASS browser: spec/ID line under the title, form fields, 신설 hides ID, save body')
+        print('PASS browser: spec/ID line under the title, form fields, new-role hides ID, save body')
 
 
 BROWSER_JS=r"""
