@@ -105,7 +105,7 @@ class WorkTallyTests(unittest.TestCase):
             r=subprocess.run([node,str(js),str(d)],capture_output=True,text=True,timeout=120,encoding='utf-8')
         if 'SKIPBROWSER' in r.stdout:print('SKIP chromium not available');return
         self.assertEqual(r.returncode,0,(r.stdout+r.stderr)[-1500:]);self.assertIn('ALLOK',r.stdout,r.stdout[-1500:])
-        print('PASS browser: tally tab, check toggles and saves to prefs')
+        print('PASS browser: tally tab + node panel box, check toggles and saves to prefs')
 
 
 BROWSER_JS=r"""
@@ -130,6 +130,14 @@ function check(c,m){if(!c){console.log('FAIL '+m);process.exit(1)}}
   await k.click();await pg.waitForTimeout(200);
   t=await pg.innerText('#tallyBox');check(t.includes('✅'),'checked: '+t.slice(0,800));
   const c=calls.find(x=>x[0]==='prefs'&&x[1]&&x[1].set&&x[1].set.tally_check);check(c&&c[1].set.tally_check.on===true,'prefs call '+JSON.stringify(calls.slice(-3)));
+  // V376: 함체 누르면 함체 창에도 작업집계
+  await pg.evaluate(()=>{const n=Object.values(N).find(x=>x.name==='함체 가');select('node',n.id)});
+  await pg.waitForSelector('#ntBox',{timeout:5000});
+  t=await pg.innerText('#ntBox');check(t.includes('작업집계')&&t.includes('2코어')&&t.includes('C1'),'node box: '+t.slice(0,600));
+  check(t.includes('✅'),'node box shows check from tab: '+t.slice(0,300));
+  await pg.click('[data-ntk]');await pg.waitForTimeout(200);
+  t=await pg.innerText('#ntBox');check(!t.includes('✅'),'node box uncheck: '+t.slice(0,300));
+  await pg.click('#ntAll');await pg.waitForSelector('#tallyBox',{timeout:5000});
   check(!errors.length,'page errors: '+errors.join(' | '));
   console.log('ALLOK');await browser.close();
 })();

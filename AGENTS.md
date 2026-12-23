@@ -1,5 +1,9 @@
 # Telecom Core updater project
 
+- V376 / 261223.02v (user: 함체를 눌러서도 나오고, 따로 볼 수 있는 것도). Page only: renderNode adds nodeTallyBox(n) (#ntBox,
+  after midBox) from D.tally.nodes: cores, new/swap, phase chips data-ntk (same prefs keys 'node|phase' as the tab via tallySet),
+  details list (id, phase, slot a <-> slot b), #ntAll -> sideTab 'tally'. No tally row -> one-line note + button. check_work_tally.py.
+
 - V375 / 261223.01v (user: 총 몇 코어 작업했는지 · 차수별 · 함체별로 체크).
   planning/work_tally.py (bundled after rn_swap): work_tally(nodes,cables,cores,splices,cut,phase,cable_tags). 작업 코어 = 후도면
   splice whose (node, unordered slot pair) is not in 전도면 splices at the same node (both sides 철거/절단 skipped). Core key = splice

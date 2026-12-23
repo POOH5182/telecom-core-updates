@@ -4818,6 +4818,7 @@ function renderNode(n){
   $('side').innerHTML=`<div class="side-h"><div class="crumb">${esc(n.type_label||'시설')}</div>
    <div class="title-row"><h2>${esc(n.name)}</h2><span class="pill" style="--c:${ROLE_C[n.role]||'#1565c0'}">${esc(n.role)}</span>${autoMarksOn()&&isTurn(n.id)?`<span class="pill" style="--c:${AUTO_TURN_C}">↻ 틀기 함체</span>`:''}${autoMarksOn()&&isMid(n.id)?`<span class="pill" style="--c:${MID_C}">↔ 중접함체</span>`:''}${infoBtn('node')}</div></div>
    ${midBox(n)}
+   ${nodeTallyBox(n)}
    ${autoMarksOn()&&n.type==='hamche'?`<div class="ed-note" style="margin:6px 2px;display:flex;gap:6px;align-items:center;flex-wrap:wrap"><button class="mini${isTurn(n.id)?' primary':''}" id="turnBtn">${isTurn(n.id)?'↻ 틀기 함체 풀기':'↻ 여기서 틀기'}</button><span>양쪽 번호가 다를 때 이 함체에서만 선번을 틀고, 나머지는 직결해요.</span></div>`:''}
    ${prioBox(n)}
    ${infoForm('node',n)}
@@ -4826,7 +4827,7 @@ function renderNode(n){
    ${surveyBtn(n)}
    ${nodeCopyBox(n)}`;
   bindInfo('node',n);bindField(n);bindSurveyBtn(n);bindNodeCopy(n);bindRn(n);
-  bindMid(n);bindPrio(n);
+  bindMid(n);bindPrio(n);bindNodeTally(n);
   const tb=$('turnBtn');if(tb)tb.onclick=()=>edit('auto_new',{what:'turn',node:n.id},isTurn(n.id)?'틀기 함체를 풀었어요 · 자동 배치 다시 맞춤':'틀기 함체로 정했어요 · 자동 배치 다시 맞춤');
 }
 
@@ -5210,6 +5211,25 @@ function tallyPanel(){
      return `<div class="tally-n" style="display:flex;flex-wrap:wrap;align-items:center;gap:4px 6px;padding:6px 4px;border-top:1px solid #e2e8f0;${done?'background:#f0fdf4':''}"><button data-tn="${esc(n.id)}" style="flex:1 1 100%;min-width:0;text-align:left;background:none;border:0;padding:0;cursor:pointer"><span class="t" style="display:block;font-weight:700">${done?'✅ ':''}${esc(n.name||'(이름 없음)')} <span style="color:#6d28d9">${cnt}코어</span></span><span class="d" style="display:block;font-size:11.5px;color:#64748b">신설 접속 ${n.new} · 기설끼리 ${n.swap}${n.role&&n.role!=='기설'?' · '+esc(n.role):''}</span></button>
        <span style="display:flex;gap:3px;flex-wrap:wrap">${own.map(([p,v])=>{const on=chk.has(n.id+'|'+p);return `<span class="cut-chip${on?' on':''}" data-tk="${esc(n.id+'|'+p)}" style="--c:${on?'#15803d':'#7c3aed'}" title="눌러서 ${on?'체크 풀기':'작업 끝 체크'}">${on?'✓ ':''}${esc(p)} <b>${v}</b></span>`}).join('')}</span></div>`}).join(''):'<div class="ok">이 차수에 새로 이은 함체가 없어요.</div>'}
   </div>`}
+/* V376 (user: 함체를 눌러서도 나오고, 따로 볼 수 있는 것도): 함체 창 위에 그 함체 작업 코어 수 · 차수 칸 체크 · 코어 목록 */
+function nodeTallyBox(n){
+  const t=((D.tally||{}).nodes||[]).find(x=>x.id===n.id);
+  if(!t)return `<div class="ed-note tally-node" id="ntBox" style="margin:6px 2px">작업집계 · 이 함체에서 새로 이은 코어가 없어요 <button class="mini" id="ntAll" style="width:auto">작업집계 전체 보기</button></div>`;
+  const chk=tallyChecks(),ps=Object.entries(t.phases||{}),ns=((D.phase||{}).names||[]).map(pshort);
+  ps.sort((a,b)=>{const i=ns.indexOf(a[0]),j=ns.indexOf(b[0]);return (i<0?999:i)-(j<0?999:j)});
+  const done=ps.length&&ps.every(([p])=>chk.has(n.id+'|'+p));
+  const sl=s=>{const c=C[s[0]];return (c?cableName(c):String(s[0]).replace(/^PORT:/,'포트 '))+' '+s[1]+'번'};
+  return `<div class="ed-note tally-node" id="ntBox" style="margin:6px 2px;${done?'background:#f0fdf4':''}">
+   <div style="display:flex;align-items:center;gap:6px;flex-wrap:wrap"><b style="color:#6d28d9">${done?'✅ ':''}작업집계 · ${t.cores}코어</b><span style="color:#64748b">신설 접속 ${t.new} · 기설끼리 ${t.swap}</span><button class="mini" id="ntAll" style="width:auto;margin-left:auto">작업집계 전체 보기</button></div>
+   <div style="display:flex;gap:3px;flex-wrap:wrap;margin:6px 0 4px">${ps.map(([p,v])=>{const on=chk.has(n.id+'|'+p);return `<span class="cut-chip${on?' on':''}" data-ntk="${esc(n.id+'|'+p)}" style="--c:${on?'#15803d':'#7c3aed'}" title="눌러서 ${on?'체크 풀기':'작업 끝 체크'}">${on?'✓ ':''}${esc(p)} <b>${v}</b></span>`}).join('')}</div>
+   <details${t.cores<=12?' open':''}><summary style="cursor:pointer;color:#475569">새로 이은 코어 ${t.list.length}개${t.list.length<t.splices?' (앞 '+t.list.length+'개)':''}</summary>
+    <div style="max-height:220px;overflow:auto;font-size:12px;margin-top:4px">${t.list.map(x=>`<div style="padding:2px 0;border-top:1px solid #eef2f7"><b>${esc(x.id||'(ID 없음)')}</b> <span style="color:#7c3aed">${esc(x.phase)}</span> · ${esc(sl(x.a))} ↔ ${esc(sl(x.b))}${x.new?'':' <span style="color:#64748b">(기설끼리)</span>'}</div>`).join('')}</div></details>
+  </div>`}
+function bindNodeTally(n){
+  const box=$('ntBox');if(!box)return;
+  box.querySelectorAll('[data-ntk]').forEach(b=>b.onclick=()=>{const k=b.dataset.ntk,on=!tallyChecks().has(k);tallySet(k,on);renderNode(n);toast(on?'작업 끝으로 체크했어요':'체크를 풀었어요')});
+  const a=$('ntAll');if(a)a.onclick=()=>{sel={kind:null,id:null};sideTab='tally';draw();renderSide()};
+}
 function bindTally(){
   const box=$('tallyBox');if(!box)return;const T=D.tally||{};
   box.querySelectorAll('[data-tf]').forEach(b=>b.onclick=()=>{tallyF=b.dataset.tf;renderSide()});
