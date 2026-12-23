@@ -1099,6 +1099,8 @@ def work_view_field_compare(field,reference,node_id=None,every=False):
         row=source.get(cid) or cables.get(cid) or ref_cables.get(cid)
         return f"{(str(row['cable_id'] or '').strip() if row else '') or cid} {n}번"
     def text(row):return (str(row['core_id'] or '').strip(),str(row['detail'] or '').strip()) if row else ('','')
+    try:short_map=detail_orig_map(field)
+    except Exception:short_map={}
     nodes={}
     for source in (ref_cables,cables):
         for cid,row in source.items():
@@ -1111,6 +1113,8 @@ def work_view_field_compare(field,reference,node_id=None,every=False):
             size=max([n for (c,n) in cores if c==cid]+[n for (c,n) in ref_cores if c==cid]+[0])
             for n in range(1,size+1):
                 slot=(cid,n);sys_id,sys_detail=text(ref_cores.get(slot));fld_id,fld_detail=text(cores.get(slot))
+                # V385: 일괄 수정으로 줄인 내역 = 원래 (시스템) 내역과 같은 것으로 봄
+                if fld_id==sys_id and fld_detail!=sys_detail and detail_same_as_orig(short_map,fld_id,fld_detail,sys_detail):fld_detail=sys_detail
                 sp=ref_link.get((nid,slot));fp=link.get((nid,slot))
                 if not (sys_id or sys_detail or fld_id or fld_detail or sp or fp):continue
                 diff_link=sp!=fp;diff_text=(sys_id,sys_detail)!=(fld_id,fld_detail)
@@ -4444,7 +4448,7 @@ function coreInfo(){
   const b=view==='before',d=view==='during';
   const id=b?r.b:r.a||(d?r.b:''),det=b?r.bd:r.ad||(d?r.bd:''),sig=sigShow(r,b?'b':d?'d':'a');
   const chg=d&&r.b&&r.a&&r.b!==r.a?` <span class="lb">(전 ${esc(r.b)})</span>`:'';
-  box.innerHTML=`<span class="lb">${esc(cableName(c))} ${r.n}번</span><span class="lb">코어ID</span><b>${id?esc(id):'-'}</b>${chg}<span class="lb">코어명</span><span>${det?esc(det):'-'}</span><span class="lb">신호</span>${sig||'<span>-</span>'}`}
+  box.innerHTML=`<span class="lb">${esc(cableName(c))} ${r.n}번</span><span class="lb">코어ID</span><b>${id?esc(id):'-'}</b>${chg}<span class="lb">코어명</span><span>${det?esc(det):'-'}</span>${(()=>{const o=dbOrig(b?'before':'after')[id];return o&&!o.includes(det)?`<span class="lb" title="코어내역 일괄 수정 전 원래 내역 (시스템 비교에 써요)">원래 내역</span><span style="color:#64748b">${esc(o.join(' / '))}</span>`:''})()}<span class="lb">신호</span>${sig||'<span>-</span>'}`}
 /* V255 현장선번 덮어쓰기 모드: 전도면에서 켜면 연결·범위 직결이 옛 연결을 끊고 새로 이어요. */
 var overwriteOn=false;try{overwriteOn=localStorage.getItem('workview.overwrite')==='1'}catch(e){}
 function toggleOverwrite(){overwriteOn=!overwriteOn;try{localStorage.setItem('workview.overwrite',overwriteOn?'1':'0')}catch(e){}
@@ -4465,6 +4469,7 @@ function renderSide(){
   if(view!=='before')tabs.splice(0,0,['acheck','점검',acheckTotal()||'✓']);
   if(view!=='before')tabs.splice(1,0,['measure','현장대조',msBadCount()||null]);
   if(LIVE)tabs.push(['survey','선번조사결과입력',null]);
+  if(LIVE)tabs.push(['detail','코어내역 일괄',dbPending?dbPending.items.length:null]);
   if(LIVE)tabs.push(['build','표로 만들기',bdStatus?(bdStatus.open||[]).length+(bdStatus.issues||[]).length+(issues.before||[]).filter(i=>i.kind==='끊김').length||null:null]);
   const head=`<div class="side-h"><div class="crumb">작업도면 요약 · ${VIEWS.find(x=>x[0]===view)[1]}</div><div class="title-row"><h2>${esc(M.name||'')}</h2></div>
    <div class="meta"><div><span>기설</span><b>${(counts.roles||{})['기설']||0}</b></div><div><span>철거·절단</span><b>${((counts.roles||{})['철거']||0)+((counts.roles||{})['절단']||0)}</b></div><div><span>신설</span><b>${(counts.roles||{})['신설']||0}</b></div></div></div>
@@ -4472,6 +4477,7 @@ function renderSide(){
   if(sideTab==='work'){$('side').innerHTML=head+matchList()+workPanel();bindTabs();bindWork();bindList($('side'));return}
   if(sideTab==='trace'){$('side').innerHTML=head+tracePanel();bindTabs();bindTrace();return}
   if(sideTab==='fix'){$('side').innerHTML=head+fixPanel();bindTabs();bindFix();return}
+  if(sideTab==='detail'&&LIVE){$('side').innerHTML=head+dbPanel();bindTabs();bindDetailBulk();return}
   if(sideTab==='survey'&&LIVE){$('side').innerHTML=head+surveyPanel();bindTabs();bindSurvey();return}
   if(sideTab==='build'&&LIVE){$('side').innerHTML=head+buildPanel();bindTabs();bindBuild();return}
   if(sideTab==='auto'&&LIVE){$('side').innerHTML=head+autoPanel();bindTabs();bindAuto();return}
@@ -4516,6 +4522,89 @@ function bindSameJoin(){
 }
 /* V213 side tabs: 작업 목록 (작업필요코어 진행표) and 코어 추적 */
 let sideTab='check',workFilter='todo',traceId='',traceResult=null,traceSet=new Set(),traceBusy=false;
+/* V385 (user): 코어내역 일괄 수정 — 도면 전체 코어ID·내역 목록, 엑셀 복사 → 고쳐서 붙여넣기,
+   찾아 바꾸기(「(OK)」 지우기 등), 원래 긴 내역 보관(도면엔 짧은 내역), 저장 한 번 = 기록 하나 → 되돌리기.
+   저장은 전도면·후도면 둘 다 같은 코어ID로. */
+var dbPending=null,dbFilter='',dbFind='',dbRep='',dbPaste='';
+const dbSide=()=>view==='before'?'before':'after';
+function dbOrig(side){const B=D.dbulk||{};return ((B[side]||B.before||{}).orig)||{}}
+function dbLog(){const B=D.dbulk||{};return ((B[dbSide()]||B.before||{}).log)||[]}
+function dbRows(){
+  const side=dbSide(),k=side==='after'&&D.has_after?['a','ad']:['b','bd'],map=new Map();
+  cables.forEach(c=>{if(side==='before'?!c.in_before:(D.has_after&&!c.in_after))return;
+    (cores[c.id]||[]).forEach(r=>{const id=String(r[k[0]]||'').trim();if(!id)return;const d=String(r[k[1]]||'').trim();
+      let e=map.get(id);if(!e){e={id,cnt:0,ds:new Map()};map.set(id,e)}e.cnt++;e.ds.set(d,(e.ds.get(d)||0)+1)})});
+  const orig=dbOrig(side);
+  return [...map.values()].map(e=>{const ds=[...e.ds.entries()].sort((x,y)=>y[1]-x[1]);return {id:e.id,d:ds[0][0],many:ds.length>1,all:ds.map(x=>x[0]),cnt:e.cnt,orig:orig[e.id]||null}})
+    .sort((x,y)=>x.id.localeCompare(y.id,'ko',{numeric:true}));
+}
+function dbClean(t){return String(t==null?'':t).replace(/[\t\r\n]/g,' ').replace(/ {2,}/g,' ').trim()}
+function dbPreviewFind(){
+  if(!dbFind){toast('찾을 글자를 넣으세요');return}
+  const items=[];dbRows().forEach(r=>{r.all.forEach(d=>{if(!d.includes(dbFind))return;const nw=dbClean(d.split(dbFind).join(dbRep));
+    if(nw!==d&&!items.some(x=>x[0]===r.id))items.push([r.id,nw,r.d])})});
+  dbPending=items.length?{items,miss:[],src:`찾아 바꾸기 「${dbFind}」 → ${dbRep?'「'+dbRep+'」':'지우기'}`}:null;
+  if(!items.length)toast(`「${dbFind}」이(가) 들어간 내역이 없어요`);renderSide();
+}
+function dbPreviewPaste(){
+  const text=String(dbPaste||'').replace(/\r/g,'').replace(/\n+$/,'');if(!text.trim()){toast('붙여 넣을 표가 없어요');return}
+  const rows=dbRows(),by=new Map(rows.map(r=>[r.id,r])),items=[],miss=[],seen=new Set();
+  text.split('\n').forEach((line,i)=>{const cells=line.split('\t');const id=String(cells[0]||'').trim();if(!id)return;
+    if(i===0&&/코어\s*id/i.test(id))return;
+    const r=by.get(id)||by.get(id.replace(/^임시\s*(?:코어)?\s*-?\s*(\d+)$/,'임시-$1'));if(!r){miss.push(id);return}
+    const nw=dbClean(cells.length>1?cells[1]:'');if(seen.has(r.id))return;seen.add(r.id);
+    if(nw!==r.d||r.many)items.push([r.id,nw,r.d])});
+  dbPending=items.length||miss.length?{items,miss,src:'엑셀 표 붙여넣기'}:null;
+  if(!items.length)toast(miss.length?`도면에 없는 코어ID ${miss.length}개 · 바뀔 내역 없음`:'바뀔 내역이 없어요. 모두 지금과 같아요.');renderSide();
+}
+function dbPanel(){
+  const rows=dbRows(),side=dbSide(),sideName=side==='before'?'전도면':'후도면',kept=rows.filter(r=>r.orig).length,many=rows.filter(r=>r.many).length;
+  const f=dbFilter.trim().toLowerCase(),shown=f?rows.filter(r=>r.id.toLowerCase().includes(f)||r.d.toLowerCase().includes(f)||(r.orig||[]).join(' ').toLowerCase().includes(f)):rows;
+  const P=dbPending,log=dbLog();
+  const pend=P?`<div class="ed-note" id="dbPend" style="margin:6px 2px;border:2px solid #7c3aed;background:#faf5ff">
+     <div style="display:flex;align-items:center;gap:6px;flex-wrap:wrap"><b style="color:#6d28d9">미리보기 · ${esc(P.src)}</b><span>코어ID <b>${P.items.length}</b>개 바뀜</span>${P.miss.length?`<span style="color:#c62828" title="${esc(P.miss.slice(0,50).join(', '))}">도면에 없는 코어ID ${P.miss.length}개 (건너뜀)</span>`:''}</div>
+     <div style="max-height:240px;overflow:auto;font-size:12px;margin:6px 0">${P.items.slice(0,300).map(x=>`<div style="padding:3px 0;border-top:1px solid #ede9fe"><b>${esc(x[0])}</b><br><span style="color:#94a3b8;text-decoration:line-through">${esc(x[2]||'(빈칸)')}</span> → <b style="color:#15803d">${esc(x[1]||'(빈칸)')}</b></div>`).join('')}${P.items.length>300?`<div style="color:#64748b">… 외 ${P.items.length-300}개</div>`:''}</div>
+     <div class="ed-b"><span class="ed-msg" data-msg="db"></span><button class="mini" data-db="cancel">취소</button><button class="mini primary" data-db="save"${P.items.length?'':' disabled'}>저장 (전도면·후도면 같은 코어ID 모두)</button></div>
+     <div style="font-size:11.5px;color:#64748b">원래 긴 내역은 따로 보관돼요 (시스템 자료와 비교할 때 원래 내역으로 봐요). 잘못 고치면 아래 기록에서 한 번에 되돌릴 수 있어요.</div></div>`:'';
+  return `<div class="list" id="dbBox">
+   <div class="ed-note" style="margin:4px 2px 8px"><b>코어내역 일괄 수정</b> · ${sideName}의 코어ID마다 내역이 한 줄씩 나와요. 같은 코어ID의 내역은 도면 전체(케이블 코어·RN 포트, 전도면·후도면 둘 다)에서 한 번에 바뀌어요.</div>
+   <div class="meta" style="margin:6px 0;grid-template-columns:repeat(3,1fr)"><div><span>코어ID</span><b>${rows.length}</b></div><div title="같은 코어ID인데 칸마다 내역이 다른 것"><span>내역 섞임</span><b style="color:${many?'#c2410c':'inherit'}">${many}</b></div><div title="일괄 수정 전 원래 긴 내역을 보관한 코어ID"><span>원래 내역 보관</span><b style="color:#6d28d9">${kept}</b></div></div>
+   ${pend}
+   <h4 style="--c:#0f172a">1. 엑셀로 고치기 <span class="cut-chip" id="dbCopy" style="--c:#0f172a;margin-left:auto" title="코어ID·지금 내역·원래 내역·칸 수를 엑셀 표로 복사">📋 전체 엑셀 복사</span></h4>
+   <div class="ed-note" style="margin:2px">엑셀에 붙여 넣고 <b>B열(지금 내역)</b>만 고친 뒤, <b>A~B열</b>(또는 표 전체)을 복사해서 아래에 붙여 넣으세요.</div>
+   <textarea id="dbPaste" rows="4" style="width:100%;margin:4px 0" placeholder="코어ID[탭]새 내역 (첫 줄 제목은 건너뜀)">${esc(dbPaste)}</textarea>
+   <div class="ed-b"><button class="mini primary" data-db="paste">붙여넣은 표 미리보기</button></div>
+   <h4 style="--c:#0f172a">2. 찾아 바꾸기</h4>
+   <div class="if-row"><label>찾을 글자</label><input id="dbFind" value="${esc(dbFind)}" placeholder="예: (OK)"></div>
+   <div class="if-row"><label>바꿀 글자</label><input id="dbRep" value="${esc(dbRep)}" placeholder="비우면 지워요"></div>
+   <div class="ed-b"><button class="mini primary" data-db="find">찾아 바꾸기 미리보기</button></div>
+   <h4 style="--c:#6d28d9">저장 기록 <span class="cnt">${log.length}</span></h4>
+   ${log.length?log.map(x=>`<div style="display:flex;align-items:center;gap:6px;padding:5px 2px;border-top:1px solid #e2e8f0;font-size:12.5px${x.undone?';color:#94a3b8':''}"><span style="flex:1;min-width:0">${esc(String(x.time||'').slice(5,16))} · 코어ID ${x.ids}개 · ${x.count}칸${x.who?' · '+esc(x.who):''}<br><small>${esc((x.sample||[]).map(s=>s[0]+' → '+(s[1]||'(빈칸)')).join(' / '))}</small></span>${x.undone?'<small>되돌림</small>':`<button class="mini" data-dbu="${esc(x.id)}" style="width:auto">↶ 되돌리기</button>`}</div>`).join(''):'<div class="ok">아직 일괄 수정한 기록이 없어요.</div>'}
+   <h4 style="--c:#0f172a">코어ID 목록 <span class="cnt">${shown.length}</span></h4>
+   <input id="dbFilter" value="${esc(dbFilter)}" placeholder="코어ID·내역 찾기" style="width:100%;margin:2px 0 4px">
+   <div style="font-size:12px">${shown.slice(0,400).map(r=>`<div style="display:flex;gap:6px;align-items:flex-start;padding:4px 2px;border-top:1px solid #eef2f7"><span style="flex:1;min-width:0"><b>${esc(r.id)}</b> <small style="color:#64748b">${r.cnt}칸</small>${r.many?' <small style="color:#c2410c" title="'+esc(r.all.join(' / '))+'">내역 섞임</small>':''}<br>${esc(r.d||'(빈칸)')}${r.orig&&!r.orig.includes(r.d)?`<br><small style="color:#6d28d9">원래: ${esc(r.orig.join(' / '))}</small>`:''}</span>${r.orig&&!r.orig.includes(r.d)?`<button class="mini" data-dbo="${esc(r.id)}" style="width:auto" title="원래 긴 내역으로 미리보기">원래대로</button>`:''}</div>`).join('')}${shown.length>400?`<div style="color:#64748b;padding:4px">… 외 ${shown.length-400}개 (찾기로 좁히세요)</div>`:''}</div>
+  </div>`}
+function bindDetailBulk(){
+  const box=$('dbBox');if(!box)return;
+  const v=id=>{const e=$(id);return e?e.value:''};
+  const keep=()=>{dbPaste=v('dbPaste');dbFind=v('dbFind');dbRep=v('dbRep')};
+  ['dbPaste','dbFind','dbRep'].forEach(id=>{const e=$(id);if(e)e.oninput=keep});
+  const fl=$('dbFilter');if(fl)fl.oninput=()=>{dbFilter=fl.value;const pos=fl.selectionStart;renderSide();const n=$('dbFilter');if(n){n.focus();n.setSelectionRange(pos,pos)}};
+  const cp=$('dbCopy');if(cp)cp.onclick=()=>{const out=[['코어ID','지금 내역','원래 내역','칸 수'].join('\t')];
+    dbRows().forEach(r=>out.push([r.id,r.d,r.orig?r.orig.join(' / '):'',r.cnt].map(x=>String(x==null?'':x).replace(/[\t\n]/g,' ')).join('\t')));clip(out.join('\n'),`코어ID ${out.length-1}개 내역`)};
+  box.querySelectorAll('[data-db]').forEach(b=>b.onclick=async()=>{keep();const a=b.dataset.db;
+    if(a==='paste')return dbPreviewPaste();if(a==='find')return dbPreviewFind();
+    if(a==='cancel'){dbPending=null;renderSide();return}
+    if(a==='save'&&dbPending&&dbPending.items.length){
+      const res=await edit('detail_bulk',{view,items:dbPending.items.map(x=>[x[0],x[1]])},`코어ID ${dbPending.items.length}개 내역을 바꿨어요`,box.querySelector('[data-msg="db"]'));
+      if(res&&res.ok){dbPending=null;dbPaste='';sideTab='detail';sel={kind:null,id:null};renderSide()}}});
+  box.querySelectorAll('[data-dbo]').forEach(b=>b.onclick=()=>{const r=dbRows().find(x=>x.id===b.dataset.dbo);if(!r||!r.orig)return;
+    dbPending={items:[[r.id,r.orig[0],r.d]],miss:[],src:'원래 내역으로'};renderSide()});
+  box.querySelectorAll('[data-dbu]').forEach(b=>b.onclick=async()=>{
+    if(!window.confirm('이 일괄 수정을 통째로 되돌릴까요?\n그 뒤에 다시 고친 칸은 그대로 둬요.'))return;
+    const res=await edit('detail_bulk_undo',{view,id:b.dataset.dbu},'일괄 수정을 되돌렸어요');
+    if(res&&res.ok){sideTab='detail';sel={kind:null,id:null};renderSide()}});
+}
 function bindTabs(){$('side').querySelectorAll('[data-tab]').forEach(b=>b.onclick=()=>{sideTab=b.dataset.tab;if(sideTab==='fix')fixData=null;renderSide();if(sideTab==='trace'){const i=$('trId');if(i)i.focus()}})}
 const RESULT_C=r=>r.done?'#15803d':r.excluded?'#64748b':r.error?'#c62828':'#ff1744';
 function workPanel(){

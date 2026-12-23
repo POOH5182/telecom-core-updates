@@ -1,5 +1,17 @@
 # Telecom Core updater project
 
+- V385 / 261223.11v (user: 코어내역이 너무 길어서 도면 전체 코어내역을 한 번에 임의로 고치고 싶음 + 원래 긴 내역 보관·반복 글자
+  지우기/바꾸기·한 번에 되돌리기 3가지 모두). planning/detail_bulk.py (bundled after xlsx_drawing): detail_bulk_apply(store,changes,
+  log_id,who) writes 새 내역 to every slot (cores + ports) with that exact 코어ID via _write_core_identity, keeps the first 원래 내역
+  list in workflow_state work_view_detail_orig (dropped when set back to it), logs one entry (work_view_detail_log, 15, slots
+  [cable,n,id,old,new]). detail_bulk_undo restores slots still holding new (others skipped), restores orig, marks undone.
+  App ops detail_bulk / detail_bulk_undo: target view store + mirror to the other file by 코어ID with the SAME log id.
+  work_view_field_compare: field 내역 that is a 짧은 내역 of an ID whose orig contains the system 내역 counts as same.
+  Scene D.dbulk {before,after:{orig,log}}. Page tab 'detail' 「코어내역 일괄」 (LIVE): dbRows from D.cores (b/bd or a/ad),
+  📋 copy (코어ID·지금 내역·원래 내역·칸 수), paste preview (col A id, col B new; header skipped; unknown IDs listed),
+  find/replace preview, dbPending -> edit('detail_bulk'), 기록 ↶ 되돌리기, list filter + 원래대로. coreInfo shows 원래 내역.
+  check_detail_bulk.py.
+
 - V384 / 261223.10v (user: 전도면 자체를 엑셀 형식으로, 연결상자는 글상자+숫자, 상자 잇는 선은 선 생성해서 연결; 「전도면만 일단」).
   planning/xlsx_drawing.py (bundled after work_tally, stdlib zipfile + DrawingML, no openpyxl): drawing_xlsx(data) -> (bytes, summary),
   drawing_xlsx_name(drawing). 1 drawing unit = 1 px = 9525 EMU, columns 64 px (width 9.140625, Calibri styles), rows 20 px,
