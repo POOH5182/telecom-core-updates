@@ -1,5 +1,16 @@
 # Telecom Core updater project
 
+- V387 / 261223.13v (user: 함체 자료는 시스템 「접속함체 코어연결 정보」 엑셀로 줌 — 필요한 것만 뽑고 다른 것은 무시, 연결선로의
+  선로ID 끝단 함체 이름 = 연결 접속점, 앞에 「임시」, 그 함체 들어가서 확정하면 임시 빠짐). work_views.py: work_view_system_table(rows)
+  finds the 코어ID header row (not row 1 col A = plain table -> None) and the 선로ID/규격/연결 접속점 header above it; keeps 코어ID,
+  코어명 and columns whose header ident is a listed 선로 or has a spec (others dropped), stops at the next ■ row, skips empty rows;
+  ends={cable key: 접속점}. work_view_build_run uses it (sys_ends — NOT `ends`, that name is a local lambda later). '새로' column
+  with an 접속점: real 함체 of that name -> cable straight to it (+warn); else reuse/create open-end node 「임시 X」 (extra
+  openEnd + tempName X). Building a 표 named X with no real X absorbs node tempName X (run confirmed, text 「임시 함체 확정」).
+  work_view_temp_node_confirm (old work_view_temp_confirm = 임시코어, different!) renames / merges into real X. App op
+  node_temp_confirm (+mirror). Scene node temp=; page renders temp as a normal 함체 with dashed ring (qopen = open && !temp keeps
+  the '?' circle for 끝 미정), tempBtn 「✔ 확정 (임시 빼기)」, build panel open list shows 임시 X. fiSystem(rows) -> whole sheet sent
+  (system:true); single system file name = part before first '_' (fiSysName). check_system_import.py.
 - V386 / 261223.12v (user: 코어내역이 너무 길어서 도면 전체 코어내역을 한 번에 임의로 고치고 싶음 + 원래 긴 내역 보관·반복 글자
   지우기/바꾸기·한 번에 되돌리기 3가지 모두). planning/detail_bulk.py (bundled after xlsx_drawing): detail_bulk_apply(store,changes,
   log_id,who) writes 새 내역 to every slot (cores + ports) with that exact 코어ID via _write_core_identity, keeps the first 원래 내역

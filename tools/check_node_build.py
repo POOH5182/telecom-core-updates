@@ -132,7 +132,7 @@ class NodeBuildTests(unittest.TestCase):
 
     def test_page_has_tab(self):
         html=W.WORK_VIEW_TEMPLATE
-        for mark in ('function buildPanel','표로 만들기','node_build_undo','끝 미정 케이블','도면에 넣기','if(n.open)','id="sideGrip"','function bdGridHtml','--side-w'):
+        for mark in ('function buildPanel','표로 만들기','node_build_undo','끝 미정 케이블','도면에 넣기','if(qopen)','id="sideGrip"','function bdGridHtml','--side-w'):
             self.assertIn(mark,html)
 
     def test_browser(self):

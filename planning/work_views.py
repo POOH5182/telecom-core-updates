@@ -1866,6 +1866,100 @@ def work_view_open_end(row):
     except (KeyError,IndexError,TypeError,ValueError):return False
 
 
+# V387 시스템 엑셀 (user 2026-12-23: 「접속함체 코어연결 정보」 파일 그대로): 위에 「■ 연결선로」
+# (순번·선로ID·규격·연결 접속점·긍장), 아래 「■ 코어연결정보」 (코어ID·코어명·선로ID/규격…).
+# 필요한 칸만 뽑고 나머지 칸·줄은 무시한다. 연결 접속점 = 그 선로 반대쪽 함체 이름 →
+# 끝 미정 자리 대신 「임시 <이름>」 함체를 만든다. 그 함체를 확정하거나 그 이름의 표를
+# 넣으면 「임시」가 빠진다.
+BUILD_TEMP_PREFIX='임시 '
+
+
+def work_view_temp_name(row):
+    """연결 접속점 name of a 「임시 …」 함체 made from a system file ('' = not one)."""
+    try:extra=json.loads(row['extra_json'] or '{}')
+    except (KeyError,IndexError,TypeError,ValueError):return ''
+    return str(extra.get('tempName') or '').strip() if extra.get('openEnd') else ''
+
+
+def _sys_norm(value):
+    return str(value or '').replace(' ','').replace('\u3000','').casefold()
+
+
+def _sys_ident(value):
+    """100004901449.0 (number cell) -> 100004901449."""
+    text=str(value or '').strip()
+    if text.endswith('.0') and text[:-2].isdigit():text=text[:-2]
+    return text
+
+
+def work_view_system_table(rows):
+    """System 「접속함체 코어연결 정보」 sheet -> dict(rows=clean 표로 만들기 table,
+    ends={cable ID key: 연결 접속점}, specs) or None when it is a plain table already."""
+    rows=[[str(c if c is not None else '').strip() for c in r] for r in rows]
+    def find(cells,*names):
+        for j,c in enumerate(cells):
+            if _sys_norm(c) in names:return j
+        return -1
+    head=next((i for i,r in enumerate(rows) if find(r,'코어id')>=0),-1)
+    if head<0 or (head==0 and find(rows[0],'코어id')==0):return None
+    ends={};specs={}
+    line=next((i for i,r in enumerate(rows[:head]) if find(r,'선로id','케이블id')>=0),-1)
+    if line>=0:
+        h=rows[line];ci=find(h,'선로id','케이블id');si=find(h,'규격','케이블규격');ei=find(h,'연결접속점','접속점','연결함체')
+        for r in rows[line+1:head]:
+            first=next((c for c in r if c),'')
+            if first.startswith('■'):break
+            ident=_sys_ident(r[ci] if ci<len(r) else '')
+            if not ident:continue
+            if si>=0 and si<len(r) and r[si]:
+                spec=work_view_bulk_header('x/'+r[si])[1]
+                if spec:specs[_build_key(ident)]=spec
+            if ei>=0 and ei<len(r) and r[ei].strip():ends[_build_key(ident)]=r[ei].strip()[:50]
+    h=rows[head];idc=find(h,'코어id');dc=find(h,'코어명','코어내역','내역')
+    keep=[]
+    for j,title in enumerate(h):
+        if j in (idc,dc) or not title:continue
+        ident,spec=work_view_bulk_header(title);key=_build_key(_sys_ident(ident))
+        if key in specs or key in ends or spec:keep.append((j,_sys_ident(ident),spec or specs.get(key,'')))
+    out=[['코어ID','코어명']+[f'{i}/{s}' if s else i for _,i,s in keep]]
+    for r in rows[head+1:]:
+        first=next((c for c in r if c),'')
+        if first.startswith('■'):break
+        cell=lambda j:r[j] if 0<=j<len(r) else ''
+        line_cells=[_sys_ident(cell(idc)),cell(dc)]+[_sys_ident(cell(j)) for j,_,_ in keep]
+        if not any(line_cells[2:]) and not line_cells[0]:continue
+        out.append(line_cells)
+    return dict(rows=out,ends=ends,specs=specs)
+
+
+def _build_temp_node(store,label,skip=''):
+    key=_build_key(label)
+    for n in store.nodes():
+        if str(n['id'])!=str(skip) and _build_key(work_view_temp_name(n))==key and key:return str(n['id'])
+    return ''
+
+
+def work_view_temp_node_confirm(store,node_id):
+    """「확정」 on a 「임시 X」 함체: the name becomes X. When a real 함체 X is
+    already on the drawing, the cables move there and the 임시 함체 goes away."""
+    node=store.node(node_id)
+    if not node:raise ValueError('이 함체가 이 보기의 도면에 없어요.')
+    label=work_view_temp_name(node)
+    if not label:raise ValueError('임시 함체가 아니에요.')
+    real=[n for n in store.nodes() if str(n['id'])!=str(node_id) and str(n['name'] or '').strip()==label and not work_view_open_end(n)]
+    if len(real)>1:raise ValueError(f'「{label}」 이름의 시설이 {len(real)}개라 어느 쪽인지 몰라요. 이름을 다르게 고친 뒤 확정하세요.')
+    if real and str(real[0]['type'] or 'hamche')=='hamche':
+        target=str(real[0]['id'])
+        for c in list(store.node_cables(node_id)):store.move_cable_end(c['id'],node_id,target)
+        store.conn.execute('DELETE FROM nodes WHERE id=?',(node_id,))
+        return dict(node=target,name=label,merged=True)
+    try:extra=json.loads(node['extra_json'] or '{}')
+    except (TypeError,ValueError):extra={}
+    extra.pop('openEnd',None);extra.pop('tempName',None)
+    store.conn.execute('UPDATE nodes SET name=?,extra_json=? WHERE id=?',(label,json.dumps(extra,ensure_ascii=False),node_id))
+    return dict(node=str(node_id),name=label,merged=False)
+
+
 def _build_key(value):
     return str(value or '').strip().casefold()
 
@@ -1899,14 +1993,16 @@ def _build_away_angle(store,node_id):
     return math.degrees(math.atan2(float(node['y'])-ay,float(node['x'])-ax))
 
 
-def _build_open_node(store,node_id,count,base=0.0):
+def _build_open_node(store,node_id,count,base=0.0,label=''):
     node=store.node(node_id);angle=base+BUILD_OPEN_ANGLES[count%len(BUILD_OPEN_ANGLES)]
     import math
     radius=250+70*(count//len(BUILD_OPEN_ANGLES))
     x=float(node['x'])+radius*math.cos(math.radians(angle));y=float(node['y'])+radius*math.sin(math.radians(angle))
     x,y=_build_free_point(store,x,y)
-    nid=store.add_node(BUILD_OPEN_NAME,x,y,'hamche')
-    store.conn.execute('UPDATE nodes SET extra_json=? WHERE id=?',(json.dumps({'openEnd':True},ensure_ascii=False),nid))
+    nid=store.add_node(BUILD_TEMP_PREFIX+label if label else BUILD_OPEN_NAME,x,y,'hamche')
+    extra={'openEnd':True}
+    if label:extra['tempName']=label
+    store.conn.execute('UPDATE nodes SET extra_json=? WHERE id=?',(json.dumps(extra,ensure_ascii=False),nid))
     return nid
 
 
@@ -1919,7 +2015,7 @@ def work_view_build_open_ends(store):
         oa=work_view_open_end(a);ob=work_view_open_end(b)
         if oa==ob:continue
         real=b if oa else a;hole=a if oa else b
-        out.append(dict(cable=str(c['id']),cable_id=str(c['cable_id'] or '').strip(),spec=str(c['spec'] or ''),node=str(real['id']),name=str(real['name'] or ''),open=str(hole['id'])))
+        out.append(dict(cable=str(c['id']),cable_id=str(c['cable_id'] or '').strip(),spec=str(c['spec'] or ''),node=str(real['id']),name=str(real['name'] or ''),open=str(hole['id']),temp=work_view_temp_name(hole)))
     return out
 
 
@@ -1929,10 +2025,22 @@ def work_view_build_run(store,name,table):
     name=str(name or '').strip()[:60]
     if not name:raise ValueError('함체 이름을 먼저 입력하세요.')
     if name==BUILD_OPEN_NAME:raise ValueError(f'「{BUILD_OPEN_NAME}」은 쓸 수 없는 이름이에요.')
-    rows=work_view_bulk_rows(table);heads=rows[0]
+    if name.startswith(BUILD_TEMP_PREFIX):name=name[len(BUILD_TEMP_PREFIX):].strip()
+    if not name:raise ValueError('함체 이름을 먼저 입력하세요.')
+    rows=work_view_bulk_rows(table);sys_ends={}
+    system=work_view_system_table(rows)
+    if system:
+        # V387 시스템 엑셀: 필요한 칸만 (코어ID·코어명·선로ID/규격), 연결 접속점 = 반대쪽 함체
+        table=system['rows'];sys_ends=system['ends'];rows=work_view_bulk_rows(table)
+    heads=rows[0]
     found=[n for n in store.nodes() if str(n['name'] or '').strip()==name and not work_view_open_end(n)]
     if len(found)>1:raise ValueError(f'「{name}」 이름의 시설이 도면에 {len(found)}개 있어요. 이름을 다르게 고친 뒤 넣으세요.')
     if found and found[0]['type']!='hamche':raise ValueError(f'「{name}」은 함체가 아니라 {"RN" if found[0]["type"]=="rn" else "가입자"}이에요.')
+    confirmed=''
+    if not found:
+        # V387: 「임시 이름」 함체가 이미 있으면 그 함체가 이 함체 (표를 넣으면 확정)
+        confirmed=_build_temp_node(store,name)
+        if confirmed:found=[store.node(confirmed)]
     columns=[];seen={}
     for index,title in enumerate(heads):
         if index<2 or not title or title.replace(' ','').casefold() in BULK_INFO_HEADERS:continue
@@ -1995,6 +2103,7 @@ def work_view_build_run(store,name,table):
             if str(c['spec'] or '')!=col['spec']:col['warn']=(col['warn']+' ' if col['warn'] else '')+f"도면은 {c['spec']}, 표는 {col['spec']}예요."
     # 2) the 함체
     created=not nid
+    if confirmed:work_view_temp_node_confirm(store,confirmed)
     if created:
         hole=next((c for c in columns if c['action']=='이음'),None)
         split=next((c for c in columns if c['action']=='나눔' and c['pass_']=='in'),None)
@@ -2028,10 +2137,24 @@ def work_view_build_run(store,name,table):
             if not store.conn.execute('SELECT 1 FROM cables WHERE n1id=? OR n2id=? LIMIT 1',(hole,hole)).fetchone():
                 store.conn.execute('DELETE FROM nodes WHERE id=?',(hole,))
         elif col['action']=='새로':
-            if base is None:
-                base=_build_away_angle(store,nid)
-                made=sum(1 for c in store.node_cables(nid) if work_view_open_end(store.node(c['n2id'] if c['n1id']==nid else c['n1id'])))
-            hole=_build_open_node(store,nid,made,base);made+=1
+            label=sys_ends.get(_build_key(col['ident']),'')
+            if label.startswith(BUILD_TEMP_PREFIX):label=label[len(BUILD_TEMP_PREFIX):].strip()
+            if _build_key(label)==_build_key(name):label=''
+            hole=''
+            if label:
+                real=[n for n in store.nodes() if str(n['name'] or '').strip()==label and not work_view_open_end(n) and str(n['id'])!=str(nid)]
+                if len(real)==1 and str(real[0]['type'] or 'hamche')=='hamche':
+                    hole=str(real[0]['id']);col['temp']=label
+                    col['warn']=(col['warn']+' ' if col['warn'] else '')+f'연결 접속점 「{label}」 함체가 이미 있어서 바로 이었어요 ({label} 표에는 이 케이블이 없어요).'
+                else:
+                    hole=_build_temp_node(store,label)
+                    if hole:col['temp']=BUILD_TEMP_PREFIX+label
+            if not hole:
+                if base is None:
+                    base=_build_away_angle(store,nid)
+                    made=sum(1 for c in store.node_cables(nid) if work_view_open_end(store.node(c['n2id'] if c['n1id']==nid else c['n1id'])))
+                hole=_build_open_node(store,nid,made,base,label);made+=1
+                if label:col['temp']=BUILD_TEMP_PREFIX+label
             col['cable']=store.add_cable(nid,hole,col['ident'],col['spec'],'기설')
     cable_map={}
     for col in columns:
@@ -2046,7 +2169,7 @@ def work_view_build_run(store,name,table):
         for s in it['slots']:
             old=before.get(s,['',''])[1]
             if old and old!=str(it['detail']).strip():warns.append(dict(row=it['row'],text=f"{store._slot_title(*s)} 코어명 「{old}」→「{str(it['detail']).strip()}」로 바뀜 (다른 함체 표와 다름)"))
-    return dict(node=nid,name=name,created=created,columns=columns,parsed=parsed,results=results,before=before,warns=warns)
+    return dict(node=nid,name=name,created=created,confirmed=bool(confirmed),system=bool(system),columns=columns,parsed=parsed,results=results,before=before,warns=warns)
 
 
 def work_view_build_pass(store,nid,columns,items,results):
@@ -2139,7 +2262,8 @@ def work_view_build_commit(store,name,table,who=''):
     work_view_build_log_add(store,dict(who=who,node=run['node'],name=run['name'],created=run['created'],
         rows=ok,skipped=bad,made=made,joined=joined,passed=passed,total=total,issues=issues[:300],states=states,
         slots=[[c,n] for it in run['parsed']['items'] for c,n in it['slots']]))
-    head=('함체 새로 만듦' if run['created'] else '기존 함체')+f" · 케이블 새로 {made}개 · 이음 {joined}개"+(f" · 그냥 지나감 {passed}코어" if passed else '')
+    temps=sum(1 for c in run['columns'] if c['action']=='새로' and str(c.get('temp') or '').startswith(BUILD_TEMP_PREFIX))
+    head=('함체 새로 만듦' if run['created'] else '임시 함체 확정' if run.get('confirmed') else '기존 함체')+f" · 케이블 새로 {made}개 · 이음 {joined}개"+(f" · 임시 함체로 {temps}개" if temps else '')+(f" · 그냥 지나감 {passed}코어" if passed else '')
     return run,states,f"{head} · {ok}줄 저장 · 연결 {total['splices']}개"+(f" · 확인 필요 {len(issues)}건" if issues else '')
 
 
@@ -3765,7 +3889,8 @@ function draw(){
     /* 2026-12-03 「굵은 링 배지형」: same status fill/outline colours, only the finish changes
        (thick status ring on a white halo, soft shadow, name as a white card under the symbol). */
     const rem=view==='during'&&(n.role==='철거'||n.role==='신설'&&(D.rnswap||[]).some(w=>w.new===n.id))?'7 5':null;
-    if(n.open){
+    const qopen=n.open&&!n.temp;  /* V387: 「임시 X」 함체 = 보통 함체 모양 + 점선 테두리 */
+    if(qopen){
       el('circle',{cx:x,cy:y,r:20,fill:'#fff',stroke:'#94a3b8','stroke-width':3,'stroke-dasharray':'5 4'},g);
       const q=el('text',{x,y,'dominant-baseline':'central','text-anchor':'middle','font-size':18,'font-weight':'bold',fill:'#64748b','font-family':'var(--font)'},g);q.textContent='?';
     }else if(n.type==='sub'&&n.poly){
@@ -3776,14 +3901,14 @@ function draw(){
       const r=n.type==='sub'?27:28,ring=v.shape==='circle_x'?7:5;
       el('circle',{cx:x,cy:y+3,r:r+7,fill:'#0e1a2f','fill-opacity':.14},g);
       el('circle',{cx:x,cy:y,r:r+7,fill:'#fff'},g);
-      el('circle',{cx:x,cy:y,r,fill:v.fill,stroke:v.outline,'stroke-width':ring,'stroke-dasharray':rem},g);
+      el('circle',{cx:x,cy:y,r,fill:v.fill,stroke:v.outline,'stroke-width':ring,'stroke-dasharray':n.temp?'6 5':rem},g);
       if(v.shape==='circle_x')el('circle',{cx:x,cy:y,r:r-ring/2,fill:'url(#nodeGloss)'},g)}
-    if(n.open){}
+    if(qopen){}
     else if(v.shape==='circle_x')el('path',{d:`M ${x-11} ${y-11} L ${x+11} ${y+11} M ${x-11} ${y+11} L ${x+11} ${y-11}`,fill:'none',stroke:v.outline,'stroke-width':4.5,'stroke-linecap':'round'},g);
-    if(n.open){}
+    if(qopen){}
     else if(v.symbol_font){const t=el('text',{x,y,'dominant-baseline':'central','text-anchor':'middle','font-family':'Arial','font-size':v.symbol_font,'font-weight':'bold',fill:v.text_fill},g);t.textContent=v.text}
     else if(v.text){const t=el('text',{x,y:y+6,'text-anchor':'middle','font-size':17,'font-weight':'bold',fill:v.text_fill,'font-family':'var(--font)'},g);t.textContent=v.text}
-    if(xcap)xcap.nodes.push({id:n.id,name:n.name||'',x,y,open:!!n.open,poly:n.type==='sub'&&n.poly?xcapPoly(n.poly):null,r:n.type==='sub'?27:28,ring:v.shape==='circle_x'?7:5,cross:v.shape==='circle_x',
+    if(xcap)xcap.nodes.push({id:n.id,name:n.name||'',x,y,open:qopen,poly:n.type==='sub'&&n.poly?xcapPoly(n.poly):null,r:n.type==='sub'?27:28,ring:v.shape==='circle_x'?7:5,cross:v.shape==='circle_x',
       fill:v.fill||'#ffffff',line:v.outline||'#1565c0',text:v.text||'',text_fill:v.text_fill||'#ffffff',name_fill:n.name_fill||'#ffffff',name_ink:n.name_ink||'#222222',border:n.border||'#1565c0'});
     const name=n.name||'',lw=Math.max(60,Math.min(230,name.length*13+22)),ny=y+41;
     const NG=el('g',{class:'lab-n','data-name':name,'data-w':lw,'data-x':x,'data-y':ny},g);
@@ -5004,9 +5129,10 @@ function renderNode(n){
    ${infoForm('node',n)}
    ${fieldForm(n)}
    ${rnBox(n)}
+   ${tempBtn(n)}
    ${surveyBtn(n)}
    ${nodeCopyBox(n)}`;
-  bindInfo('node',n);bindField(n);bindSurveyBtn(n);bindNodeCopy(n);bindRn(n);
+  bindInfo('node',n);bindField(n);bindTempBtn(n);bindSurveyBtn(n);bindNodeCopy(n);bindRn(n);
   bindMid(n);bindPrio(n);bindNodeTally(n);
   const tb=$('turnBtn');if(tb)tb.onclick=()=>edit('auto_new',{what:'turn',node:n.id},isTurn(n.id)?'틀기 함체를 풀었어요 · 자동 배치 다시 맞춤':'틀기 함체로 정했어요 · 자동 배치 다시 맞춤');
 }
@@ -5633,9 +5759,14 @@ async function fiRead(name,buf,firstOnly){const low=String(name).toLowerCase();
   if(/\.xls$/.test(low))throw new Error('옛 .xls 파일은 못 읽어요. 엑셀에서 「다른 이름으로 저장 → Excel 통합 문서(xlsx)」로 바꿔 주세요.');
   return [{name:String(name).replace(/\.[^.]+$/,''),rows:fiCsv(fiText(new Uint8Array(buf)))}]}
 const FI_NODE=/함체|접속함|시설명|노드|node/i;
+/* V387 시스템 엑셀 「접속함체 코어연결 정보」: 위 「■ 연결선로」(선로ID·연결 접속점) + 아래 「■ 코어연결정보」(코어ID·코어명·선로ID/규격).
+   시트를 통째로 보내고 필요한 칸은 프로그램이 뽑아요 (다른 칸·줄은 무시). */
+const fiNorm=v=>String(v||'').replace(/\s+/g,'').toLowerCase();
+function fiSystem(rows){const h=rows.findIndex(r=>r.some(c=>fiNorm(c)==='코어id'));return h>0&&rows.slice(0,h).some(r=>r.some(c=>fiNorm(c)==='선로id'||fiNorm(c)==='케이블id'))}
 function fiGroups(sheets){
   const out=[],used=sheets.filter(s=>(s.rows||[]).some(r=>r.filter(Boolean).length>=2));
   used.forEach(s=>{const rows=s.rows,h=rows.findIndex(r=>r.filter(Boolean).length>=2);if(h<0)return;
+    if(fiSystem(rows)){out.push({name:used.length>1?String(s.name).slice(0,60):'',table:rows,sheet:s.name,system:true});return}
     const head=rows[h],nc=head.findIndex(x=>FI_NODE.test(x)&&!/케이블|cable/i.test(x));
     if(nc>=0){const g={};const order=[];
       rows.slice(h+1).forEach(r=>{const k=String(r[nc]||'').trim();if(!k||!r.some((v,j)=>j!==nc&&v))return;if(!g[k]){g[k]=[];order.push(k)}g[k].push(r.filter((_,j)=>j!==nc))});
@@ -5646,6 +5777,8 @@ let fiState=null;
 /* V371 (user: 시스템 파일 = 원래 전도면에 넣던 함체 표와 같음): 함체마다 파일 하나인 경우가 많아서 파일 여러 개를 한 번에
    놓을 수 있어요. 표 하나짜리 파일은 파일 이름 = 함체 이름 (예: 강남1함체.xlsx). */
 /* V372 (user): 함체 이름 = 파일 이름 (확장자 뺌, 폴더 경로 뺌). 첫 시트 표 하나면 항상 파일 이름으로 넣어요. */
+/* V387: 시스템 파일 이름 「1544H432_144C_6033….xlsx」 → 함체 이름 = 맨 앞 「_」 앞 (연결 접속점 이름과 같은 모양) */
+function fiSysName(base){const p=String(base||'').split('_')[0].trim();return p||base}
 function fiBase(name){return String(name||'').split(/[\\/]/).pop().replace(/\.[^.]+$/,'').trim().slice(0,60)}
 async function importFile(file){return importFiles([file])}
 async function importFiles(files){
@@ -5654,7 +5787,7 @@ async function importFiles(files){
   let groups=[];const bad=[];
   for(const file of files){
     try{const gs=fiGroups(await fiRead(file.name,await file.arrayBuffer(),true)),base=fiBase(file.name);
-      if(gs.length===1)gs[0].name=base;
+      if(gs.length===1)gs[0].name=gs[0].system?fiSysName(base):base;
       if(!gs.length)bad.push(file.name+' (표 없음)');groups=groups.concat(gs.map(g=>Object.assign(g,{file:file.name})))}
     catch(e){bad.push(file.name+' · '+(String(e&&e.message||e)||'읽지 못함'))}}
   if(!groups.length){toast(bad.length?bad.join(' / '):'파일에서 표를 찾지 못했어요 (1행 제목 + 아래 선번)');return}
@@ -5754,7 +5887,7 @@ function buildPanel(){
   const st=bdStatus||{};
   if(view!=='before')return `<div class="list"><div class="ed-note" style="margin:6px 2px">표로 만들기는 <b>전도면</b> 보기에서 써요. 숫자키 <b>1</b>을 누르거나 위 「전도면」을 고르세요.</div></div>`;
   const brks=(issues.before||[]).filter(i=>i.kind==='끊김');
-  const opens=(st.open||[]).map(o=>`<button data-bdn="${esc(o.node)}"><i style="--c:#94a3b8"></i><span><span class="t">${esc(o.cable_id||'(ID 없음)')} · ${esc(o.spec)}</span><span class="d">${esc(o.name)} → 끝 미정 · 반대쪽 함체 표를 넣으면 이어져요</span></span></button>`).join('');
+  const opens=(st.open||[]).map(o=>`<button data-bdn="${esc(o.node)}"><i style="--c:#94a3b8"></i><span><span class="t">${esc(o.cable_id||'(ID 없음)')} · ${esc(o.spec)}</span><span class="d">${esc(o.name)} → ${o.temp?`<b>임시 ${esc(o.temp)}</b> · 그 함체를 확정하거나 「${esc(o.temp)}」 표를 넣으면 확정돼요`:'끝 미정 · 반대쪽 함체 표를 넣으면 이어져요'}</span></span></button>`).join('');
   const left=(st.issues||[]).map(i=>`<button data-bdn="${esc(i.node)}"><i style="--c:${i.kind==='warn'?'#b45309':'#c62828'}"></i><span><span class="t">${esc(i.name)}</span><span class="d">${esc(i.text)}</span></span></button>`).join('');
   const log=(st.log||[]).map(x=>`<div class="bk-log${x.undone?' undone':''}"><span><b>${esc(x.name||'')}</b> ${x.created?'새 함체':'기존 함체'} · ${x.rows}줄 · 새 케이블 ${x.made||0} · 이음 ${x.joined||0}${(x.issues||[]).length?` · 확인 ${(x.issues||[]).length}건`:''}<br><small>${esc(String(x.time||'').replace('T',' '))} · ${esc(x.who||'')}${x.undone?' · 되돌림':''}</small></span>${x.undone?'':`<button class="mini" data-bdu="${esc(x.id)}">되돌리기</button>`}</div>`).join('');
   return `<div class="list" id="buildBox">
@@ -5950,6 +6083,14 @@ function svGridHtml(n){
 function svTable(){
   const rows=svGrid.map(r=>r.map(x=>String(x||'').trim()));while(rows.length&&!rows[rows.length-1].some(Boolean))rows.pop();
   return [['코어ID','코어명',...svDirs.map(d=>d?'@@'+d:'')],...rows.map(r=>['','',...r])]}
+/* V387 (user 2026-12-23): 시스템 엑셀의 「연결 접속점」으로 만든 「임시 X」 함체. 들어가서 확정하면 「임시」가 빠져요
+   (같은 이름 함체가 이미 있으면 그 함체로 합쳐요). 그 이름의 표를 넣어도 저절로 확정돼요. */
+function tempBtn(n){
+  if(!n.temp)return'';
+  return `<div class="ed-note" style="margin:6px 2px;display:flex;gap:6px;align-items:center;flex-wrap:wrap;border:1.5px dashed #94a3b8"><span style="flex:1 1 180px">시스템 엑셀의 <b>연결 접속점</b>으로 만든 임시 함체예요. 현장에서 맞으면 확정하세요. 「<b>${esc(n.temp)}</b>」 표를 넣어도 확정돼요.</span>${LIVE&&((n.edit||{}).before||(n.edit||{}).after)?`<button class="mini primary" id="tempOk" title="이름에서 「임시」를 빼요 · 같은 이름 함체가 있으면 그 함체로 합쳐요">✔ 확정 (임시 빼기)</button>`:''}</div>`}
+function bindTempBtn(n){const b=$('tempOk');if(!b)return;b.onclick=async()=>{
+  const res=await edit('node_temp_confirm',{node:n.id},`「${n.temp}」 확정했어요`,null);
+  if(res&&res.ok){const r=res.result||{};if(r.node&&r.node!==n.id)sel={kind:'node',id:r.node};bdStatus=null;renderSide()}}}
 function surveyBtn(n){
   if(!LIVE||!(n.edit||{}).before)return'';
   return `<div class="ed-note" style="margin:6px 2px;display:flex;gap:6px;align-items:center;flex-wrap:wrap"><button class="mini primary" id="svOpen" title="이 함체 이름이 들어간 「선번조사결과입력」 탭을 엽니다">📋 선번조사결과입력</button><span>현장에서 조사한 선번을 방향 함체별로 넣어요 (전도면에 저장)</span></div>`}

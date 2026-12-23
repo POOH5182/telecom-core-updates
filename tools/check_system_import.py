@@ -1,0 +1,139 @@
+"""V387 시스템 엑셀 「접속함체 코어연결 정보」 그대로 표로 만들기.
+
+- 위 「■ 연결선로」(순번·선로ID·규격·연결 접속점·긍장) + 아래 「■ 코어연결정보」
+  (코어ID·코어명·선로ID/규격…)에서 필요한 칸만 뽑고 다른 칸·줄은 무시
+- 선로ID 반대쪽 = 연결 접속점 이름의 「임시 <이름>」 함체 (같은 이름은 함께 씀)
+- 임시 함체 「확정」 = 이름에서 임시 빠짐, 같은 이름 함체가 있으면 합침
+- 그 이름의 표를 넣으면 임시 함체가 그 함체가 됨 (저절로 확정)
+All data here is made up."""
+import json
+import shutil
+import subprocess
+import tempfile
+import unittest
+from pathlib import Path
+
+import check_node_build as NB
+
+W=NB.W
+
+SYS_A=[['접속함체 코어연결 정보','','','','',''],
+       ['■  연결선로','','','','',''],
+       ['순번','선로ID','규격','연결 접속점','긍장(m)','비고'],
+       ['1','900000000001','24C','가함체','100','x'],
+       ['2','900000000002','24C','나함체','200',''],
+       ['3','900000000003','12C','다함체','6',''],
+       ['■  코어연결정보','','','','',''],
+       ['코어ID','코어명','900000000001/24C','900000000002/24C','900000000003/12C','메모칸'],
+       ['501','회선 하나','1','1','','무시'],
+       ['502','회선 둘','2','2','',''],
+       ['503','회선 셋','3','','5',''],
+       ['','','','','',''],
+       ['504','회선 넷','','7','6','']]
+# 가함체 쪽 시스템 파일: 같은 선로 900000000001 (반대쪽 = 시험함체)
+SYS_GA=[['■ 연결선로','','',''],
+        ['선로ID','규격','연결 접속점','긍장'],
+        ['900000000001','24C','시험함체','100'],
+        ['900000000004','12C','나함체','50'],
+        ['■ 코어연결정보','','',''],
+        ['순번','코어ID','코어명','900000000001/24C','900000000004/12C'],
+        ['1','501','회선 하나','1','1'],
+        ['2','502','회선 둘','2','2']]
+
+
+class SystemImportTests(unittest.TestCase):
+    setUp=NB.NodeBuildTests.setUp;tearDown=NB.NodeBuildTests.tearDown
+    s=NB.NodeBuildTests.s;build=NB.NodeBuildTests.build;node=NB.NodeBuildTests.node;cable=NB.NodeBuildTests.cable;core=NB.NodeBuildTests.core
+
+    def test_parse_only_needed(self):
+        sys_=W.work_view_system_table(SYS_A)
+        self.assertEqual(sys_['rows'][0],['코어ID','코어명','900000000001/24C','900000000002/24C','900000000003/12C'])
+        self.assertEqual(len(sys_['rows']),5,'blank row skipped, memo column dropped')
+        self.assertEqual(sys_['ends'],{'900000000001':'가함체','900000000002':'나함체','900000000003':'다함체'})
+        self.assertIsNone(W.work_view_system_table([['코어ID','코어명','A/12C'],['1','x','1']]))
+        g=W.work_view_system_table(SYS_GA)
+        self.assertEqual(g['rows'][1],['501','회선 하나','1','1'],'코어ID column found even when not column A')
+
+    def test_temp_nodes_and_confirm(self):
+        res=self.build('시험함체',SYS_A);self.assertTrue(res['ok'],res)
+        self.assertIn('임시 함체로 3개',res['result']['text'])
+        names=sorted(n['name'] for n in self.s.nodes())
+        self.assertEqual(names,sorted(['시험함체','임시 가함체','임시 나함체','임시 다함체']))
+        self.assertEqual(self.core('900000000001',1),('501','회선 하나'));self.assertEqual(self.core('900000000003',6),('504','회선 넷'))
+        t=self.node('임시 다함체');self.assertEqual(W.work_view_temp_name(t),'다함체');self.assertTrue(W.work_view_open_end(t))
+        st=self.app.work_view_node_build({})['value']['status']
+        self.assertEqual(sorted(o['temp'] for o in st['open']),['가함체','나함체','다함체'])
+        scene=self.app.work_view_live_scene()
+        self.assertEqual(sorted(n['temp'] for n in scene['nodes'] if n.get('temp')),['가함체','나함체','다함체'])
+        r=self.app.work_view_edit(dict(op='node_temp_confirm',view='before',node=t['id']));self.assertTrue(r['ok'],r)
+        d=self.node('다함체');self.assertEqual(W.work_view_temp_name(d),'');self.assertFalse(W.work_view_open_end(d))
+        with self.assertRaises(ValueError):self.app.work_view_edit(dict(op='node_temp_confirm',view='before',node=d['id']))
+
+    def test_file_of_temp_name_confirms(self):
+        self.assertTrue(self.build('시험함체',SYS_A)['ok'])
+        ga=self.node('임시 가함체')['id']
+        res=self.build('가함체',SYS_GA);self.assertTrue(res['ok'],res)
+        self.assertIn('임시 함체 확정',res['result']['text'])
+        self.assertEqual(self.node('가함체')['id'],ga,'the 임시 함체 itself became 가함체')
+        self.assertEqual(len([c for c in self.s.cables() if c['cable_id']=='900000000001']),1,'same 선로 not doubled')
+        self.assertTrue(self.s.splice_for(ga,self.cable('900000000001')['id'],1))
+        # 900000000004 -> 나함체: the existing 「임시 나함체」 is reused
+        self.assertEqual(len([n for n in self.s.nodes() if n['name']=='임시 나함체']),1)
+        self.assertEqual(len(self.s.node_cables(self.node('임시 나함체')['id'])),2)
+
+    def test_confirm_merges_into_real(self):
+        self.assertTrue(self.build('시험함체',SYS_A)['ok'])
+        with self.s.action('real'):real=self.s.add_node('다함체',900,900,'hamche')
+        t=self.node('임시 다함체')['id']
+        r=self.app.work_view_edit(dict(op='node_temp_confirm',view='before',node=t));self.assertTrue(r['ok'],r)
+        self.assertIsNone(self.s.node(t));self.assertIn(real,(self.cable('900000000003')['n1id'],self.cable('900000000003')['n2id']))
+
+    def test_existing_real_end_joins_directly(self):
+        self.assertTrue(self.build('나함체',[['코어ID','코어명','OTHER/12C'],['1','x','1']])['ok'])
+        res=self.build('시험함체',SYS_A);self.assertTrue(res['ok'],res)
+        real=self.node('나함체')['id'];c=self.cable('900000000002')
+        self.assertIn(real,(c['n1id'],c['n2id']));self.assertFalse([n for n in self.s.nodes() if n['name']=='임시 나함체'])
+
+    def test_browser_reads_system_file(self):
+        import check_file_import as FI
+        node=shutil.which('node')
+        if not node or subprocess.run([node,'-e',"require('playwright')"],capture_output=True,text=True).returncode:
+            print('SKIP node/playwright not installed');return
+        with tempfile.TemporaryDirectory() as d:
+            d=Path(d);(d/'page.html').write_text(self.app.work_view_text(live='T'),encoding='utf-8')
+            (d/'시험함체_24C_123.xlsx').write_bytes(FI.xlsx([('Table 1',SYS_A)]))
+            js=d/'run.js';js.write_text(BROWSER_JS,encoding='utf-8')
+            r=subprocess.run([node,str(js),str(d)],capture_output=True,text=True,timeout=120,encoding='utf-8')
+            if 'SKIPBROWSER' in r.stdout:print('SKIP chromium not available');return
+            self.assertEqual(r.returncode,0,(r.stdout+r.stderr)[-1500:])
+            g=json.loads([x for x in r.stdout.splitlines() if x.startswith('GROUP ')][0][6:])
+        self.assertEqual(g['name'],'시험함체');self.assertTrue(g['system'])
+        res=self.build(g['name'],g['table']);self.assertTrue(res['ok'],res)
+        self.assertEqual(sorted(n['name'] for n in self.s.nodes()),sorted(['시험함체','임시 가함체','임시 나함체','임시 다함체']))
+        print('PASS browser reads the system sheet whole; file name before _ = enclosure name')
+
+    def test_page_marks(self):
+        html=W.WORK_VIEW_TEMPLATE
+        for mark in ('function fiSystem','function fiSysName','function tempBtn','node_temp_confirm','n.open&&!n.temp'):
+            self.assertIn(mark,html)
+
+
+BROWSER_JS=r"""
+const {chromium}=require('playwright');const fs=require('fs'),path=require('path');
+const dir=process.argv[2];const html=fs.readFileSync(path.join(dir,'page.html'),'utf8');
+(async()=>{
+  let browser;try{browser=await chromium.launch()}catch(e){console.log('SKIPBROWSER');return}
+  const pg=await browser.newPage();const errors=[];pg.on('pageerror',e=>errors.push(String(e)));
+  await pg.route('**/api/**',r=>r.fulfill({status:200,contentType:'application/json',body:JSON.stringify({ok:true,value:{status:{}}})}));
+  await pg.route('http://local.test/',r=>r.fulfill({status:200,contentType:'text/html; charset=utf-8',body:html}));
+  await pg.goto('http://local.test/');
+  const f=fs.readdirSync(dir).find(x=>x.endsWith('.xlsx'));
+  const g=await pg.evaluate(async([n,b])=>{const u=Uint8Array.from(atob(b),c=>c.charCodeAt(0));const gs=fiGroups(await fiRead(n,u.buffer,true));
+    return gs.length===1?Object.assign(gs[0],{name:gs[0].system?fiSysName(fiBase(n)):fiBase(n)}):{bad:gs.length}},[f,fs.readFileSync(path.join(dir,f)).toString('base64')]);
+  console.log('GROUP '+JSON.stringify(g));if(errors.length){console.log('FAIL '+errors.join(' | '));process.exit(1)}
+  await browser.close()})();
+"""
+
+
+if __name__=='__main__':
+    unittest.main(verbosity=2)
