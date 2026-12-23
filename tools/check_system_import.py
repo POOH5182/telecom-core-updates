@@ -132,15 +132,20 @@ class SystemImportTests(unittest.TestCase):
         self.assertTrue(self.s.splice_for(t,c['id'],5),'splice at 시험함체 kept')
         names=[n['name'] for n in self.s.nodes()];self.assertNotIn('임시 다함체',names);self.assertNotIn('끝 미정',names)
 
-    def test_pair_with_clash_left_alone(self):
+    def test_pair_with_clash_joined_and_marked(self):
         self.assertTrue(self.build('시험함체',SYS_A)['ok'])
-        self._old_open_end()
-        c=[x for x in self.s.cables() if x['cable_id']=='900000000003' and x['size']==12]
-        with self.s.action('x'):
-            for x in c:
-                if str(self.s.core(x['id'],6)['core_id'] or '')=='':self.s._write_core(x['id'],6,['999','딴것','','',''])
-        joined,skipped=W.work_view_join_open_pairs(self.s)
-        self.assertEqual(joined,0);self.assertEqual(len(skipped),1)
+        o=self._old_open_end()
+        old=[x for x in self.s.cables() if x['cable_id']=='900000000003' and o in (x['n1id'],x['n2id'])][0]
+        with self.s.action('x'):self.s._write_core(old['id'],6,['999','딴것','','',''])
+        r=self.app.work_view_edit(dict(op='open_pairs_join',view='before'));self.assertTrue(r['ok'],r)
+        c=self.cable('900000000003');jc=W.work_view_join_clashes(self.s)
+        self.assertEqual(list(jc),[f"{c['id']}#6"]);x=jc[f"{c['id']}#6"]
+        self.assertEqual({x['keep']['id'],x['other']['id']},{'504','999'})
+        self.assertEqual({x['keep']['name'],x['other']['name']},{'시험함체','다른함체'})
+        self.assertIn('jclash',self.app.work_view_live_scene())
+        pick='keep' if x['keep']['id']=='999' else 'other'
+        r=self.app.work_view_edit(dict(op='join_clash_pick',view='before',cable=c['id'],n=6,pick=pick));self.assertTrue(r['ok'],r)
+        self.assertEqual(self.core('900000000003',6),('999','딴것'));self.assertEqual(W.work_view_join_clashes(self.s),{})
 
     def test_build_joins_pair(self):
         self._old_open_end()
@@ -155,7 +160,7 @@ class SystemImportTests(unittest.TestCase):
 
     def test_page_marks(self):
         html=W.WORK_VIEW_TEMPLATE
-        for mark in ('function fiSystem','function fiSysName','function tempBtn','node_temp_confirm','n.open&&!n.temp','function joinOpenPairs','open_pairs_join'):
+        for mark in ('function fiSystem','function fiSysName','function tempBtn','node_temp_confirm','n.open&&!n.temp','function joinOpenPairs','open_pairs_join','function jcBox','join_clash_pick','코어ID 다름'):
             self.assertIn(mark,html)
 
 

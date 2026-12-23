@@ -1,5 +1,11 @@
 # Telecom Core updater project
 
+- V394 / 261223.20v (user: 같은 번호에 다른 코어ID여도 잇긴 해야 함, 따로 표시). work_view_join_open_pairs no longer skips
+  clashes: kept cable keeps its value, both sides saved in workflow_state work_view_join_clash {cable#n: {cable,n,keep,other}}
+  (keep/other = {node,name,id,detail}). work_view_join_clashes(store) = still-open ones (number holds one of the two ids).
+  work_view_join_clash_pick + app op join_clash_pick (mirror). node_build/open_pairs_join mirrors copy notes
+  (work_view_join_clash_copy). Scene jclash (전도면). Page: slotTags 「코어ID 다름」, cable panel jcBox (two pick buttons),
+  표로 만들기 tab list #jcList; bindJc.
 - V393 / 261223.19v (user 2026-12-23 「응 둘다 해줘」): (1) 후도면 현황: a scope core whose 전도면 bsig is not settled
   (AFTER_SIG_WHY: halfoff, half, chk, sys, mix, hold, undone) is never ready/done -> reasons ['sig',...] + why text first;
   AF_GROUPS 'sig' 「전도면 신호 확인 안 됨」 (no 자동 배치 button), durName('sig'). Only ready/off/exc count as settled.

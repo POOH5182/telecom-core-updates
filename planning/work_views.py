@@ -2068,11 +2068,65 @@ def work_view_open_pairs(store):
     return out
 
 
+JOIN_CLASH_KEY='work_view_join_clash'
+
+
+def _join_clash_read(store):
+    row=store.conn.execute('SELECT value FROM workflow_state WHERE key=?',(JOIN_CLASH_KEY,)).fetchone()
+    try:data=json.loads(row[0]) if row else {}
+    except (TypeError,ValueError):data={}
+    return data if isinstance(data,dict) else {}
+
+
+def _join_clash_write(store,data):
+    store.conn.execute('INSERT INTO workflow_state VALUES(?,?) ON CONFLICT(key) DO UPDATE SET value=excluded.value',(JOIN_CLASH_KEY,json.dumps(data,ensure_ascii=False)))
+
+
+def _join_clash_add(store,cable,notes):
+    data=_join_clash_read(store)
+    for x in notes:data[f"{cable}#{int(x['n'])}"]=dict(cable=str(cable),n=int(x['n']),keep=x['keep'],other=x['other'])
+    _join_clash_write(store,data)
+
+
+def work_view_join_clashes(store):
+    """「코어ID 다름」 numbers still open: the cable is there and the number still holds one of the two
+    values. {cable#n: {cable, n, keep:{node,name,id,detail}, other:{...}, name}}."""
+    out={}
+    for key,x in _join_clash_read(store).items():
+        if not isinstance(x,dict):continue
+        c=store.cable(x.get('cable'));r=store.core(x.get('cable'),int(x.get('n') or 0)) if c else None
+        if not r:continue
+        now=work_view_bulk_id(r['core_id'])
+        if now not in (work_view_bulk_id((x.get('keep') or {}).get('id')),work_view_bulk_id((x.get('other') or {}).get('id'))):continue
+        out[key]=dict(x,name=str(c['cable_id'] or '').strip() or str(c['spec'] or ''),now=str(r['core_id'] or '').strip())
+    return out
+
+
+def work_view_join_clash_copy(dst,src):
+    """Mirror: the 후도면 gets the same 「코어ID 다름」 notes for cables it has."""
+    data={k:x for k,x in _join_clash_read(src).items() if isinstance(x,dict) and dst.cable(x.get('cable'))}
+    if data or _join_clash_read(dst):_join_clash_write(dst,data)
+
+
+def work_view_join_clash_pick(store,cable,n,pick,detail_too=True):
+    """User picks which side's 코어ID (·내역) goes on the number: pick = keep | other. Tag goes away."""
+    data=_join_clash_read(store);key=f"{cable}#{int(n)}";x=data.get(key)
+    if not isinstance(x,dict):raise ValueError('이미 정리된 번호예요. 새로 고친 뒤 다시 보세요.')
+    if pick not in ('keep','other'):raise ValueError('어느 쪽으로 할지 고르세요.')
+    r=store.core(cable,int(n))
+    if not r:raise ValueError('그 케이블 번호가 도면에 없어요.')
+    v=x[pick]
+    store._write_core(cable,int(n),[v.get('id') or '',v.get('detail') or '' if detail_too else str(r['detail'] or ''),str(r['status1'] or ''),str(r['status2'] or ''),str(r['signal'] or '')])
+    data.pop(key,None);_join_clash_write(store,data)
+    return v
+
+
 def work_view_join_open_pairs(store):
     """Join every pair of work_view_open_pairs into one cable between the two real facilities:
     the dropped cable's 코어ID·내역 fill the empty numbers of the kept one, its 연결 at its real
-    facility move to the kept cable, the leftover 끝 미정/임시 함체 go away. A pair whose same
-    number holds two different 코어ID is left alone. Returns (joined, skipped texts)."""
+    facility move to the kept cable, the leftover 끝 미정/임시 함체 go away.
+    V394 (user: 같은 번호에 다른 코어ID여도 잇되 따로 표시): such numbers keep the kept side's value and
+    both values are saved in JOIN_CLASH_KEY → 「코어ID 다름」 tag until the user picks one. Returns (joined, skipped)."""
     nodes={str(n['id']):n for n in store.nodes()};joined=0;skipped=[]
     for keep,drop in work_view_open_pairs(store):
         kid,did=str(keep['id']),str(drop['id'])
@@ -2083,8 +2137,12 @@ def work_view_join_open_pairs(store):
         dc=[r for r in store.conn.execute('SELECT * FROM cores WHERE cable_id=?',(did,)) if any(str(r[k] or '').strip() for k in ('core_id','detail','signal'))]
         clash=[int(r['core_index']) for r in dc if int(r['core_index']) in kc and str(kc[int(r['core_index'])]['core_id'] or '').strip() and str(r['core_id'] or '').strip()
                and work_view_bulk_id(kc[int(r['core_index'])]['core_id'])!=work_view_bulk_id(r['core_id'])]
-        if clash or any(int(r['core_index'])>int(keep['size'] or 0) for r in dc):
-            skipped.append(f"{keep['cable_id']}: 같은 번호에 다른 코어ID가 있어 자동으로 잇지 않았어요 ({', '.join(str(n) for n in clash[:6]) or '규격 밖 번호'})");continue
+        if any(int(r['core_index'])>int(keep['size'] or 0) for r in dc):
+            skipped.append(f"{keep['cable_id']}: 규격 밖 번호가 있어 자동으로 잇지 않았어요");continue
+        k_real=str(keep['n2id'] if k_open=='n1id' else keep['n1id'])
+        side=lambda nid,r:dict(node=nid,name=str(nodes[nid]['name'] or '') if nid in nodes else '',id=str(r['core_id'] or '').strip(),detail=str(r['detail'] or '').strip())
+        notes=[dict(n=n,keep=side(k_real,kc[n]),other=side(d_real,next(r for r in dc if int(r['core_index'])==n))) for n in clash]
+        if notes:_join_clash_add(store,kid,notes)
         for r in dc:
             n=int(r['core_index']);cur=kc.get(n)
             vals=[str(cur[k] or '') if cur is not None and str(cur[k] or '').strip() else str(r[k] or '') for k in ('core_id','detail','status1','status2','signal')]
@@ -4939,6 +4997,7 @@ function mmSides(){return stage?['after']:view==='before'?['before']:view==='aft
 function slotMismatch(c,r,side){return ((D.mismatch||{})[side]||{})[c.id+'#'+r.n]}
 function slotTags(c,r){const f=D.field||{},t=(f.slots||{})[c.id+'#'+r.n],out=[];
   mmSides().forEach(sd=>{if(slotMismatch(c,r,sd))out.push(`<span class="st" style="--c:#9a3412" title="양끝은 연결돼 있지만 경로의 코어ID·내역이 서로 달라요 · 전+후도면·후도면에서 코어 줄을 눌러 「경로 내역 맞추기」">연결됨·내역 다름${mmSides().length>1?(sd==='before'?' (전)':' (후)'):''}</span>`)});
+  {const jc=(D.jclash||{})[c.id+'#'+r.n];if(jc)out.push(`<span class="st" style="--c:#be123c" title="같은 케이블ID를 이을 때 양쪽 함체 자료의 코어ID가 달랐어요 · ${esc(jcSide(jc.keep))} / ${esc(jcSide(jc.other))} · 케이블 창 위 「코어ID 다름」에서 고르세요">코어ID 다름</span>`)}
   {const ms=msSlot(c.id,r.n);if(ms)out.push(`<span class="st ms-tag" style="--c:#c62828" title="현장 측정표와 후도면이 달라요: ${esc(ms)}">측정 다름 · ${esc(ms)}</span>`)}
   if(t&&t.t)out.push(`<span class="st" style="--c:#b91c1c" title="시스템(임시도면)과 현장반영이 다른 말단 · 함체를 눌러 확정하세요">${esc(t.t)}</span>`);
   else if(t&&t.c)out.push(`<span class="st ghost" style="--c:#15803d">${esc(t.c)}</span>`);
@@ -5072,6 +5131,7 @@ function renderCable(c){
    ${infoForm('cable',c)}
    ${selCoreBar(c)}${rangeBar(c)}
    ${editBox(c)}
+   ${jcBox(c)}
    <div class="table-wrap"><table><thead><tr>${head}</tr></thead><tbody>${body}</tbody></table>${rows.length?'':'<div class="empty">보여 줄 칸이 없습니다.</div>'}</div>
    <div id="rowTraceSlot">${rowTracePanel(c)}</div>
    ${routePanel(c)}
@@ -5079,7 +5139,7 @@ function renderCable(c){
    ${pasteForm(c)}
    <div class="side-f">${view==='during'?'같은 칸의 전도면·후도면 배정이 다르면 <b>코어절체</b>로 표시합니다 (에러 아님).':'충돌은 이 보기 안에서만 검사합니다 · 미완료에 마우스를 올리면 이유가 보입니다'}${LIVE?' · 코어 줄을 누르면 고칠 수 있어요 · 신호 칸을 누르면 바로 신호를 바꿔요 · 한 줄 누르고 Shift+클릭하면 그 사이 코어 신호를 한번에 바꿔요':''}</div>`;
   const oc=$('onlyChg');if(oc)oc.onclick=()=>{onlyChanged=!onlyChanged;renderCable(c)};
-  bindInfo('cable',c);bindPaste(c);bindPhaseRow(c);bindRoute(c);
+  bindInfo('cable',c);bindPaste(c);bindPhaseRow(c);bindRoute(c);bindJc($('side'));
   const mb=$('mainBtn');if(mb)mb.onclick=()=>edit('auto_new',{what:'main',cable:c.id},isMain(c.id)?'메인 케이블을 풀었어요 · 자동 배치 다시 맞춤':'메인 케이블로 정했어요 · 자동 배치 다시 맞춤');
   if(LIVE){$('side').querySelectorAll('tr[data-row]').forEach(tr=>{tr.style.cursor='pointer';tr.onmousedown=e=>{if(e.shiftKey)e.preventDefault()};tr.onclick=e=>{const n=+tr.dataset.row;
     if(e.shiftKey&&rAnchor&&rAnchor.cable===c.id&&rAnchor.n!==n){pickRange(c,rAnchor.n,n);return}
@@ -6027,6 +6087,7 @@ function buildPanel(){
    ${brks.length?brks.map((i,k)=>`<button data-bdk="${k}"><i style="--c:#b71c1c"></i><span><span class="t">${esc(i.id)} · ${esc(i.name)}</span><span class="d">${esc(i.text)}</span></span></button>`).join(''):'<div class="ok">함체에서 끊긴 코어가 없어요.</div>'}
    <h4 style="--c:#64748b">끝 미정 케이블 <span class="cnt">${(st.open||[]).length}</span></h4>
    ${opens||'<div class="ok">반대쪽이 정해지지 않은 케이블이 없어요.</div>'}
+   ${jcItems(null).length?`<h4 style="--c:#be123c">코어ID 다름 (이은 케이블) <span class="cnt">${jcItems(null).length}</span></h4><div class="ed-note" id="jcList" style="margin:2px 2px 8px">같은 케이블ID를 하나로 이을 때 같은 번호의 코어ID가 양쪽 자료에서 달랐어요. 맞는 쪽을 누르세요.${jcItems(null).map(jcRow).join('')}</div>`:''}
    <h4 style="--c:#c62828">넣은 표의 오류·확인 <span class="cnt">${(st.issues||[]).length}</span></h4>
    ${left||'<div class="ok">남은 오류가 없어요.</div>'}
    ${log?`<div class="sp-h">넣은 표 기록 · 하나씩 되돌리기 (나중 것부터)</div>${log}`:''}
@@ -6046,7 +6107,7 @@ async function buildSave(){
   else if(res&&res.error){bdMsg=res.error;bdBad=true;renderSide()}
 }
 function bindBuild(){
-  const box=$('buildBox');if(!box)return;
+  const box=$('buildBox');if(!box)return;bindJc($('jcList'));
   const fp=$('fiPick'),fin=$('fiInput');if(fp&&fin){fp.onclick=()=>fin.click();fin.onchange=()=>{const f=[...(fin.files||[])];if(f.length)importFiles(f);fin.value=''}}
   if(bdStatus===null)buildLoad();
   const nm=box.querySelector('[data-k="bdname"]'),grid=$('bdGrid');
@@ -6216,6 +6277,17 @@ function tempBtn(n){
 function bindTempBtn(n){const b=$('tempOk');if(!b)return;b.onclick=async()=>{
   const res=await edit('node_temp_confirm',{node:n.id},`「${n.temp}」 확정했어요`,null);
   if(res&&res.ok){const r=res.result||{};if(r.node&&r.node!==n.id)sel={kind:'node',id:r.node};bdStatus=null;renderSide()}}}
+/* V394 (user: 같은 번호에 다른 코어ID여도 잇고 따로 표시): 이은 케이블의 그 번호에 「코어ID 다름」. 두 함체 자료 중 하나를 고르면 사라져요. */
+function jcSide(x){x=x||{};return `${x.name||'?'} 쪽: ${x.id||'빈칸'}${x.detail?' ('+x.detail+')':''}`}
+function jcItems(c){return Object.values(D.jclash||{}).filter(x=>!c||x.cable===c.id).sort((a,b)=>String(a.name).localeCompare(String(b.name))||a.n-b.n)}
+function jcRow(x){const b=(k)=>{const v=x[k]||{};return LIVE?`<button class="mini${x.now===v.id?' primary':''}" data-jcp="${esc(x.cable)}|${x.n}|${k}" title="이 번호를 ${esc(v.name||'')} 자료대로">${esc(v.name||'?')} 쪽: <b>${esc(v.id||'빈칸')}</b>${v.detail?` <small>${esc(String(v.detail).slice(0,24))}</small>`:''}</button>`:`<span class="sub">${esc(jcSide(v))}</span>`};
+  return `<div class="jc-row" style="display:flex;gap:4px;flex-wrap:wrap;align-items:center;margin:3px 0"><b data-jcg="${esc(x.cable)}|${x.n}" style="cursor:pointer;min-width:90px">${esc(x.name)} ${x.n}번</b>${b('keep')}${b('other')}</div>`}
+function jcBox(c){const L=jcItems(c);if(!L.length)return'';
+  return `<div class="ed-note" style="margin:8px 12px 0;border:1.5px solid #be123c;background:#fff1f2"><b style="color:#be123c">코어ID 다름 ${L.length}개</b> · 같은 케이블ID를 이을 때 양쪽 함체 자료의 코어ID가 달랐던 번호예요. 맞는 쪽을 누르면 그 코어ID·내역으로 정해지고 표시가 사라져요.${L.map(jcRow).join('')}</div>`}
+function bindJc(box){if(!box)return;
+  box.querySelectorAll('[data-jcp]').forEach(b=>b.onclick=async e=>{e.stopPropagation();const [cable,n,pick]=b.dataset.jcp.split('|');
+    const res=await edit('join_clash_pick',{cable,n:+n,pick},`${n}번 코어ID를 정했어요`,null);if(res&&res.ok)renderSide()});
+  box.querySelectorAll('[data-jcg]').forEach(b=>b.onclick=()=>{const [cable,n]=b.dataset.jcg.split('|'),c=C[cable];if(!c)return;if(!shown(c))setView('before');select('cable',c.id);if(c.mid)focusOn(c.mid[0],c.mid[1])})}
 function surveyBtn(n){
   if(!LIVE||!(n.edit||{}).before)return'';
   return `<div class="ed-note" style="margin:6px 2px;display:flex;gap:6px;align-items:center;flex-wrap:wrap"><button class="mini primary" id="svOpen" title="이 함체 이름이 들어간 「선번조사결과입력」 탭을 엽니다">📋 선번조사결과입력</button><span>현장에서 조사한 선번을 방향 함체별로 넣어요 (전도면에 저장)</span></div>`}
