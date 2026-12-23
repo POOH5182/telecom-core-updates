@@ -3008,6 +3008,7 @@ __SHARE_CSS__
       <label class="search"><span style="color:#8ea3c4">⌕</span><input id="q" placeholder="코어ID · 케이블 · 함체 찾기"></label>
       <button class="btn-top" id="copyAll" title="전도면·후도면 배정이 다른 칸을 엑셀에 붙여 넣을 수 있게 복사">절체 목록 복사</button>
       <button class="btn-top" id="allBoxes" style="display:none" title="도면 전체의 코어 연결 번호 상자를 한꺼번에 봐요 · 상자를 끌어 옮기면 그 자리에 고정되고, 케이블을 누를 때도 같은 자리에 나와요">전체 연결 상자</button>
+      <button class="btn-top" id="xlsxOut" style="display:none" title="전도면을 엑셀 파일로 만들어요 · 함체·케이블·연결 상자(글상자, 번호)·상자 잇는 선(연결선)이 모두 엑셀 도형이라 엑셀에서 옮기고 고칠 수 있어요 · 다운로드 폴더에 저장하고 바로 열어요">📊 엑셀 도형</button>
       <button class="btn-top" id="allBoxReset" style="display:none" title="이 도면에서 끌어 옮긴 상자 위치를 모두 지우고 자동 자리로 돌려요">상자 위치 초기화</button>
       <button class="btn-top" id="fit">전체 보기</button>
       <button class="btn-top" id="helpBtn" title="단축키 보기 (F1)">단축키</button>
@@ -3460,6 +3461,10 @@ function routeBoxes(){
     if(d){el('path',{class:'rb-cable-hi rb-cable-next','data-cable':c.id,d,fill:'none',stroke:'#c026d3','stroke-width':20,'stroke-opacity':.28,'stroke-linecap':'round','stroke-linejoin':'round'},gPick);
       el('path',{d,fill:'none',stroke:'#c026d3','stroke-width':4,'stroke-opacity':.85,'stroke-linecap':'round','stroke-dasharray':'10 6'},gPick)}});
   const gA=el('g',{'pointer-events':'none'},gR);
+  if(xcap)boxes.forEach(b=>{const BL='#1d4ed8',lines=b.rows.map((row,i)=>[...(i===0&&b.head?[[b.head,BAD]]:[]),...row.map((k,j)=>{const gk=(b.gray||[])[k];
+      return [b.items[k]+(j<row.length-1||i<b.rows.length-1?', ':''),gk?'#94a3b8':b.bad[k]?BAD:BL]})]);
+    xcap.boxes.push({key:b.key,x:b.x,y:b.y,w:b.w,h:b.h,lines,fill:b.stop?'#fef2f2':'#ffffff',stroke:b.allGray?'#94a3b8':b.stop||b.bad.some((x,k)=>x&&!(b.gray||[])[k])?BAD:BL,sw:b.stop?2:1.4});
+    if(b.stop)xcap.leaders.push({box:b.key,to:[b.ax,b.ay],color:BAD})});
   boxes.forEach(b=>{const [x,y]=edge(b,b.ax,b.ay),col=b.stop?BAD:'#1d4ed8';if((!allMode||b.stop)&&Math.hypot(x-b.ax,y-b.ay)>8){el('line',{x1:x,y1:y,x2:b.ax,y2:b.ay,stroke:col,'stroke-width':1.2,'stroke-dasharray':'3 3','stroke-opacity':.7},gA);
     el('circle',{cx:b.ax,cy:b.ay,r:3.5,fill:col},gA)}});
   /* V285 (user: 상자 사이 선들끼리 안 겹치게, 최대한 직각): straight when the two boxes face each other
@@ -3491,6 +3496,7 @@ function routeBoxes(){
   arrows.forEach(([A,B,n])=>{const a=R(A),b=R(B);let pts;
     const on=pickSet.has(A.key),dim=pick&&!on,gy=A.allGray&&!on,sty={fill:'none',stroke:on?'#f59e0b':gy?'#94a3b8':'#1d4ed8',class:gy?'rt-gray-line':null,'stroke-width':on?3.2:1.6,'stroke-opacity':dim?.18:.85,'stroke-linejoin':'round','marker-end':on?'url(#rtArrowOn)':gy?'url(#rtArrowGray)':'url(#rtArrow)','marker-start':on?'url(#rtArrowOn)':gy?'url(#rtArrowGray)':'url(#rtArrow)'};
     /* V299 (user: 연결선이 케이블 그려진 방향과 다름): one cable view uses the cable shape too, like 전체 연결 상자 */
+    if(xcap)xcap.links.push({a:A.key,b:B.key,color:gy?'#94a3b8':'#1d4ed8'});
     {pts=cableShape(A,B,n);
       el('path',{...sty,d:'M '+pts.map(p=>p.join(' ')).join(' L ')},on?gR:gA);return}
     const yl=Math.max(a[1],b[1]),yh=Math.min(a[3],b[3]),xl=Math.max(a[0],b[0]),xh=Math.min(a[2],b[2]);
@@ -3610,6 +3616,36 @@ async function showAllBoxes(force){
     if(!allWant&&force)return;route=r.value;route.view=view;route.all=true;routeEnd=null;routeCore=null;draw();renderAllBtn();
     if(force)return;toast(`${route.summary} · 상자를 끌어 옮기면 그 자리에 고정돼요`)}catch(e){if(seq===routeSeq)toast('프로그램과 연결이 끊겼어요')}finally{if(seq===routeSeq)routeBusy=false}
 }
+/* V384 (user: 전도면 자체를 엑셀로 · 연결상자는 글상자로 바꿔서 숫자 · 그걸 잇는 선은 선 생성해서 연결): 「📊 엑셀 도형」
+   draws 전도면 once with 전체 연결 상자 and records what it draws (xcap: 함체·케이블·이름표·철거X/절단별·상자·상자 잇는 선),
+   then puts the screen back as it was and sends it to the program, which writes an .xlsx of Excel shapes (boxes = 글상자,
+   lines = 연결선 glued to both boxes), saves it in 다운로드 and opens it. */
+let xcap=null,xlsxBusy=false;
+function text0(c){const lot=String(c.lot||'').trim()?' ='+String(c.lot).trim()+'=':'';return (c.spec||cableName(c))+lot}
+function xcapPoly(p){return String(p||'').trim().split(/\s+/).map(q=>q.split(',').map(Number)).filter(q=>q.length>=2&&isFinite(q[0])&&isFinite(q[1]))}
+function xcapPts(d,line){d=String(d||'');
+  if(/^[\sML0-9.,eE+-]+$/.test(d)){const nums=d.match(/-?[0-9.]+(?:e[+-]?\d+)?/gi)||[],pts=[];for(let i=0;i+1<nums.length;i+=2)pts.push([+nums[i],+nums[i+1]]);if(pts.length>=2)return pts}
+  let L=0;try{L=line.getTotalLength()}catch(e){}if(!(L>0))return [];const pts=[];for(let k=0;k<=48;k++){const q=line.getPointAtLength(L*k/48);pts.push([+q.x.toFixed(1),+q.y.toFixed(1)])}return pts}
+async function xlsxExport(){
+  if(!LIVE||xlsxBusy)return;
+  if(view!=='before'){setView('before');toast('전도면으로 바꿨어요 · 전도면을 엑셀 도형으로 만들어요')}
+  xlsxBusy=true;const btn=$('xlsxOut');if(btn){btn.disabled=true;btn.textContent='⏳ 만드는 중…'}
+  const keep={route,routeEnd,routeCore,routePick,boxSel:[...boxSel],sel:{...sel},msel:[...msel]};
+  try{
+    let all=route&&route.all&&route.view==='before'?route:null;
+    if(!all){const r=await api('route',{view:'before',all:true});if(r&&r.ok){all=r.value;all.view='before';all.all=true}}
+    const cap={nodes:[],cables:[],boxes:[],links:[],leaders:[]};
+    route=all;routeEnd=null;routeCore=null;routePick=null;boxSel.clear();sel={kind:null,id:null};msel.clear();
+    xcap=cap;try{draw()}finally{xcap=null}
+    route=keep.route;routeEnd=keep.routeEnd;routeCore=keep.routeCore;routePick=keep.routePick;keep.boxSel.forEach(k=>boxSel.add(k));sel=keep.sel;keep.msel.forEach(k=>msel.add(k));draw();
+    if(!cap.nodes.length&&!cap.cables.length){toast('전도면에 함체·케이블이 없어요');return}
+    const r=await api('xlsx_export',{view:'before',name:M.name||'',drawing:cap});
+    if(!r||!r.ok){toast((r&&r.error)||'엑셀 파일을 만들지 못했어요');return}
+    const v=r.value||{};
+    toast(`엑셀 도형으로 저장했어요 · 함체 ${v.nodes} · 케이블 ${v.cables} · 연결상자 ${v.boxes} · 연결선 ${v.links} · ${v.file}${v.opened?' (엑셀로 열어요)':' · '+(v.folder||'')}`,9000);
+  }catch(e){toast('프로그램과 연결이 끊겼어요')}
+  finally{xlsxBusy=false;if(btn){btn.disabled=false;btn.textContent='📊 엑셀 도형'}}
+}
 function renderAllBtn(){const b=$('allBoxes');if(b){b.classList.toggle('on',!!(route&&route.all));b.textContent=route&&route.all?'연결 상자 끄기':'전체 연결 상자'}
   const r=$('allBoxReset');if(r)r.style.display=route&&route.all?'':'none'}
 function autoRoute(c){if(LIVE&&tool==='select'&&!(drag&&drag.moved)&&!(route&&route.cable===c.id))showRoute(c)}
@@ -3682,7 +3718,10 @@ function draw(){
     const mv=movedCut(c),rr=mv?'절단':roleOf(c);
     el('path',{d:c.d,fill:'none',stroke:'#fff','stroke-width':(on?st.w+2:st.w)+4,'stroke-opacity':view==='during'&&rr==='신설'?1:.85,'stroke-linecap':'round','stroke-linejoin':'round'},g);
     const line=el('path',{d:c.d,fill:'none',stroke:on?'#00a843':st.color,'stroke-width':on?st.w+2:st.w,'stroke-dasharray':st.dash,'stroke-opacity':st.op,'stroke-linecap':st.cap||'round','stroke-linejoin':'round'},g);
-    removalMarks(c,rr,line).forEach(m=>{
+    const rmk=removalMarks(c,rr,line);
+    if(xcap)xcap.cables.push({id:c.id,name:cableName(c),pts:xcapPts(c.d,line),color:st.color,w:st.w,dash:!!st.dash,label:text0(c),label_fill:ROLE_C[rr]||'#475569',lab:c.lab||c.mid||null,
+      mark:rr==='철거'||rr==='철거대기'?'x':rr==='절단'?'star':'',mark_fill:rr==='철거대기'?'#64748b':rr==='절단'?(mv?'#facc15':'#ff1744'):'#111111',marks:rmk.map(m=>[m[0],m[1]])});
+    rmk.forEach(m=>{
       if(rr==='철거'||rr==='철거대기')el('path',{d:`M ${m[0]-9} ${m[1]-9} L ${m[0]+9} ${m[1]+9} M ${m[0]-9} ${m[1]+9} L ${m[0]+9} ${m[1]-9}`,fill:'none',stroke:rr==='철거대기'?'#64748b':'#111','stroke-width':3},g);
       else if(rr==='절단')el('polygon',{points:star(m[0],m[1],12,5.5),fill:mv?'#facc15':'#ff1744',stroke:'#111','stroke-width':2},g);
     });
@@ -3740,6 +3779,8 @@ function draw(){
     if(n.open){}
     else if(v.symbol_font){const t=el('text',{x,y,'dominant-baseline':'central','text-anchor':'middle','font-family':'Arial','font-size':v.symbol_font,'font-weight':'bold',fill:v.text_fill},g);t.textContent=v.text}
     else if(v.text){const t=el('text',{x,y:y+6,'text-anchor':'middle','font-size':17,'font-weight':'bold',fill:v.text_fill,'font-family':'var(--font)'},g);t.textContent=v.text}
+    if(xcap)xcap.nodes.push({id:n.id,name:n.name||'',x,y,open:!!n.open,poly:n.type==='sub'&&n.poly?xcapPoly(n.poly):null,r:n.type==='sub'?27:28,ring:v.shape==='circle_x'?7:5,cross:v.shape==='circle_x',
+      fill:v.fill||'#ffffff',line:v.outline||'#1565c0',text:v.text||'',text_fill:v.text_fill||'#ffffff',name_fill:n.name_fill||'#ffffff',name_ink:n.name_ink||'#222222',border:n.border||'#1565c0'});
     const name=n.name||'',lw=Math.max(60,Math.min(230,name.length*13+22)),ny=y+41;
     const NG=el('g',{class:'lab-n','data-name':name,'data-w':lw,'data-x':x,'data-y':ny},g);
     el('rect',{x:x-lw/2,y:ny+2,width:lw,height:26,rx:7,fill:'#0e1a2f','fill-opacity':.10},NG);
@@ -3948,7 +3989,7 @@ svg.addEventListener('click',e=>{if(drag&&drag.moved||justBanded||band)return;if
 $('zin').onclick=()=>{const r=svg.getBoundingClientRect();zoomAt(1/1.25,r.left+r.width/2,r.top+r.height/2)};
 $('zout').onclick=()=>{const r=svg.getBoundingClientRect();zoomAt(1.25,r.left+r.width/2,r.top+r.height/2)};
 $('fit').onclick=fit;
-if(LIVE){$('allBoxes').style.display='';$('allBoxes').onclick=()=>showAllBoxes();
+if(LIVE){$('allBoxes').style.display='';$('allBoxes').onclick=()=>showAllBoxes();$('xlsxOut').style.display='';$('xlsxOut').onclick=()=>xlsxExport();
   $('allBoxReset').onclick=()=>{try{if(prefs.route_boxes)delete prefs.route_boxes[M.name||'']}catch(e){}api('prefs',{set:{route_box_reset:M.name||''}}).catch(()=>{});draw();toast('상자 위치를 자동으로 되돌렸어요')}}window.addEventListener('resize',fit);
 /* V264 (user): drag the right edge of the left 현황 card to make it wider (saved in prefs) */
 const dashClamp=w=>Math.round(Math.max(260,Math.min(w,window.innerWidth-(parseFloat(getComputedStyle(document.documentElement).getPropertyValue('--side-w'))||440)-120)));
@@ -6389,7 +6430,7 @@ if(LIVE){/* V234: while this tab is open the program stays on; closing it ends t
 window.addEventListener('focus',()=>{if(LIVE&&!busy&&editN==null&&!newCable&&!document.querySelector('.infoform[open] input:focus'))reload(true)});
 
 /* copy for Excel */
-function toast(t){const e=$('toast');e.textContent=t;e.style.display='block';clearTimeout(toast.h);toast.h=setTimeout(()=>e.style.display='none',2200)}
+function toast(t,ms){const e=$('toast');e.textContent=t;e.style.display='block';clearTimeout(toast.h);toast.h=setTimeout(()=>e.style.display='none',ms||2200)}
 function clip(text,label){
   const done=()=>toast(label+' 복사됨 · 엑셀에 붙여 넣으세요');
   const fallback=()=>{const ta=document.createElement('textarea');ta.value=text;document.body.appendChild(ta);ta.select();try{document.execCommand('copy');done()}catch(e){toast('복사하지 못했습니다')}ta.remove()};

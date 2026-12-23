@@ -1,5 +1,16 @@
 # Telecom Core updater project
 
+- V384 / 261223.10v (user: 전도면 자체를 엑셀 형식으로, 연결상자는 글상자+숫자, 상자 잇는 선은 선 생성해서 연결; 「전도면만 일단」).
+  planning/xlsx_drawing.py (bundled after work_tally, stdlib zipfile + DrawingML, no openpyxl): drawing_xlsx(data) -> (bytes, summary),
+  drawing_xlsx_name(drawing). 1 drawing unit = 1 px = 9525 EMU, columns 64 px (width 9.140625, Calibri styles), rows 20 px,
+  twoCellAnchor editAs=absolute. Order: cable custGeom paths + X/star marks, cable pills, box connectors (straightConnector1,
+  stCxn/endCxn glued to box sites 0 top 1 left 2 bottom 3 right facing the other box, arrows both ends), 끊김 leaders, boxes
+  (txBox, coloured runs), 함체 (ellipse / sub poly) + name cards. Page: #xlsxOut 「📊 엑셀 도형」 (LIVE) -> xlsxExport(): switches to
+  전도면, fetches route all if 전체 연결 상자 is off, draws once with xcap capturing (draw cable/node loops + routeBoxes boxes/links/
+  leaders), restores route/sel/boxSel, POST xlsx_export {view,name,drawing}. App.work_view_xlsx_export saves into
+  work_view_xlsx_folder() (Downloads > Desktop > app/exports) and os.startfile. work_server: WORK_SERVER_BIG_ROUTES ('xlsx_export')
+  may send up to 16 MB (others still 64 KB). toast(t,ms) takes an optional duration. check_xlsx_drawing.py.
+
 - V383 / 261223.09v (user: 후도면 함체에서 케이블 우선순위 정할 때 직관적으로 케이블에 숫자 나오게). Page only: prioMarks() at the
   end of draw() — with a 함체 selected and prioOn(n) (autoMarksOn, hamche, >=2 shown cables) each cable gets g.prio-num (data-cable,
   data-rank, data-state saved|draft|auto|wait) beside the 함체 along its own path, off its spec pill (else beside the line), scaled by

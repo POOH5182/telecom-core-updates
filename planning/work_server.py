@@ -25,6 +25,9 @@ from urllib.parse import urlparse as _wv_urlparse, parse_qs as _wv_parse_qs
 
 
 WORK_SERVER_MAX_BODY=64*1024
+# V384 엑셀 도형 내보내기: the page sends the whole drawing (shapes), so this one route may be bigger.
+WORK_SERVER_BIG_BODY=16*1024*1024
+WORK_SERVER_BIG_ROUTES=('xlsx_export',)
 WORK_SERVER_LIVE_PING=15
 
 
@@ -90,7 +93,7 @@ class WorkViewServer:
                 if not self.path.startswith('/api/') or name in ('page','scene','status','picker') or name not in server.routes:return self.send_json(404,{'ok':False,'error':'없는 기능입니다.'})
                 try:size=int(self.headers.get('Content-Length') or 0)
                 except ValueError:size=-1
-                if size<0 or size>WORK_SERVER_MAX_BODY:return self.send_json(413,{'ok':False,'error':'요청이 너무 큽니다.'})
+                if size<0 or size>(WORK_SERVER_BIG_BODY if name in WORK_SERVER_BIG_ROUTES else WORK_SERVER_MAX_BODY):return self.send_json(413,{'ok':False,'error':'요청이 너무 큽니다.'})
                 try:payload=json.loads(self.rfile.read(size).decode('utf-8') or '{}')
                 except (ValueError,UnicodeDecodeError):return self.send_json(400,{'ok':False,'error':'요청을 읽지 못했습니다.'})
                 if not isinstance(payload,dict):return self.send_json(400,{'ok':False,'error':'요청을 읽지 못했습니다.'})
