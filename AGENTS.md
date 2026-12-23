@@ -1,5 +1,11 @@
 # Telecom Core updater project
 
+- V388 / 261223.14v (user: 같은 케이블ID인데 한쪽은 임시 함체, 한쪽은 끝 미정으로 안 이어짐 — 알아서 연결). work_view_open_pairs(store):
+  cable ID (key via _sys_ident) on exactly 2 cables, each one real end + one open end (끝 미정/임시), different real ends.
+  work_view_join_open_pairs: keep the bigger cable, fill its empty numbers from the other, re-point the other's splices at its real
+  end, move kept open end there, delete other cable + orphan open nodes; same number with different 코어ID (or beyond size) =
+  skipped with a text. Runs at the end of work_view_build_run (run['pairs'], counted as 이음) and via app op open_pairs_join
+  (states replayed to 후도면). Scene open_pairs count; page joinOpenPairs() once ~0.9 s after load when >0 (errors swallowed).
 - V387 / 261223.13v (user: 함체 자료는 시스템 「접속함체 코어연결 정보」 엑셀로 줌 — 필요한 것만 뽑고 다른 것은 무시, 연결선로의
   선로ID 끝단 함체 이름 = 연결 접속점, 앞에 「임시」, 그 함체 들어가서 확정하면 임시 빠짐). work_views.py: work_view_system_table(rows)
   finds the 코어ID header row (not row 1 col A = plain table -> None) and the 선로ID/규격/연결 접속점 header above it; keeps 코어ID,

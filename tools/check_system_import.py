@@ -112,9 +112,44 @@ class SystemImportTests(unittest.TestCase):
         self.assertEqual(sorted(n['name'] for n in self.s.nodes()),sorted(['시험함체','임시 가함체','임시 나함체','임시 다함체']))
         print('PASS browser reads the system sheet whole; file name before _ = enclosure name')
 
+    def _old_open_end(self):
+        """An older 끝 미정 copy of 900000000003 at 다른함체 (as entered before V387)."""
+        with self.s.action('old'):
+            o=self.s.add_node('다른함체',50,50,'hamche');h=self.s.add_node('끝 미정',90,50,'hamche')
+            self.s.conn.execute('UPDATE nodes SET extra_json=? WHERE id=?',('{"openEnd": true}',h))
+            c=self.s.add_cable(o,h,'900000000003','12C','기설');self.s._write_core(c,5,['503','회선 셋','','',''])
+        return o
+
+    def test_existing_pair_joins(self):
+        self.assertTrue(self.build('시험함체',SYS_A)['ok'])
+        o=self._old_open_end()
+        self.assertEqual(len(W.work_view_open_pairs(self.s)),1)
+        self.assertEqual(self.app.work_view_live_scene()['open_pairs'],1)
+        r=self.app.work_view_edit(dict(op='open_pairs_join',view='before'));self.assertTrue(r['ok'],r)
+        c=self.cable('900000000003');t=self.node('시험함체')['id']
+        self.assertEqual({c['n1id'],c['n2id']},{o,t})
+        self.assertEqual(self.core('900000000003',5),('503','회선 셋'));self.assertEqual(self.core('900000000003',6),('504','회선 넷'))
+        self.assertTrue(self.s.splice_for(t,c['id'],5),'splice at 시험함체 kept')
+        names=[n['name'] for n in self.s.nodes()];self.assertNotIn('임시 다함체',names);self.assertNotIn('끝 미정',names)
+
+    def test_pair_with_clash_left_alone(self):
+        self.assertTrue(self.build('시험함체',SYS_A)['ok'])
+        self._old_open_end()
+        c=[x for x in self.s.cables() if x['cable_id']=='900000000003' and x['size']==12]
+        with self.s.action('x'):
+            for x in c:
+                if str(self.s.core(x['id'],6)['core_id'] or '')=='':self.s._write_core(x['id'],6,['999','딴것','','',''])
+        joined,skipped=W.work_view_join_open_pairs(self.s)
+        self.assertEqual(joined,0);self.assertEqual(len(skipped),1)
+
+    def test_build_joins_pair(self):
+        self._old_open_end()
+        res=self.build('시험함체',SYS_A);self.assertTrue(res['ok'],res)
+        self.assertEqual(len([c for c in self.s.cables() if c['cable_id']=='900000000003']),1)
+
     def test_page_marks(self):
         html=W.WORK_VIEW_TEMPLATE
-        for mark in ('function fiSystem','function fiSysName','function tempBtn','node_temp_confirm','n.open&&!n.temp'):
+        for mark in ('function fiSystem','function fiSysName','function tempBtn','node_temp_confirm','n.open&&!n.temp','function joinOpenPairs','open_pairs_join'):
             self.assertIn(mark,html)
 
 

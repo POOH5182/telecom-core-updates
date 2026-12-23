@@ -2019,6 +2019,67 @@ def work_view_build_open_ends(store):
     return out
 
 
+def work_view_open_pairs(store):
+    """V388 (user: 같은 케이블ID면 알아서 이어져야 함 — 한쪽은 임시 함체, 한쪽은 끝 미정): cable IDs that
+    are on exactly two cables, each with one real end and one 끝 미정/임시 end, at two different real
+    facilities, and no other cable with that ID. [(keep cable, drop cable)] — keep = the bigger one."""
+    nodes={str(n['id']):n for n in store.nodes()};by={}
+    for c in store.cables():
+        key=_build_key(_sys_ident(c['cable_id']))
+        if key:by.setdefault(key,[]).append(c)
+    out=[]
+    for key,group in by.items():
+        if len(group)!=2:continue
+        ends=[]
+        for c in group:
+            a=nodes.get(str(c['n1id']));b=nodes.get(str(c['n2id']))
+            if not a or not b:break
+            oa=work_view_open_end(a);ob=work_view_open_end(b)
+            if oa==ob:break
+            ends.append(str(c['n2id'] if oa else c['n1id']))
+        else:
+            if ends[0]==ends[1]:continue
+            g=sorted(group,key=lambda c:-int(c['size'] or 0))
+            out.append((g[0],g[1]))
+    return out
+
+
+def work_view_join_open_pairs(store):
+    """Join every pair of work_view_open_pairs into one cable between the two real facilities:
+    the dropped cable's 코어ID·내역 fill the empty numbers of the kept one, its 연결 at its real
+    facility move to the kept cable, the leftover 끝 미정/임시 함체 go away. A pair whose same
+    number holds two different 코어ID is left alone. Returns (joined, skipped texts)."""
+    nodes={str(n['id']):n for n in store.nodes()};joined=0;skipped=[]
+    for keep,drop in work_view_open_pairs(store):
+        kid,did=str(keep['id']),str(drop['id'])
+        k_open='n1id' if work_view_open_end(nodes[str(keep['n1id'])]) else 'n2id'
+        d_real=str(drop['n2id'] if work_view_open_end(nodes[str(drop['n1id'])]) else drop['n1id'])
+        d_open=str(drop['n1id'] if d_real==str(drop['n2id']) else drop['n2id'])
+        kc={int(r['core_index']):r for r in store.conn.execute('SELECT * FROM cores WHERE cable_id=?',(kid,))}
+        dc=[r for r in store.conn.execute('SELECT * FROM cores WHERE cable_id=?',(did,)) if any(str(r[k] or '').strip() for k in ('core_id','detail','signal'))]
+        clash=[int(r['core_index']) for r in dc if int(r['core_index']) in kc and str(kc[int(r['core_index'])]['core_id'] or '').strip() and str(r['core_id'] or '').strip()
+               and work_view_bulk_id(kc[int(r['core_index'])]['core_id'])!=work_view_bulk_id(r['core_id'])]
+        if clash or any(int(r['core_index'])>int(keep['size'] or 0) for r in dc):
+            skipped.append(f"{keep['cable_id']}: 같은 번호에 다른 코어ID가 있어 자동으로 잇지 않았어요 ({', '.join(str(n) for n in clash[:6]) or '규격 밖 번호'})");continue
+        for r in dc:
+            n=int(r['core_index']);cur=kc.get(n)
+            vals=[str(cur[k] or '') if cur is not None and str(cur[k] or '').strip() else str(r[k] or '') for k in ('core_id','detail','status1','status2','signal')]
+            store._write_core(kid,n,vals)
+        for sp in [dict(x) for x in store.conn.execute('SELECT * FROM splices WHERE node_id=? AND (cable1_id=? OR cable2_id=?)',(d_real,did,did))]:
+            store.conn.execute('DELETE FROM splices WHERE node_id=? AND cable1_id=? AND core1_index=? AND cable2_id=? AND core2_index=?',(sp['node_id'],sp['cable1_id'],sp['core1_index'],sp['cable2_id'],sp['core2_index']))
+            a=(kid if str(sp['cable1_id'])==did else sp['cable1_id'],int(sp['core1_index']));b=(kid if str(sp['cable2_id'])==did else sp['cable2_id'],int(sp['core2_index']))
+            p,q=sorted((a,b),key=lambda x:(str(x[0]),int(x[1])))
+            store.conn.execute('INSERT OR IGNORE INTO splices(node_id,cable1_id,core1_index,cable2_id,core2_index) VALUES(?,?,?,?,?)',(d_real,p[0],p[1],q[0],q[1]))
+        k_hole=str(keep[k_open])
+        store.conn.execute(f'UPDATE cables SET {k_open}=? WHERE id=?',(d_real,kid))
+        store.conn.execute('DELETE FROM cores WHERE cable_id=?',(did,));store.conn.execute('DELETE FROM cables WHERE id=?',(did,))
+        for hole in {k_hole,d_open}:
+            if not store.conn.execute('SELECT 1 FROM cables WHERE n1id=? OR n2id=? LIMIT 1',(hole,hole)).fetchone():
+                store.conn.execute('DELETE FROM nodes WHERE id=?',(hole,))
+        joined+=1
+    return joined,skipped
+
+
 def work_view_build_run(store,name,table):
     """Runs inside the caller's store.action (real drawing or a private copy).
     Returns what happened; rows that error are left unchanged."""
@@ -2169,7 +2230,10 @@ def work_view_build_run(store,name,table):
         for s in it['slots']:
             old=before.get(s,['',''])[1]
             if old and old!=str(it['detail']).strip():warns.append(dict(row=it['row'],text=f"{store._slot_title(*s)} 코어명 「{old}」→「{str(it['detail']).strip()}」로 바뀜 (다른 함체 표와 다름)"))
-    return dict(node=nid,name=name,created=created,confirmed=bool(confirmed),system=bool(system),columns=columns,parsed=parsed,results=results,before=before,warns=warns)
+    # V388: 같은 케이블ID가 끝 미정·임시 함체로 두 번 있으면 하나로 잇기
+    pairs,pair_skips=work_view_join_open_pairs(store)
+    warns.extend(dict(row=0,text=t) for t in pair_skips)
+    return dict(node=nid,name=name,created=created,confirmed=bool(confirmed),pairs=pairs,system=bool(system),columns=columns,parsed=parsed,results=results,before=before,warns=warns)
 
 
 def work_view_build_pass(store,nid,columns,items,results):
@@ -2263,6 +2327,7 @@ def work_view_build_commit(store,name,table,who=''):
         rows=ok,skipped=bad,made=made,joined=joined,passed=passed,total=total,issues=issues[:300],states=states,
         slots=[[c,n] for it in run['parsed']['items'] for c,n in it['slots']]))
     temps=sum(1 for c in run['columns'] if c['action']=='새로' and str(c.get('temp') or '').startswith(BUILD_TEMP_PREFIX))
+    joined+=int(run.get('pairs') or 0)
     head=('함체 새로 만듦' if run['created'] else '임시 함체 확정' if run.get('confirmed') else '기존 함체')+f" · 케이블 새로 {made}개 · 이음 {joined}개"+(f" · 임시 함체로 {temps}개" if temps else '')+(f" · 그냥 지나감 {passed}코어" if passed else '')
     return run,states,f"{head} · {ok}줄 저장 · 연결 {total['splices']}개"+(f" · 확인 필요 {len(issues)}건" if issues else '')
 
@@ -4118,6 +4183,12 @@ svg.addEventListener('click',e=>{if(drag&&drag.moved||justBanded||band)return;if
 $('zin').onclick=()=>{const r=svg.getBoundingClientRect();zoomAt(1/1.25,r.left+r.width/2,r.top+r.height/2)};
 $('zout').onclick=()=>{const r=svg.getBoundingClientRect();zoomAt(1.25,r.left+r.width/2,r.top+r.height/2)};
 $('fit').onclick=fit;
+/* V388 (user: 같은 케이블ID면 알아서 연결): 열면 끝 미정·임시 함체로 따로 있는 같은 케이블ID를 하나로 이어요 (Ctrl+Z로 되돌림) */
+let pairsTried=false;
+async function joinOpenPairs(){if(!LIVE||pairsTried||!(D.open_pairs>0))return;pairsTried=true;
+  if(busy){pairsTried=false;setTimeout(joinOpenPairs,1500);return}
+  const res=await edit('open_pairs_join',{},'같은 케이블ID를 이었어요',document.createElement('span'));if(res&&res.ok&&typeof res.result==='string')toast(res.result+' · 전도면 저장')}
+if(LIVE)setTimeout(joinOpenPairs,900);
 if(LIVE){$('allBoxes').style.display='';$('allBoxes').onclick=()=>showAllBoxes();$('xlsxOut').style.display='';$('xlsxOut').onclick=()=>xlsxExport();
   $('allBoxReset').onclick=()=>{try{if(prefs.route_boxes)delete prefs.route_boxes[M.name||'']}catch(e){}api('prefs',{set:{route_box_reset:M.name||''}}).catch(()=>{});draw();toast('상자 위치를 자동으로 되돌렸어요')}}window.addEventListener('resize',fit);
 /* V264 (user): drag the right edge of the left 현황 card to make it wider (saved in prefs) */
