@@ -5116,12 +5116,12 @@ function renderCable(c){
       const pair=same?esc(r.a):(r.b||r.a)?`${r.b?esc(r.b):'<span style="color:#cbd5e1">빈칸</span>'}<span class="arrow">→</span>${r.a?esc(r.a):(c.role==='철거'||c.role==='절단')?'<s>철거</s>':'<span style="color:#cbd5e1">빈칸</span>'}`:dash;
       const err=[r.eb&&('전도면: '+r.eb),r.ea&&('후도면: '+r.ea)].filter(Boolean).join(' / ');
       const det=(r.bd&&r.ad&&r.bd!==r.ad&&!same)?`${esc(r.bd)}<span class="arrow">→</span>${esc(r.ad)}`:(r.ad||r.bd)?esc(r.ad||r.bd):dash;
-      return `<tr data-row="${r.n}" class="${cls(k)}"><td class="no">${r.n}</td><td>${fiber(r.n)}</td><td class="sigc" title="눌러서 신호 바꾸기">${sigCell(r,'d')}</td><td>${stateTag(r.s)}${r.m?`<span class="sub" style="color:${METHOD_C[r.m]}">${esc(r.m)}</span>`:''}</td><td class="cid">${pair}${(r.ph||[]).map(p=>`<span class="ph-tag">${esc(p)}</span>`).join('')}${slotTags(c,r)}${err?`<span class="sub badtxt">${esc(err)}</span>`:''}</td><td class="det">${det}</td><td>${doneCell(r.da,r.ra)}</td></tr>`}).join('');
+      return `<tr data-row="${r.n}" class="${cls(k)}"><td class="no">${r.n}</td><td>${fiber(r.n)}</td><td class="sigc" title="눌러서 신호 바꾸기">${sigCell(r,'d')}</td><td>${stateTag(r.s)}${r.m?`<span class="sub" style="color:${METHOD_C[r.m]}">${esc(r.m)}</span>`:''}</td><td class="cid">${pair}${(r.ph||[]).map(p=>`<span class="ph-tag">${esc(p)}</span>`).join('')}${slotTags(c,r)}${saveMark(c,r)}${err?`<span class="sub badtxt">${esc(err)}</span>`:''}</td><td class="det">${det}</td><td>${doneCell(r.da,r.ra)}</td></tr>`}).join('');
   }else{
     const b=view==='before';
     body=rows.map(r=>{const k=c.id+'#'+r.n,id=b?r.b:r.a,det=b?r.bd:r.ad,err=b?r.eb:r.ea;
       const tag=b?(r.m?`<span class="st" style="--c:${METHOD_C[r.m]}">${esc(r.m)}</span>`:(r.s==='코어절체'?`<span class="st ghost" style="--c:#7c3aed">후: ${esc(r.a||'빈칸')}</span>`:'')):(stateTag(r.s)+(r.s==='코어절체'?`<span class="sub">전: ${esc(r.b)}</span>`:''));
-      return `<tr data-row="${r.n}" class="${cls(k)}"><td class="no">${r.n}</td><td>${fiber(r.n)}</td><td class="sigc" title="눌러서 신호 바꾸기">${sigCell(r,b?'b':'a')}</td><td>${tag||dash}</td><td class="cid">${id?esc(id):dash}${(r.ph||[]).map(p=>`<span class="ph-tag">${esc(p)}</span>`).join('')}${slotTags(c,r)}${err?`<span class="sub badtxt">${esc(err)}</span>`:''}</td><td class="det">${det?esc(det):dash}</td><td>${b?doneCell(r.db,r.rb):doneCell(r.da,r.ra)}</td></tr>`}).join('');
+      return `<tr data-row="${r.n}" class="${cls(k)}"><td class="no">${r.n}</td><td>${fiber(r.n)}</td><td class="sigc" title="눌러서 신호 바꾸기">${sigCell(r,b?'b':'a')}</td><td>${tag||dash}</td><td class="cid">${id?esc(id):dash}${(r.ph||[]).map(p=>`<span class="ph-tag">${esc(p)}</span>`).join('')}${slotTags(c,r)}${saveMark(c,r)}${err?`<span class="sub badtxt">${esc(err)}</span>`:''}</td><td class="det">${det?esc(det):dash}</td><td>${b?doneCell(r.db,r.rb):doneCell(r.da,r.ra)}</td></tr>`}).join('');
   }
   $('side').innerHTML=`<div class="side-h cable-h" data-cable="${esc(c.id)}"><div class="crumb">케이블 · ${esc(ends(c))}</div>
    <div class="title-row"><h2>${esc(cableName(c))}</h2><span class="pill" style="--c:${ROLE_C[c.role]}">${esc(c.role)}</span>${movedCut(c)?'<span class="pill" style="--c:#ca8a04" title="전+후도면에서 절단 케이블 끝을 Ctrl+끌어 옮긴 케이블이에요 (전+후도면에는 절단 모양 + 노란 ★)">옮긴 절단</span>':''}${(c.phases||[]).map(p=>`<span class="pill" style="--c:#7c3aed">${esc(p)}</span>`).join('')}${autoMarksOn()&&isMain(c.id)?`<span class="pill" style="--c:${AUTO_MAIN_C}" title="자동 배치 때 이 케이블 코어를 먼저 넣고 번호를 지켜요">★ 메인</span>`:autoMarksOn()&&isAutoMain(c.id)?'<span class="pill" style="--c:#94a3b8" title="메인을 따로 안 정해서 가장 큰 용량 케이블을 메인으로 봐요">자동 메인</span>':''}${((D.field||{}).cables||{})[c.id]?`<span class="pill" style="--c:#b91c1c" title="시스템(임시도면)과 비교">${esc(D.field.cables[c.id])}</span>`:''}${infoBtn('cable')}</div>
@@ -6708,33 +6708,52 @@ function bindEdit(c){
       if(sg!==(r[s[0]==='before'?'sb':'sa']||''))sigs.push({op:'core_signal',view:s[0],cable:c.id,n:editN,signal:sg,label:s[1]+' 신호'})});
     jobs.push(...sigs);
     if(!jobs.length){$('edMsg').textContent='바뀐 내용이 없어요.';return}
-    busy=true;save.disabled=true;$('edMsg').textContent='저장 중…';let saved=0;
-    /* V396 (렉 줄이기): saves answer without the whole 작업도면 data (noscene); the row shows the
-       typed values at once, the next row opens, and the data is fetched once in the background
-       (「검사 중…」) — same data as before, the user just doesn't wait for it. */
-    try{
-      for(const j of jobs){
-        const body=Object.assign({},j,{noscene:true});
-        let res=await api(j.op==='core_signal'?'edit':'core',body);
-        if(!res.ok&&res.confirm){if(!window.confirm(res.confirm))continue;res=await api('edit',Object.assign({},body,{confirm:true}))}
-        if(!res.ok){$('edMsg').textContent=j.label+': '+(res.error||'저장하지 못했어요');$('edMsg').className='ed-msg bad';if(saved)sceneSoon();return}
-        saved++;applyScene(res.scene);
-        if(r){if(j.op==='core_signal')r[j.view==='before'?'sb':'sa']=j.signal;else{const k=j.view==='before'?['b','bd']:['a','ad'];r[k[0]]=j.id;r[k[1]]=j.detail}}
-      }
-      toast(jobs.map(j=>j.label).join('·')+' '+editN+'번 저장됨 · 검사는 뒤에서 해요');const next=editN+1;
-      editN=(cores[c.id]||[]).some(x=>x.n===next)?next:null;renderAll();
-      const f=$('side').querySelector('.editbox input');if(f)f.focus();
-      if(saved)sceneSoon();
-    }catch(e){$('edMsg').textContent='프로그램과 연결이 끊겼어요. 프로그램이 켜져 있는지 확인하고 다시 여세요.';$('edMsg').className='ed-msg bad'}
-    finally{busy=false;if(save)save.disabled=false}
+    /* V397 (user: 코어 고칠 때 0.1초로): Enter shows the typed values on the row and opens the next
+       row at once; the saves run behind, one after another in order (saveQueue). The row says
+       「저장 중…」 until its save answers; a refused/failed save puts the old values back and the row
+       says 「저장 안 됨」 in red with the reason (never looks saved). One background check after. */
+    const key=c.id+'#'+editN,prevP=savePending.get(key),old={};['b','bd','a','ad','sb','sa'].forEach(f=>old[f]=prevP?prevP.old[f]:r?r[f]:undefined);
+    const patch={};jobs.forEach(j=>{if(j.op==='core_signal')patch[j.view==='before'?'sb':'sa']=j.signal;else{const k=j.view==='before'?['b','bd']:['a','ad'];patch[k[0]]=j.id;patch[k[1]]=j.detail}});
+    const tok=++saveTok;savePending.set(key,{cable:c.id,n:editN,patch:Object.assign({},prevP?prevP.patch:{},patch),old,tok});saveFailed.delete(key);applySavePatches();
+    toast(jobs.map(j=>j.label).join('·')+' '+editN+'번 저장 중… (다음 줄 바로 입력)');const next=editN+1;
+    editN=(cores[c.id]||[]).some(x=>x.n===next)?next:null;renderAll();
+    const f=$('side').querySelector('.editbox input');if(f)f.focus();
+    queueSave(key,jobs,tok);
   };
 }
+/* V397: background core saves, strictly in order. savePending = rows typed but not answered yet
+   (their typed values stay on screen through any redraw); saveFailed = rows whose save was
+   refused/failed (old values back + red reason). Other page edits wait until the queue is empty. */
+const savePending=new Map(),saveFailed=new Map();let saveTail=Promise.resolve(),saveCount=0,saveTok=0;
+function applySavePatches(){savePending.forEach(p=>{const r=(cores[p.cable]||[]).find(x=>x.n===p.n);if(r)Object.assign(r,p.patch)})}
+function saveMark(c,r){const k=c.id+'#'+r.n;if(savePending.has(k))return '<span class="sub" style="color:#b45309;font-weight:600">저장 중…</span>';
+  const f=saveFailed.get(k);return f?`<span class="sub badtxt" style="font-weight:700" title="${esc(f.tried)}">저장 안 됨: ${esc(f.reason)}</span>`:''}
+function queueSave(key,jobs,tok){saveCount++;checkingMark(true,'저장 중…');
+  saveTail=saveTail.then(async()=>{let fail=null,done=0;
+    for(const j of jobs){
+      const body=Object.assign({},j,{noscene:true,__q:1});
+      try{let res=await api(j.op==='core_signal'?'edit':'core',body);
+        if(!res.ok&&res.confirm){if(!window.confirm(res.confirm)){fail='취소함';break}res=await api('edit',Object.assign({},body,{confirm:true}))}
+        if(!res.ok){fail=j.label+': '+(res.error||'저장하지 못했어요');break}done++}
+      catch(e){fail='프로그램과 연결이 끊겼어요';break}}
+    if(done)saveAny=true;
+    const p=savePending.get(key);if(!p)return;
+    if(p.tok!==tok){  // a newer save of the same row is still waiting: keep its 「저장 중…」
+      if(fail){saveFailed.set(key,{reason:'앞에 넣은 값 '+fail,tried:''});toast(p.n+'번 앞에 넣은 값 저장 안 됨 · '+fail)}return}
+    savePending.delete(key);if(!fail)saveFailed.delete(key);
+    if(fail){const r=(cores[p.cable]||[]).find(x=>x.n===p.n);if(r)Object.assign(r,p.old);
+      saveFailed.set(key,{reason:fail+(done?' (앞의 '+done+'개는 저장됨 · 검사 후 확인)':''),tried:Object.values(p.patch).join(' · ')});toast(p.n+'번 저장 안 됨 · '+fail)}
+    const c=C[p.cable];if(c&&sel.kind==='cable'&&sel.id===p.cable){const snap=sideSnap();renderCable(c);sideRestore(snap)}
+  }).catch(()=>{}).finally(()=>{saveCount--;if(!saveCount){checkingMark(false);if(saveAny){saveAny=false;sceneSoon()}}});
+}
+let saveAny=false;
+window.addEventListener('beforeunload',e=>{if(savePending.size){e.preventDefault();e.returnValue='아직 저장 중인 코어가 있어요'}});
 /* V396: fetch the 작업도면 data after quick saves. Only the newest answer is used; what the user is
    typing in the side panel (values, cursor) is kept through the redraw. */
 let sceneSeq=0,sceneWait=0;
-function checkingMark(on){let m=$('chkBusy');if(!m&&on){m=document.createElement('div');m.id='chkBusy';m.textContent='검사 중… (저장은 끝났어요)';
+function checkingMark(on,text){let m=$('chkBusy');if(!m&&on){m=document.createElement('div');m.id='chkBusy';
   m.style.cssText='position:fixed;right:16px;bottom:56px;z-index:60;background:#fff8e1;border:1px solid #e0b84a;color:#6b5200;border-radius:8px;padding:5px 10px;font-size:12px;box-shadow:0 2px 6px rgba(0,0,0,.12)';document.body.appendChild(m)}
-  if(m)m.style.display=on?'':'none'}
+  if(m){m.style.display=on?'':'none';if(on)m.textContent=text||'검사 중… (저장은 끝났어요)'}}
 function sideSnap(){const out={vals:[],focus:null,start:null,end:null,editN};const a=document.activeElement;
   $('side').querySelectorAll('input[data-f],select[data-f]').forEach(i=>{const k=(i.dataset.side||i.dataset.al||'')+'|'+i.dataset.f;out.vals.push([k,i.value]);if(i===a){out.focus=k;try{out.start=i.selectionStart;out.end=i.selectionEnd}catch(e){}}});return out}
 function sideRestore(snap){if(!snap||snap.editN!==editN)return;const map=new Map(snap.vals);
@@ -6744,13 +6763,14 @@ async function sceneSoon(){const my=++sceneSeq;sceneWait++;checkingMark(true);
   try{const res=await api('scene');if(my===sceneSeq&&res&&res.ok){const snap=sideSnap();applyScene(res.value);renderAll();sideRestore(snap)}}
   catch(e){}finally{sceneWait--;if(!sceneWait)checkingMark(false)}}
 async function api(name,body){
+  if(body!==undefined&&!body.__q&&savePending.size)await saveTail.catch(()=>{});
   const res=await fetch(body===undefined?'/api/'+name:'/api/'+name,{method:body===undefined?'GET':'POST',headers:{'X-Telecom-Token':M.token,'Content-Type':'application/json'},body:body===undefined?undefined:JSON.stringify(body),cache:'no-store'});
   return res.json();
 }
 /* V373 (user: 확정 후 잠금 + 바뀌면 알림): 최종확인한 코어가 다른 수정으로 「다시 확인」이 되면 어떤 코어가 왜 풀렸는지 알려요 */
 var afUnlocked=[],afCause='';
 function afDoneKeys(){const out=new Set();((D&&D.afterst||{}).rows||[]).forEach(r=>{if(r.state==='done')out.add(r.key)});return out}
-function applyScene(scene){if(!scene)return;const prev=afDoneKeys();setData(scene);
+function applyScene(scene){if(!scene)return;const prev=afDoneKeys();setData(scene);applySavePatches();
   const hit=((D.afterst||{}).rows||[]).filter(r=>r.again&&prev.has(r.key));if(!hit.length){afCause='';return}
   const at=new Date().toTimeString().slice(0,5);
   hit.forEach(r=>{afUnlocked=afUnlocked.filter(x=>x.key!==r.key);afUnlocked.unshift({key:r.key,id:r.id,why:(r.again_why||[]).join(' / ')||(r.why||[]).join(' / ')||'연결이 바뀌었어요',cause:afCause,at})});

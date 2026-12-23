@@ -7,7 +7,9 @@
    unchanged and nobody wrote to the copy.
 V396: core saves in the cable panel send noscene (answer without the whole data), the row
 shows the typed value, the next row opens at once and the data is fetched once in the
-background (「검사 중…」 mark); typing in the next row survives that redraw."""
+background (「검사 중…」 mark); typing in the next row survives that redraw.
+V397: Enter does not wait for the save at all: queued saves run in order behind, the row says
+「저장 중…」, a refused save puts the old value back with a red 「저장 안 됨: 이유」."""
 import json
 import shutil
 import subprocess
@@ -119,7 +121,7 @@ class LagCacheTests(unittest.TestCase):
             r=subprocess.run([node,str(js),str(d),self.k],capture_output=True,text=True,timeout=120,encoding='utf-8')
         if 'SKIPBROWSER' in r.stdout:print('SKIP chromium not available');return
         self.assertEqual(r.returncode,0,(r.stdout+r.stderr)[-1500:]);self.assertIn('ALLOK',r.stdout,r.stdout[-1500:])
-        print('PASS browser: save -> next row at once, 검사 중 mark, data later, typing kept')
+        print('PASS browser: Enter -> next row before the save answers, saves in order, one check after, refused save red + old value')
 
 
 BROWSER_JS=r"""
@@ -128,30 +130,42 @@ const dir=process.argv[2],cab=process.argv[3];const html=fs.readFileSync(path.jo
 function check(c,m){if(!c){console.log('FAIL '+m);process.exit(1)}}
 (async()=>{
   let browser;try{browser=await chromium.launch()}catch(e){console.log('SKIPBROWSER');return}
-  const pg=await browser.newPage({viewport:{width:1500,height:900}});const errors=[],bodies=[];let scenes=0;
+  const pg=await browser.newPage({viewport:{width:1500,height:900}});const errors=[],bodies=[];let scenes=0,refuse=null;
   pg.on('pageerror',e=>errors.push(String(e)));pg.on('dialog',d=>d.accept());
   await pg.route('http://local.test/**',r=>r.fulfill({status:200,contentType:'text/html; charset=utf-8',body:html}));
   await pg.route('**/api/**',async route=>{const req=route.request(),name=req.url().split('/api/')[1].split('?')[0];
     if(name.startsWith('live'))return route.abort();
-    if(name==='scene'){scenes++;await new Promise(r=>setTimeout(r,1500));return route.fulfill({status:200,contentType:'application/json',body:'{"ok":true,"value":'+scene+'}'})}
-    const b=req.postData()?JSON.parse(req.postData()):null;bodies.push([name,b]);
+    if(name==='scene'){scenes++;await new Promise(r=>setTimeout(r,1200));return route.fulfill({status:200,contentType:'application/json',body:'{"ok":true,"value":'+scene+'}'})}
+    const b=req.postData()?JSON.parse(req.postData()):null;
+    if(name==='core'){bodies.push(b);await new Promise(r=>setTimeout(r,500));
+      if(refuse&&b.n===refuse)return route.fulfill({status:200,contentType:'application/json',body:JSON.stringify({ok:false,error:'잠긴 함체입니다'})})}
     await route.fulfill({status:200,contentType:'application/json',body:JSON.stringify({ok:true,where:'전도면',result:'저장'})})});
   await pg.goto('http://local.test/?t=T');await pg.waitForTimeout(500);
   await pg.evaluate(c=>{setView('before');sel={kind:'cable',id:c};editN=1;renderCable(C[c])},cab);await pg.waitForTimeout(200);
-  const idIn='.editbox input[data-side="before"][data-f="id"]';
-  await pg.fill(idIn,'NEW1');await pg.fill('.editbox input[data-side="before"][data-f="detail"]','새 내역');
-  const t0=Date.now();await pg.click('#edSave');
-  await pg.waitForFunction(()=>editN===2,null,{timeout:1000});const waited=Date.now()-t0;
-  check(waited<1200,'next row opened without waiting for the data: '+waited+'ms');
-  const core=bodies.find(b=>b[0]==='core');check(core&&core[1].noscene===true&&core[1].id==='NEW1','core save sent noscene: '+JSON.stringify(bodies));
-  check(await pg.evaluate(()=>{const m=document.getElementById('chkBusy');return !!m&&m.style.display!=='none'}),'검사 중 mark shown');
-  check(await pg.evaluate(c=>(cores[c]||[]).find(x=>x.n===1).b,cab)==='NEW1','row 1 shows the typed id at once');
+  const idIn='.editbox input[data-side="before"][data-f="id"]',detIn='.editbox input[data-side="before"][data-f="detail"]';
+  const rowText=n=>pg.evaluate(n=>{const t=document.querySelector(`#side tr[data-row="${n}"]`);return t?t.innerText:''},n);
+  await pg.fill(idIn,'NEW1');await pg.fill(detIn,'새 내역');
+  let t0=Date.now();await pg.click('#edSave');await pg.waitForFunction(()=>editN===2,null,{timeout:400});
+  check(Date.now()-t0<300,'next row opened before the save answered: '+(Date.now()-t0)+'ms');
+  check((await rowText(1)).includes('NEW1')&&(await rowText(1)).includes('저장 중'),'row 1 shows typed id + 저장 중: '+await rowText(1));
+  // second quick save while the first is still on its way -> sent after it, in order
+  await pg.fill(idIn,'NEW2');await pg.press(idIn,'Enter');await pg.waitForFunction(()=>editN===3,null,{timeout:400});
   await pg.fill(idIn,'');await pg.type(idIn,'ABC');
-  await pg.waitForFunction(()=>{const m=document.getElementById('chkBusy');return m&&m.style.display==='none'},null,{timeout:5000});
-  check(scenes===1,'data fetched once: '+scenes);
-  const typed=await pg.evaluate(s=>document.querySelector(s).value,idIn);check(typed==='ABC','typing in the next row kept through the redraw: '+typed);
-  check(await pg.evaluate(s=>document.activeElement===document.querySelector(s),idIn),'cursor stays in the next row');
+  await pg.waitForFunction(()=>!savePending.size,null,{timeout:5000});
+  check(bodies.length===2&&bodies[0].n===1&&bodies[1].n===2&&bodies.every(b=>b.noscene===true),'saves sent in order with noscene: '+JSON.stringify(bodies));
+  check(!(await rowText(1)).includes('저장 중')&&(await rowText(1)).includes('NEW1'),'row 1 saved mark gone: '+await rowText(1));
+  await pg.waitForFunction(()=>{const m=document.getElementById('chkBusy');return m&&m.style.display==='none'},null,{timeout:6000});
+  check(scenes===1,'one background check after both saves: '+scenes);
+  const typed=await pg.evaluate(s=>document.querySelector(s).value,idIn);check(typed==='ABC','typing kept through redraws: '+typed);
+  check(await pg.evaluate(s=>document.activeElement===document.querySelector(s),idIn),'cursor stays in row 3');
   check(await pg.evaluate(c=>(cores[c]||[]).find(x=>x.n===1).bd,cab)==='새 내역','data from the program applied');
+  // refused save: old value back, red 저장 안 됨, never shows saved
+  const before3=await pg.evaluate(c=>(cores[c]||[]).find(x=>x.n===3).b||'',cab);refuse=3;
+  await pg.fill(idIn,'BAD3');await pg.press(idIn,'Enter');
+  check((await rowText(3)).includes('BAD3'),'row 3 shows typed value while saving');
+  await pg.waitForFunction(()=>!savePending.size,null,{timeout:5000});await pg.waitForTimeout(100);
+  const t3=await rowText(3);check(t3.includes('저장 안 됨')&&t3.includes('잠긴 함체')&&!t3.includes('BAD3'),'refused row: old value + 저장 안 됨 reason: '+t3);
+  check(await pg.evaluate(c=>(cores[c]||[]).find(x=>x.n===3).b||'',cab)===before3,'refused row data is the old value');
   check(errors.length===0,'page errors: '+errors.join(' | '));
   console.log('ALLOK');await browser.close();
 })();
