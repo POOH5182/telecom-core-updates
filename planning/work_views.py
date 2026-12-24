@@ -4135,7 +4135,7 @@ __SHARE_CSS__
 .nc-t{font-size:12px;width:100%;border-collapse:collapse}.nc-t th{position:sticky;top:0;background:#f8fafc;white-space:nowrap;z-index:1}
 .nc-t th .sub{display:block;font-weight:400}
 .nc-t tbody tr{cursor:pointer}.nc-t tbody td{background:var(--bg)}.nc-t tbody tr td:first-child{border-left:4px solid var(--c)}
-.nc-t tbody tr:hover td{filter:brightness(.97)}.nc-t tbody tr.nc-on td{outline:2px solid #7c3aed;outline-offset:-2px}
+.nc-t tbody tr:hover td{filter:brightness(.97)}.nc-t tbody tr.nc-on td{background:#f3eefe;filter:none}.nc-t tbody tr.nc-on td:first-child{border-left-color:#7c3aed}.nc-t td.nc-id{white-space:nowrap;font-weight:600}.nc-t td.nc-det{word-break:break-all;color:var(--ink-2);min-width:120px}.nc-t th.nc-cab{width:1%;text-align:center}.nc-t td.no{width:1%;text-align:center;white-space:nowrap}.nc-t th.nc-cab .sub{font-weight:400}
 .nc-st b{color:var(--c);white-space:nowrap}.nc-chg{white-space:nowrap}.nc-chg s{color:#94a3b8}.nc-chg b{color:#e65100}
 .nc-ft{color:#e65100 !important}.nc-sig{color:var(--ink-2);white-space:nowrap}
 </style>
@@ -6510,6 +6510,15 @@ const CMP_BG={same:'#e8f5e9',diff:'#fff3e0',field_missing:'#ffebee',system_missi
 const CMP_NAME={same:'같음',diff:'다름',field_missing:'현장에 없음',system_missing:'시스템에 없음',none:'안 이어짐'};
 const CMP_TIP={same:'시스템과 현장조사 연결이 같아요',diff:'같은 코어가 현장에서는 다른 번호와 이어져 있어요',field_missing:'시스템엔 있는데 현장조사에는 없는 연결이에요',system_missing:'현장조사에만 있고 시스템엔 없는 연결이에요',none:'이 함체에서 시스템·현장 모두 안 이어진 코어예요'};
 function cmpKey(n){return view+'|'+n.id}
+/* V432 (user: 케이블 정보가 너무 길어 번호 칸 위가 너무 김): 칸 제목 = 방향 함체 짧은 이름(「임시 」·괄호 빼고 _ 뒤 마지막 조각, 10자) + 규격.
+   전체 이름·케이블ID는 마우스 대면. 짧은 이름이 같으면 ①② 붙여 구분. */
+function cmpShortName(name){
+  let s=String(name||'').replace(/^임시\s*/,'').replace(/\([^)]*\)/g,'').trim();
+  const parts=s.split('_').map(x=>x.trim()).filter(Boolean);if(parts.length)s=parts[parts.length-1];
+  if(!s)s=String(name||'?');return s.length>10?s.slice(0,9)+'…':s}
+function cmpShortNames(cables){
+  const L=cables.map(c=>cmpShortName(c.dir)),seen={};L.forEach(x=>seen[x]=(seen[x]||0)+1);
+  const k={};return L.map(x=>seen[x]>1?x+' '+'①②③④⑤⑥⑦⑧⑨⑩'[(k[x]=(k[x]||0)+1)-1]:x)}
 function cmpBox(n){if(!LIVE||n.type==='sub')return'';return `<div id="ncSlot">${cmpHtml(n)}</div>`}
 function cmpHtml(n){
   const v=cmpCache[cmpKey(n)];
@@ -6527,15 +6536,17 @@ function cmpHtml(n){
   const note=cmp?'<div class="ed-note" style="margin:2px 0 6px">시스템 = 선번조사결과입력 전 연결, 현장 = 넣은 선번조사결과(지금 전도면). 다른 번호는 <s>시스템</s> → <b>현장</b>으로 보여요.</div>'
     :view==='before'?'<div class="ed-note" style="margin:2px 0 6px">아직 이 함체에 선번조사결과를 넣지 않았어요. 아래 「📋 선번조사결과입력」으로 넣으면 같은 것·다른 것·없는 것을 색깔로 보여줘요.</div>'
     :`<div class="ed-note" style="margin:2px 0 6px">${esc(v.basis||'후도면')} 지금 연결 기준 코어내역이에요. 현장조사 비교는 전도면 보기에서 나와요.</div>`;
-  const ths=v.cables.map(c=>`<th title="${esc(c.label)}">${esc(c.dir)}<span class="sub">${esc(c.label)}</span></th>`).join('');
+  const shorts=cmpShortNames(v.cables);
+  const ths=v.cables.map((c,j)=>`<th class="nc-cab" title="${esc(c.dir)} 방향 · ${esc(c.label)}">${esc(shorts[j])}<span class="sub">${esc(String(c.label).split('/').pop())}</span></th>`).join('');
+  const sigCol=v.rows.some(r=>r.signal);
   const list=v.rows.map((r,i)=>[r,i]).filter(([r])=>cmpFilter==='all'||r.state===cmpFilter);
   const cell=(r,j)=>{const a=r.system[j]||'',b=r.field[j]||'';
     if(r.state==='diff'&&a!==b)return `<td class="no nc-chg">${a?`<s>${esc(a)}</s>`:'<s>없음</s>'} → <b>${b?esc(b):'없음'}</b></td>`;
     const t=r.state==='system_missing'?b:a||b;return `<td class="no">${esc(t)}</td>`};
   const rows=list.map(([r,i])=>`<tr data-nct="${i}" style="--c:${CMP_C[r.state]};--bg:${CMP_BG[r.state]}" class="nc-${r.state}" title="${esc((CMP_TIP[r.state]||'')+(r.field_text&&r.state!=='same'?' · 현장: '+r.field_text:'')+(r.system_text&&r.state!=='same'?' · 시스템: '+r.system_text:''))} · 누르면 이 코어 경로를 보라색으로">
-    ${cmp?`<td class="nc-st"><b>${esc(r.label)}</b></td>`:''}<td class="cid">${esc(r.core_id||'-')}${r.detail?`<span class="sub">${esc(r.detail)}</span>`:''}${r.state==='diff'&&r.field_text?`<span class="sub nc-ft">현장: ${esc(r.field_text)}</span>`:''}</td>${v.cables.map((c,j)=>cell(r,j)).join('')}<td class="nc-sig">${esc(r.signal||'')}</td></tr>`).join('');
+    ${cmp?`<td class="nc-st"><b>${esc(r.label)}</b></td>`:''}<td class="nc-id">${esc(r.core_id||'-')}</td><td class="nc-det">${esc(r.detail||'')}</td>${v.cables.map((c,j)=>cell(r,j)).join('')}${sigCol?`<td class="nc-sig">${esc(r.signal||'')}</td>`:''}</tr>`).join('');
     return head(`<small>${cmp?`다름 ${k.diff||0} · 없음 ${(k.field_missing||0)+(k.system_missing||0)} · 같음 ${k.same||0}`:`${v.rows.length}줄`} · ${esc(v.basis||'')} 기준</small>`)+note+
-    `<div class="nc-chips">${chips}</div><div class="nc-wrap"><table class="nc-t"><thead><tr>${cmp?'<th>상태</th>':''}<th>코어ID · 내역</th>${ths}<th>신호</th></tr></thead><tbody>${rows||`<tr><td colspan="${v.cables.length+3}" class="sub">이 함체에 코어내역이 없어요.</td></tr>`}</tbody></table></div>${tail}`;
+    `<div class="nc-chips">${chips}</div><div class="nc-wrap"><table class="nc-t"><thead><tr>${cmp?'<th>상태</th>':''}<th>코어ID</th><th>코어내역</th>${ths}${sigCol?'<th>신호</th>':''}</tr></thead><tbody>${rows||`<tr><td colspan="${v.cables.length+4}" class="sub">이 함체에 코어내역이 없어요.</td></tr>`}</tbody></table></div>${tail}`;
 }
 /* V422 (user: 밑의 선번조사결과입력 버튼 없애고, 코어 접속(두 케이블)은 선번조사결과입력 오른쪽에): 상자 아래 한 줄.
    상자를 접으면 이 줄은 상자 바로 밑에 그대로 보여요. 선번조사결과입력 = 어느 보기든 (전도면에 저장), 코어 접속 = 이 보기 도면에. */

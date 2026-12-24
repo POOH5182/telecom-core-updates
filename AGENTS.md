@@ -1,5 +1,10 @@
 # Telecom Core updater project
 
+- V433 / 261224.37v (user: 코어내역 표 — 코어 누르면 보라 칸 테두리 이상, 코어ID·내역 분리, 케이블 칸 제목 너무 김). work_views.py cmpHtml:
+  columns 코어ID (td.nc-id) · 코어내역 (td.nc-det) · cables (th.nc-cab = cmpShortName(dir): drop 「임시 」 and (...), last '_' part,
+  10 chars; cmpShortNames adds ①② on equal names; title = full dir + cable ID/spec) · 신호 only if any row has one. Selected row
+  tr.nc-on = background #f3eefe + left border #7c3aed (no outline). 「현장: …」 text only in the row tooltip. TSV copy unchanged.
+  Check: tools/check_node_compare_layout.py (fake names only). check_node_panel_buttons: termBtn only has to come before infoBtn (V432 put rnListBtn between).
 - V432 / 261224.36v (user: 「77」 RN, 포트·가입자 보기 → 시설 정보 고치기 왼쪽). work_view_build_run kind rn, not found by name: an RN with the
   same rnId or same I_P1 core ID (exactly one) is the same RN -> renamed to the parsed name, warn shows the old name. JS rnListBtn(n) in the
   node title row before infoBtn (id rnList kept; removed from rnBox).
