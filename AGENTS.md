@@ -1,5 +1,11 @@
 # Telecom Core updater project
 
+- V439 / 261224.43v (user: RN 내부 코어 끝까지 안 이어지면 도면 RN·내부에 표시 + 미완료코어에). rn_ports.py rn_port_path_end (follow splices
+  from the port; ok = another port / sub / single-cable node / terminal_marked; openEnd or middle node = stop), rn_port_problems; scene node
+  rnbad (app pyw, after+before); map g.rn-bad red still badge at x+22,y-44 (N차 badge is left); info counts nolink/stop + row warn; JS rnStop
+  chip, warn column. work_view_rn_undone (after work_view_during_status in work_view_data): adds bsig 'rnport' rows (cable '', rn, rnport,
+  rnwhy) or tags the existing row (done -> undone, OFF skipped); KSUB_T rnport, klActsBv rnGo -> rnGoPort.
+
 - V438 / 261224.42v (user: RN 안에서 주변 케이블에 직접 잇는 게 제일 나음, 케이블 다시 뽑기 안 함). rn_port_cables nums [[n, core ID, joined
   here]]; JS rnNumOptions (same ID, empty, other ID (confirm -> replace=1), joined = disabled). rn_port_link(replace) overwrites another core ID
   only when asked. Export list removed.

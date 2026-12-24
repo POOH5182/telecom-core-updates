@@ -328,13 +328,17 @@ def rn_ports_info(store,node_id):
         elif sub.get('to'):
             pin=store.conn.execute("SELECT core_id FROM ports WHERE node_id=? AND label='I_P1'",(node_id,)).fetchone()
             note=f"→ IN 코어 {str(pin['core_id'] or '').strip() if pin else ''}에 담김 (3차 RN)"
+        warn='' if not core_id or link else '케이블 코어와 연결 안 됨'
+        if core_id and link:
+            state,where=rn_port_path_end(store,node_id,int(p['port_index']))
+            if state=='stop':warn=f"끝까지 안 이어짐 · {where or '어딘가'}에서 멈춤"
         rows.append(dict(port=label,core_id=core_id,detail=detail,link=link,kind=kind,kind_label=RN_KIND_LABEL[kind],
                          name=sub.get('name',''),no=sub.get('no',''),addr=sub.get('addr',''),ref=sub.get('ref',''),note=note,peers=rn_peers(store,node_id,core_id) if core_id else [],
-                         warn='' if not core_id or link else '케이블 코어와 연결 안 됨'))
+                         warn=warn))
     out=[dict(x) for x in (extra.get('rnOut') or []) if isinstance(x,dict)]
     counts={}
     for r in rows:counts[r['kind']]=counts.get(r['kind'],0)+1
-    counts['out']=len(out);counts['nolink']=sum(1 for r in rows if r['warn'])
+    counts['out']=len(out);counts['nolink']=sum(1 for r in rows if r['warn']=='케이블 코어와 연결 안 됨');counts['stop']=sum(1 for r in rows if r['warn'].startswith('끝까지'))
     return dict(name=str(node['name'] or ''),cables=rn_port_cables(store,node_id),rid=str(extra.get('rnId') or ''),code=str(extra.get('rnCode') or ''),full=str(extra.get('rnFull') or ''),spec=rn_current_spec(node),rows=rows,out=out,counts=counts,at=str(extra.get('rnInputAt') or ''))
 
 
@@ -569,3 +573,50 @@ def rn_port_link(store,node_id,label,cable_id,number,replace=False):
     title=str(cable['cable_id'] or '').strip() or store.opposite_name(cable,node_id)+' 방향'
     return f'{label} ↔ {title} {n}번 이음'+(f' · 코어ID {cid} → {pid}' if other else f' · 코어ID {pid} 넣음' if pid and not cid else '')
 
+
+def rn_port_path_end(store,node_id,index):
+    """V439: 포트에서 코어를 따라가 끝을 찾아요 -> ('nolink'|'ok'|'stop', 멈춘 곳 이름).
+    끝 = 다른 RN·가입자 포트, 가입자, 케이블 1개뿐인 끝단 함체, 끝단함체 지정. 그 밖에서 끊기면 stop."""
+    owner='PORT:'+node_id
+    sp=store.conn.execute('SELECT * FROM splices WHERE node_id=? AND ((cable1_id=? AND core1_index=?) OR (cable2_id=? AND core2_index=?)) LIMIT 1',
+                          (node_id,owner,index,owner,index)).fetchone()
+    if not sp:return ('nolink','')
+    slot=(sp['cable2_id'],int(sp['core2_index'])) if sp['cable1_id']==owner else (sp['cable1_id'],int(sp['core1_index']))
+    at=node_id;seen=set()
+    for _ in range(500):
+        if str(slot[0]).startswith('PORT:'):return ('ok','')
+        cable=store.cable(slot[0])
+        if not cable:return ('stop','')
+        far=str(cable['n2id']) if str(cable['n1id'])==str(at) else str(cable['n1id'])
+        key=(far,str(slot[0]),slot[1])
+        if key in seen:return ('ok','')
+        seen.add(key)
+        nxt=store.splice_for(far,slot[0],slot[1])
+        node=store.node(far)
+        if not nxt:
+            if not node:return ('stop','')
+            name=str(node['name'] or '')
+            try:extra=json.loads(node['extra_json'] or '{}')
+            except (TypeError,ValueError):extra={}
+            if extra.get('openEnd'):return ('stop',name or '끝 미정')
+            if node['type']=='sub':return ('ok','')
+            if len(store.node_cables(far))<=1:return ('ok','')
+            try:
+                if terminal_marked(node):return ('ok','')
+            except Exception:pass
+            return ('stop',name)
+        slot=(nxt['cable2_id'],int(nxt['core2_index'])) if (str(nxt['cable1_id']),int(nxt['core1_index']))==(str(slot[0]),slot[1]) else (nxt['cable1_id'],int(nxt['core1_index']))
+        at=far
+    return ('stop','')
+
+
+def rn_port_problems(store):
+    """V439 (user): RN 내부에 코어는 있는데 끝까지 안 이어진 것 {RN id: dict(nolink=[(포트,코어ID)], stop=[(포트,코어ID,멈춘 곳)])}."""
+    out={}
+    for p in store.conn.execute("SELECT p.node_id,p.port_index,p.label,p.core_id FROM ports p JOIN nodes n ON n.id=p.node_id WHERE n.type='rn' AND TRIM(COALESCE(p.core_id,''))<>'' ORDER BY p.node_id,p.port_index"):
+        nid=str(p['node_id']);state,where=rn_port_path_end(store,nid,int(p['port_index']))
+        if state=='ok':continue
+        d=out.setdefault(nid,dict(nolink=[],stop=[]))
+        if state=='nolink':d['nolink'].append([str(p['label']),str(p['core_id']).strip()])
+        else:d['stop'].append([str(p['label']),str(p['core_id']).strip(),where])
+    return out

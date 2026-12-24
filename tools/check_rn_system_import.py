@@ -206,6 +206,23 @@ class RnSystemImportTests(unittest.TestCase):
         self.assertEqual(self.core('800000000011',9)[0],'7202');self.assertTrue(self.linked(rn['id'],'U_P1'))
         print('PASS manual port link writes the core and is undone in one step')
 
+    def test_unconnected_marks_and_undone(self):
+        # V439: U_P1 7202 = not joined; I_P1 7201 joined but 800000000011 goes on to an open end (stops there)
+        self.assertTrue(self.build('x',RN_NOLETTERS)['ok'])
+        rn=self.node('가나101-2-6');pr=W.rn_port_problems(self.s)[rn['id']]
+        self.assertEqual(pr['nolink'],[['U_P1','7202']]);self.assertEqual([p[:2] for p in pr['stop']],[['I_P1','7201']])
+        info=W.rn_ports_info(self.s,rn['id']);self.assertEqual((info['counts']['nolink'],info['counts']['stop']),(1,1))
+        scene=self.app.work_view_live_scene()
+        node=[n for n in scene['nodes'] if n['id']==rn['id']][0];self.assertEqual(len(node['rnbad']['nolink']),1)
+        rows={str(r.get('id')):r for r in scene['during']['rows']}
+        self.assertEqual(rows['7202']['bsig'],'rnport');self.assertEqual(rows['7202']['bstate'],'undone');self.assertEqual(rows['7202']['rn'],rn['id'])
+        self.assertEqual(rows['7201']['rnport'],'I_P1');self.assertEqual(len([r for r in scene['during']['rows'] if str(r.get('id'))=='7201']),1,'listed once')
+        # join U_P1 by hand onto a number that ends at the other (single-cable) end -> no longer 'nolink'
+        c=self.cable('800000000011')
+        self.assertTrue(self.app.work_view_edit(dict(op='rn_port_link',view='before',node=rn['id'],port='U_P1',cable=c['id'],n=8))['ok'])
+        pr=W.rn_port_problems(self.s).get(rn['id'],{});self.assertEqual(pr.get('nolink'),[])
+        print('PASS unconnected RN cores: map badge data, panel counts, listed once in before-status undone')
+
     def test_type_clash(self):
         with self.s.action('h'):self.s.add_node(RN_SHORT,40,40,'hamche')
         with self.assertRaises(ValueError) as e:self.build('x',SYS_RN)
@@ -213,7 +230,7 @@ class RnSystemImportTests(unittest.TestCase):
 
     def test_page_marks(self):
         html=W.WORK_VIEW_TEMPLATE
-        for mark in ('function fiRnName','FI_RN_LINE','rn-id','RN 파일이에요','v.rn.line','function rnListBtn','${rnListBtn(n)}${infoBtn(\'node\')}</span>','${rnHeadChips(n)}${termBtn(n)}','function rnHeadChips','function rnLinkBox','rn_port_link','function rnHitExplain','rnNolink','function rnNumOptions','replace:other?1:0'):self.assertIn(mark,html)
+        for mark in ('function fiRnName','FI_RN_LINE','rn-id','RN 파일이에요','v.rn.line','function rnListBtn','${rnListBtn(n)}${infoBtn(\'node\')}</span>','${rnHeadChips(n)}${termBtn(n)}','function rnHeadChips','function rnLinkBox','rn_port_link','function rnHitExplain','rnNolink','function rnNumOptions','replace:other?1:0','rn-bad','rnStop','function rnGoPort','rnport:['):self.assertIn(mark,html)
 
     def test_browser_names_rn(self):
         import check_file_import as FI
