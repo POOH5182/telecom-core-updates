@@ -1,5 +1,8 @@
 # Telecom Core updater project
 
+- V409 / 261224.13v (user: 시스템상 끊김 코어에서 한쪽 신호 OFF -> 「한쪽만 OFF」만 뜸, 시스템상 끊김 주석도 유지). work_view_during_status
+  before rows: it['bbrk'] = (extra or sys) and bsig!='sys'. JS kSubs(it) = [kSub, 'sys'] when bbrk -> 보기 chip counts/filter
+  include it in 시스템상 끊김 too; list row shows an extra red 「시스템상 끊김」 tag. Check: check_open_end_pass (10 tests).
 - V408 / 261224.12v (user: 더 하면 좋은 것 1·2 = 끊긴 지점 빨간 점 깜빡임 + 미완료 목록 멈춘 함체별 묶기). work_views.py
   work_view_stop_points(store,slots,breaks,skip_removed) -> {slot:[node ids]}: only for slots already 미완료 by the shared rule
   (전도면 ks or db False; 후도면 da False; 임시- IDs skipped), piece = splices + V401 open-end links; a piece end is a stop

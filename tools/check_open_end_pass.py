@@ -159,6 +159,25 @@ class OpenEndPass(unittest.TestCase):
         self.assertGreaterEqual(D['during'].get('bundone',0),1,D['during'])
         print('PASS a core shown unfinished in the cable table is also in the before status unfinished list')
 
+    def test_broken_tag_stays_with_one_side_signal(self):
+        # V409 (user): a 시스템상 끊김 core keeps that tag (and the 보기 filter) when one end gets OFF / ON
+        s=self.s
+        s.conn.execute('UPDATE cores SET signal=? WHERE cable_id=? AND core_index=3',('off',self.c1));s.conn.commit()
+        D=wf.work_view_data(s,None)
+        it=next(r for r in D['during']['rows'] if r.get('id')=='X3')
+        self.assertEqual(it['bsig'],'halfoff',it);self.assertTrue(it['bbrk'],it)
+        s.conn.execute('UPDATE cores SET signal=? WHERE cable_id=? AND core_index=3',('on',self.c1));s.conn.commit()
+        it=next(r for r in wf.work_view_data(s,None)['during']['rows'] if r.get('id')=='X3')
+        self.assertEqual(it['bsig'],'half',it);self.assertTrue(it['bbrk'],it)
+        s.conn.execute('UPDATE cores SET signal=? WHERE cable_id=? AND core_index=3',('',self.c1));s.conn.commit()
+        it=next(r for r in wf.work_view_data(s,None)['during']['rows'] if r.get('id')=='X3')
+        self.assertEqual(it['bsig'],'sys',it);self.assertFalse(it['bbrk'],it)
+        src=Path(wf.__file__).read_text(encoding='utf-8')
+        for part in ("function kSubs(it){const k=kSub(it);return it.bv&&it.bbrk&&k!=='sys'","all.forEach(it=>kSubs(it).forEach(",
+                     "allItems.filter(it=>kSubs(it).some(k=>onlyNow.includes(k)))","bbrk:!!it.bbrk",">시스템상 끊김</span>':''}"):
+            self.assertIn(part,src)
+        print('PASS broken core keeps the system-break tag and filter next to one-side OFF/ON')
+
 
 if __name__=='__main__':
     unittest.main(verbosity=1)
