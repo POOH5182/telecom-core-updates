@@ -917,6 +917,97 @@ def work_view_open_end_links(store):
     return out
 
 
+OPEN_JOIN_KEY='work_view_open_end_joined'
+
+
+def work_view_open_end_groups(store):
+    """V402: {(임시/끝 미정 함체 id, 코어ID key): [(cable, n, 코어ID, spliced there)]} for real
+    코어ID on cables that end at an openEnd 함체. Read-only."""
+    out={}
+    try:
+        opens={str(r[0]) for r in store.conn.execute('SELECT id,extra_json FROM nodes') if work_view_open_end({'extra_json':r[1]})}
+        if not opens:return out
+        ends={}
+        for r in store.conn.execute('SELECT id,n1id,n2id FROM cables'):
+            for nid in {str(r[1]),str(r[2])}:
+                if nid in opens:ends.setdefault(str(r[0]),set()).add(nid)
+        spliced=set()
+        for r in store.conn.execute('SELECT node_id,cable1_id,core1_index,cable2_id,core2_index FROM splices'):
+            if str(r[0]) in opens:spliced.add((str(r[0]),str(r[1]),int(r[2])));spliced.add((str(r[0]),str(r[3]),int(r[4])))
+        for r in store.conn.execute("SELECT cable_id,core_index,core_id FROM cores WHERE TRIM(COALESCE(core_id,''))<>''"):
+            cid=str(r[0]);core=str(r[2]).strip()
+            if cid not in ends or core.startswith('임시-'):continue
+            for nid in ends[cid]:out.setdefault((nid,work_view_key(core)),[]).append((cid,int(r[1]),core,(nid,cid,int(r[1])) in spliced))
+    except Exception:return {}
+    return out
+
+
+def work_view_open_end_join_pairs(store,node_ids=None,core_keys=None):
+    """V402 (user 2026-12-24: 양쪽에서 만들다 보니 가운데 함체에서 만났는데 그 함체 기점으로
+    양쪽 코어가 자동으로 안 이어짐 -> 자동 연결): at an 임시 / 끝 미정 함체 where one real
+    코어ID is on exactly two cables, both not joined there -> (node, a, b). 3+ cables are
+    left for the user to pick (work_view_breaks lists them). Numbers the user disconnected
+    by hand there (autoSameNumberExcluded) are never rejoined."""
+    pairs=[];extras={}
+    for (nid,key),slots in sorted(work_view_open_end_groups(store).items()):
+        if node_ids is not None and nid not in node_ids:continue
+        if core_keys is not None and key not in core_keys:continue
+        if len(slots)!=2 or slots[0][0]==slots[1][0] or slots[0][3] or slots[1][3]:continue
+        if nid not in extras:
+            node=store.node(nid)
+            try:extra=json.loads((node['extra_json'] if node else '') or '{}')
+            except (TypeError,ValueError):extra={}
+            extras[nid]=set(extra.get('autoSameNumberExcluded') or ())-set(extra.get('autoSameNumberDeleted') or ())
+        a=(slots[0][0],slots[0][1]);b=(slots[1][0],slots[1][1])
+        if {f'{a[0]}::{a[1]}',f'{b[0]}::{b[1]}'}&extras[nid]:continue
+        pairs.append((nid,a,b))
+    return pairs
+
+
+def work_view_open_end_joined(store):
+    """[[node, cable1, n1, cable2, n2]] splices this program made at 임시 함체 by itself."""
+    try:
+        row=store.conn.execute('SELECT value FROM workflow_state WHERE key=?',(OPEN_JOIN_KEY,)).fetchone()
+        value=json.loads(row[0]) if row else []
+    except Exception:value=[]
+    return [x for x in value if isinstance(x,list) and len(x)==5]
+
+
+def _open_end_joined_save(store,value):
+    store.conn.execute('INSERT INTO workflow_state VALUES(?,?) ON CONFLICT(key) DO UPDATE SET value=excluded.value',(OPEN_JOIN_KEY,json.dumps(value,ensure_ascii=False)))
+
+
+def work_view_open_end_join(store,node_ids=None,core_keys=None):
+    """V402: join every work_view_open_end_join_pairs with the program's normal 연결 (same
+    undo step as the caller) and remember them, so the 함체's own file can replace them later."""
+    pairs=work_view_open_end_join_pairs(store,node_ids,core_keys)
+    if not pairs:return 0
+    done=work_view_open_end_joined(store);joined=0
+    store._same_id_auto_running=True
+    try:
+        for nid,a,b in pairs:
+            try:store.connect(nid,a,b)
+            except (ValueError,sqlite3.Error):continue
+            done.append([nid,a[0],a[1],b[0],b[1]]);joined+=1
+    finally:store._same_id_auto_running=False
+    if joined:_open_end_joined_save(store,done)
+    return joined
+
+
+def work_view_open_end_unjoin(store,node_id):
+    """V402: before a 임시 함체 takes its own file (표·시스템 파일), take back the joins this
+    program assumed there, so only the file's real 연결 count. Returns how many."""
+    node_id=str(node_id);keep=[];gone=0
+    for x in work_view_open_end_joined(store):
+        if str(x[0])!=node_id:keep.append(x);continue
+        a=(str(x[1]),int(x[2]));b=(str(x[3]),int(x[4]))
+        for p,q in ((a,b),(b,a)):
+            cur=store.conn.execute('DELETE FROM splices WHERE node_id=? AND cable1_id=? AND core1_index=? AND cable2_id=? AND core2_index=?',(node_id,p[0],p[1],q[0],q[1]))
+            gone+=cur.rowcount or 0
+    _open_end_joined_save(store,keep)
+    return gone
+
+
 def work_view_signal_opposite(store,slot,signal):
     """V313 (user: 한쪽 ON인데 신호 없던 반대쪽에 OFF를 넣으면 반대쪽까지 OFF가 됨 ->
     양단신호 안맞음으로): True when this number had no signal (신호확인필요) and the
@@ -2302,6 +2393,8 @@ def work_view_build_run(store,name,table):
             if str(c['spec'] or '')!=col['spec']:col['warn']=(col['warn']+' ' if col['warn'] else '')+f"도면은 {c['spec']}, 표는 {col['spec']}예요."
     # 2) the 함체
     created=not nid
+    # V402: 이 함체에서 프로그램이 짐작으로 이었던 것은 빼고, 넣는 표·파일의 연결만 써요
+    if nid:work_view_open_end_unjoin(store,nid)
     if confirmed:work_view_temp_node_confirm(store,confirmed)
     if created:
         hole=next((c for c in columns if c['action']=='이음'),None)
@@ -2587,6 +2680,9 @@ def work_view_same_id_join(store):
             with store.action('같은 코어ID 끊김 잇기 한 곳'):store.connect(b['node'],(c1,int(n1)),(c2,int(n2)))
         except (ValueError,sqlite3.Error) as error:skipped.append(f"{b['name']} {b['id']}: {error}")
         else:joined+=1
+    # V402: 임시 / 끝 미정 함체에서 만나는 같은 코어ID (케이블 2개)
+    try:joined+=work_view_open_end_join(store)
+    except Exception as error:skipped.append(str(error))
     return joined,skipped,picks
 
 
@@ -2670,7 +2766,11 @@ def work_view_same_id_auto(store):
         cable=store.cable(new.get('cable_id'))
         if cable:nodes.update((str(cable['n1id']),str(cable['n2id'])));keys.add(work_view_key(value))
     if not keys:return 0
-    return work_view_same_id_auto_apply(store,work_view_same_id_auto_pairs(store,nodes,keys))
+    joined=work_view_same_id_auto_apply(store,work_view_same_id_auto_pairs(store,nodes,keys))
+    # V402: 임시 / 끝 미정 함체에서 만나는 같은 코어ID도 자동으로 이어요
+    try:joined+=work_view_open_end_join(store,nodes,keys)
+    except Exception:pass
+    return joined
 
 
 def work_view_breaks(store):
@@ -2694,7 +2794,7 @@ def work_view_breaks(store):
         if not c:continue
         for nid in {str(c['n1id']),str(c['n2id'])}:
             node=nodes.get(nid)
-            if not node or work_view_open_end(node) or str(node['type'] or 'hamche')!='hamche':continue
+            if not node or str(node['type'] or 'hamche')!='hamche':continue
             core=str(r[2]).strip()
             if not core.startswith('임시-'):alls.setdefault((nid,work_view_key(core)),[]).append((str(r[0]),int(r[1]),core))
             if (nid,str(r[0]),int(r[1])) in joined:continue
@@ -2719,6 +2819,8 @@ def work_view_breaks(store):
             every=alls.get((nid,key),group)
             many=len({g[0] for g in every})>2
             if len({g[0] for g in group})<2 and (not many or (nid,key) in picked):continue
+            # V401/V402: 임시 / 끝 미정 함체 = 끝단 (연결 없어도 됨) -> 케이블 3개 이상이라 고를 때만 보여요
+            if work_view_open_end(nodes[nid]) and (not many or (nid,key) in picked):continue
             where=' · '.join(f'{title(g[0])} {g[1]}번' for g in every)
             slots=[[g[0],g[1],title(g[0])] for g in every]
             text=(f'{name}에서 끊김: 같은 코어ID가 {len(group)}개 케이블({where})에 있어 어느 쪽으로 이을지 골라 주세요' if many else
@@ -2726,7 +2828,7 @@ def work_view_breaks(store):
             for cid,n,core in group:
                 shown.add((cid,n));out.append(dict(kind='끊김',cable=cid,n=[n],id=core,node=nid,name=name,text=text,same=slots,many=many,linked=[[a,b] for a,b,_ in every if (nid,a,b) in joined]))
         table=listed.get(nid)
-        if table is None:continue
+        if table is None or work_view_open_end(nodes[nid]):continue
         # V268 (user: 바·사는 끝 함체라 끊김이면 안 됨): a 함체 with only one real
         # cable is a 말단; a core that arrives there simply ends, so the 표 rule
         # does not mark it 끊김
@@ -4393,6 +4495,12 @@ async function joinOpenPairs(){if(!LIVE||pairsTried||!(D.open_pairs>0))return;pa
   if(busy){pairsTried=false;setTimeout(joinOpenPairs,1500);return}
   const res=await edit('open_pairs_join',{},'같은 케이블ID를 이었어요',document.createElement('span'));if(res&&res.ok&&typeof res.result==='string')toast(res.result+' · 전도면 저장')}
 if(LIVE)setTimeout(joinOpenPairs,900);
+/* V402 (user: 양쪽에서 만들다 가운데 함체에서 만나면 자동 연결): 열면 임시 함체에서 같은 코어ID 2케이블을 한 번 이어요 (Ctrl+Z로 되돌림) */
+let openJoinTried=false;
+async function joinOpenEnds(){if(!LIVE||openJoinTried||!(D.open_joins>0))return;
+  if(busy||!pairsTried&&D.open_pairs>0){setTimeout(joinOpenEnds,1500);return}openJoinTried=true;
+  const res=await edit('open_end_join',{},'임시 함체에서 같은 코어ID를 이었어요',document.createElement('span'));if(res&&res.ok&&typeof res.result==='string')toast(res.result+' · 전도면 저장')}
+if(LIVE)setTimeout(joinOpenEnds,1300);
 if(LIVE){$('allBoxes').style.display='';$('allBoxes').onclick=()=>showAllBoxes();$('xlsxOut').style.display='';$('xlsxOut').onclick=()=>xlsxExport();
   $('allBoxReset').onclick=()=>{try{if(prefs.route_boxes)delete prefs.route_boxes[M.name||'']}catch(e){}api('prefs',{set:{route_box_reset:M.name||''}}).catch(()=>{});draw();toast('상자 위치를 자동으로 되돌렸어요')}}window.addEventListener('resize',fit);
 /* V264 (user): drag the right edge of the left 현황 card to make it wider (saved in prefs) */

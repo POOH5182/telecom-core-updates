@@ -2,7 +2,10 @@
 an 임시 함체 (openEnd, from a system file) has no splice data of its own. The same real
 코어ID arriving there on exactly two cables is not 시스템상 끊김 / 미접속, and a core that
 just arrives there is a 끝단. Real breaks at real 함체 still show, 3+ cables at an 임시
-함체 still show, and once the 임시 함체 is confirmed (openEnd gone) only real splices count."""
+함체 still show, and once the 임시 함체 is confirmed (openEnd gone) only real splices count.
+V402 (user: 양쪽에서 만들다 가운데 함체에서 만나면 그 함체 기점으로 자동 연결): the pair is really
+joined there (one 연결, remembered), 3+ cables are listed to pick, hand-disconnected numbers stay
+apart, and loading that 함체's own 표/파일 takes the assumed joins back first."""
 import json
 import sys
 import tempfile
@@ -90,6 +93,58 @@ class OpenEndPass(unittest.TestCase):
         s.connect(self.t,(self.c2,1),(self.c3,5));s.conn.commit()
         sb=self.sysbreak();self.assertNotIn((self.c2,1),sb,sb)
         print('PASS after the temp node is confirmed only its real splices count')
+
+    def test_real_join_at_temp_node(self):
+        s=self.s
+        pairs=wf.work_view_open_end_join_pairs(s)
+        self.assertEqual(pairs,[(self.t,(self.c2,1),(self.c3,5))],pairs)
+        with s.action('test join'):n=wf.work_view_open_end_join(s)
+        self.assertEqual(n,1)
+        self.assertIsNotNone(s.splice_for(self.t,self.c2,1))
+        self.assertEqual(wf.work_view_open_end_joined(s),[[self.t,self.c2,1,self.c3,5]])
+        self.assertEqual(wf.work_view_open_end_join_pairs(s),[])
+        ok,why=self.done((self.c2,1));self.assertTrue(ok,why)
+        # nothing else at the real 함체 J was touched (X3 there stays a real break)
+        self.assertIsNone(s.splice_for(self.j,self.c1,3))
+        # the 함체's own file wins: assumed joins come back out first
+        gone=wf.work_view_open_end_unjoin(s,self.t)
+        self.assertEqual(gone,1);self.assertIsNone(s.splice_for(self.t,self.c2,1))
+        self.assertEqual(wf.work_view_open_end_joined(s),[])
+        print('PASS same core ID at a temp node is really joined, remembered and taken back for the real file')
+
+    def test_hand_disconnect_and_three_cables(self):
+        s=self.s
+        with s.action('test join'):wf.work_view_open_end_join(s)
+        with s.action('코어 연결 해제'):s.disconnect(self.t,self.c2,1)
+        self.assertEqual(wf.work_view_open_end_join_pairs(s),[],'hand-disconnected numbers must stay apart')
+        w=s.add_node('W',480,240);c5=s.add_cable(self.t,w,'C5','12C','기설')
+        for cable in (self.c2,self.c3,c5):s.update_core(cable,4,('X4','X4 내역','normal','',''))
+        s.conn.commit()
+        self.assertFalse(any(p[1][1]==4 for p in wf.work_view_open_end_join_pairs(s)))
+        brk=wf.work_view_breaks(s)
+        many=[b for b in brk if b['node']==self.t]
+        self.assertTrue(many and all(b['many'] and b['id']=='X4' for b in many),many)
+        print('PASS hand-disconnected numbers stay apart; 3 cables at a temp node are listed to pick')
+
+    def test_build_file_replaces_assumed_join(self):
+        src=Path(wf.__file__).read_text(encoding='utf-8')
+        self.assertIn('if nid:work_view_open_end_unjoin(store,nid)',src)
+        self.assertIn("joined+=work_view_open_end_join(store,nodes,keys)",src)
+        print('PASS loading a node file takes assumed joins back; edits join at temp nodes')
+
+    def test_real_file_wins_after_join(self):
+        s=self.s
+        with s.action('test join'):wf.work_view_open_end_join(s)
+        self.assertIsNotNone(s.splice_for(self.t,self.c2,1))
+        # T's own 표: X1 comes in on C2 1번 and leaves on C3 6번 (not 5번) -> the file's 연결 only
+        table=[['코어ID','코어명','C2/12C','C3/12C'],['X1','X1 내역','1','6']]
+        with s.action('표로 도면 만들기'):wf.work_view_build_run(s,'T',table)
+        node=s.node(self.t)
+        self.assertFalse(wf.work_view_open_end(node),dict(node))
+        self.assertIsNone(s.splice_for(self.t,self.c3,5),'assumed join must be taken back')
+        sp=s.splice_for(self.t,self.c2,1);self.assertIsNotNone(sp)
+        self.assertEqual(wf.work_view_open_end_joined(s),[])
+        print('PASS loading the temp node real table replaces the assumed join')
 
 
 if __name__=='__main__':

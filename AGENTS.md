@@ -1,5 +1,12 @@
 # Telecom Core updater project
 
+- V403 / 261224.07v (user: 양쪽에서 만들다 가운데 함체에서 만났는데 그 함체 기점으로 양쪽 코어가 자동으로 안 이어짐 ->
+  자동연결). work_views: work_view_open_end_groups / _join_pairs (openEnd 함체, real ID on exactly 2 cables, both unspliced
+  there, not autoSameNumberExcluded) / work_view_open_end_join (store.connect + remember in workflow_state
+  work_view_open_end_joined) / work_view_open_end_unjoin (work_view_build_run calls it for the target node first, so the
+  node's own 표/파일 wins). Joins run: end of 전도면 edits (work_view_same_id_auto), 「같은 코어ID 끊김 잇기」, and once on
+  page open (D.open_joins -> op open_end_join, after V388 open_pairs_join). work_view_breaks now lists openEnd 함체 only for
+  3+ cable groups (pick UI). V401 virtual links stay for display. Check: tools/check_open_end_pass.py (8 tests).
 - V402 / 261224.06v (user: 함체명 고칠 때 임시라고 붙어 있지 않게). infoForm name field shows n.name without the 「임시 」 prefix
   for temp nodes (+ note). node_info: temp node -> no set_node_details; work_view_temp_rename(store,key,name) sets name
   「임시 Y」 + tempName Y (typed 「임시 …」 stripped). Still temp until 「✔ 확정」. check_system_import test_rename_temp_keeps_temp.
