@@ -1,6 +1,6 @@
 # Telecom Core updater project
 
-- V399 / 261224.03v (user: 함체 파일 넣으니 「여기에 놓으면 시스템파일을 불러와요」에서 멈춤 + 지우기·도면에 넣기를 함체 이름 위로).
+- V400 / 261224.04v (user: 함체 파일 넣으니 「여기에 놓으면 시스템파일을 불러와요」에서 멈춤 + 지우기·도면에 넣기를 함체 이름 위로).
   Could not reproduce with synthetic drops (sample file loads fine in every view); overlay made self-healing: dragover heartbeat
   (400 ms without dragover -> off), dragleave with no relatedTarget -> off, dragend/blur/keydown/mousedown -> off, drop listener
   in capture phase closes first then toasts 「불러오는 중」 and catches errors. window.fiOverlayOff. work_server
@@ -14,6 +14,14 @@
   the end, ::error::FAILED lines). Shard count: RELEASE_SHARDS env + matrix list (test_release_checks keeps them in step).
   Logs: per-shard job, each check inside ::group::.
 
+- V399 / 261224.03v (user: 함체 사이 간격 좁으면 케이블 규격 안 보임, 이질적으로 튀어나오는 건 싫음 + 축소하면 함체 이름이 안 커져서
+  안 보임). work_views.py fixLabels: cable pills are no longer hidden the moment they touch something. Obstacles = 함체 symbol
+  (35*sn box, analytic), name card (g.lab-n rect), .rm-mark (철거 X/절단 ★, class added), placed pills. A pill that clashes
+  runs labSpot(): slide along its own cable (points sampled once per drawn line, labPtsMemo; ~1 try per 8 screen px) at 100%,
+  80%, 66% of k, then beside the line (touching, then up to 2 pill heights out); labPlace() = translate+scale transform. Hidden
+  only when nothing fits. Roomy pills untouched. Now also applies at <=100% zoom (pills used to sit under 함체 there). Writes
+  first, then reads, then moves (no per-label relayout); speed ~ same as before on a 300-함체 grid. Names: one clashing pair
+  used to shrink ALL names to 55%; now fold all to 2 lines, shrink only clashing names (min 80%). check_tight_cable_labels.
 - V398 / 261224.02v (user: 글상자(연결상자) 글자크기 조절하는 거 필요). Top bar 「연결상자 글자 가− N% 가+」 (#boxFsDn/#boxFsVal/#boxFsUp)
   next to 전체 연결 상자: boxFsPct 60..250 step 10 (boxFsClamp), dblclick % = 100. Saved in localStorage workview.boxFont and
   prefs box_font (work_view_prefs clamps 60..250), loadPrefs restores. routeBoxes place(): w/h ×boxFs(); text font 13×fs, line
