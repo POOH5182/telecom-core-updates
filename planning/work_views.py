@@ -3094,6 +3094,10 @@ header.top{background:linear-gradient(180deg,#13223d 0%,var(--navy) 100%);box-sh
 .stages .stg.chk{margin-left:10px;border-color:#b45309;color:#fde68a}.stages .stg.chk .cnt{background:#b91c1c;color:#fff;border-radius:999px;padding:0 6px;margin:0 0 0 4px;font-size:11px}
 .view.on::after{content:"";position:absolute;left:12%;right:12%;bottom:0;height:3px;border-radius:3px 3px 0 0;background:var(--vc)}
 .body{display:grid;grid-template-columns:1fr var(--side-w,440px);min-height:0}
+body.side-off .body{grid-template-columns:1fr 0}body.side-off .side,body.side-off .side-grip{display:none}
+.side-fold{position:absolute;top:50%;right:0;transform:translateY(-50%);z-index:7;width:20px;height:72px;padding:0;border:1px solid var(--line);border-right:none;border-radius:9px 0 0 9px;background:#fff;color:var(--ink-2);font-size:12px;line-height:1;cursor:pointer;box-shadow:-4px 0 12px -6px rgba(14,26,47,.35);writing-mode:vertical-rl;letter-spacing:1px}
+.side-fold:hover{background:#eef4ff;color:#1d4ed8}
+body.side-off .side-fold{width:26px;height:110px;background:#1d4ed8;color:#fff;border-color:#1d4ed8;font-weight:600}
 .side-grip{position:absolute;top:0;right:0;bottom:0;width:9px;cursor:col-resize;z-index:5;background:transparent}
 .side-grip:hover,.side-grip.on{background:linear-gradient(90deg,transparent 3px,#3b82f6 3px,#3b82f6 6px,transparent 6px)}
 body.resizing{cursor:col-resize;user-select:none}
@@ -3463,6 +3467,7 @@ __SHARE_CSS__
       <section class="help" id="bulkModal"></section>
       <section class="float phasebar" id="phasebar" style="display:none"></section>
       <div class="side-grip" id="sideGrip" title="끌어서 오른쪽 칸 넓이 조절 · 두 번 누르면 원래 넓이"></div>
+      <button class="side-fold" id="sideFold" title="오른쪽 칸 접기 (\ 키)">▶ 접기</button>
     </main>
     <aside class="side" id="side"></aside>
   </div>
@@ -3598,7 +3603,7 @@ function setView(v){view=v;stage=null;corePick=null;const wasAll=route&&route.al
    Alt+` 케이블, Delete, Esc, Ctrl+Z/Y, Ctrl+F). 1·2·3 alone switch views; with Alt
    they no longer switch views. */
 const KEYS=[['1 · 2 · 3','전도면 · 전+후도면 · 후도면 보기'],['[ · ]','차수 단계 앞·뒤 (1차 중 → 1차 후 → 2차 중 …)'],['Alt+1','+ 함체 (빈 곳 누르기)'],['Alt+2','+ RN'],['Alt+3','+ 가입자'],['Alt+`','+ 케이블 (시설 두 개 누르기)'],
-  ['Esc','한 칸씩 뒤로 (코어 경로 → 케이블 경로 → 선택 → 처음)'],['Shift+드래그','빈 곳을 끌어 함체 여러 개 고르기'],['Ctrl+클릭','함체를 하나씩 더하기·빼기 (여러 개 선택, Shift+클릭도 같아요) · 번호 상자도 같아요 (하나를 끌면 함께 옮겨져요)'],['코어 줄 → Shift+클릭','케이블 코어 목록에서 두 줄 사이 코어 모두 선택 · 경로 보라색 · 신호 한번에 바꾸기'],['방향키 ← ↑ → ↓','고른 함체·연결 상자를 한 칸씩 옮기기 (함체: 격자 켜짐 40 · 꺼짐 5, 상자: 5 · Shift를 같이 누르면 5배)'],['상자 끌기','연결된 상자와 가로·세로 일직선 근처면 딱 맞춰져요 (초록 안내선 · Alt 누르고 끌면 안 맞춤)'],['G','격자 맞추기 켜기·끄기'],['Delete','선택한 함체·케이블 삭제 (여러 개 고르면 한 번에)'],['Ctrl+Z','실행취소 (보기의 도면)'],['Ctrl+Y','다시실행'],['Ctrl+F','찾기'],['F1 · ?','단축키 보기']];
+  ['Esc','한 칸씩 뒤로 (코어 경로 → 케이블 경로 → 선택 → 처음)'],['Shift+드래그','빈 곳을 끌어 함체 여러 개 고르기'],['Ctrl+클릭','함체를 하나씩 더하기·빼기 (여러 개 선택, Shift+클릭도 같아요) · 번호 상자도 같아요 (하나를 끌면 함께 옮겨져요)'],['코어 줄 → Shift+클릭','케이블 코어 목록에서 두 줄 사이 코어 모두 선택 · 경로 보라색 · 신호 한번에 바꾸기'],['방향키 ← ↑ → ↓','고른 함체·연결 상자를 한 칸씩 옮기기 (함체: 격자 켜짐 40 · 꺼짐 5, 상자: 5 · Shift를 같이 누르면 5배)'],['상자 끌기','연결된 상자와 가로·세로 일직선 근처면 딱 맞춰져요 (초록 안내선 · Alt 누르고 끌면 안 맞춤)'],['G','격자 맞추기 켜기·끄기'],['Delete','선택한 함체·케이블 삭제 (여러 개 고르면 한 번에)'],['Ctrl+Z','실행취소 (보기의 도면)'],['Ctrl+Y','다시실행'],['Ctrl+F','찾기'],['\\','오른쪽 칸(요약·탭) 접기·펴기 · 화면 가운데 오른쪽 끝 「▶ 접기 / ◀ 펴기」 버튼도 같아요'],['F1 · ?','단축키 보기']];
 function toggleHelp(open){const h=$('help');const on=open===undefined?!h.classList.contains('open'):open;
   h.innerHTML=`<div class="box"><h3>단축키</h3><table>${KEYS.map(k=>`<tr><td>${k[0].split(' · ').map(x=>`<kbd>${esc(x)}</kbd>`).join(' ')}</td><td>${esc(k[1])}</td></tr>`).join('')}</table><div style="text-align:right;margin-top:12px"><button class="mini" id="helpClose">닫기 (Esc)</button></div></div>`;
   h.classList.toggle('open',on);if(on)$('helpClose').onclick=()=>toggleHelp(false);}
@@ -3667,6 +3672,7 @@ document.addEventListener('keydown',e=>{
   if(k==='Escape'){escStep();return}
   if(low==='g'&&LIVE&&!e.altKey){toggleGrid();return}
   if(k==='Delete'&&LIVE){e.preventDefault();deleteSelected();return}
+  if(k==='\\'||e.code==='Backslash'){toggleSide();return}
   if(k==='['||k===']'){stepStage(k===']'?1:-1);return}
   if(/^Arrow(Left|Right|Up|Down)$/.test(k)&&!e.altKey){if(LIVE&&tool==='select'&&keyMove(k,e.shiftKey))e.preventDefault();return}
   const i=['1','2','3'].indexOf(k);if(i>=0)setView(VIEWS[i][0]);
@@ -4528,6 +4534,18 @@ function setDashH(h){const d=$('dash');if(!d)return;if(!h){d.classList.remove('t
     if(typeof savePrefs==='function')savePrefs({dash_width:w})});
   document.addEventListener('dblclick',e=>{if(!(e.target.closest&&e.target.closest('.dash-grip')))return;e.stopPropagation();root.style.removeProperty('--dash-w');try{localStorage.removeItem(KEY)}catch(e){}if(typeof savePrefs==='function')savePrefs({dash_width:0})},true);
 })();
+/* V404 (user 2026-12-24): 오른쪽 칸(작업도면 요약·탭·내용)을 접어 도면을 넓게 보기, 다시 펴기.
+   Only hides the panel (display:none): typed but unsaved input stays as it was. Map keeps the same zoom % and left edge.
+   Saved per PC in prefs side_off (+ localStorage workSideOff). */
+function setSideOff(off,quiet){off=!!off;const b=document.body;if(b.classList.contains('side-off')===off)return;
+  const r0=svg.getBoundingClientRect().width;b.classList.toggle('side-off',off);
+  const f=$('sideFold');if(f){f.textContent=off?'◀ 펴기':'▶ 접기';f.title=off?'오른쪽 칸 펴기 (\\ 키)':'오른쪽 칸 접기 (\\ 키)'}
+  const r1=svg.getBoundingClientRect().width;if(r0>0&&r1>0&&vb.w){const k=r1/r0,cy=vb.y+vb.h/2;vb.w*=k;base*=k;vb.h=vb.w*(svg.getBoundingClientRect().height/r1);vb.y=cy-vb.h/2;applyView()}
+  try{localStorage.setItem('workSideOff',off?'1':'')}catch(e){}
+  if(!quiet&&typeof savePrefs==='function')savePrefs({side_off:off?1:0})}
+function toggleSide(){setSideOff(!document.body.classList.contains('side-off'))}
+(function(){const f=$('sideFold');if(f)f.addEventListener('click',e=>{e.stopPropagation();toggleSide()});
+  try{if(localStorage.getItem('workSideOff')==='1')setSideOff(true,true)}catch(e){}})();
 /* V241: drag the left edge of the right panel to make it wider (saved in this browser) */
 (function(){const g=$('sideGrip'),root=document.documentElement,KEY='workSideWidth';if(!g)return;
   const clamp=w=>Math.round(Math.max(340,Math.min(w,window.innerWidth-320)));
@@ -7048,6 +7066,7 @@ async function loadPrefs(){
   if(!LIVE)return;let r;try{r=await api('prefs',{})}catch(e){return}if(!r||!r.ok)return;prefs=r.value||{};
   if(prefs.side_width)document.documentElement.style.setProperty('--side-w',Math.round(Math.max(340,Math.min(+prefs.side_width,window.innerWidth-320)))+'px');
   if(prefs.dash_width)setDashW(+prefs.dash_width);
+  if('side_off' in prefs)setSideOff(!!prefs.side_off,true);
   if(prefs.dash_height)setDashH(+prefs.dash_height);
   if(prefs.box_font&&boxFsClamp(prefs.box_font)!==boxFsClamp(boxFsPct)){boxFsPct=boxFsClamp(prefs.box_font);try{localStorage.setItem('workview.boxFont',boxFsPct)}catch(e){}renderBoxFs();draw()}
   if(prefs.color_mode&&prefs.color_mode!==colorMode){colorMode=prefs.color_mode==='role'?'role':'spec';renderLegend();draw()}

@@ -1,5 +1,10 @@
 # Telecom Core updater project
 
+- V404 / 261224.08v (user: 오른쪽에 나온 이 부분(작업도면 요약·탭·내용) 안으로 넣을 수도 있게). work_views.py: button #sideFold
+  (right edge of main, middle) + \\ key (not while typing) -> setSideOff/toggleSide: body.side-off hides .side and .side-grip
+  (display:none only, so unsaved typed input stays), grid column 0, map keeps zoom % and left edge (vb.w/base scaled by width ratio).
+  Saved: prefs side_off (0/1, App.work_view_prefs) + localStorage workSideOff. Check: tools/check_side_fold.py (playwright).
+
 - V403 / 261224.07v (user: 양쪽에서 만들다 가운데 함체에서 만났는데 그 함체 기점으로 양쪽 코어가 자동으로 안 이어짐 ->
   자동연결). work_views: work_view_open_end_groups / _join_pairs (openEnd 함체, real ID on exactly 2 cables, both unspliced
   there, not autoSameNumberExcluded) / work_view_open_end_join (store.connect + remember in workflow_state
