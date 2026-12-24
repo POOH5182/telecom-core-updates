@@ -274,6 +274,16 @@ class RnSystemImportTests(unittest.TestCase):
         self.assertEqual(r.returncode,0,(r.stdout+r.stderr)[-1500:]);self.assertIn('ALLOK',r.stdout,r.stdout[-1500:])
         print('PASS browser: undone RN row names RN and port, press = still red ring with port and core ID')
 
+    def test_no_core_subscriber_is_not_used(self):
+        # V443 (user): 코어ID 없이 가입자만 있는 포트 = 구분 「사용안함」, 가입자 내용은 그대로, 가입자 수에 안 셈
+        self.assertTrue(self.build('x',RN_ONLY)['ok'])
+        rn=self.node('시험동5-6');info=W.rn_ports_info(self.s,rn['id'])
+        self.assertNotIn('가입자만',json.dumps(info,ensure_ascii=False));self.assertNotIn('가입자만',W.rn_ports_tsv(info))
+        self.assertIn('김시험',json.dumps(info,ensure_ascii=False))
+        self.assertEqual(W.RN_KIND_LABEL['subonly'],'사용안함')
+        ids=W.rn_port_ids(self.s).get(rn['id'],[]);self.assertEqual([p[0] for p in ids],['I_P1'],'only IN has a core ID -> 0 subscribers')
+        print('PASS subscriber port without core ID is "not used", details kept, not counted')
+
     def test_type_clash(self):
         with self.s.action('h'):self.s.add_node(RN_SHORT,40,40,'hamche')
         with self.assertRaises(ValueError) as e:self.build('x',SYS_RN)
@@ -281,7 +291,7 @@ class RnSystemImportTests(unittest.TestCase):
 
     def test_page_marks(self):
         html=W.WORK_VIEW_TEMPLATE
-        for mark in ('function fiRnName','FI_RN_LINE','rn-id','RN 파일이에요','v.rn.line','function rnListBtn','${rnListBtn(n)}${infoBtn(\'node\')}</span>','${rnHeadChips(n)}${termBtn(n)}','function rnHeadChips','function rnLinkBox','rn_port_link','function rnHitExplain','rnNolink','function rnNumOptions','replace:other?1:0','rn-bad','rnStop','function rnGoPort','rnport:[','function spIsPort','RN 내부 (포트)','spLoadPorts(n)','function rnFocusSet','rn-focus','rn-where','RN 내부 (포트 이름'):self.assertIn(mark,html)
+        for mark in ('function fiRnName','FI_RN_LINE','rn-id','RN 파일이에요','v.rn.line','function rnListBtn','${rnListBtn(n)}${infoBtn(\'node\')}</span>','${rnHeadChips(n)}${termBtn(n)}','function rnHeadChips','function rnLinkBox','rn_port_link','function rnHitExplain','rnNolink','function rnNumOptions','replace:other?1:0','rn-bad','rnStop','function rnGoPort','rnport:[','function spIsPort','RN 내부 (포트)','spLoadPorts(n)','function rnFocusSet','rn-focus','rn-where','RN 내부 (포트 이름','function rnSubPorts','rn-subs'):self.assertIn(mark,html)
 
     def test_browser_names_rn(self):
         import check_file_import as FI
@@ -362,6 +372,9 @@ function check(c,m){if(!c){console.log('FAIL '+m);process.exit(1)}}
   await pg.route('**/api/**',r=>r.fulfill({status:200,contentType:'application/json',body:JSON.stringify({ok:true,value:{rows:[],out:[],counts:{},cables:[]}})}));
   await pg.route('http://local.test/',r=>r.fulfill({status:200,contentType:'text/html; charset=utf-8',body:html}));
   await pg.goto('http://local.test/');await pg.evaluate(()=>setView('before'));
+  // V443: subscriber badge = U_P ports with a core ID (U_P1 7202 -> 1); IN not counted
+  const sb=await pg.evaluate(()=>[...document.querySelectorAll('g.rn-subs')].map(g=>g.querySelector('text').textContent+'|'+g.querySelector('title').textContent));
+  check(sb.length===1&&sb[0].startsWith('1|')&&sb[0].includes('U_P1')&&!sb[0].includes('I_P1'),'subscriber badge '+JSON.stringify(sb));
   const tile=await pg.evaluateHandle(()=>[...document.querySelectorAll('#dash [data-kpi]')].find(t=>t.textContent.includes('미완료')));
   check(tile&&tile.asElement(),'no undone tile; errors '+errors.join(' | '));await tile.asElement().click();
   const row=await pg.waitForSelector('#dash [data-kl]:has-text("7202")',{timeout:5000}).catch(()=>null);

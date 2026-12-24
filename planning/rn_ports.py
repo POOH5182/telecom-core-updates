@@ -22,7 +22,7 @@ RN_SPEC_IN_TEXT=(re.compile(r'(1(?:\s*[:\-]\s*\d{1,3})+(?:\s*/\s*\d{1,3})?)\s*RN
                  re.compile(r'RN\s*(1(?:\s*[:\-]\s*\d{1,3})+(?:\s*/\s*\d{1,3})?)',re.I),
                  # V431: 「…_1744X111(1:4)」 RN 글자 없이 전산화번호 바로 뒤 괄호 규격
                  re.compile(r'\d{4}[A-Z]\d{3,4}\s*\(\s*(1(?:\s*[:\-]\s*\d{1,3})+(?:\s*/\s*\d{1,3})?)\s*\)',re.I))
-RN_KIND_LABEL={'use':'사용','idle':'대기','subonly':'가입자만','noid':'코어ID 없음','out':'규격 밖','bad':'확인 필요'}
+RN_KIND_LABEL={'use':'사용','idle':'대기','subonly':'사용안함','noid':'코어ID 없음','out':'규격 밖','bad':'확인 필요'}
 
 
 def rn_spec_parse(text):
@@ -187,7 +187,7 @@ def rn_ports_plan(store,node_id,text,spec_text=''):
         elif not used:r.update(kind='idle',note='안 쓰는 포트' if not (has_id or r['detail']) else '대기인데 코어ID·내역이 있어요 · 넣지 않음')
         elif has_id:r.update(kind='use',note='')
         elif r['detail']:r.update(kind='noid',note='코어ID가 없어요 · 내역만 넣음')
-        else:r.update(kind='subonly',note='코어ID·내역 없음 · 실제 사용 아님, 가입자만')
+        else:r.update(kind='subonly',note='코어ID·내역 없음 · 실제 사용 아님 (사용안함, 가입자 내용만)')
         if r['label']:seen.setdefault(r['label'],r['row'])
         r['index']=index.get(r['label'],0);r['join']=('none',None,'');r['peers']=[]
         if r['kind'] in ('use','noid'):ports[r['label']]=(r['core_id'] if r['kind']=='use' else '',r['detail'])
@@ -299,7 +299,7 @@ def rn_ports_apply(store,node_id,text,spec_text=''):
         except (ValueError,sqlite3.Error) as error:failed.append(f"{r['label']}: {error}")
     c=plan['counts']
     text_out=f"{plan['spec']['text']} 포트 {len(labels)}개 · 사용 {c.get('use',0)} · 케이블 연결 {joined}"
-    if c.get('subonly'):text_out+=f" · 가입자만 {c['subonly']}"
+    if c.get('subonly'):text_out+=f" · 사용안함 {c['subonly']}"
     if c.get('out'):text_out+=f" · 규격 밖 {c['out']}"
     if dropped:text_out+=f" · 끊은 포트 연결 {dropped}"
     if failed:text_out+=' · 확인 필요 '+str(len(failed))

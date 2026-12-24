@@ -3062,7 +3062,7 @@ def work_view_build_rn(store,nid,rn,warns):
 
 def work_view_build_rn_list(store,nid,plan):
     """V435 파일 넣기 화면: RN 안이 어떻게 이어지는지 한눈에 — 포트마다 코어ID·내역·가입자·이어진 케이블 코어.
-    state: join (케이블 코어와 이어짐) · open (코어ID 있는데 안 이어짐) · sub (가입자만) · idle (안 씀) · bad (규격 밖·잘못된 줄)"""
+    state: join (케이블 코어와 이어짐) · open (코어ID 있는데 안 이어짐) · sub (사용안함) · idle (안 씀) · bad (규격 밖·잘못된 줄)"""
     pid='PORT:'+nid;by={r['label']:r for r in plan['items'] if r.get('label')};out=[]
     def sub_text(label):
         v=plan['subs'].get(label) or {}
@@ -5197,6 +5197,14 @@ function draw(){flowArrowBudget=FLOW_ARROW_MAX;
     if(n.type==='rn'&&n.rnbad&&((n.rnbad.nolink||[]).length+(n.rnbad.stop||[]).length)){const nb=(n.rnbad.nolink||[]).length,ns=(n.rnbad.stop||[]).length,t='⚠ '+(nb+ns),bw=t.length*8+16,bx=x+22,by=y-44,bg=el('g',{class:'rn-bad'},g);
       el('rect',{x:bx,y:by,width:bw,height:20,rx:10,fill:'#c62828',stroke:'#fff','stroke-width':2},bg);const bt=el('text',{x:bx+bw/2,y:by+10,'dominant-baseline':'central','text-anchor':'middle','font-size':11,'font-weight':'bold',fill:'#fff','font-family':'var(--font)'},bg);bt.textContent=t;
       const bi=document.createElementNS('http://www.w3.org/2000/svg','title');bi.textContent='RN 내부 코어가 끝까지 안 이어졌어요\n'+(n.rnbad.nolink||[]).map(p=>`${p[0]} ${p[1]} · 케이블과 안 이어짐`).concat((n.rnbad.stop||[]).map(p=>`${p[0]} ${p[1]} · ${p[2]||'어딘가'}에서 멈춤`)).join('\n');bg.appendChild(bi)}
+    /* V443 (user: RN 오른쪽 아래 가입자 수, 사람 모양 상반신 + 숫자): 가입자 = 마지막 단 포트(U_P, 1:4의 :4) 중 코어ID 있는 것만.
+       코어ID 없이 가입자만 있는 포트(사용안함)·IN은 안 셈. 0이면 안 보여요. 이름표(y+41) 위, 다른 배지와 안 겹침. */
+    if(n.type==='rn'){const subs=rnSubPorts(n);if(subs.length){const t=String(subs.length),bw=t.length*7+30,bx=x+16,by=y+14,sg=el('g',{class:'rn-subs'},g);
+      el('rect',{x:bx,y:by,width:bw,height:20,rx:10,fill:'#0e7490',stroke:'#fff','stroke-width':2},sg);
+      el('circle',{cx:bx+11,cy:by+7.2,r:3.3,fill:'#fff'},sg);
+      el('path',{d:`M${bx+4.5} ${by+16.5} Q${bx+4.5} ${by+11} ${bx+11} ${by+11} Q${bx+17.5} ${by+11} ${bx+17.5} ${by+16.5} Z`,fill:'#fff'},sg);
+      const st=el('text',{x:bx+21,y:by+10.5,'dominant-baseline':'central','font-size':11.5,'font-weight':'bold',fill:'#fff','font-family':'var(--font)'},sg);st.textContent=t;
+      const si=document.createElementNS('http://www.w3.org/2000/svg','title');si.textContent=`가입자 ${subs.length}명 (코어ID 있는 가입자 포트)\n`+subs.map(q=>`${q[0]} · ${q[1]}`).join('\n');sg.appendChild(si)}}
     if(autoMarksOn()&&isMid(n.id)){const t='↔ 중접',bw=52,bx=x+22,by=y-44,mg=el('g',{class:'mid-mark'},g);el('rect',{x:bx,y:by,width:bw,height:20,rx:10,fill:MID_C,stroke:'#fff','stroke-width':2},mg);const mt=el('text',{x:bx+bw/2,y:by+10,'dominant-baseline':'central','text-anchor':'middle','font-size':11,'font-weight':'bold',fill:'#fff','font-family':'var(--font)'},mg);mt.textContent=t}
     if(autoMarksOn()&&isTurn(n.id)){const t='↻ 틀기',bw=52,bx=x-22-bw,by=y-44,tg=el('g',{class:'turn-mark'},g);el('rect',{x:bx,y:by,width:bw,height:20,rx:10,fill:AUTO_TURN_C,stroke:'#fff','stroke-width':2},tg);const tt=el('text',{x:bx+bw/2,y:by+10,'dominant-baseline':'central','text-anchor':'middle','font-size':11,'font-weight':'bold',fill:'#fff','font-family':'var(--font)'},tg);tt.textContent=t}
     if(n.role!=='기설'&&view==='during'){const bw=40;el('rect',{x:x-bw/2,y:y-58,width:bw,height:18,rx:9,fill:ROLE_C[n.role],stroke:'#fff','stroke-width':2},g);const bt=el('text',{x,y:y-49,'dominant-baseline':'central','text-anchor':'middle','font-size':10,'font-weight':'bold',fill:'#fff','font-family':'var(--font)'},g);bt.textContent=n.role}
@@ -7604,7 +7612,7 @@ function bindAuto(){
 /* V435 (user): 「파일 넣기」를 최대한 심플하게 — 파일을 넣으면 바로 검사해서
    ① 충돌·확인 필요 줄은 빨갛게 (그 줄은 넣지 않음) ② 케이블마다 어디로 이어지는지 ③ RN이면 포트마다 안이 어떻게 이어지는지.
    버튼은 「도면에 넣기」 하나. 칸에 붙여 넣기·기록(되돌리기)·끝 미정 목록은 접어 둠. */
-const BD_RN_ST={join:['이어짐','#15803d'],open:['안 이어짐','#c62828'],sub:['가입자만','#64748b'],idle:['안 씀','#94a3b8'],bad:['잘못된 줄','#c62828']};
+const BD_RN_ST={join:['이어짐','#15803d'],open:['안 이어짐','#c62828'],sub:['사용안함','#64748b'],idle:['안 씀','#94a3b8'],bad:['잘못된 줄','#c62828']};
 function bdColText(c){
   const t=BD_ACT[c.action]||['','#64748b'];let to='';
   if(c.error)return `<span class="bd-bad">⚠ ${esc(c.error)}</span>`;
@@ -7705,7 +7713,7 @@ function bindBuild(){
 }
 /* V365 RN 내부 입력 (user 2026-12-18): RN 표 = 포트 · 상태 · 코어ID · 코어내역 · 가입자(이름 / 번호 / 주소).
    규격(1:4, 1-8:4, 1-2-8:4, 1-3-8:4 …)대로 I_P·M_P·S_P·U_P 포트를 만들고, 사용+코어ID = 그 코어의 끝(같은 코어ID 케이블 코어와 자동 연결),
-   대기 = 무시, 사용인데 코어ID·내역 없음 = 가입자만, 규격보다 큰 번호 = 규격 밖(시스템 기록 부정확). 케이블끼리 잇는 것은 선번조사결과입력. */
+   대기 = 무시, 사용인데 코어ID·내역 없음 = 사용안함 (V443, 옛 가입자만), 규격보다 큰 번호 = 규격 밖(시스템 기록 부정확). 케이블끼리 잇는 것은 선번조사결과입력. */
 const RN_KIND_C={use:'#15803d',idle:'#94a3b8',subonly:'#7c3aed',noid:'#b45309',out:'#c62828',bad:'#c62828'};
 let rnInfo=null,rnInfoNode='',rnText='',rnSpec='',rnPrev=null,rnSeq=0;
 function rnBox(n){
@@ -7713,7 +7721,7 @@ function rnBox(n){
   const lv=n.rnlv||{},i=rnInfoNode===n.id?rnInfo:null,c=(i&&i.counts)||{};
   const chip=(k,t,v)=>v?`<span class="bk-chip" style="--c:${RN_KIND_C[k]}">${t} ${v}</span>`:'';
   const head=lv.why?`<small class="rn-why">${esc(lv.why)}</small>`:'';
-  const sum=i?(i.rows.length?`<div style="display:flex;gap:4px;flex-wrap:wrap;margin-top:4px">${chip('use','사용',c.use)}${chip('subonly','가입자만',c.subonly)}${chip('noid','코어ID 없음',c.noid)}${chip('idle','빈 포트',c.idle)}${chip('out','규격 밖',c.out)}${c.stop?`<button class="bk-chip rn-stop" id="rnStop" style="--c:#c62828;cursor:pointer" title="케이블과는 이어졌는데 반대쪽 끝까지 안 가고 중간 함체에서 멈춘 포트 코어예요">끝까지 안 이어짐 ${c.stop} ›</button>`:''}${c.nolink?`<button class="bk-chip rn-nolink" id="rnNolink" style="--c:#b45309;cursor:pointer" title="눌러서 케이블·번호를 골라 잇거나, 시스템에서 뽑을 케이블ID를 복사해요">케이블 연결 안 됨 ${c.nolink} ›</button>`:''}</div>`:'<small>아직 RN 내부를 넣지 않았어요</small>'):'<small>불러오는 중…</small>';
+  const sum=i?(i.rows.length?`<div style="display:flex;gap:4px;flex-wrap:wrap;margin-top:4px">${chip('use','사용',c.use)}${chip('subonly','사용안함',c.subonly)}${chip('noid','코어ID 없음',c.noid)}${chip('idle','빈 포트',c.idle)}${chip('out','규격 밖',c.out)}${c.stop?`<button class="bk-chip rn-stop" id="rnStop" style="--c:#c62828;cursor:pointer" title="케이블과는 이어졌는데 반대쪽 끝까지 안 가고 중간 함체에서 멈춘 포트 코어예요">끝까지 안 이어짐 ${c.stop} ›</button>`:''}${c.nolink?`<button class="bk-chip rn-nolink" id="rnNolink" style="--c:#b45309;cursor:pointer" title="눌러서 케이블·번호를 골라 잇거나, 시스템에서 뽑을 케이블ID를 복사해요">케이블 연결 안 됨 ${c.nolink} ›</button>`:''}</div>`:'<small>아직 RN 내부를 넣지 않았어요</small>'):'<small>불러오는 중…</small>';
   return `<div class="ed-note rnbox" style="margin:6px 2px">${head}${sum}
    <div style="display:flex;gap:6px;flex-wrap:wrap;margin-top:6px">${LIVE?'<button class="mini primary" id="rnOpen" title="시스템 RN 표를 붙여 넣어 포트·코어ID·가입자를 넣어요 (전도면에 저장)">🔌 RN 내부 입력</button>':''}<button class="mini" id="rnCopy"${i&&(i.rows.length||i.out.length)?'':' disabled'} title="포트 · 구분 · 코어ID · 코어내역 · 연결 · 가입자명 · 가입자번호 · 주소">📋 엑셀 복사</button></div>
    <small>케이블끼리 잇는 코어는 아래 「선번조사결과입력」으로 넣어요.</small></div>${rnSwapBox(n)}`}
@@ -7724,6 +7732,8 @@ async function rnLoad(n){const seq=++rnSeq;
 function rnHeadChips(n){if(n.type!=='rn')return '';const lv=n.rnlv||{},i=rnInfoNode===n.id?rnInfo:null;
   return `<span class="rn-head" style="display:inline-flex;gap:4px;flex-wrap:wrap;align-items:center"><span class="bk-chip rn-lv" style="--c:${RN_LV_C}">RN ${lv.level?lv.level+'차':'차수 모름'}</span>${i&&i.spec?`<span class="bk-chip" style="--c:${RN_LV_C}">규격 ${esc(i.spec)}</span>`:''}${i&&i.code?`<span class="bk-chip rn-code" style="--c:#475569">전산화번호 ${esc(i.code)}</span>`:''}${i&&i.rid?`<span class="bk-chip rn-id" style="--c:#475569">장비ID ${esc(i.rid)}</span>`:''}</span>`}
 /* V439: 현황 미완료의 RN 코어 → 그 RN을 고르고 포트 목록(케이블과 잇기)을 열어요 */
+/* V443: 가입자 포트 = 마지막 단 U_P (옛 이름 P1…) 중 코어ID 있는 것 [[포트, 코어ID]] */
+function rnSubPorts(n){return (n.pids||[]).filter(q=>/^(U_?)?P\d+$/i.test(String(q[0]||''))&&String(q[1]||'').trim())}
 /* V442: RN 포트 이름 (I_P1 = IN) */
 let rnFocus=null;
 function rnPortName(p){p=String(p||'');return /^I_?P1$/i.test(p)||p==='IN'?p+' (IN)':p}
@@ -7797,7 +7807,7 @@ function rnListShow(n){
   const cols=[['port','포트'],['kind_label','구분'],['core_id','코어ID'],['detail','코어내역'],['link','케이블 연결'],['warn','확인'],['peers','같은 코어 다른 RN'],['name','가입자명'],['no','가입자번호'],['addr','주소']];
   const out=i.out.map(r=>Object.assign({kind:'out',kind_label:'규격 밖 · 기록 부정확'},r));
   m.innerHTML=`<div class="box bk-box"><h3>RN 포트·가입자 · ${esc(i.name)}${i.spec?' · '+esc(i.spec):''} · ${esc(i.where)}</h3>
-   <p class="sub">사용 = 코어가 이 포트에서 끝나요. <b style="color:#7c3aed">가입자만</b> = 코어ID·내역 없이 가입자만 있는 포트. <b style="color:#c62828">규격 밖</b> = 규격에 없는 포트라 시스템 기록이 정확하지 않아요 (도면에 연결 안 함).</p>
+   <p class="sub">사용 = 코어가 이 포트에서 끝나요. <b style="color:#7c3aed">사용안함</b> = 코어ID·내역 없이 가입자만 있는 포트 (가입자 수에 안 셈, 가입자 내용은 그대로). <b style="color:#c62828">규격 밖</b> = 규격에 없는 포트라 시스템 기록이 정확하지 않아요 (도면에 연결 안 함).</p>
    <div class="bk-wrap">${rnRowsTable(i.rows.filter(r=>r.kind!=='idle').concat(out),cols)}</div>
    ${rnLinkBox(n,i)}
    <div class="ed-b" style="margin-top:10px"><span class="ed-msg" id="rnLinkMsg"></span><button class="mini" id="bkClose">닫기 (Esc)</button><button class="mini primary" id="rnCopy2">📋 엑셀 복사</button></div></div>`;
@@ -7832,11 +7842,11 @@ function rnShow(n){
   const chip=(k,t)=>c[k]?`<span class="bk-chip" style="--c:${RN_KIND_C[k]}">${t} ${c[k]}줄</span>`:'';
   const cols=[['row','행'],['port','포트'],['kind_label','구분'],['core_id','코어ID'],['detail','코어내역'],['join_text','케이블 연결'],['peers','같은 코어 다른 RN'],['name','가입자명'],['no','가입자번호'],['addr','주소'],['note','메모']];
   m.innerHTML=`<div class="box bk-box"><h3>🔌 RN 내부 입력 · ${esc(n.name)} · ${n.role==='신설'?'후도면':'전도면'}</h3>
-   <p class="sub">시스템 RN 표(포트 · 상태 · 코어ID · 코어내역 · 가입자)를 그대로 붙여 넣으세요. 규격대로 포트를 만들고, <b>사용+코어ID</b>는 그 포트가 코어의 끝이 돼요 (같은 코어ID 케이블 코어와 자동 연결). <b>대기</b>는 무시, <b>코어ID·내역 없는 사용</b>은 가입자만, <b>규격보다 큰 번호</b>는 「규격 밖 · 시스템 기록 부정확」으로 따로 보여요.</p>
+   <p class="sub">시스템 RN 표(포트 · 상태 · 코어ID · 코어내역 · 가입자)를 그대로 붙여 넣으세요. 규격대로 포트를 만들고, <b>사용+코어ID</b>는 그 포트가 코어의 끝이 돼요 (같은 코어ID 케이블 코어와 자동 연결). <b>대기</b>는 무시, <b>코어ID·내역 없는 사용</b>은 사용안함(가입자 내용만 보관), <b>규격보다 큰 번호</b>는 「규격 밖 · 시스템 기록 부정확」으로 따로 보여요.</p>
    <div class="if-row"><label>RN 규격</label><div><input id="rnSpec" list="rnSpecs" maxlength="20" placeholder="비우면 표에서 추정 (예: 1-2-8:4)" value="${esc(rnSpec)}"><datalist id="rnSpecs">${specs.map(x=>`<option value="${x}">`).join('')}</datalist>
      <small>${p?`추정: ${esc(p.guess||'-')}${p.guess_from?' ('+esc(p.guess_from)+')':''} · 지금 쓴 규격 <b>${esc(p.spec)}</b> = 포트 ${p.ports}개`:'1-2-8:4 = 입력 1 · 1단 분배 2 · 2단 분배 8 · 가입자 4'}</small></div></div>
    <textarea id="rnText" rows="7" style="width:100%;font-family:monospace;font-size:12px" placeholder="I_P1	사용	3063911862	코어내역	(가입자명 / 가입자번호 / 주소)">${esc(rnText)}</textarea>
-   ${p?`<div class="bk-sum">${chip('use','사용')}${chip('subonly','가입자만')}${chip('noid','코어ID 없음')}${chip('idle','대기')}${chip('out','규격 밖')}${chip('bad','확인 필요')}<span class="bk-tot">저장하면 케이블 연결 ${p.joins}개${p.lost_splices?` · 없어지는 포트 연결 ${p.lost_splices}개`:''}</span></div>
+   ${p?`<div class="bk-sum">${chip('use','사용')}${chip('subonly','사용안함')}${chip('noid','코어ID 없음')}${chip('idle','대기')}${chip('out','규격 밖')}${chip('bad','확인 필요')}<span class="bk-tot">저장하면 케이블 연결 ${p.joins}개${p.lost_splices?` · 없어지는 포트 연결 ${p.lost_splices}개`:''}</span></div>
      ${p.block?`<div class="bk-warn bad">${esc(p.block)}</div>`:''}
      <div class="bk-wrap">${rnRowsTable(p.rows,cols)}</div>`:''}
    <div class="ed-b" style="margin-top:10px"><span class="ed-msg" id="rnMsg"></span><button class="mini" id="bkClose">닫기 (Esc)</button><button class="mini" id="rnCheck">미리보기</button><button class="mini primary" id="rnSave"${p&&!p.block?'':' disabled'}>RN에 넣기</button></div></div>`;

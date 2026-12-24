@@ -1,5 +1,9 @@
 # Telecom Core updater project
 
+- V443 / 261224.47v (user: RN 오른쪽 아래 가입자 수 사람 모양 + 숫자; 1:4의 :4 = 가입자 포트 수; 코어ID 있는 것만; 코어ID 없이 가입자만 = 「사용안함」).
+  JS rnSubPorts(n) = n.pids rows whose label is U_P<n> (old P<n>) with a core ID; map badge g.rn-subs at (x+16,y+14) teal with person icon,
+  hidden at 0, title lists ports. RN_KIND_LABEL subonly = '사용안함' (was 가입자만) + panel/chip/tsv texts; subscriber details kept; 3차 rule
+  (가입자 on a no-core port belongs to IN) unchanged. Checks: check_rn_system_import.py (browser badge + not-used test).
 - V442 / 261224.46v (user: RN 내부 안 이어진 코어 누르면 RN 강조 + 어떤 포트인지; RN = 함체 + 내부 하나 더). work_views.py:
   rnport rows (bsig 'rnport', no cable) show 「RN 이름 · 포트」 (rnPortName: I_P1 -> I_P1 (IN)); pressing one = rnFocusSet: still red
   ring + 「포트 · 코어ID」 label (g.rn-focus, NO blink), pans only if off screen, list stays; Esc clears. splice_batch_run accepts
