@@ -157,9 +157,8 @@ def completion_report(store,kind=None):
         # V187: 「도면 밖 연결」 marks act as checked virtual splices.
         offmap_attach(store,net)
         if stored_net is not None:offmap_attach(store,stored_net)
-    # V401: 끝단(임시) 함체에서 만나는 같은 코어ID = 이어진 것으로 봐요 (저장 안 함)
-    open_end_attach(net);open_end_terminal(net)
-    if stored_net is not None:open_end_attach(stored_net)
+    # V410 (user: 임시함체가 끝단이란 건 아니야, 임시든 뭐든 끝단이면 끝단): 임시 함체도 보통 함체와 같은 규칙.
+    # 짐작 연결(V401)은 없앴고, 가운데 임시 함체의 같은 코어ID는 V403 자동 연결로 실제로 이어져요.
     if stored_net is not None:stored_net.degree=net.degree.copy()
     port_identities={**(stored_net.rn_port_identities if stored_net else {}),**net.rn_port_identities}
     grouped={};source_rows={}

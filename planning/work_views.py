@@ -149,9 +149,6 @@ def work_view_data(before,after,work=None):
     try:
         for r in before.conn.execute('SELECT cable1_id,core1_index,cable2_id,core2_index FROM splices'):
             for x in ((str(r[0]),int(r[1])),(str(r[2]),int(r[3]))):deg_before[x]=deg_before.get(x,0)+1
-        # V401: 끝단(임시) 함체를 지나가는 같은 코어ID는 경로 중간 (끝 신호로 안 셈)
-        for pair in work_view_open_end_links(before):
-            for x in pair:deg_before[x]=deg_before.get(x,0)+1
     except Exception:pass
     # V285 (user): 완전히 연결 안 된 코어 = 신호 「시스템상 끊김」 (자동, 신호확인필요일 때만)
     try:brk_before=work_view_breaks(before)
@@ -857,8 +854,6 @@ def work_view_signal_mismatch(store,live_only=False,system=None,half=None):
         for r in store.conn.execute("SELECT node_id,port_index,core_id,signal FROM ports"):
             slots[('PORT:'+str(r[0]),int(r[1]))]=(str(r[2] or '').strip(),str(r[3] or '').strip().lower())
         links=[((str(r[0]),int(r[1])),(str(r[2]),int(r[3]))) for r in store.conn.execute('SELECT cable1_id,core1_index,cable2_id,core2_index FROM splices')]
-        # V401 (user: 임시함체든 함체든 끝단에 있는 건 따로 연결이 없어도 돼): 끝단(임시) 함체에서 만나는 같은 코어ID는 이어진 것으로 봐요
-        links+=work_view_open_end_links(store)
         titles={str(r[0]):(str(r[1] or '').strip() or str(r[2] or '케이블')) for r in store.conn.execute('SELECT id,cable_id,spec FROM cables')}
     except Exception:return found
     parent={}
@@ -915,45 +910,12 @@ def work_view_signal_mismatch(store,live_only=False,system=None,half=None):
     return found
 
 
-def work_view_open_end_links(store):
-    """V401 (user 2026-12-24: 「임시함체든 함체든 끝단에 있는건 따로 연결이 없어도돼」):
-    an 임시 / 끝 미정 함체 (openEnd) is the edge of the drawing. It has no splice data of
-    its own (its own system file is not loaded), so the same real 코어ID arriving there
-    on exactly two cables is taken as passing through: [((cable, n), (cable, n))].
-    Only for 끊김 / path-end checks; nothing is written, no splice is made, and the
-    signal still has to be checked. 3+ cables = which two is unknown -> no link.
-    When the real 함체's file is loaded the node stops being openEnd and its own
-    splices decide. Read-only."""
-    out=[]
-    try:
-        opens={str(r[0]) for r in store.conn.execute('SELECT id,extra_json FROM nodes') if work_view_open_end({'extra_json':r[1]})}
-        if not opens:return out
-        ends={}
-        for r in store.conn.execute('SELECT id,n1id,n2id FROM cables'):
-            for nid in {str(r[1]),str(r[2])}:
-                if nid in opens:ends.setdefault(str(r[0]),set()).add(nid)
-        if not ends:return out
-        spliced=set()
-        for r in store.conn.execute('SELECT node_id,cable1_id,core1_index,cable2_id,core2_index FROM splices'):
-            if str(r[0]) in opens:spliced.add((str(r[0]),str(r[1]),int(r[2])));spliced.add((str(r[0]),str(r[3]),int(r[4])))
-        groups={}
-        for r in store.conn.execute("SELECT cable_id,core_index,core_id FROM cores WHERE TRIM(COALESCE(core_id,''))<>''"):
-            cid=str(r[0]);core=str(r[2]).strip()
-            if cid not in ends or core.startswith('임시-'):continue
-            for nid in ends[cid]:
-                if (nid,cid,int(r[1])) in spliced:continue
-                groups.setdefault((nid,work_view_key(core)),[]).append((cid,int(r[1])))
-        for (nid,_),slots in sorted(groups.items()):
-            if len(slots)==2 and slots[0][0]!=slots[1][0]:out.append((slots[0],slots[1]))
-    except Exception:return []
-    return out
-
-
 # V408 (user 2026-12-24: 「더 하면 좋은 것」 1·2번 — 끊긴 지점을 도면에서 빨간 점으로 깜빡이기 +
 # 미완료 목록을 어느 함체에서 멈췄는지별로 묶기). 현황·케이블 표와 같은 규칙(V401/V403/V405)으로 이미
 # 「미완료」가 된 칸만 받아서, 그 코어가 어디서 멈췄는지만 찾아요 (미완료 판정은 바꾸지 않음).
-# 멈춘 곳 = 코어 조각의 끝인데 그 함체가 끝단이 아님: 함체(type hamche) · 케이블 2개 이상 · 임시/끝 미정 함체 아님.
-# MDF·RN·가입자 같은 시설과 케이블 1개짜리 함체(말단), 임시(끝 미정) 함체는 원래 끝이라 멈춘 곳이 아니에요.
+# 멈춘 곳 = 코어 조각의 끝인데 그 함체가 끝단이 아님: 함체(type hamche) · 케이블 2개 이상 (V410: 임시 함체도 같아요).
+# MDF·가입자·케이블 1개짜리 함체(말단)와 RN 포트에 이어진 코어는 끝이라 멈춘 곳이 아니에요.
+# V410 (user: RN IN·포트에 들어가면 끝단): RN에 들어왔는데 어느 포트에도 안 이어진 코어는 RN이 멈춘 곳이에요.
 # 같은 코어ID가 두 케이블로 들어와 안 이어진 함체(work_view_breaks)는 그대로 멈춘 곳이에요.
 WORK_VIEW_STOP_SKIP=('철거','절단')
 
@@ -972,19 +934,19 @@ def work_view_stop_points(store,slots,breaks=(),skip_removed=False):
         degree={}
         for a,b in cables.values():
             for nid in {a,b}:degree[nid]=degree.get(nid,0)+1
-        links={}
+        links={};port_at={}
         for r in store.conn.execute('SELECT node_id,cable1_id,core1_index,cable2_id,core2_index FROM splices'):
             x=(str(r[1]),int(r[2]));y=(str(r[3]),int(r[4]));nid=str(r[0])
+            # V410: a cable core joined to an RN port (IN·MP·SP·P) ends there, so the RN is not a stop for it
+            for p,q in ((x,y),(y,x)):
+                if q[0].startswith('PORT:') and p[0] in cables:port_at.setdefault(p,set()).add(nid)
             if x[0] not in cables or y[0] not in cables:continue
             links.setdefault(x,[]).append((nid,y));links.setdefault(y,[]).append((nid,x))
-        for x,y in work_view_open_end_links(store):
-            if x[0] not in cables or y[0] not in cables:continue
-            common=set(cables[x[0]])&set(cables[y[0]])
-            for nid in common:links.setdefault(x,[]).append((nid,y));links.setdefault(y,[]).append((nid,x))
         def stop_node(nid):
             node=nodes.get(nid)
-            if not node or str(node.get('type') or 'hamche')!='hamche':return False
-            if work_view_open_end(node):return False
+            if not node:return False
+            if str(node.get('type') or '')=='rn':return True
+            if str(node.get('type') or 'hamche')!='hamche':return False
             return degree.get(nid,0)>=2
         brk={}
         for i in breaks or ():
@@ -1002,7 +964,7 @@ def work_view_stop_points(store,slots,breaks=(),skip_removed=False):
                     piece.add(s);stack.extend(p for _,p in links.get(s,()) if p not in piece)
                 ends=[]
                 for s in sorted(piece):
-                    at={nid for nid,_ in links.get(s,())}
+                    at={nid for nid,_ in links.get(s,())}|port_at.get(s,set())
                     for nid in dict.fromkeys(cables[s[0]]):
                         if nid not in at and stop_node(nid) and nid not in ends:ends.append(nid)
                 for s in piece:memo[s]=ends
@@ -2784,6 +2746,8 @@ def work_view_same_id_join(store):
         if not slots or (b['node'],b['id']) in done:continue
         done.add((b['node'],b['id']))
         if b.get('many'):picks+=1;continue
+        # V403: 임시 함체는 아래 work_view_open_end_join이 이어요 (기억해 두고 그 함체 파일이 오면 빼요)
+        if work_view_open_end(store.node(b['node'])):continue
         (c1,n1,t1),(c2,n2,t2)=slots[:2]
         try:
             with store.action('같은 코어ID 끊김 잇기 한 곳'):store.connect(b['node'],(c1,int(n1)),(c2,int(n2)))
@@ -2835,6 +2799,7 @@ def work_view_same_id_auto_pairs(store,node_ids=None,core_keys=None):
         if not slots or b.get('many') or (nid,b['id']) in done:continue
         if node_ids is not None and nid not in node_ids:continue
         if core_keys is not None and work_view_key(b['id']) not in core_keys:continue
+        if work_view_open_end(store.node(nid)):continue  # V403: 임시 함체는 work_view_open_end_join이 이어요
         done.add((nid,b['id']))
         if nid not in extras:
             node=store.node(nid)
@@ -2928,8 +2893,6 @@ def work_view_breaks(store):
             every=alls.get((nid,key),group)
             many=len({g[0] for g in every})>2
             if len({g[0] for g in group})<2 and (not many or (nid,key) in picked):continue
-            # V401/V402: 임시 / 끝 미정 함체 = 끝단 (연결 없어도 됨) -> 케이블 3개 이상이라 고를 때만 보여요
-            if work_view_open_end(nodes[nid]) and (not many or (nid,key) in picked):continue
             where=' · '.join(f'{title(g[0])} {g[1]}번' for g in every)
             slots=[[g[0],g[1],title(g[0])] for g in every]
             text=(f'{name}에서 끊김: 같은 코어ID가 {len(group)}개 케이블({where})에 있어 어느 쪽으로 이을지 골라 주세요' if many else

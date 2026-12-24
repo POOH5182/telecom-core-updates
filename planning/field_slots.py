@@ -262,12 +262,10 @@ def field_slot_audit(store):
     stamp=(store.data_revision(),store.conn.total_changes,getattr(store,'_view_generation',0))
     if getattr(store,'_field_slot_audit_stamp',None)==stamp:return store._field_slot_audit_value
     net=Network(store.conn);all_rows={(r['cable_id'],int(r['core_index'])):r for r in store.all_core_rows()}
-    open_end_attach(net)  # V401: 끝단(임시) 함체를 지나가는 같은 코어ID는 이어진 것으로 봐요
     net.degree=defaultdict(int)
     for cable in net.cables.values():
         if str(cable.get('spec') or '').strip()!='드랍':
             for nid in (cable['n1id'],cable['n2id']):net.degree[nid]+=1
-    open_end_terminal(net)  # V401: 임시 함체 = 끝단 (케이블 2개여도)
     # Empty capacity is not an obligation. A referenced blank slot still appears
     # in the audit so corrupt/imported connections cannot be silently ignored.
     used={s for s,r in all_rows.items() if str(r.get('core_id') or '').strip() or field_slot_required(r) or core_connection_exempt(r)}

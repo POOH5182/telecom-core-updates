@@ -94,47 +94,6 @@ def offmap_attach(store,net):
     return net
 
 
-def open_end_nodes(net):
-    """V401: ids of 임시 / 끝 미정 함체 (extra openEnd) in a Network."""
-    opens=set()
-    for nid,node in net.nodes.items():
-        try:extra=json.loads(node.get('extra_json') or '{}')
-        except (TypeError,ValueError):extra={}
-        if isinstance(extra,dict) and extra.get('openEnd'):opens.add(nid)
-    return opens
-
-
-def open_end_terminal(net):
-    """V401 (user: 끝단에 있는 건 따로 연결이 없어도 돼): an 임시 / 끝 미정 함체 is a 끝단
-    even with 2+ cables, so a core that just arrives there is not 미접속.
-    Call after net.degree is counted."""
-    for nid in open_end_nodes(net):net.degree[nid]=min(net.degree.get(nid,0),1)
-    return net
-
-
-def open_end_attach(net):
-    """V401 (user 2026-12-24: 임시함체든 함체든 끝단에 있는 건 따로 연결이 없어도 돼):
-    an 임시 / 끝 미정 함체 (extra openEnd) is the edge of the drawing with no splice data
-    of its own. The same real 코어ID arriving there on exactly two cables (not spliced
-    there) gets a virtual link (completion / 끊김 checks only; nothing is saved). 3+
-    cables = unknown which two -> nothing. Loading that 함체's own file removes openEnd,
-    and then only its real splices count."""
-    opens=open_end_nodes(net)
-    if not opens:return net
-    groups={}
-    for slot,row in net.slots.items():
-        if slot[0].startswith('PORT:'):continue
-        cable=net.cables.get(slot[0]);core=str(row.get('core_id') or '').strip()
-        if not cable or not core or core.startswith('임시-'):continue
-        for nid in {cable['n1id'],cable['n2id']}:
-            if nid not in opens or any(n==nid for n,_ in net.links.get(slot,())):continue
-            groups.setdefault((nid,core.casefold()),[]).append(slot)
-    for (nid,_),slots in groups.items():
-        if len(slots)==2 and slots[0][0]!=slots[1][0]:
-            a,b=slots;net.links[a].append((nid,b));net.links[b].append((nid,a))
-    return net
-
-
 def offmap_mark_report(store,by_id):
     """Put mismatched marks on their core entries; note valid ones."""
     for item in offmap_evaluate(store):

@@ -3,6 +3,9 @@ an 임시 함체 (openEnd, from a system file) has no splice data of its own. Th
 코어ID arriving there on exactly two cables is not 시스템상 끊김 / 미접속, and a core that
 just arrives there is a 끝단. Real breaks at real 함체 still show, 3+ cables at an 임시
 함체 still show, and once the 임시 함체 is confirmed (openEnd gone) only real splices count.
+V410 (user: 임시함체가 끝단이란 건 아니야 · 임시든 뭐든 끝단이면 끝단): no special rule for 임시 any more;
+only position decides (1 cable = 끝단). The V401 assumed (virtual) join is gone; the middle 임시 함체 gets the
+V403 real join. RN: a core joined to an RN port ends there; one not on any port stops at the RN.
 V402 (user: 양쪽에서 만들다 가운데 함체에서 만나면 그 함체 기점으로 자동 연결): the pair is really
 joined there (one 연결, remembered), 3+ cables are listed to pick, hand-disconnected numbers stay
 apart, and loading that 함체's own 표/파일 takes the assumed joins back first."""
@@ -49,30 +52,44 @@ class OpenEndPass(unittest.TestCase):
         entry=(wf.completion_report(self.s).get('by_slot') or {}).get(slot) or {}
         return entry.get('complete'),entry.get('reason','')
 
-    def test_pass_through_temp_node_is_not_broken(self):
-        sb=self.sysbreak()
-        for slot in ((self.c1,1),(self.c2,1),(self.c3,5),(self.c4,5)):
-            self.assertNotIn(slot,sb,sb)
-            ok,why=self.done(slot);self.assertTrue(ok,why)
-        for slot in ((self.c1,2),(self.c2,2)):
-            ok,why=self.done(slot);self.assertTrue(ok,why)
-        links=wf.work_view_open_end_links(self.s)
-        self.assertEqual(links,[((self.c2,1),(self.c3,5))],links)
-        # nothing is written: no splice at 임시 T
-        n=self.s.conn.execute('SELECT COUNT(*) FROM splices WHERE node_id=?',(self.t,)).fetchone()[0]
-        self.assertEqual(n,0)
-        D=wf.work_view_data(self.s,None)
+    def test_temp_node_is_not_an_end_by_itself(self):
+        # V410 (user: 임시함체가 끝단이란 건 아니야, 임시든 뭐든 끝단이면 끝단): 임시 T has 2 cables -> not an end.
+        # Before the join X1 is broken there; X2 just stops there -> 미완료 (미접속), also in 현황 and the red dot.
+        s=self.s;sb=self.sysbreak()
+        self.assertIn((self.c2,1),sb,sb);self.assertIn((self.c3,5),sb,sb)
+        ok,why=self.done((self.c2,2));self.assertFalse(ok);self.assertIn('미접속',why)
+        D=wf.work_view_data(s,None)
         rows={(c,r['n']):r for c,rs in D['cores'].items() for r in rs}
-        self.assertEqual(rows[(self.c2,1)]['ks'],'');self.assertEqual(rows[(self.c3,5)]['ks'],'')
-        # path ends for 최종확인: C1#1 and C4#5 are ends, C2#1 / C3#5 are middle
-        self.assertLessEqual(rows[(self.c1,1)]['jb'],1);self.assertLessEqual(rows[(self.c4,5)]['jb'],1)
-        self.assertEqual(rows[(self.c2,1)]['jb'],2);self.assertEqual(rows[(self.c3,5)]['jb'],2)
-        print('PASS same core ID passing a temp end node is joined for checks (no splice written)')
+        self.assertIs(rows[(self.c2,2)]['db'],False);self.assertTrue(rows[(self.c2,2)]['ks'])
+        stops=wf.work_view_stop_points(s,[(self.c2,2)])
+        self.assertIn(self.t,stops.get((self.c2,2),[]),stops)
+        # after the automatic join at T (V403) X1 is one route: not broken, finished, middle numbers are not ends
+        with s.action('test join'):wf.work_view_open_end_join(s)
+        self.assertNotIn((self.c2,1),self.sysbreak())
+        for slot in ((self.c1,1),(self.c2,1),(self.c3,5),(self.c4,5)):
+            ok,why=self.done(slot);self.assertTrue(ok,why)
+        rows={(c,r['n']):r for c,rs in wf.work_view_data(s,None)['cores'].items() for r in rs}
+        self.assertEqual(rows[(self.c2,1)]['ks'],'');self.assertEqual(rows[(self.c2,1)]['jb'],2);self.assertLessEqual(rows[(self.c1,1)]['jb'],1)
+        print('PASS a temp node with two cables is not an end; joined there it is one finished route')
+
+    def test_one_cable_end_and_rn_ports(self):
+        # an end is decided by position: Z (임시) has one cable -> X1 ending there is fine (checked above via C4#5);
+        # RN: a core joined to an RN port ends there; one not joined to any port stops at the RN
+        s=self.s;rn=s.add_node('RN',960,240,'rn');c6=s.add_cable(self.k,rn,'C6','12C','기설')
+        s.update_core(self.c3,7,('X6','X6 내역','normal','',''));s.update_core(c6,7,('X6','X6 내역','normal','',''))
+        s.connect(self.k,(self.c3,7),(c6,7));s.conn.commit()
+        ok,why=self.done((c6,7));self.assertFalse(ok)
+        stops=wf.work_view_stop_points(s,[(c6,7)])
+        self.assertIn(rn,stops.get((c6,7),[]),stops)
+        print('PASS a core reaching an RN without a port stops at the RN (red dot there)')
 
     def test_real_breaks_still_show(self):
         sb=self.sysbreak()
         self.assertIn((self.c1,3),sb,sb);self.assertIn((self.c2,3),sb,sb)
         brk=wf.work_view_breaks(self.s)
+        # a same-ID pair at the 임시 T is listed as 끊김 until it is joined, but never by the 「같은 코어ID」 joiner
+        self.assertTrue(any(b['node']==self.t and b['id']=='X1' for b in brk),brk)
+        self.assertFalse(any(p[0]==self.t for p in wf.work_view_same_id_auto_pairs(self.s)))
         self.assertTrue(any(b['node']==self.j and b['id']=='X3' for b in brk),brk)
         print('PASS a real break at a real enclosure is still shown')
 
@@ -122,8 +139,10 @@ class OpenEndPass(unittest.TestCase):
         s.conn.commit()
         self.assertFalse(any(p[1][1]==4 for p in wf.work_view_open_end_join_pairs(s)))
         brk=wf.work_view_breaks(s)
-        many=[b for b in brk if b['node']==self.t]
-        self.assertTrue(many and all(b['many'] and b['id']=='X4' for b in many),many)
+        many=[b for b in brk if b['node']==self.t and b['id']=='X4']
+        self.assertTrue(many and all(b['many'] for b in many),many)
+        # the hand-disconnected X1 is a real break now (V410: 임시 함체도 같은 규칙)
+        self.assertTrue(any(b['node']==self.t and b['id']=='X1' for b in brk),brk)
         print('PASS hand-disconnected numbers stay apart; 3 cables at a temp node are listed to pick')
 
     def test_build_file_replaces_assumed_join(self):
@@ -155,7 +174,6 @@ class OpenEndPass(unittest.TestCase):
         rows={(c,r['n']):r for c,rs in D['cores'].items() for r in rs}
         self.assertIn('미접속',rows[(self.c1,6)]['ks'])
         self.assertIs(rows[(self.c1,6)]['db'],False)
-        self.assertEqual(rows[(self.c2,1)]['ks'],'')
         self.assertGreaterEqual(D['during'].get('bundone',0),1,D['during'])
         print('PASS a core shown unfinished in the cable table is also in the before status unfinished list')
 

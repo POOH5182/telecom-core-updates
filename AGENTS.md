@@ -1,5 +1,12 @@
 # Telecom Core updater project
 
+- V411 / 261224.15v (user: 158306 5번 시스템상 끊겼는데 완료 + 「임시함체가 끝단이란 건 아니야, 임시든 뭐든 끝단이면 끝단」 +
+  「RN의 IN이나 포트에 들어가는 것도 끝단」). REPLACES V401: removed open_end_terminal (openEnd degree<=1) and the virtual
+  joins (open_end_attach, work_view_open_end_links) from completion_report, field_slot_audit, mismatch pieces, jb and stop
+  points. 임시 함체 = normal 함체: 1 cable = 끝단, 2+ cables unspliced stop = 미접속/시스템상 끊김. V403 real joins stay;
+  work_view_breaks lists unjoined same-ID pairs at 임시 함체 as 끊김 (auto joiner = work_view_open_end_join only; same_id
+  auto/button skip openEnd nodes so joins stay remembered). Stop points: openEnd no longer skipped; RN = stop when the core is
+  not joined to any RN port (port splices tracked as port_at). Real drawing: 19 cores at 임시 1543F573 now 미완료.
 - V410 / 261224.14v (user: 함체를 클릭하면 함체에 붙은 케이블들의 코어들이 가는 내역 표시). cable_route_overview.py
   node_core_destinations(store,node) (read-only, field_slot_audit net incl. V401 virtual links): per non-드랍 cable at the node,
   each used number is walked AWAY from the node along splices to where it ends -> state 도착 (cable_terminal / RN port) /
