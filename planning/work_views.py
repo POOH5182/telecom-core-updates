@@ -372,7 +372,7 @@ def work_view_during_status(nodes,cables,cores,exc_notes=None,confirmed=None):
     (codes of WORK_DURING_REASONS). Read-only; works on work_view_data parts."""
     by_cable={c['id']:c for c in cables}
     sigs={};xb={};xa={};placed=set();notes={};ids={};acab={};sysb={}
-    bslots={}
+    bslots={};erb={}
     for c in cables:
         role=c['role']
         for r in cores.get(c['id'],()):
@@ -382,6 +382,7 @@ def work_view_during_status(nodes,cables,cores,exc_notes=None,confirmed=None):
                 sigs.setdefault(kb,set()).add(_during_sig(r.get('sb')))
                 if r.get('xb'):xb[kb]=r['xb']
                 if r.get('kb'):sysb.setdefault(kb,r['kb'])
+                if r.get('ks'):erb.setdefault(kb,r['ks'])
             if not ka:continue
             if c['id'] not in acab.setdefault(ka,[]):acab[ka].append(c['id'])
             if role=='신설' or (role=='기설' and r.get('s') in ('코어절체','신규배정')):placed.add(ka)
@@ -507,10 +508,16 @@ def work_view_during_status(nodes,cables,cores,exc_notes=None,confirmed=None):
         offready=sig=='off' and bool(sl) and all(x[3]=='off' for x in ends)
         bsig=('ready' if ready else 'off' if offready else 'halfoff' if sig=='off' else 'exc' if sig=='exc' else 'hold' if sig=='errcore' else 'mix' if sig=='mismatch'
               else 'sys' if sig=='' and (it.get('extra') or it.get('sys')) else 'chk' if sig=='' else 'half' if sig=='on' else 'undone')
-        it['bsig']=bsig;it['bsub']=bsig
+        # V423 (user 2026-12-24: ER 코어 = 함체 1·2·3·4 중 1·2(·3)만 지나고 가운데 함체에서 멈춘 코어 (시스템상 끊김)):
+        # 신호 ON인 ER은 끝까지 이어야 하는 코어 -> 양쪽 ON이어도 최종확인 대기가 아니라 미완료 'brkon' (이어야 함).
+        # 신호 OFF인 ER은 한쪽만 재도 확인 끝 (보통 한쪽만 재요) -> 'off' 최종확인 대기. ON·OFF 섞이면 그대로 'mix'.
+        er=bool(it.get('extra') or it.get('sys') or (key and key in erb))
+        if er and sig=='on':bsig='brkon'
+        elif er and sig=='off':bsig='off'
+        it['bsig']=bsig;it['bsub']=bsig;it['ber']=er
         # V409 (user: 시스템상 끊김 코어에서 한쪽 신호를 OFF로 하면 「한쪽만 OFF」만 뜸 -> 시스템상 끊김도 같이): 아직 끝까지
-        # 안 이어진 코어는 신호 이름표가 바뀌어도 「시스템상 끊김」 표시·보기를 같이 가져요
-        it['bbrk']=bool(it.get('extra') or it.get('sys')) and bsig!='sys'
+        # 안 이어진 코어는 신호 이름표가 바뀌어도 「시스템상 끊김」 표시·보기를 같이 가져요 (V423: 작업코어인 ER도)
+        it['bbrk']=er and bsig!='sys'
         if bsig=='off':boff+=1
         elif bsig=='exc':bexc+=1
         elif bsig=='hold':bhold+=1
@@ -713,6 +720,7 @@ AFTER_SIG_WHY={'halfoff':'전도면 양단 신호 확인 안 됨 · 한쪽은 OF
                'sys':'전도면 신호 확인 안 됨 · 양쪽 다 신호를 확인 안 했어요 (시스템상 끊김)',
                'mix':'전도면 양단 신호 안맞음 · 한쪽 ON, 한쪽 OFF예요',
                'hold':'전도면 보류 · 신호를 정해야 해요',
+               'brkon':'전도면에서 아직 끝까지 안 이어짐 · 신호 ON이라 끝 함체까지 이어야 해요',
                'undone':'전도면 신호 확인 안 됨'}
 
 
@@ -3863,7 +3871,7 @@ __SHARE_CSS__
   <div class="sh-strip" id="shStrip"></div>
   <div class="mode-strip" id="strip"></div>
   <header class="top">
-    <nav class="apptabs" id="appTabs" style="display:none"><button class="apptab on" id="tabWork" title="지금 보고 있는 HTML 작업도면">▦ 작업도면 <small>HTML</small></button><button class="apptab" id="tabPick" title="내 도면 목록에서 다른 도면을 고릅니다">📂 도면 목록</button><button class="apptab share" id="tabShare" title="이 도면을 다른 사람과 같이 써요 · 지금 쓰는 사람 · 고친 기록 (누가·언제·무엇을)">👥 공유</button><button class="apptab test" id="tabTest" title="여러 경우가 담긴 연습용 도면을 새로 만들어 엽니다 (지금 도면은 그대로)">🧪 테스트 도면</button><button class="apptab test" id="tabTestBranch" title="함체 10개 · 3분기·4분기 · 중간 통과 · 고리 · 끊긴 코어 3개가 있는 예시 도면을 「표로 만들기」 규칙으로 새로 만들어 엽니다 (지금 도면은 그대로)">🧪 분기 예시 (10함체)</button><span class="hint"></span><button class="apptab test" id="tabUpd" title="누르면 업데이트 확인 창이 열려요 · 지금 버전·새 버전·바뀐 내용을 보고 바로 업데이트">⟳ 업데이트 확인</button><button class="apptab test" id="tabIcon" title="바탕화면에 「통신코어도면」 아이콘을 (다시) 만듭니다 · 누르면 검은 창 없이 업데이트 확인 후 이 화면이 바로 열려요">🖥 바탕화면 아이콘</button><button class="apptab quit" id="tabQuit" title="저장하고 프로그램을 끝냅니다">⏻ 프로그램 종료</button></nav>
+    <nav class="apptabs" id="appTabs" style="display:none"><button class="apptab on" id="tabWork" title="지금 보고 있는 HTML 작업도면">▦ 작업도면 <small>HTML</small></button><button class="apptab" id="tabPick" title="내 도면 목록에서 다른 도면을 고릅니다">📂 도면 목록</button><button class="apptab share" id="tabShare" title="이 도면을 다른 사람과 같이 써요 · 지금 쓰는 사람 · 고친 기록 (누가·언제·무엇을)">👥 공유</button><button class="apptab test" id="tabTest" title="여러 경우가 담긴 연습용 도면을 새로 만들어 엽니다 (지금 도면은 그대로)">🧪 테스트 도면</button><button class="apptab test" id="tabTestBranch" title="함체 10개 · 3분기·4분기 · 중간 통과 · 고리 · 끊긴 코어 3개가 있는 예시 도면을 「표로 만들기」 규칙으로 새로 만들어 엽니다 (지금 도면은 그대로)">🧪 분기 예시 (10함체)</button><button class="apptab test" id="tabTestEr" title="함체 4개가 한 줄 · OK 코어(함체1~4)와 ER 코어(함체3에서 멈춤) · 신호 ON/OFF/안잼 · 내역 맞음/다름 28가지 연습 도면을 새로 만들어 엽니다 (다시 누르면 처음 상태로 하나 더 · 지금 도면은 그대로)">🧪 신호·ER 연습 (4함체)</button><span class="hint"></span><button class="apptab test" id="tabUpd" title="누르면 업데이트 확인 창이 열려요 · 지금 버전·새 버전·바뀐 내용을 보고 바로 업데이트">⟳ 업데이트 확인</button><button class="apptab test" id="tabIcon" title="바탕화면에 「통신코어도면」 아이콘을 (다시) 만듭니다 · 누르면 검은 창 없이 업데이트 확인 후 이 화면이 바로 열려요">🖥 바탕화면 아이콘</button><button class="apptab quit" id="tabQuit" title="저장하고 프로그램을 끝냅니다">⏻ 프로그램 종료</button></nav>
     <div class="brand">
       <svg width="30" height="30" viewBox="0 0 30 30" fill="none" stroke="#9cc0ff" stroke-width="1.8"><circle cx="7" cy="7" r="4"/><circle cx="23" cy="7" r="4"/><circle cx="7" cy="23" r="4"/><circle cx="23" cy="23" r="4"/><path d="M11 7h8M7 11v8M23 11v8M11 23h8"/></svg>
       <div><b>작업도면</b><small id="ver"></small></div>
@@ -5351,6 +5359,9 @@ function klActs(it){
     if(st==='done'||st==='off'||bs==='ready'||bs==='off'||bs==='exc')return cfActs(it)+(und&&bs==='exc'?row([B('on','예외 풀기','다시 신호 ON 코어로')]):'')+exGo+exSave;
     if(bs==='chk'||bs==='sys')return row([B('on','신호 ON','연결해야 하는 코어로'),B('off','신호없음(OFF)','연결 안 해도 되는 코어로'),B('errcore','보류','다 안 이어진 코어 · 나중에 신호를 정하면 알아서 다시 가요')])+exGo;
     if(bs==='hold')return row([B('on','신호 ON','연결해야 하는 코어로'),B('off','신호없음(OFF)','연결 안 해도 되는 코어로')])+exGo;
+    /* V423 (user: ER 코어가 ON이면 끝 함체까지 가야 함): 이어야 할 곳 안내 + 칸별 신호 (양단 안맞음도 칸별 신호) */
+    if(bs==='brkon')return row([`<span class="d" style="flex-basis:100%">신호 ON인데 가운데 함체에서 멈췄어요 · 멈춘 함체에서 다음 케이블 코어에 이어 끝 함체까지 가게 한 뒤, 새 끝 번호에도 신호 ON을 넣으면 「최종확인」이 나와요</span>`,B('off','신호없음(OFF)','신호가 없어요 · 이을 필요 없음')])+cfSlots(it)+exGo;
+    if(bs==='mix')return row([`<span class="d" style="flex-basis:100%">양쪽 끝 신호가 달라요 · 아래 칸 중 틀린 쪽 신호를 케이블 코어 줄에서 다시 넣으세요</span>`,B('off','신호없음(OFF)','신호가 없어요')])+cfSlots(it)+exGo;
     return row([B('off','신호없음(OFF)','신호가 없어요')])+exGo}
   if(st==='chk')a=[B('on','신호 ON','연결해야 하는 코어로'),B('off','신호없음(OFF)','연결 안 해도 되는 코어로'),B('errcore','보류','다 안 이어진 코어 · 나중에 신호를 정하면 알아서 다시 가요')];
   else if(st==='hold')a=[B('on','신호 ON','연결해야 하는 코어로'),B('off','신호없음(OFF)','연결 안 해도 되는 코어로')];
@@ -5433,7 +5444,7 @@ async function errAllOff(){
 var kpiSel=null,kpiItems=[];
 /* V320 (user: 현황에서 코어 상태에 따라 원하는 상태만 보기): 전도면 완료·미완료 목록 위 상태 버튼 (눌러서 켜고 끄기) */
 var kpiOnly={};
-const KSUB_T={ready:['양쪽 ON','#15803d'],diff:['내역다름','#c2410c'],half:['한쪽만 ON','#0369a1'],off:['신호없음','#64748b'],exc:['예외','#7c3aed'],mix:['양단 안맞음','#ea580c'],sys:['시스템상 끊김','#b91c1c'],chk:['신호확인필요','#0284c7'],undone:['기타 미완료','#9f1239'],hold:['보류','#a16207'],'s:done':['완료','#15803d'],'s:undone':['미완료','#dc2626'],'s:off':['신호없음 (최종확인)','#64748b'],halfoff:['한쪽만 OFF','#475569'],aready:['연결 같음 · 확인 대기','#15803d'],again:['다시 확인','#b45309'],adone:['완료','#15803d'],amm:['완료 · 불일치정리','#c2410c'],asame:['내역 맞춤','#15803d'],aoff:['전도면 신호없음','#64748b'],aoffc:['전도면 신호없음 · 최종확인','#475569'],adiff:['내역 다름','#9a3412'],aed:['✎ 내역 수정함','#0f766e']};
+const KSUB_T={ready:['양쪽 ON','#15803d'],diff:['내역다름','#c2410c'],half:['한쪽만 ON','#0369a1'],off:['신호없음','#64748b'],exc:['예외','#7c3aed'],mix:['양단 안맞음','#ea580c'],brkon:['이어야 함 (ON·끊김)','#be123c'],sys:['시스템상 끊김','#b91c1c'],chk:['신호확인필요','#0284c7'],undone:['기타 미완료','#9f1239'],hold:['보류','#a16207'],'s:done':['완료','#15803d'],'s:undone':['미완료','#dc2626'],'s:off':['신호없음 (최종확인)','#64748b'],halfoff:['한쪽만 OFF','#475569'],aready:['연결 같음 · 확인 대기','#15803d'],again:['다시 확인','#b45309'],adone:['완료','#15803d'],amm:['완료 · 불일치정리','#c2410c'],asame:['내역 맞춤','#15803d'],aoff:['전도면 신호없음','#64748b'],aoffc:['전도면 신호없음 · 최종확인','#475569'],adiff:['내역 다름','#9a3412'],aed:['✎ 내역 수정함','#0f766e']};
 /* V321 (user): 모든 현황 칸에서 상태별 보기. 전도면 완료·미완료 = 상태별, 보류·예외·신호없음 = 완료/미완료, 전+후도면 = 상태·이유별 */
 function kSub(it){if(it.ed)return 'aed';if(it.aoff)return it.conf?'aoffc':'aoff';if(it.av)return it.state==='done'?(it.amark?'amm':'adone'):it.again?'again':it.ready?'aready':'r:'+((it.reasons||[])[0]||'wait');if(it.amm)return it.same?'asame':'adiff';if(it.bv)return (kpiSel==='d:hold'||kpiSel==='d:exc'||kpiSel==='d:off')?'s:'+it.state:(it.state==='done'&&it.bsig==='ready'&&!it.bsame)?'diff':(it.bsig||'undone');return it.state==='undone'&&(it.reasons||[]).length?'r:'+it.reasons[0]:it.state}
 /* V409: 시스템상 끊김 코어는 신호 이름표(한쪽만 OFF/ON 등)와 「시스템상 끊김」 보기 둘 다에 들어가요 */
@@ -5480,7 +5491,7 @@ function kpiCollect(key){
     out.push({id:ids.join(' ≠ ')||'(ID 없음)',cable:first[0],n:first[1],mm:true,values:g.values||[],cables:[...new Set(sl.map(x=>x[0]))],
       slots:sl.map(x=>({cable:x[0],n:x[1],id:x[2],det:x[3]})),text:(ids.length>1?'코어ID 다름':'')+(dets.length>1?(ids.length>1?' · ':'')+'내역 다름':'')})})}
   /* V306: 전도면 미완료 = 양쪽 신호 ON(최종확인 대기)을 맨 위로 */
-  if(key.startsWith('d:')&&view==='before'){const o={ready:0,off:1,exc:2,mix:3,sys:4,chk:5,undone:6,hold:7};out.sort((a,b)=>(a.state===b.state?0:a.state==='undone'?-1:1)||(o[a.bsig]??8)-(o[b.bsig]??8))}
+  if(key.startsWith('d:')&&view==='before'){const o={ready:0,off:1,exc:2,mix:3,brkon:4,sys:5,chk:6,undone:7,hold:8};out.sort((a,b)=>(a.state===b.state?0:a.state==='undone'?-1:1)||(o[a.bsig]??8)-(o[b.bsig]??8))}
   else if(key==='broken'){(issues.broken||[]).forEach(i=>out.push({id:i.id,cable:i.cable,n:(i.n||[])[0],text:(i.head?i.head+' · ':'')+(i.text||'끊김')}))}
   else if(key.startsWith('r:')){const r=key.slice(2);cables.forEach(c=>{if(c.role===r&&vis(c))out.push({id:cableName(c),cable:c.id,n:null,text:ends(c)})})}
   return out}
@@ -7895,14 +7906,14 @@ async function reload(quiet){if(!LIVE||busy||movesPending)return;try{const res=a
 /* V229 테스트 도면: a NEW practice drawing with many cases; the open drawing stays. */
 function showTestGuide(){let g=null;try{g=JSON.parse(localStorage.getItem('workview.testguide')||'null');localStorage.removeItem('workview.testguide')}catch(e){}
   if(!g||!g.name)return;const h=$('help');
-  h.innerHTML=`<div class="box" style="max-width:min(640px,94vw);max-height:86vh;overflow:auto"><h3>🧪 테스트 도면 · ${esc(g.name)}</h3><p class="sub">${g.kind==='branch'?'함체 10개 표를 「표로 만들기」로 하나씩 넣어 만든 전도면이에요. 오른쪽 「표로 만들기」 탭에 끊긴 코어와 넣은 표 기록이 있어요.':'순서대로 해 보세요. 지금 도면(현장반영)만 만들어져 있고, 전+후도면·후도면는 1차작업을 할 때 자동으로 생겨요.'}</p><ol>${(g.steps||[]).map(s=>`<li><b>${esc(s[0])}</b> · ${esc(s[1])}</li>`).join('')}</ol><h3 style="font-size:13px">들어 있는 경우</h3><ol>${(g.cases||[]).map(s=>`<li><b>${esc(s[0])}</b> · ${esc(s[1])}</li>`).join('')}</ol><div style="text-align:right;margin-top:8px"><button class="mini" id="helpClose">닫기 (Esc)</button></div></div>`;
+  h.innerHTML=`<div class="box" style="max-width:min(640px,94vw);max-height:86vh;overflow:auto"><h3>🧪 테스트 도면 · ${esc(g.name)}</h3><p class="sub">${g.kind==='er'?'함체1 - 함체2 - 함체3 - 함체4 한 줄이에요. OK 코어는 함체1~4를 다 지나고, ER 코어는 함체3에서 멈춰 있어요. 코어 번호 = 경우 번호, 코어내역 앞 숫자도 같아요. K-23(함체2-함체3)이 절단 케이블이라 모든 코어가 전도면 현황에 나와요.':g.kind==='branch'?'함체 10개 표를 「표로 만들기」로 하나씩 넣어 만든 전도면이에요. 오른쪽 「표로 만들기」 탭에 끊긴 코어와 넣은 표 기록이 있어요.':'순서대로 해 보세요. 지금 도면(현장반영)만 만들어져 있고, 전+후도면·후도면는 1차작업을 할 때 자동으로 생겨요.'}</p><ol>${(g.steps||[]).map(s=>`<li><b>${esc(s[0])}</b> · ${esc(s[1])}</li>`).join('')}</ol><h3 style="font-size:13px">들어 있는 경우</h3><ol>${(g.cases||[]).map(s=>`<li><b>${esc(s[0])}</b> · ${esc(s[1])}</li>`).join('')}</ol><div style="text-align:right;margin-top:8px"><button class="mini" id="helpClose">닫기 (Esc)</button></div></div>`;
   h.classList.add('open');$('helpClose').onclick=()=>toggleHelp(false);
   if(g.kind==='branch'&&view==='before'){sideTab='build';sel={kind:null,id:null};renderSide();buildLoad()}}
 async function makeTestDrawing(kind){
   if(busy||movesPending){toast('저장 중이에요. 잠시 후 다시 누르세요.');return}
-  const branch=kind==='branch';
-  if(!window.confirm((branch?'함체 10개 분기 예시 도면(3분기·4분기·중간 통과·고리·끊긴 코어 3개)을 새로 만들어 열까요?':'연습용 테스트 도면을 새로 만들어 열까요?')+'\n지금 도면은 저장되고 그대로 남아요 (도면 목록에서 다시 열 수 있어요).'))return;
-  let r;try{r=await api('test_drawing',branch?{kind:'branch'}:{})}catch(e){toast('프로그램과 연결이 끊겼어요');return}
+  const branch=kind==='branch',er=kind==='er';
+  if(!window.confirm((er?'함체 4개 신호·ER 연습 도면(28가지 경우, 코어 번호 = 경우 번호)을 새로 만들어 열까요?':branch?'함체 10개 분기 예시 도면(3분기·4분기·중간 통과·고리·끊긴 코어 3개)을 새로 만들어 열까요?':'연습용 테스트 도면을 새로 만들어 열까요?')+'\n지금 도면은 저장되고 그대로 남아요 (도면 목록에서 다시 열 수 있어요).'))return;
+  let r;try{r=await api('test_drawing',branch||er?{kind}:{})}catch(e){toast('프로그램과 연결이 끊겼어요');return}
   if(!r.ok){toast(r.error||'만들지 못했어요');return}
   const g={name:r.name,kind:r.kind,cases:r.cases,steps:r.steps};try{localStorage.setItem('workview.testguide',JSON.stringify(g))}catch(e){}
   toast('테스트 도면을 여는 중이에요 …');
@@ -7984,7 +7995,7 @@ async function quitProgram(){
   try{const r=await api('quit',{});if(!r.ok){toast(r.error||'종료하지 못했어요');return}}catch(e){toast('프로그램과 연결이 끊겼어요');return}
   document.body.innerHTML='<div style="display:grid;place-items:center;height:100vh;font-size:15px;color:#334155;text-align:center;line-height:1.7"><div><b style="font-size:18px">프로그램을 종료하고 있어요</b><br>서버 저장이 끝나면 닫혀요. 이 탭은 닫아도 돼요.<br><small style="color:#64748b">저장이 오래 걸려도 기다리면 저절로 닫혀요.</small></div></div>';
 }
-if(LIVE){/* V234: while this tab is open the program stays on; closing it ends the program. */try{if(window.EventSource)new EventSource('/api/live?t='+encodeURIComponent(M.token))}catch(e){};$('reload').onclick=reload;$('appTabs').style.display='';$('tabQuit').onclick=quitProgram;$('tabPick').onclick=()=>{location.href='/?t='+encodeURIComponent(M.token)+'&pick=1'};$('tabTest').onclick=()=>makeTestDrawing('');$('tabTestBranch').onclick=()=>makeTestDrawing('branch');$('tabIcon').onclick=makeDesktopIcon;$('tabUpd').onclick=updateNow;setTimeout(()=>checkUpdate(true),4000);loadPrefs();setInterval(()=>checkUpdate(true),30*60*1000);showTestGuide()}
+if(LIVE){/* V234: while this tab is open the program stays on; closing it ends the program. */try{if(window.EventSource)new EventSource('/api/live?t='+encodeURIComponent(M.token))}catch(e){};$('reload').onclick=reload;$('appTabs').style.display='';$('tabQuit').onclick=quitProgram;$('tabPick').onclick=()=>{location.href='/?t='+encodeURIComponent(M.token)+'&pick=1'};$('tabTest').onclick=()=>makeTestDrawing('');$('tabTestBranch').onclick=()=>makeTestDrawing('branch');$('tabTestEr').onclick=()=>makeTestDrawing('er');$('tabIcon').onclick=makeDesktopIcon;$('tabUpd').onclick=updateNow;setTimeout(()=>checkUpdate(true),4000);loadPrefs();setInterval(()=>checkUpdate(true),30*60*1000);showTestGuide()}
 window.addEventListener('focus',()=>{if(LIVE&&!busy&&editN==null&&!newCable&&!document.querySelector('.infoform[open] input:focus'))reload(true)});
 
 /* copy for Excel */

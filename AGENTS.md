@@ -1,5 +1,15 @@
 # Telecom Core updater project
 
+- V423 / 261224.27v (user 2026-12-24: ER 코어 = 1·2·3·4 중 가운데에서 멈춘 코어, ON이면 끝까지 가야 함; 경우의 수 테스트 도면).
+  work_view_during_status: erb = keys with any 전도면 slot r['ks'] (sys_before = breaks + unfinished real IDs). er = extra|sys|erb.
+  er & sig on -> bsig 'brkon' (never ready, label 「이어야 함 (ON·끊김)」, AFTER_SIG_WHY too); er & sig off -> 'off' (one end OFF is
+  enough). bbrk = er and bsig!='sys' (now also for work cores). Both-OFF ER cores are not in sys_before (OFF not required) -> no bbrk.
+  The two "one end enough / ER OFF confirm -> 완료" parts are the coordinator's proposal, told to the user as such.
+  planning/test_drawing.py build_er_test_drawing + ER_TEST_CASES (28: n, kind, sig 함체1, sig far end, diff, first bsig, text);
+  HTML 「🧪 신호·ER 연습 (4함체)」 (tabTestEr, api test_drawing {kind:'er'}). 함체1 named 「함체1 (국사)」 so 불일치정리 ① = 함체1.
+  다른 표기 sits on K-12 (not the cut K-23) so 내역 다름 survives into 후도면 불일치정리 (8 ON cores).
+  Store.connect: an empty number now takes the detail of a then b (was details[0] of a set = random per process).
+  klActs: brkon/mix rows show guidance + cfSlots. Check: check_er_test_drawing (verdicts, full route to 100% both views).
 - V422 / 261224.26v (user: 함체 창 밑의 선번조사결과입력 버튼 삭제, 끝단함체로 지정 = 시설 정보 고치기 왼쪽, 코어 접속(두 케이블) =
   선번조사결과입력 오른쪽). work_views.py: renderNode no longer renders surveyBtn/termBtn lines; termBtn(n) now = compact title-row
   button (+ ⛳ 끝단함체 pill when n.term), explanation in title, CSS .title-row .term-btn margin-left:auto. cmpActions(n,v) =

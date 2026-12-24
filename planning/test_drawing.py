@@ -268,3 +268,103 @@ def build_branch_test_drawing(store_type,folder,name=None):
     try:src.backup(dst)
     finally:dst.close();src.close()
     return dict(path=main,scenario=scenario,name=name,texts=texts)
+
+
+# V423 (user 2026-12-24) 신호·ER 연습 도면: 함체 4개가 한 줄 (함체1 - 함체2 - 함체3 - 함체4).
+# OK 코어 = 함체1~4를 다 지나감. ER 코어 = 함체1~3만 지나고 함체3에서 멈춤 (시스템상 끊김).
+# 코어 번호 N = 경우 N (세 케이블 모두 같은 번호, 코어ID ER-NN). 신호는 끝 번호에만:
+# 함체1 쪽 = K-12 N번, 반대쪽 = OK는 K-34 N번 (함체4), ER는 K-23 N번 (함체3). 가운데 번호는 신호 없음.
+# 내역 다름 = 두 끝 번호의 코어내역이 서로 다름 (함체1 쪽 K-12 N번만 「함체1 표기 다름」).
+# K-23 (함체2-함체3) = 절단 케이블 -> 모든 코어가 작업코어 (전도면 현황에 나옴), 후도면에서 신설로 옮겨야 함.
+# 케이블은 36C라 29~36번이 비어 있고, ER 코어의 K-34 N번도 비어 있어 끝까지 이을 수 있어요.
+# (n, kind, 함체1 신호, 반대쪽 신호, 내역 다름, 처음 판정 bsig, 처음 판정 말)
+ER_TEST_PREFIX='신호ER연습'
+ER_TEST_CASES=(
+    (1,'OK','on','on',False,'ready','양쪽 ON · 최종확인 대기'),
+    (2,'OK','on','on',True,'ready','양쪽 ON · 최종확인 대기 + 내역다름'),
+    (3,'OK','on','off',False,'mix','양단 안맞음'),
+    (4,'OK','on','off',True,'mix','양단 안맞음 + 내역다름'),
+    (5,'OK','off','off',False,'off','신호없음 · 최종확인 대기'),
+    (6,'OK','off','off',True,'off','신호없음 · 최종확인 대기 (내역다름)'),
+    (7,'ER','on','',False,'brkon','이어야 함 (ON·끊김)'),
+    (8,'ER','on','',True,'brkon','이어야 함 (ON·끊김) + 내역다름'),
+    (9,'ER','off','',False,'off','신호없음 · 최종확인 대기'),
+    (10,'ER','off','',True,'off','신호없음 · 최종확인 대기 (내역다름)'),
+    (11,'ER','','on',False,'brkon','이어야 함 (ON·끊김)'),
+    (12,'ER','','on',True,'brkon','이어야 함 (ON·끊김) + 내역다름'),
+    (13,'ER','','off',False,'off','신호없음 · 최종확인 대기'),
+    (14,'ER','','off',True,'off','신호없음 · 최종확인 대기 (내역다름)'),
+    (15,'ER','on','on',False,'brkon','이어야 함 (ON·끊김)'),
+    (16,'ER','on','on',True,'brkon','이어야 함 (ON·끊김) + 내역다름'),
+    (17,'ER','on','off',False,'mix','양단 안맞음'),
+    (18,'ER','on','off',True,'mix','양단 안맞음 + 내역다름'),
+    (19,'ER','off','on',False,'mix','양단 안맞음'),
+    (20,'ER','off','on',True,'mix','양단 안맞음 + 내역다름'),
+    (21,'ER','off','off',False,'off','신호없음 · 최종확인 대기'),
+    (22,'ER','off','off',True,'off','신호없음 · 최종확인 대기 (내역다름)'),
+    (23,'OK','','',False,'chk','신호확인필요'),
+    (24,'OK','','',True,'chk','신호확인필요 + 내역다름'),
+    (25,'OK','on','',False,'half','한쪽만 ON'),
+    (26,'OK','off','',False,'halfoff','한쪽만 OFF'),
+    (27,'ER','','',False,'sys','시스템상 끊김'),
+    (28,'ER','','',True,'sys','시스템상 끊김 + 내역다름'),
+)
+ER_TEST_SIZE='36C'
+ER_TEST_NODES=(('1','함체1 (국사)',160,320),('2','함체2',480,320),('3','함체3',800,320),('4','함체4',1120,320))
+ER_TEST_CABLES=(('12','1','2','K-12','기설'),('23','2','3','K-23','절단'),('34','3','4','K-34','기설'))
+ER_TEST_STEPS=(
+    ('처음부터 다시','위쪽 「🧪 신호·ER 연습 (4함체)」를 다시 누르면 처음 상태로 새 도면이 하나 더 생겨요 (지금 도면은 그대로)'),
+    ('전도면 현황 미완료','코어 번호 = 경우 번호 · 코어내역 앞 숫자와 판정을 보면 돼요'),
+    ('양쪽 ON (1·2)','「최종확인」 → 완료 (2번은 완료 안에 「내역다름」 표시가 남아요)'),
+    ('양단 안맞음 (3·4·17~20)','케이블 코어 줄에서 신호를 다시 넣어 양쪽을 같게 (둘 다 ON이나 OFF) → 「최종확인」'),
+    ('신호없음 (5·6·9·10·13·14·21·22)','「최종확인」 → 완료 (ER은 한쪽만 OFF여도 돼요)'),
+    ('이어야 함 (7·8·11·12·15·16)','함체3에서 K-23 N번을 K-34 N번에 이어서 함체4까지 → 함체4 쪽(K-34 N번) 신호 ON → 「최종확인」'),
+    ('안 잰 코어 (23~28)','양쪽(ER은 한쪽) 신호를 넣고 위의 방법대로'),
+    ('후도면','K-23이 절단이라 전+후도면에서 함체2-함체3 신설 케이블을 그리면 ON 코어가 자동으로 옮겨져요 → 후도면 현황 「최종확인」 · 내역다름은 「불일치정리」'),
+)
+
+
+def er_test_name(now=None):
+    now=now or datetime.now()
+    return ER_TEST_PREFIX+'_'+now.strftime('%y%m%d_%H%M%S')
+
+
+def er_test_detail(n,kind,s1,s2,diff,end2=False):
+    """코어내역 = 경우 번호 + OK/ER + 끝 신호 (+ 내역 다름 경우의 함체1 쪽 끝 번호면 다른 표기)."""
+    far='함체4' if kind=='OK' else '함체3'
+    sig=lambda v:{'on':'ON','off':'OFF'}.get(v,'안잼')
+    text=f'{n:02d} {kind} 함체1 {sig(s1)} / {far} {sig(s2)}'
+    return text+(' (함체1 표기 다름)' if diff and end2 else '')
+
+
+def build_er_test_drawing(store_type,folder,name=None):
+    """New 전도면 (현장반영) practice drawing with ER_TEST_CASES. Never overwrites."""
+    folder=Path(folder);name=name or er_test_name()
+    main=folder/(name+'.sqlite3');scenario=folder/'scenarios'/name
+    if main.exists() or scenario.exists():raise ValueError('같은 이름의 테스트 도면이 이미 있습니다. 잠시 후 다시 누르세요.')
+    scenario.mkdir(parents=True);folder.mkdir(parents=True,exist_ok=True)
+    s=store_type(main)
+    try:
+        s.conn.execute("INSERT OR REPLACE INTO meta VALUES('active_scenario','before')")
+        s.conn.execute("INSERT OR REPLACE INTO meta VALUES('test_drawing','v423-er')")
+        node={k:s.add_node(label,x,y) for k,label,x,y in ER_TEST_NODES}
+        cable={k:s.add_cable(node[a],node[b],label,ER_TEST_SIZE,status) for k,a,b,label,status in ER_TEST_CABLES}
+        for n,kind,s1,s2,diff,_,_ in ER_TEST_CASES:
+            cid=f'ER-{n:02d}'
+            # 다른 표기는 함체1 쪽 끝 번호(K-12)에: 절단 K-23이 후도면에서 빠져도 내역 다름이 남아 「불일치정리」로 가요
+            d1=er_test_detail(n,kind,s1,s2,diff,True);d2=er_test_detail(n,kind,s1,s2,diff)
+            _test_put(s,cable['12'],n,cid,d1,s1)
+            if kind=='OK':
+                _test_put(s,cable['23'],n,cid,d2,'')
+                _test_put(s,cable['34'],n,cid,d2,s2)
+                _test_splice(s,node['2'],(cable['12'],n),(cable['23'],n))
+                _test_splice(s,node['3'],(cable['23'],n),(cable['34'],n))
+            else:
+                _test_put(s,cable['23'],n,cid,d2,s2)
+                _test_splice(s,node['2'],(cable['12'],n),(cable['23'],n))
+        s.conn.commit()
+    finally:s.close()
+    src=sqlite3.connect(main);dst=sqlite3.connect(scenario/'before.sqlite3')
+    try:src.backup(dst)
+    finally:dst.close();src.close()
+    return dict(path=main,scenario=scenario,name=name,nodes=node,cables=cable)
