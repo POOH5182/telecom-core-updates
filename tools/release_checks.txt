@@ -185,3 +185,4 @@ tools/check_box_font.py | 연결상자(글상자) 글자 크기 조절(가−·�
 tools/check_tight_cable_labels.py | 좁은 간격 케이블 규격(빈 곳으로 옮기기·조금 작게·선 옆)과 축소 시 함체 이름 크기 검증 | 5
 tools/check_open_end_pass.py | 임시 함체(끝단) 같은 코어ID 2케이블 끊김 아님·자동 연결(기억·손으로 해제 유지·3케이블 고르기·실제 파일이 이김), 진짜 끊김 유지 검증 | 3
 tools/check_side_fold.py | 오른쪽 칸 접기·펴기(버튼·\ 키, 쓰던 글 유지, 도면 넓어짐·확대 % 유지, 설정 저장) 검증 | 4
+tools/check_core_pick_drops_box.py | 코어 누르면 연결상자 강조 끄고 코어 경로만 강조(노란 줄 유지, Esc 순서) 검증 | 4

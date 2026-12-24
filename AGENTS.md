@@ -1,5 +1,10 @@
 # Telecom Core updater project
 
+- V406 / 261224.10v (user: 케이블 클릭 -> 빨간 글씨 상자 누름 -> 코어 목록에서 시스템상 끊김 코어 누르면 상자 케이블이 먼저
+  도드라져 코어 경로 강조가 잘 안 보임). work_views.py dropBoxPick(): traceRow (core row click) and pickRange (Shift range)
+  clear routePick/boxSel, so the orange/magenta box-cable glow and the 30% faded boxes go away and only the purple core path
+  stands out. boxRows (yellow rows of the box's numbers) stay so the next core can be picked; Esc 'route' step now also clears
+  boxRows. Check: tools/check_core_pick_drops_box.py (red 끊김 box).
 - V405 / 261224.09v (user: 케이블 표 연결 「미완료」(158306, 1543F573에서 미접속)인데 전도면 현황 미완료 0). Cause: 현황 rows =
   작업코어 + ks only; ks came from mismatch pieces + work_view_breaks, not from completion. A one-piece real core that stops
   unspliced at a real middle 함체 (user had 확정'd 임시 1543F573 by hand, no file) = completion 미접속 but not ks. Fix:

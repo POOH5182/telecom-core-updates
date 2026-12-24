@@ -3666,7 +3666,7 @@ function escStep0(){
   if(prioPick){const nd=N[prioPick.node];prioPick=null;draw();if(nd&&sel.kind==='node'&&sel.id===nd.id)renderNode(nd);toast('케이블 순서 고르기를 그만뒀어요');return 'prio'}
   if(routePick||boxSel.size){routePick=null;boxSel.clear();draw();clearBoxRows();return 'box'}
   if(editN!=null||rsel||rowTrace||traceSet.size||traceResult||routeCore!=null){editN=null;corePick=null;clearRowTrace();durBlink=false;draw();renderSide();return 'core'}
-  if(route&&!(route.all&&allWant)){route=null;routeEnd=null;draw();renderSide();renderAllBtn();return 'route'}
+  if(route&&!(route.all&&allWant)){route=null;routeEnd=null;boxRows=new Set();draw();renderSide();renderAllBtn();return 'route'}
   if(msel.size){msel.clear();draw();renderTools();return 'msel'}
   if(sel.kind){select(null,null);return 'sel'}
   return ''
@@ -5200,8 +5200,12 @@ function rowTraceTarget(r){
   if(view==='during'&&!stage)return r.a?{id:r.a,view:'during'}:{id:r.b||'',view:'before'};
   return {id:idOf(r)||'',view};
 }
+/* V406 (user: 빨간 상자 누른 뒤 코어 줄을 누르면 상자 케이블 강조가 먼저 보여 코어 경로가 잘 안 보임):
+   picking a core (row click or Shift range) turns the pressed-box highlight off (orange/magenta cable glow, faded
+   boxes); the box's numbers stay yellow in the core list so the next core can still be picked there. */
+function dropBoxPick(){if(routePick||boxSel.size){routePick=null;boxSel.clear();return true}return false}
 async function traceRow(c,n){
-  if(!LIVE)return;routeCore=route&&route.cable===c.id?n:null;const r=(cores[c.id]||[]).find(x=>x.n===n);if(!r)return;
+  if(!LIVE)return;if(dropBoxPick())draw();routeCore=route&&route.cable===c.id?n:null;const r=(cores[c.id]||[]).find(x=>x.n===n);if(!r)return;
   const t=rowTraceTarget(r),seq=++rowTraceSeq;
   if(!t.id){rowTrace={cable:c.id,n,id:'',view,empty:true};traceSet=new Set();traceResult=null;draw();refreshRowTrace();return}
   if(rowTrace&&rowTrace.cable===c.id&&rowTrace.n===n&&rowTrace.id===t.id&&rowTrace.value)return;
@@ -5308,7 +5312,7 @@ function bindRangeBar(c){
   $('side').querySelectorAll('[data-rsig]').forEach(b=>b.onclick=()=>rangeSignal(c,b.dataset.rsig));
 }
 function pickRange(c,a,b){
-  editN=null;rowTrace=null;routeCore=null;rsel={cable:c.id,lo:Math.min(a,b),hi:Math.max(a,b)};
+  dropBoxPick();editN=null;rowTrace=null;routeCore=null;rsel={cable:c.id,lo:Math.min(a,b),hi:Math.max(a,b)};
   renderCable(c);traceRange(c);
   const n=rselRows(c).length;toast(`${rsel.lo}번~${rsel.hi}번 코어 ${n}개 선택 · 위 줄에서 신호를 한번에 바꿔요`)}
 async function traceRange(c){
