@@ -1,5 +1,15 @@
 # Telecom Core updater project
 
+- V420 / 261224.24v (user: 불일치정리에서 1번 내역·2번 내역·제3의 내역 중 골라서 맞추기; 수정했으면 수정했다고 따로 남겨야 앎).
+  work_views.py: work_view_mm_sides(g,comp) orders a linear path end to end; ① = office end (away from rn/sub node type, else the
+  end named MDF|FDF|OFD|국사), ② = other end, value = first non-empty walking in; mid = other values; known=False + why when it
+  branches or no office side (then drawing order). mmrows carry v1/v2/vmid/n1/n2/known/why/edited, slots in path order.
+  「내역 수정」 record: workflow_state work_view_detail_edits {slots:{cable#n:{b first value,a,at,who,how}}, log:[...]} written by
+  work_view_path_align(...,who=...) (only numbers that changed; first value kept); undone with Ctrl+Z (history covers workflow_state).
+  Scene mismatch.edits {before,after} (work_view_edit_marks) + mismatch.elog (after, newest first). Ops: path_align (now records,
+  how/n1/n2) and new path_align_many (one apply = one undo, touches mm slots). JS: mmRow (checkbox + ①② lines), mmActsSides,
+  mmHeadBar (bulk ①/②/③ + 「✎ 수정 기록」 switch to kpiSel 'a:ed', kept even though no tile), mmPrevBox preview, edRow/edActs,
+  slotTags 「✎ 내역 수정」, kSub 'aed'. 정리완료 rule unchanged. Check: tools/check_mm_pick_align.py (incl. playwright).
 - V419 / 261224.23v (user: 함체에서 양단케이블 골라서 코어 접속시키는거). Node panel 「🔗 코어 접속 (두 케이블)」 (spliceTool/spHtml/
   bindSpliceTool after termBtn; closed by default = one button, spT state per node+view). A cable a1~a2 <-> B cable b1~b2 (empty B end
   = same count ascending; reverse ranges ok) -> 미리보기 (read route splice_preview -> workflow.splice_batch_preview = same
