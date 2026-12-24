@@ -119,14 +119,14 @@ class RnSystemImportTests(unittest.TestCase):
         self.assertEqual(len([c for c in self.s.cables() if c['cable_id']=='800000000001']),1)
         c1=self.cable('800000000001');self.assertEqual({c1['n1id'],c1['n2id']},{rn['id'],self.node('함체가')['id']})
         self.assertEqual(self.ports(rn['id'])['I_P1'][0],'7003')
-        print('PASS 함체 file first, RN file later: 임시 node becomes the RN')
+        print('PASS enclosure file first, RN file later: temp node becomes the RN')
 
     def test_rn_first_then_hamche(self):
         self.assertTrue(self.build('x',SYS_RN)['ok'])
         res=self.build('함체가',SYS_HAM);self.assertTrue(res['ok'],res)
         rn=self.node(RN_SHORT);c1=self.cable('800000000001')
         self.assertEqual({c1['n1id'],c1['n2id']},{rn['id'],self.node('함체가')['id']})
-        print('PASS RN file first, 함체 file later: joined to the RN')
+        print('PASS RN file first, enclosure file later: joined to the RN')
 
     def test_rn_only_file_third_level(self):
         res=self.build('ExcelFile_1',RN_ONLY);self.assertTrue(res['ok'],res)
