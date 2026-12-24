@@ -1,5 +1,12 @@
 # Telecom Core updater project
 
+- V427 / 261224.31v (user 2026-12-24: 함체로 만든 걸 IJP나 가입자로, 케이블은 철거 등으로 — 마우스 오른쪽 클릭). work_views.py JS openCtx
+  (contextmenu on g.node, g.cable and cable label g.lab-c; svg mousedown ignores button 2 on node/cable so no pan): #ctxMenu =
+  node: kinds CTX_KINDS (hamche / rn / sub+subscriber|repeater|ijp) + status; cable: status. Status reuses cable_info / node_info
+  (same body as the info form) ; kind = new op node_type (app pyw) -> workflow.work_view_set_node_type on view file + mirror.
+  Leaving rn/sub (or rn<->sub) deletes that node's ports + PORT: splices (asked first via confirm = work_view_node_type_warning
+  over both files); cable-to-cable splices at the node always stay. Locked hamche and RN in an rn_swap pair are refused. No menu when
+  !LIVE or shared view-only (#shStrip.on). Check: tools/check_node_type_menu.py.
 - V426 / 261224.30v (user: 케이블 정보 고치기 한번 열면 다른 거 열어도 계속 열림). work_views.py: infoOpen was one global flag.
   New infoKey + infoFoldOnSwitch() (called at top of renderSide, infoBtn, infoForm): when sel kind:id (cable/node) differs
   from the last one (incl. no selection), infoOpen=false. Same item re-render keeps it open. Applies to 시설 정보 고치기 too.

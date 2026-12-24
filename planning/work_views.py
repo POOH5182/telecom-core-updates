@@ -3488,6 +3488,90 @@ def work_view_node_locked(row):
     except (KeyError,IndexError,TypeError,ValueError):return False
 
 
+# V425 (user 2026-12-24: 함체로 만들어 놓은 걸 IJP나 가입자로, 마우스 오른쪽 클릭으로 바꾸기)
+WV_NODE_KINDS=(('hamche','','함체'),('rn','','RN'),('sub','subscriber','가입자'),('sub','repeater','중계기'),('sub','ijp','IJP'))
+
+
+def work_view_node_kind(row):
+    """(type, subscriber kind) of a facility row: ('hamche','') / ('rn','') / ('sub','ijp') ..."""
+    t=str(row['type'] or 'hamche')
+    if t!='sub':return (t,'')
+    try:k=str(json.loads(row['extra_json'] or '{}').get('subscriberKind') or 'subscriber')
+    except (TypeError,ValueError):k='subscriber'
+    return ('sub',k if k in ('subscriber','repeater','ijp') else 'subscriber')
+
+
+def work_view_node_kind_label(node_type,kind=''):
+    for t,k,label in WV_NODE_KINDS:
+        if t==node_type and (t!='sub' or k==(kind or 'subscriber')):return label
+    return '시설'
+
+
+def work_view_node_type_plan(store,node_id,new_type,new_kind=''):
+    """What changing one facility's 종류 would do in this file (nothing is written).
+    None = the facility is not in this file. Port data (RN·가입자 포트) goes away when the
+    facility leaves its port type (RN↔가입자 too: the port layouts differ); 함체 안 코어 연결
+    (cable to cable) always stays."""
+    if new_type not in ('hamche','rn','sub'):raise ValueError('함체·RN·가입자·중계기·IJP 중에서 고르세요.')
+    new_kind=(new_kind or 'subscriber') if new_type=='sub' else ''
+    if new_type=='sub' and new_kind not in ('subscriber','repeater','ijp'):raise ValueError('가입자 종류를 다시 고르세요.')
+    row=store.node(node_id)
+    if not row:return None
+    cur=work_view_node_kind(row);port='PORT:'+str(node_id)
+    out=dict(name=str(row['name'] or ''),old=cur,new=(new_type,new_kind),changed=cur!=(new_type,new_kind),
+             old_label=work_view_node_kind_label(*cur),new_label=work_view_node_kind_label(new_type,new_kind),
+             ports=[],port_splices=0,inner=0,locked=work_view_node_locked(row),swap=False)
+    out['inner']=int(store.conn.execute("SELECT COUNT(*) FROM splices WHERE node_id=? AND cable1_id NOT LIKE 'PORT:%' AND cable2_id NOT LIKE 'PORT:%'",(node_id,)).fetchone()[0])
+    if out['changed'] and cur[0] in ('rn','sub') and new_type!=cur[0]:
+        for r in store.conn.execute('SELECT * FROM ports WHERE node_id=? ORDER BY port_index',(node_id,)):
+            cid=str(r['core_id'] or '').strip();det=str(r['detail'] or '').strip()
+            if cid or det:out['ports'].append(f"{r['label']} {cid or det}".strip())
+        out['port_splices']=int(store.conn.execute('SELECT COUNT(*) FROM splices WHERE cable1_id=? OR cable2_id=?',(port,port)).fetchone()[0])
+    if out['changed'] and cur[0]=='rn':
+        try:
+            pairs=rn_swap_map(store)
+            out['swap']=str(node_id) in pairs or str(node_id) in pairs.values()
+        except Exception:out['swap']=False
+    return out
+
+
+def work_view_node_type_warning(plans):
+    """One question for the page when a 종류 change would remove something (None = nothing lost)."""
+    lines=[]
+    for side,p in plans:
+        if not p or not p['changed']:continue
+        if p['ports'] or p['port_splices']:
+            ports=', '.join(p['ports'][:6])+(f" 외 {len(p['ports'])-6}개" if len(p['ports'])>6 else '')
+            text=f"· {SCENARIO_LABELS.get(side,side)}: {p['old_label']} 포트 내용 {len(p['ports'])}개"+(f" ({ports})" if ports else '')
+            if p['port_splices']:text+=f" · 포트 연결 {p['port_splices']}개"
+            lines.append(text)
+    if not lines:return None
+    p=next(p for _,p in plans if p and p['changed'])
+    return (f"「{p['name']}」을(를) {p['old_label']} → {p['new_label']}(으)로 바꾸면 아래가 지워져요.\n"+'\n'.join(lines)+
+            "\n(케이블과 함체 안 코어 연결은 그대로 둬요. 바꾼 뒤 Ctrl+Z로 한 번에 되돌릴 수 있어요.)\n그래도 바꿀까요?")
+
+
+def work_view_set_node_type(store,node_id,new_type,new_kind=''):
+    """Change one facility's 종류 in this file. Returns the plan (changed False = already that kind)."""
+    plan=work_view_node_type_plan(store,node_id,new_type,new_kind)
+    if plan is None:raise WorkViewSkip('없음')
+    if not plan['changed']:return plan
+    if plan['locked']:raise ValueError(f"「{plan['name']}」은(는) 잠긴 함체예요. 먼저 잠금을 푸세요.")
+    if plan['swap']:raise ValueError(f"「{plan['name']}」은(는) RN 교체 짝이 지정돼 있어요. 먼저 RN 교체 짝을 푸세요.")
+    row=store.node(node_id);(cur_type,_),(new_type,new_kind)=plan['old'],plan['new']
+    extra=json.loads(row['extra_json'] or '{}')
+    if cur_type in ('rn','sub') and new_type!=cur_type:
+        port='PORT:'+str(node_id)
+        store.conn.execute('DELETE FROM splices WHERE cable1_id=? OR cable2_id=?',(port,port))
+        store.conn.execute('DELETE FROM ports WHERE node_id=?',(node_id,))
+        extra.pop('rnSpec',None);extra.pop('subSpec',None)
+    if new_type=='sub':extra['subscriberKind']=new_kind
+    else:extra.pop('subscriberKind',None)
+    store.conn.execute('UPDATE nodes SET type=?,extra_json=? WHERE id=?',(new_type,json.dumps(extra,ensure_ascii=False),node_id))
+    if new_type in ('rn','sub'):store.ensure_ports(node_id)
+    return plan
+
+
 def work_view_document(scene,meta):
     import html as _html
     data=dict(scene,meta=meta)
@@ -3743,6 +3827,16 @@ tbody tr.rsel td{background:#f3e8ff}td.sigc{cursor:pointer}td.sigc:hover{backgro
 .sigmenu{position:fixed;z-index:60;background:#fff;border:1.5px solid #f59e0b;border-radius:10px;padding:6px;box-shadow:0 10px 24px -8px rgba(14,26,47,.45);display:flex;flex-direction:column;gap:4px;min-width:150px;font-size:12.5px}
 .sigmenu .sm-h{font-size:11px;color:#92400e;font-weight:700;padding:2px 4px}.sigmenu button{text-align:left;border:1px solid var(--line-2);background:#fff;border-radius:7px;padding:5px 8px;cursor:pointer;font:inherit}
 .sigmenu button:hover{background:#fffbeb;border-color:#f59e0b}.sigmenu button.on{background:#fef3c7;border-color:#f59e0b;font-weight:700}
+/* V425 우클릭 메뉴 (함체 종류·케이블 상태 바꾸기) */
+.ctxmenu{position:fixed;z-index:70;background:#fff;border:1.5px solid #2f5fc4;border-radius:10px;padding:6px;box-shadow:0 10px 24px -8px rgba(14,26,47,.45);min-width:190px;font-size:12.5px;user-select:none}
+.ctxmenu .cm-h{font-size:12px;color:#0e1a2f;font-weight:700;padding:3px 6px 5px;border-bottom:1px solid var(--line-2);margin-bottom:4px;max-width:260px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.ctxmenu .cm-s{font-size:10.5px;color:#64748b;font-weight:700;padding:4px 6px 2px}
+.ctxmenu .cm-row{display:flex;flex-wrap:wrap;gap:4px;padding:2px 4px 4px}
+.ctxmenu button{border:1px solid var(--line-2);background:#fff;border-radius:7px;padding:5px 9px;cursor:pointer;font:inherit}
+.ctxmenu button:hover{background:#eef4ff;border-color:#2f5fc4}
+.ctxmenu button.on{background:#dbeafe;border-color:#2f5fc4;font-weight:700;cursor:default}
+.ctxmenu button.wide{display:block;width:100%;text-align:left;margin-top:4px}
+.ctxmenu .cm-n{font-size:10.5px;color:#64748b;padding:2px 6px 0;max-width:260px}
 tbody tr.rsel td.no{box-shadow:inset 3px 0 0 #7c3aed}
 .rsel-bar{position:sticky;top:0;z-index:4;margin:8px 8px 0;padding:7px 10px;border:1.5px solid #7c3aed;border-radius:10px;background:#faf5ff;display:flex;align-items:center;gap:6px;flex-wrap:wrap;font-size:12.5px;box-shadow:0 4px 10px -6px rgba(14,26,47,.35)}
 .rsel-bar .sc-l{font-size:11px;color:#7c3aed;font-weight:700;white-space:nowrap}.rsel-bar .sc-t{flex:1;min-width:120px}.rsel-bar .sc-t b{color:var(--navy)}
@@ -4754,6 +4848,7 @@ function draw(){
     });
     el('path',{d:c.d,fill:'none',stroke:'transparent','stroke-width':22},g);
     g.addEventListener('click',e=>{e.stopPropagation();if(cutPick&&cutClick(c))return;if(corePick&&pickRouteCable(c))return;if(prioPick&&pickPrioCable(c))return;select('cable',c.id);autoRoute(c)});
+    g.addEventListener('contextmenu',e=>openCtx('cable',c,e));
     /* label. V308 (user: 케이블은 규격만, 마우스를 대면 케이블ID도): the pill shows only the spec (144C);
        hovering the cable or its pill shows 「144C (케이블ID)」. Labels keep one screen size when zoomed out (fixLabels). */
     const L=el('g',{class:'cable lab-c'+(dim?' dim':'')+(rOff&&!dim?' route-off':''),'data-x':x0(c),'data-y':y0(c),'data-cid':c.id},gL),[x,y]=c.lab||c.mid;
@@ -4768,6 +4863,7 @@ function draw(){
     {const mb=msBadCable(c.id);if(mb){const t='측정 다름 '+mb,bw=t.length*8+16,mg=el('g',{class:'ms-badge'},L);el('rect',{x:x-bw/2,y:y-34,width:bw,height:19,rx:9.5,fill:'#c62828',stroke:'#fff','stroke-width':2},mg);const mt=el('text',{x,y:y-24.5,'dominant-baseline':'central','text-anchor':'middle','font-size':10.5,'font-weight':'bold',fill:'#fff','font-family':'var(--font)'},mg);mt.textContent=t}}
     if(autoMarksOn()&&isMain(c.id)){const mx=x-w/2-4,mg=el('g',{class:'main-mark'},L);el('rect',{x:mx-38,y:y-10,width:38,height:20,rx:10,fill:AUTO_MAIN_C,stroke:'#fff','stroke-width':2},mg);const mt=el('text',{x:mx-19,y,'dominant-baseline':'central','text-anchor':'middle','font-size':10.5,'font-weight':'bold',fill:'#fff','font-family':'var(--font)'},mg);mt.textContent='★메인'}
     L.addEventListener('click',e=>{e.stopPropagation();if(cutPick&&cutClick(c))return;if(corePick&&pickRouteCable(c))return;if(prioPick&&pickPrioCable(c))return;select('cable',c.id);autoRoute(c)});
+    L.addEventListener('contextmenu',e=>openCtx('cable',c,e));
   });
   const brk={};if(view!=='after')(issues.before||[]).forEach(i=>{if(i.kind==='끊김'&&i.node){(brk[i.node]=brk[i.node]||new Set()).add(i.id)}});
   /* V374 RN 교체: 전+후도면에서 기설 RN(철거) → 신설 RN 「교체」 화살표 */
@@ -4846,6 +4942,7 @@ function draw(){
       if(e.shiftKey||e.ctrlKey||e.metaKey){if(msel.has(n.id))msel.delete(n.id);else{msel.add(n.id);if(sel.kind==='node'&&sel.id&&sel.id!==n.id)msel.add(sel.id)}
         if(msel.size>1)toast(`함체 ${msel.size}개 선택 · 하나를 끌면 함께 옮겨져요 · Esc로 해제`);renderTools();return select(msel.size===1?'node':null,msel.size===1?[...msel][0]:null)}
       msel.clear();nodeClickClear();select('node',n.id)});
+    g.addEventListener('contextmenu',e=>openCtx('node',n,e));
   });
   fieldBadges();routeLabels();traceNums();routeBoxes();prioMarks();stopDots();nodeRouteLabels();
   /* V311 (user: 축소하면 연결상자가 함체 이름을 가림 -> 함체가 제일 위): number boxes go under the 함체 layer */
@@ -5034,6 +5131,7 @@ function zoomAt(f,cx,cy){const r=svg.getBoundingClientRect();const px=vb.x+(cx-r
 svg.addEventListener('wheel',e=>{e.preventDefault();zoomAt(e.deltaY>0?1.15:1/1.15,e.clientX,e.clientY)},{passive:false});
 let drag=null;
 svg.addEventListener('mousedown',e=>{
+  if(e.button===2&&e.target&&e.target.closest&&e.target.closest('g.node,g.cable'))return;  /* V425: 우클릭 = 메뉴 (끌기 아님) */
   const rb=LIVE&&e.button===0&&e.target&&e.target.closest?e.target.closest('g.route-box'):null;if(rb){startBoxDrag(rb,e);return}
   if(LIVE&&e.shiftKey&&e.button===0&&tool==='select'){const p=worldPoint(e);band={x:p.x,y:p.y,el:el('rect',{x:p.x,y:p.y,width:0,height:0,fill:'#2f5fc4','fill-opacity':.08,stroke:'#2f5fc4','stroke-width':1.5,'stroke-dasharray':'6 4'},world)};return}
   /* V258: pressing on a cable never pans (only the empty floor does). Ctrl+drag one end of a
@@ -7704,6 +7802,49 @@ async function edit(op,body,done,msgEl){
   }catch(e){toast('프로그램과 연결이 끊겼어요. 프로그램이 켜져 있는지 확인하세요.');return null}
   finally{busy=false}
 }
+
+/* V425 (user 2026-12-24: 함체로 만든 걸 IJP나 가입자로, 케이블은 철거 등으로 — 마우스 오른쪽 클릭):
+   함체·RN·가입자 우클릭 = 종류(함체·RN·가입자·중계기·IJP) + 상태, 케이블 우클릭 = 상태(기설·신설·철거·절단).
+   저장은 「정보 고치기」와 같은 길 (같은 시설·케이블이 있는 다른 도면도 같이, Ctrl+Z 한 번). 보기 전용이면 안 열림. */
+const CTX_KINDS=[['hamche','','함체'],['rn','','RN'],['sub','subscriber','가입자'],['sub','repeater','중계기'],['sub','ijp','IJP']];
+function ctxReadOnly(){const b=document.getElementById('shStrip');return !LIVE||!!(b&&b.classList.contains('on'))}
+function closeCtx(){const m=$('ctxMenu');if(m){m.remove();return true}return false}
+function nodeKindNow(n){if(n.type!=='sub')return [n.type||'hamche',''];return ['sub',{'가입자':'subscriber','중계기':'repeater','IJP':'ijp'}[n.type_label]||'subscriber']}
+function openCtx(kind,x,e){
+  e.preventDefault();e.stopPropagation();closeCtx();closeSigMenu();
+  if(!LIVE)return;
+  if(ctxReadOnly()){toast('보기 전용이라 바꿀 수 없어요');return}
+  const v=(x.edit||{})[target()];
+  if(!v){toast(`이 ${kind==='cable'?'케이블':'시설'}은 ${targetName()}에 없어요. ${target()==='after'?'전도면':'후도면'} 보기에서 바꾸세요.`);return}
+  const sts=M.statuses||['기설','신설','철거','절단'],m=document.createElement('div');m.className='ctxmenu';m.id='ctxMenu';
+  const stRow=`<div class="cm-s">상태 · ${targetName()}에 저장</div><div class="cm-row">${sts.map(s=>`<button data-cst="${esc(s)}" class="${s===v.status?'on':''}" style="${s===v.status?'':'color:'+(ROLE_C[s]||'#0e1a2f')}">${s===v.status?'✓ ':''}${esc(s)}</button>`).join('')}</div>`;
+  if(kind==='node'){
+    const cur=nodeKindNow(x);
+    m.innerHTML=`<div class="cm-h">${esc(x.name||'')} · ${esc(x.type_label||'시설')}</div><div class="cm-s">종류 바꾸기</div><div class="cm-row">${CTX_KINDS.map(k=>{const on=k[0]===cur[0]&&k[1]===cur[1];return `<button data-ckt="${k[0]}" data-ckk="${k[1]}" class="${on?'on':''}">${on?'✓ ':''}${k[2]}</button>`}).join('')}</div>${stRow}<button class="wide" data-cinfo="1">✎ 시설 정보 고치기…</button>`;
+  }else{
+    m.innerHTML=`<div class="cm-h">케이블 ${esc(cableName(x)||v.spec||'')}</div>${stRow}<button class="wide" data-cinfo="1">✎ 케이블 정보 고치기…</button>`;
+  }
+  document.body.appendChild(m);const w=m.offsetWidth,h=m.offsetHeight;
+  m.style.left=Math.max(4,Math.min(innerWidth-w-4,e.clientX))+'px';m.style.top=Math.max(4,Math.min(innerHeight-h-4,e.clientY))+'px';
+  m.addEventListener('contextmenu',ev=>ev.preventDefault());
+  m.querySelectorAll('[data-ckt]').forEach(b=>b.onclick=ev=>{ev.stopPropagation();if(b.classList.contains('on'))return;closeCtx();ctxNodeType(x,b.dataset.ckt,b.dataset.ckk,b.textContent.trim())});
+  m.querySelectorAll('[data-cst]').forEach(b=>b.onclick=ev=>{ev.stopPropagation();if(b.classList.contains('on'))return;closeCtx();ctxStatus(kind,x,b.dataset.cst)});
+  m.querySelector('[data-cinfo]').onclick=ev=>{ev.stopPropagation();closeCtx();select(kind,x.id);infoFoldOnSwitch();infoOpen=true;renderSide();const f=$('infoBox');if(f)f.scrollIntoView({block:'start'})};
+}
+async function ctxNodeType(n,type,kind,label){
+  const body={node:n.id,type,kind},done=`「${n.name}」 ${n.type_label||'시설'} → ${label}`;
+  let res=await edit('node_type',body,done);
+  if(res&&!res.ok&&res.confirm){if(!window.confirm(res.confirm))return;res=await edit('node_type',Object.assign(body,{confirm:true}),done)}
+}
+async function ctxStatus(kind,x,status){
+  const v=(x.edit||{})[target()];if(!v)return;
+  if(kind==='cable')await edit('cable_info',{cable:x.id,status,spec:v.spec,cable_id:v.cable_id,lot:v.lot},`케이블 ${cableName(x)} → ${status}`);
+  else{const body={node:x.id,name:x.temp?String(v.name||'').replace(/^임시\s*/,''):v.name,status};await edit('node_info',body,`「${x.name}」 상태 → ${status}`)}
+}
+document.addEventListener('mousedown',e=>{const m=$('ctxMenu');if(m&&!m.contains(e.target))closeCtx()},true);
+document.addEventListener('keydown',e=>{if(e.key==='Escape'&&closeCtx()){e.stopPropagation();e.preventDefault()}},true);
+window.addEventListener('blur',()=>closeCtx());
+document.addEventListener('wheel',()=>closeCtx(),{capture:true,passive:true});
 
 /* V209 editing (only when opened from the program) */
 function editSides(c){
