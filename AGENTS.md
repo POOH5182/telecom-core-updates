@@ -1,5 +1,10 @@
 # Telecom Core updater project
 
+- V405 / 261224.09v (user: 케이블 표 연결 「미완료」(158306, 1543F573에서 미접속)인데 전도면 현황 미완료 0). Cause: 현황 rows =
+  작업코어 + ks only; ks came from mismatch pieces + work_view_breaks, not from completion. A one-piece real core that stops
+  unspliced at a real middle 함체 (user had 확정'd 임시 1543F573 by hand, no file) = completion 미접속 but not ks. Fix:
+  work_view_data adds completion entries (complete False, required, causes unconnected/endpoints/split, real ID) to
+  sys_before -> ks/kb -> 현황 미완료. 해지 cores are NOT skipped. Check: check_open_end_pass test_unfinished_core_counts_in_status.
 - V404 / 261224.08v (user: 오른쪽에 나온 이 부분(작업도면 요약·탭·내용) 안으로 넣을 수도 있게). work_views.py: button #sideFold
   (right edge of main, middle) + \\ key (not while typing) -> setSideOff/toggleSide: body.side-off hides .side and .side-grip
   (display:none only, so unsaved typed input stays), grid column 0, map keeps zoom % and left edge (vb.w/base scaled by width ratio).

@@ -160,6 +160,19 @@ def work_view_data(before,after,work=None):
         for i in brk_before:
             for n in i.get('n') or ():sys_before.setdefault((str(i['cable']),int(n)),i.get('text') or '함체에서 안 이어져 있어요')
     except Exception:pass
+    # V404 (user: 케이블 표 연결은 「미완료」인데 현황엔 미완료가 하나도 없음): 케이블 표 「연결」 칸과 같은 규칙 —
+    # 전도면 연결 검사에서 끝까지 안 이어진 진짜 코어ID(어느 함체에서 미접속·끝단까지 안 감·같은 코어ID 조각)도 현황 미완료에 올려요.
+    try:
+        for slot,entry in ((b_report or {}).get('by_slot') or {}).items():
+            if entry.get('complete') or not entry.get('required',True):continue
+            if not set(entry.get('causes') or ())&{'unconnected','endpoints','split'}:continue
+            if not (isinstance(slot,tuple) and len(slot)==2) or str(slot[0]).startswith('PORT:'):continue
+            ids={str(x).strip() for x in (entry.get('real_ids') or ())}
+            row=before.core(str(slot[0]),int(slot[1])) if not ids else None
+            if not ids and not (row and str(row['core_id'] or '').strip() and not str(row['core_id']).startswith('임시-')):continue
+            why=str(entry.get('reason') or '').split(' / ')
+            sys_before.setdefault((str(slot[0]),int(slot[1])),next((w for w in why if '미접속' in w),why[0] if why else '끝까지 안 이어져 있어요')[:160])
+    except Exception:pass
     x_after=work_view_signal_mismatch(after,live_only=True,half=h_after) if has_after else x_before
     if not has_after:h_after=h_before
     # V341: a 최종확인 core has no 「한쪽」 / 확인필요 marks

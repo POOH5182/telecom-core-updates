@@ -146,6 +146,19 @@ class OpenEndPass(unittest.TestCase):
         self.assertEqual(wf.work_view_open_end_joined(s),[])
         print('PASS loading the temp node real table replaces the assumed join')
 
+    def test_unfinished_core_counts_in_status(self):
+        # V404: a real core that stops at a real middle 함체 (J, 2 cables) without a 연결 is 「미완료」 in the
+        # cable table, so 전도면 현황 must list it in 미완료 too (same rule, no signal needed)
+        s=self.s;s.update_core(self.c1,6,('X5','(해지) X5 내역','normal','',''));s.conn.commit()
+        ok,why=self.done((self.c1,6));self.assertFalse(ok);self.assertIn('미접속',why)
+        D=wf.work_view_data(s,None)
+        rows={(c,r['n']):r for c,rs in D['cores'].items() for r in rs}
+        self.assertIn('미접속',rows[(self.c1,6)]['ks'])
+        self.assertIs(rows[(self.c1,6)]['db'],False)
+        self.assertEqual(rows[(self.c2,1)]['ks'],'')
+        self.assertGreaterEqual(D['during'].get('bundone',0),1,D['during'])
+        print('PASS a core shown unfinished in the cable table is also in the before status unfinished list')
+
 
 if __name__=='__main__':
     unittest.main(verbosity=1)
