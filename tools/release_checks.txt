@@ -192,3 +192,4 @@ tools/check_node_dest.py | 함체 누르면 도면 위에 붙은 케이블별 �
 tools/check_trace_flow.py | 코어 경로 흐르는 점선+화살표(누른 케이블·함체에서 퍼짐, 케이블 경로·연결상자도, 코어 하나면 상자 숨김) 검증 | 5
 tools/check_top_menu_tools.py | 위쪽 메뉴 이름(코어연결도 보기·도면을 엑셀로)·현장반영 전환 버튼 숨김·도구 상자 메뉴 줄 위로 옮기기·창 줄여도 창 안 검증 | 4
 tools/check_node_compare.py | 함체 누르면 코어내역 + 현장조사 비교(같음·다름·현장에 없음·시스템에 없음 색, 거르기, 복사, 도면 안 바뀜) 검증 | 4
+tools/check_splice_batch.py | 함체 코어 접속(두 케이블 번호 범위, 미리보기=결과, 다른 연결 안 바꿈, 코어ID 다름, 빈 번호, Ctrl+Z 한 번) 검증 | 4

@@ -1,5 +1,13 @@
 # Telecom Core updater project
 
+- V419 / 261224.23v (user: 함체에서 양단케이블 골라서 코어 접속시키는거). Node panel 「🔗 코어 접속 (두 케이블)」 (spliceTool/spHtml/
+  bindSpliceTool after termBtn; closed by default = one button, spT state per node+view). A cable a1~a2 <-> B cable b1~b2 (empty B end
+  = same count ascending; reverse ranges ok) -> 미리보기 (read route splice_preview -> workflow.splice_batch_preview = same
+  splice_batch_run on a :memory: copy) -> 「N개 한 번에 접속」 (edit op splice_batch, one work_view_apply = one Ctrl+Z).
+  splice_batch_run never replaces a join: busy (joined elsewhere at the node, partner shown), same, missing, status (해지·끊김),
+  empty (both no ID/detail unless temporary), skip_diff (field drawing + different real IDs unless allow_diff, 전도면 only),
+  error (Store.connect refused, e.g. 후도면 different IDs). Uses Store.connect (field_slot_connect in field drawings).
+  Old spliceForm/bindSplice still unused. Check: tools/check_splice_batch.py (incl. playwright).
 - V418 / 261224.22v (user: 코어방향은 내가 클릭한 케이블·함체를 중심으로 퍼져나가게; 코어 하나 클릭 땐 N번 배지가 있으니 연결상자
   안 보여도 됨; 연결상자 클릭 등 다른 경로 표시도 새 방식으로). work_views.py: traceDirs origin = sel cable / rowTrace.cable /
   traceOrigin.cable (blinkCore 3rd arg from 현황 list it.cable, fixGo) or sel node / traceOrigin.node; steps before it run back to
