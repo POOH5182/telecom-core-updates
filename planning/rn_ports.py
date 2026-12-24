@@ -620,3 +620,55 @@ def rn_port_problems(store):
         if state=='nolink':d['nolink'].append([str(p['label']),str(p['core_id']).strip()])
         else:d['stop'].append([str(p['label']),str(p['core_id']).strip(),where])
     return out
+
+
+# V441 (user 2026-12-24: 케이블-RN-케이블에서 가운데 RN을 철거로 하면 RN 내부 코어·RN을 지나는 코어는 다 작업대상,
+# RN에 붙은 케이블은 저절로 전부 철거). RN 상태를 철거로 바꾸면 붙은 「기설」 케이블만 철거로 바꿔요 (신설·절단은 그대로).
+# 바꾼 케이블은 도면마다 workflow_state 'rn_remove_cables' {RN id: [케이블 id]}에 적어 두고, RN을 다시 기설 등으로 바꾸면
+# 그 케이블만 기설로 되돌려요 (그사이 손으로 바꾼 케이블, 반대쪽도 철거 RN인 케이블은 그대로). 철거 케이블의 코어ID는
+# 원래 규칙대로 작업코어가 되고, 케이블과 안 이어진 RN 포트 코어는 V439 미완료 줄(작업코어)로 들어가요.
+RN_REMOVE_KEY='rn_remove_cables'
+
+
+def _rn_cable_name(row):
+    return str(row['cable_id'] or '').strip() or str(row['spec'] or '케이블')
+
+
+def rn_remove_cascade(store,node_id,old_status,new_status):
+    """Returns dict(removed=[이름], restored=[이름]) — 상태를 바꾼 RN에 붙은 케이블을 같이 바꾼 결과."""
+    out=dict(removed=[],restored=[])
+    nid=str(node_id);node=store.node(nid)
+    if not node or str(node['type'] or '')!='rn':return out
+    old=str(old_status or '기설').strip() or '기설';new=str(new_status or '기설').strip() or '기설'
+    if old==new:return out
+    rec=_wv_state_dict(store,RN_REMOVE_KEY)
+    if new=='철거':
+        mine=[str(x) for x in (rec.get(nid) or [])]
+        for c in store.node_cables(nid):
+            if (str(c['status'] or '').strip() or '기설')!='기설':continue
+            store.set_cable_status(c['id'],'철거');out['removed'].append(_rn_cable_name(c))
+            if str(c['id']) not in mine:mine.append(str(c['id']))
+        if mine:rec[nid]=mine;_wv_state_put(store,RN_REMOVE_KEY,rec)
+        return out
+    if old!='철거' or nid not in rec:return out
+    for cid in [str(x) for x in (rec.pop(nid) or [])]:
+        c=store.cable(cid)
+        if not c or (str(c['status'] or '').strip() or '기설')!='철거':continue
+        far=str(c['n2id'] if str(c['n1id'])==nid else c['n1id'])
+        fn=store.node(far)
+        if fn is not None and str(fn['type'] or '')=='rn' and (str(fn['status'] or '').strip())=='철거':
+            # 반대쪽 RN도 철거 -> 케이블은 철거로 두고, 그 RN을 되돌릴 때 같이 되돌아가게 넘겨요
+            lst=[str(x) for x in (rec.get(far) or [])]
+            if cid not in lst:lst.append(cid)
+            rec[far]=lst;continue
+        store.set_cable_status(cid,'기설');out['restored'].append(_rn_cable_name(c))
+    _wv_state_put(store,RN_REMOVE_KEY,rec)
+    return out
+
+
+def rn_remove_text(res,name=''):
+    """Toast text for rn_remove_cascade (empty when nothing changed)."""
+    def names(xs):return ', '.join(xs[:4])+(f' 외 {len(xs)-4}개' if len(xs)>4 else '')
+    if res.get('removed'):return f"RN에 붙은 기설 케이블 {len(res['removed'])}개도 철거 ({names(res['removed'])}) · RN 안·지나는 코어는 작업코어"
+    if res.get('restored'):return f"같이 철거했던 케이블 {len(res['restored'])}개 기설로 되돌림 ({names(res['restored'])})"
+    return ''

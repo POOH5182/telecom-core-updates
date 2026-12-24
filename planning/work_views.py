@@ -8134,6 +8134,7 @@ async function edit(op,body,done,msgEl){
     const res=await api('edit',Object.assign({op,view},body));
     if(res.ok&&typeof res.result==='string'&&/건너뜀|확인 필요/.test(res.result))done=res.result;
     if(res.ok&&(op==='mid_splice'||op==='rn_swap')&&typeof res.result==='string')done=res.result;
+    if(res.ok&&op==='node_info'&&res.result&&typeof res.result==='object'&&res.result.rnrm)done+=' · '+res.result.rnrm;
     if(!res.ok){if(res.confirm)return res;const t=res.error||'저장하지 못했어요';if(msgEl){msgEl.textContent=t;msgEl.className='ed-msg bad'}else toast(t);return res}
     const acPrev=view!=='before'&&LIVE?acheckTotal():null;
     afCause=String(done||'').split(' · ')[0].slice(0,40);applyScene(res.scene);if(sel.kind==='cable'&&!C[sel.id]||sel.kind==='node'&&!N[sel.id])sel={kind:null,id:null};

@@ -1,5 +1,11 @@
 # Telecom Core updater project
 
+- V441 / 261224.45v (user: 케이블-RN-케이블에서 가운데 RN 철거 -> RN 내부·지나는 코어 작업대상, 붙은 케이블 전부 철거). rn_ports.py
+  rn_remove_cascade(store,node,old,new) called from op node_info (app pyw) only for type 'rn' (also runs in the mirror drawing):
+  -> 철거 = every attached cable with status 기설 -> 철거 (신설·절단 untouched), ids kept in workflow_state 'rn_remove_cables'
+  {RN id:[cable ids]}; 철거 -> other = only recorded cables still 철거 back to 기설 (far end a 철거 RN -> record moves to it).
+  Work cores come from the existing rule (철거 cable core IDs) + V439 RN port rows. node_info result = dict(node,rnrm) when
+  cables changed; JS edit() appends rnrm to the toast. 함체 철거 unchanged. Check: check_rn_remove_cascade.py.
 - V440 / 261224.44v (user: 축소하면 흐르는 방향 화살표가 너무 작아 안 보임 + 화살표가 진행 방향으로 쭉쭉 가게). work_views.py
   traceFlow/traceFlowMid -> flowArrows(g,d,L,rev,col,ends): g.flow-arrows (data-len/n/ends/rev) with up to 4 g.flow-rider, each
   SMIL animateMotion (path=d, dur by screen length 1.6-9 s, begin -i*dur/n from document time 0 so redraws keep place,
