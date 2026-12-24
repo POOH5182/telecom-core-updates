@@ -1,5 +1,9 @@
 # Telecom Core updater project
 
+- V426 / 261224.30v (user: 케이블 정보 고치기 한번 열면 다른 거 열어도 계속 열림). work_views.py: infoOpen was one global flag.
+  New infoKey + infoFoldOnSwitch() (called at top of renderSide, infoBtn, infoForm): when sel kind:id (cable/node) differs
+  from the last one (incl. no selection), infoOpen=false. Same item re-render keeps it open. Applies to 시설 정보 고치기 too.
+  Unsaved typing was already dropped on switch (form re-renders from the new item), so nothing new is lost. Check: tools/check_info_fold.py.
 - V425 / 261224.29v (user 2026-12-24: 전도면현황에서 양쪽신호 같고 양쪽코어내역 같으면 알아서 완료). during_status: auto = key not in
   released and bsame and not er and key not in stopb and (ready or offready) -> bstate done, bconf '자동', bauto. stopb = keys with
   row kx (work_view_data: _wv_open_stops(before) = numbers with an ID unjoined at a 2+cable / RN node that is not 끝단, signal

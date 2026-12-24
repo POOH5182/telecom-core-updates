@@ -5686,6 +5686,7 @@ function toggleOverwrite(){overwriteOn=!overwriteOn;try{localStorage.setItem('wo
   toast(overwriteOn?'현장선번 덮어쓰기를 켰어요. 연결하면 옛 연결은 끊기고 새로 이어져요 (코어ID·내역 그대로).':'현장선번 덮어쓰기를 껐어요.');renderTools();renderSide()}
 function renderSide(){
   setTimeout(coreInfo,0);
+  infoFoldOnSwitch();
   if(LIVE&&newCable&&!sel.kind)return renderNewCable();
   if(sel.kind==='cable'&&C[sel.id])return renderCable(C[sel.id]);
   if(sel.kind==='node'&&N[sel.id])return renderNode(N[sel.id]);
@@ -6556,7 +6557,7 @@ function renderNewCable(){
     if(res&&res.ok){newCable=null;tool='select';svg.style.cursor='';renderTools();if(C[res.result]&&shown(C[res.result]))select('cable',res.result);else renderSide()}};
 }
 function infoForm(kind,x){
-  if(!LIVE||!infoOpen)return'';const v=(x.edit||{})[target()];
+  infoFoldOnSwitch();if(!LIVE||!infoOpen)return'';const v=(x.edit||{})[target()];
   if(!v)return `<div class="infoform"><div class="ed-note">이 ${kind==='cable'?'케이블':'시설'}은 ${targetName()}에 없어요. ${target()==='after'?'전도면':'후도면'} 보기에서 고치세요.</div></div>`;
   const rows=kind==='cable'?`<div class="if-row"><label>상태</label><div class="st-group">${statusButtons(v.status)}</div></div>
      <div class="if-row"><label>규격</label><select data-k="spec">${sizeOptions(v.spec)}</select></div>
@@ -6574,8 +6575,11 @@ function infoForm(kind,x){
     <div class="ed-b"><button class="mini danger" data-del="1">${kind==='cable'?'케이블':'시설'} 삭제</button><span class="ed-msg" data-msg="1"></span><button class="mini primary" data-save="1">저장</button></div></div>`;
 }
 var infoOpen=false;
+/* V423 (user: 케이블 정보 고치기 한번 열면 다른 거 열어도 계속 열려 있음): 다른 케이블·함체를 열거나 선택을 풀면 정보 고치기는 접힌 채로 시작해요. 같은 것을 다시 그릴 때(저장·새로고침·보기 바꾸기)는 그대로 둬요. */
+var infoKey='';
+function infoFoldOnSwitch(){const k=(sel.kind==='cable'||sel.kind==='node')&&sel.id!=null?sel.kind+':'+sel.id:'';if(k!==infoKey){infoKey=k;infoOpen=false}}
 /* V256 (사용자 요청): 시설·케이블 정보 고치기는 오른쪽 위 「✎ 정보 고치기」 버튼으로 열고 닫아요. */
-function infoBtn(kind){return LIVE?`<button class="mini info-btn${infoOpen?' on':''}" id="infoBtn" title="${kind==='cable'?'케이블':'시설'} 정보 고치기 (${targetName()}에 저장)">✎ ${kind==='cable'?'케이블':'시설'} 정보 고치기</button>`:''}
+function infoBtn(kind){infoFoldOnSwitch();return LIVE?`<button class="mini info-btn${infoOpen?' on':''}" id="infoBtn" title="${kind==='cable'?'케이블':'시설'} 정보 고치기 (${targetName()}에 저장)">✎ ${kind==='cable'?'케이블':'시설'} 정보 고치기</button>`:''}
 function bindInfoBtn(){const b=$('infoBtn');if(b)b.onclick=()=>{infoOpen=!infoOpen;renderSide();if(infoOpen){const f=$('infoBox');if(f)f.scrollIntoView({block:'start'})}};
   const c=$('side').querySelector('[data-infoclose]');if(c)c.onclick=()=>{infoOpen=false;renderSide()}}
 function bindInfo(kind,x){

@@ -197,3 +197,4 @@ tools/check_mm_pick_align.py | 불일치정리 ①국사 쪽·②반대쪽·③�
 tools/check_node_panel_buttons.py | 함체 창 버튼 자리(밑 선번조사결과입력 삭제·코어 접속은 그 오른쪽·끝단함체 지정은 시설 정보 고치기 왼쪽·접어도 보임) 검증 | 4
 tools/check_kpi_go_row.py | 현황 목록에서 코어 누르면 그 케이블 코어 줄로 이동(코어 고치기 열림·경로·목록 유지·접힌 칸 펴짐) 검증 | 3
 tools/check_er_test_drawing.py | 신호·ER 연습 도면(함체 4개, 28가지 처음 판정=표, ER ON은 이어야 함·ER OFF 한쪽 최종확인, 전도면→후도면→불일치정리 100% 경로, 이을 때 내역, 양쪽 신호·내역 같으면 자동 완료·확정 풀기 유지·후도면 안 지움) 검증 | 4
+tools/check_info_fold.py | 정보 고치기 창: 다른 케이블·함체 열면 접힘, 같은 것은 유지 검증 | 4
