@@ -546,7 +546,9 @@ def work_view_during_status(nodes,cables,cores,exc_notes=None,confirmed=None,rel
         sl=bslots.get(key,[]) if key else []
         dets=[]
         for x in sl:
-            if x[2] and x[2] not in dets:dets.append(x[2])
+            # V429: spaces alone are not a different 내역 (앞뒤·여러 칸 공백 무시)
+            d=' '.join(str(x[2] or '').split())
+            if d and d not in dets:dets.append(d)
         it['bslots']=sl[:12];it['bsame']=len(dets)<=1
         sig=it['sig']
         # V337 (user: 한쪽 ON 넣고 반대편 확인필요에 ON 넣었는데 기타 미완료로 뜸): since V329 a signal is saved only on the
@@ -5633,7 +5635,17 @@ function klActs(it){
   if(!LIVE||!it||!it.cable||!it.n||!kpiSel||!kpiSel.startsWith('d:'))return '';
   const st=it.state,B=(sg,label,title)=>`<button class="mini" data-ks="${sg}" title="${esc(title)}">${label}</button>`;let a=[];
   /* V318/V321 (user): 전도면 미완료의 모든 코어에서 사유와 함께 예외로 지정 (보류에서도). 양쪽 ON·신호없음·예외는 최종확인 → 완료 */
-  if(it.bv){const bs=it.bsig||'',und=st==='undone';
+  if(it.bv){const r0=klActsBv(it,st,B);const dl=detDiffLine(it);return dl+r0}
+  if(st==='chk')a=[B('on','신호 ON','연결해야 하는 코어로'),B('off','신호없음(OFF)','연결 안 해도 되는 코어로'),B('errcore','보류','다 안 이어진 코어 · 나중에 신호를 정하면 알아서 다시 가요')];
+  else if(st==='hold')a=[B('on','신호 ON','연결해야 하는 코어로'),B('off','신호없음(OFF)','연결 안 해도 되는 코어로')];
+  else if(st==='undone')a=[B('off','신호없음(OFF)','신호가 없어요')];
+  else if(st==='exc')a=[B('on','예외 풀기','다시 신호 ON 코어로 (완료·미완료로 다시 가요)')];
+  const note=(st==='undone'||st==='exc')?`<div class="kl-note"><input id="excNote" maxlength="300" placeholder="예외 사유 (예: 고객 해지 예정, 현장 확인 불가)" value="${esc(it.note||'')}">${st==='undone'?'<button class="mini primary" id="excGo" title="사유와 함께 예외 코어로 지정해요">예외로 지정</button>':'<button class="mini" id="excSave">사유 저장</button>'}</div>`:'';
+  return a.length||note?`<div class="kl-act"><b>${esc(it.id)}</b>${a.join('')}</div>${note}`:''}
+/* V430 (user: 전도면에선 내역이 하나로 이어진 것 같은데 내역다름이라고 나옴): 내역 다름이면 어느 칸이 어떤 내역인지 한 줄로 */
+function detDiffLine(it){if(it.bsame!==false)return '';const g=[];(it.bslots||[]).forEach(x=>{const d=String(x[2]||'').split(/\s+/).join(' ').trim();if(!d)return;let e=g.find(y=>y.d===d);if(!e){e={d,at:[]};g.push(e)}e.at.push(cableName(C[x[0]]||{})+' '+x[1]+'번')});
+  if(g.length<2)return '';return `<div class="det-diff" style="margin:4px 0;padding:5px 8px;border-radius:6px;background:#fff7ed;border:1px solid #fdba74;font-size:12px;line-height:1.5"><b style="color:#c2410c">내역 다름</b> · ${g.map(e=>`${esc(e.at.slice(0,3).join(', '))}${e.at.length>3?' 외':''}: <b>「${esc(e.d)}」</b>`).join(' <b style="color:#c2410c">≠</b> ')}</div>`}
+function klActsBv(it,st,B){const bs=it.bsig||'',und=st==='undone';
     const exGo=und&&bs!=='exc'?`<div class="kl-note"><input id="excNote" maxlength="300" placeholder="예외 사유 (예: 고객 해지 예정, 현장 확인 불가)" value="${esc(it.note||'')}"><button class="mini primary" id="excGo" title="사유와 함께 예외 코어로 지정해요 (미완료에서 최종확인하면 완료)">예외로 지정</button></div>`:'';
     const exSave=bs==='exc'?`<div class="kl-note"><input id="excNote" maxlength="300" placeholder="예외 사유" value="${esc(it.note||'')}"><button class="mini" id="excSave">사유 저장</button></div>`:'';
     const row=x=>`<div class="kl-act"><b>${esc(it.id)}</b>${x.join('')}</div>`;
@@ -5644,13 +5656,6 @@ function klActs(it){
     if(bs==='brkon')return row([`<span class="d" style="flex-basis:100%">신호 ON인데 가운데 함체에서 멈췄어요 · 멈춘 함체에서 다음 케이블 코어에 이어 끝 함체까지 가게 한 뒤, 새 끝 번호에도 신호 ON을 넣으면 「최종확인」이 나와요</span>`,B('off','신호없음(OFF)','신호가 없어요 · 이을 필요 없음')])+cfSlots(it)+exGo;
     if(bs==='mix')return row([`<span class="d" style="flex-basis:100%">양쪽 끝 신호가 달라요 · 아래 칸 중 틀린 쪽 신호를 케이블 코어 줄에서 다시 넣으세요</span>`,B('off','신호없음(OFF)','신호가 없어요')])+cfSlots(it)+exGo;
     return row([B('off','신호없음(OFF)','신호가 없어요')])+exGo}
-  if(st==='chk')a=[B('on','신호 ON','연결해야 하는 코어로'),B('off','신호없음(OFF)','연결 안 해도 되는 코어로'),B('errcore','보류','다 안 이어진 코어 · 나중에 신호를 정하면 알아서 다시 가요')];
-  else if(st==='hold')a=[B('on','신호 ON','연결해야 하는 코어로'),B('off','신호없음(OFF)','연결 안 해도 되는 코어로')];
-  else if(st==='undone')a=[B('off','신호없음(OFF)','신호가 없어요')];
-  else if(st==='exc')a=[B('on','예외 풀기','다시 신호 ON 코어로 (완료·미완료로 다시 가요)')];
-  /* V305 (user): 예외로 지정할 때 왜 예외인지 사유를 적어요. 예외 칸에서는 사유를 고칠 수 있어요. */
-  const note=(st==='undone'||st==='exc')?`<div class="kl-note"><input id="excNote" maxlength="300" placeholder="예외 사유 (예: 고객 해지 예정, 현장 확인 불가)" value="${esc(it.note||'')}">${st==='undone'?'<button class="mini primary" id="excGo" title="사유와 함께 예외 코어로 지정해요">예외로 지정</button>':'<button class="mini" id="excSave">사유 저장</button>'}</div>`:'';
-  return a.length||note?`<div class="kl-act"><b>${esc(it.id)}</b>${a.join('')}</div>${note}`:''}
 /* V306 (user): 전도면 미완료 안에서 최종확인. 양쪽 신호 ON 코어는 칸마다 내역을 보여 주고 같음/다름 표시 */
 function cfSlots(it){const sl=it.bslots||[];if(!sl.length)return '';
   return `<div class="cf-sl">${sl.map(x=>`<div class="mm-sl"><span>${esc(cableName(C[x[0]]||{}))} ${x[1]}번</span><b style="color:${x[3]==='on'?'#d00000':x[3]==='off'?'#111':'#0284c7'}">${x[3]==='on'?'ON':x[3]==='off'?'OFF':x[3]==='mismatch'?'안맞음':x[3]==='errcore'?'보류':x[4]==='wait'?'확인필요':'-'}</b><span class="d">${esc(x[2]||'내역 없음')}</span></div>`).join('')}</div>`}

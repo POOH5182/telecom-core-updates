@@ -1,5 +1,11 @@
 # Telecom Core updater project
 
+- V430 / 261224.34v (user: 전도면에선 내역이 하나로 이어진 것 같은데 내역다름이라고 나옴; 코끼리/고양이처럼 양쪽이 달라야 함).
+  bsame normalizes whitespace (' '.join(split())). JS detDiffLine(it) (orange .det-diff box above the bv actions; klActs bv
+  branch moved into klActsBv) groups bslots by normalized detail and names cable + number. bsame still compares ALL slots
+  (a differing middle number counts; the box shows where). ER practice drawing: diff cases = ' 코끼리' on K-12, ' 고양이'
+  on K-23/K-34 (er_test_detail(...,end2)). Check: check_er_test_drawing.py (test_diff_words, test_space_only_is_same).
+
 - V429 / 261224.33v (user: 전도면 완료 + 내역다름 코어는 후도면 불일치정리에 나와야 하는데 안 뜸). Cause: mmrows only from the
   after path (comp1); before a core is moved the after piece is one cable with one value. work_view_after_status now adds a
   pre row (pre=True, targets=after cells of the core: before path cells present in after + comp1) when bstate=='done' and the

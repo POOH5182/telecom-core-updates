@@ -130,6 +130,29 @@ class ErDrawing(unittest.TestCase):
         for mark in ('tabTestEr',"makeTestDrawing('er')","brkon:['이어야 함 (ON·끊김)'","bs==='brkon'"):
             self.assertIn(mark,page,mark)
         print('PASS page has the ER practice button and the must-join label')
+        for mark in ('function detDiffLine(it)','const dl=detDiffLine(it);return dl+r0'):
+            self.assertIn(mark,page,mark)
+        print('PASS page shows which numbers hold which detail when details differ (V430)')
+
+    def test_diff_words(self):
+        """V430: a diff case has a plainly different word at each end (K-12 elephant vs cat elsewhere)."""
+        r=self.rows();s=self.store
+        for n,kind,s1,s2,diff,exp,_ in W.ER_TEST_CASES:
+            it=r[f'ER-{n:02d}'];dets={' '.join(str(x[2]).split()) for x in it['bslots']}
+            k12=s.conn.execute('SELECT detail FROM cores WHERE cable_id=? AND core_index=?',(self.C['K-12'],n)).fetchone()[0]
+            if diff:
+                self.assertEqual(len(dets),2,(n,dets));self.assertIn('코끼리',k12)
+                self.assertTrue(any('고양이' in d for d in dets),(n,dets))
+            else:
+                self.assertEqual(len(dets),1,(n,dets));self.assertNotIn('코끼리',k12)
+        print('PASS diff cases: K-12 elephant vs cat on the other cables; same cases one detail')
+
+    def test_space_only_is_same(self):
+        """V430: details that differ only by spaces are the same detail."""
+        s=self.store;d=s.conn.execute('SELECT detail FROM cores WHERE cable_id=? AND core_index=1',(self.C['K-23'],)).fetchone()[0]
+        s.conn.execute('UPDATE cores SET detail=? WHERE cable_id=? AND core_index=1',('  '+d.replace(' ','   ')+' ',self.C['K-23']));s.conn.commit()
+        it=self.rows()['ER-01'];self.assertTrue(it['bsame']);self.assertEqual(it['bstate'],'done')
+        print('PASS spaces-only difference is not a detail difference')
 
 
 if __name__=='__main__':

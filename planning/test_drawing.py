@@ -274,7 +274,7 @@ def build_branch_test_drawing(store_type,folder,name=None):
 # OK 코어 = 함체1~4를 다 지나감. ER 코어 = 함체1~3만 지나고 함체3에서 멈춤 (시스템상 끊김).
 # 코어 번호 N = 경우 N (세 케이블 모두 같은 번호, 코어ID ER-NN). 신호는 끝 번호에만:
 # 함체1 쪽 = K-12 N번, 반대쪽 = OK는 K-34 N번 (함체4), ER는 K-23 N번 (함체3). 가운데 번호는 신호 없음.
-# 내역 다름 = 두 끝 번호의 코어내역이 서로 다름 (함체1 쪽 K-12 N번만 「함체1 표기 다름」).
+# 내역 다름 = 함체1 쪽 K-12 N번은 「코끼리」, 나머지 번호는 「고양이」 (분명히 다른 내역).
 # K-23 (함체2-함체3) = 절단 케이블 -> 모든 코어가 작업코어 (전도면 현황에 나옴), 후도면에서 신설로 옮겨야 함.
 # 케이블은 36C라 29~36번이 비어 있고, ER 코어의 K-34 N번도 비어 있어 끝까지 이을 수 있어요.
 # (n, kind, 함체1 신호, 반대쪽 신호, 내역 다름, 처음 판정 bsig, 처음 판정 말)
@@ -331,11 +331,12 @@ def er_test_name(now=None):
 
 
 def er_test_detail(n,kind,s1,s2,diff,end2=False):
-    """코어내역 = 경우 번호 + OK/ER + 끝 신호 (+ 내역 다름 경우의 함체1 쪽 끝 번호면 다른 표기)."""
+    """코어내역 = 경우 번호 + OK/ER + 끝 신호. V429 (user: 한쪽은 코끼리, 반대쪽은 고양이처럼 분명히 다르게):
+    내역 다름 경우는 함체1 쪽 끝 번호(K-12, end2=True) = 코끼리, 나머지 번호 = 고양이."""
     far='함체4' if kind=='OK' else '함체3'
     sig=lambda v:{'on':'ON','off':'OFF'}.get(v,'안잼')
-    text=f'{n:02d} {kind} 함체1 {sig(s1)} / {far} {sig(s2)}'
-    return text+(' (함체1 표기 다름)' if diff and end2 else '')
+    word=(' 코끼리' if end2 else ' 고양이') if diff else ''
+    return f'{n:02d} {kind}{word} · 함체1 {sig(s1)} / {far} {sig(s2)}'
 
 
 def build_er_test_drawing(store_type,folder,name=None):
@@ -352,7 +353,7 @@ def build_er_test_drawing(store_type,folder,name=None):
         cable={k:s.add_cable(node[a],node[b],label,ER_TEST_SIZE,status) for k,a,b,label,status in ER_TEST_CABLES}
         for n,kind,s1,s2,diff,_,_ in ER_TEST_CASES:
             cid=f'ER-{n:02d}'
-            # 다른 표기는 함체1 쪽 끝 번호(K-12)에: 절단 K-23이 후도면에서 빠져도 내역 다름이 남아 「불일치정리」로 가요
+            # 다른 내역(코끼리)은 함체1 쪽 끝 번호(K-12)에: 절단 K-23이 후도면에서 빠져도 내역 다름이 남아 「불일치정리」로 가요
             d1=er_test_detail(n,kind,s1,s2,diff,True);d2=er_test_detail(n,kind,s1,s2,diff)
             _test_put(s,cable['12'],n,cid,d1,s1)
             if kind=='OK':

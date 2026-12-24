@@ -203,14 +203,14 @@ class BeforeDoneNotMovedTests(unittest.TestCase):
         self.assertEqual(ids,['ER-02'],'done + different detail listed at once; OFF (06, 10) left out')
         self.assertEqual(af['mm'],len(af['mmrows']))
         m=af['mmrows'][0];self.assertTrue(m['pre']);self.assertTrue(m['known']);self.assertTrue(m['n1'].startswith('함체1'))
-        self.assertIn('표기 다름',m['v1'][1]);self.assertNotIn('표기 다름',m['v2'][1])
+        self.assertIn('코끼리',m['v1'][1]);self.assertIn('고양이',m['v2'][1])  # V430: 함체1 end elephant, far end cat
         self.ed(op='path_align_many',view='after',how='2',items=[dict(cable=m['cable'],n=m['n'],id=m['v2'][0],detail=m['v2'][1],slots=m['targets'])])
         a=code['Store'](self.folder/'after.sqlite3')
         try:
             for c in ('K-12','K-34'):self.assertEqual(a.core(self.C[c],2)['detail'],m['v2'][1],c)
             self.assertTrue(W.work_view_detail_edits(a)['log'])
         finally:a.close()
-        self.assertIn('표기 다름',self.store.core(self.C['K-12'],2)['detail'],'before survey value kept')
+        self.assertIn('코끼리',self.store.core(self.C['K-12'],2)['detail'],'before survey value kept')
         m=self.af()['mmrows'][0];self.assertEqual(m['id'],'ER-02');self.assertTrue(m['same'],'stays until mm-done')
         self.ed(op='after_mm_done',view='after',key=m['key'],on=True,snap=m['snap'],slots=[])
         self.assertEqual(self.af()['mm'],0)
