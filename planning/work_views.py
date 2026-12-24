@@ -3547,6 +3547,14 @@ footer b{color:#fff;font-weight:600}
 footer .r{margin-left:auto}
 __SHARE_CSS__
 .apptab.share{color:#d8ccfb}
+/* V410 코어 행선지 */
+.nd-c{border-top:1px solid var(--line);padding:6px 0}.nd-c:first-of-type{border-top:0}
+.nd-h{display:flex;align-items:baseline;gap:6px;flex-wrap:wrap;font-size:12.5px}.nd-h span{color:var(--ink-2)}.nd-h small{margin-left:auto;color:var(--ink-3)}
+.nd-gs{display:flex;flex-direction:column;gap:3px;margin:5px 0}
+.nd-g{display:flex;align-items:baseline;gap:6px;text-align:left;border:1px solid var(--line);border-left:4px solid var(--c);border-radius:7px;background:#fff;padding:4px 8px;font-size:12px;cursor:pointer}
+.nd-g:hover{background:#f1f5ff}.nd-g b{color:var(--c);white-space:nowrap}.nd-g span{flex:1;color:var(--ink);word-break:break-all}.nd-g i{font-style:normal;color:var(--ink-3);white-space:nowrap}
+.nd-t th{white-space:nowrap}.nd-t summary{font-size:12px;font-weight:500;color:#475569;cursor:pointer}.nd-t table{margin-top:4px;font-size:12px}
+.nd-t tbody tr{cursor:pointer}.nd-t tbody tr:hover td{background:#f5f3ff}.nd-t tbody tr.nd-on td{background:#ede9fe}
 </style>
 </head>
 <body>
@@ -5706,6 +5714,7 @@ function renderNode(n){
   $('side').innerHTML=`<div class="side-h"><div class="crumb">${esc(n.type_label||'시설')}</div>
    <div class="title-row"><h2>${esc(n.name)}</h2><span class="pill" style="--c:${ROLE_C[n.role]||'#1565c0'}">${esc(n.role)}</span>${autoMarksOn()&&isTurn(n.id)?`<span class="pill" style="--c:${AUTO_TURN_C}">↻ 틀기 함체</span>`:''}${autoMarksOn()&&isMid(n.id)?`<span class="pill" style="--c:${MID_C}">↔ 중접함체</span>`:''}${infoBtn('node')}</div>${hamcheLine(n)}</div>
    ${midBox(n)}
+   ${destBox(n)}
    ${nodeTallyBox(n)}
    ${autoMarksOn()&&n.type==='hamche'?`<div class="ed-note" style="margin:6px 2px;display:flex;gap:6px;align-items:center;flex-wrap:wrap"><button class="mini${isTurn(n.id)?' primary':''}" id="turnBtn">${isTurn(n.id)?'↻ 틀기 함체 풀기':'↻ 여기서 틀기'}</button><span>양쪽 번호가 다를 때 이 함체에서만 선번을 틀고, 나머지는 직결해요.</span></div>`:''}
    ${prioBox(n)}
@@ -5716,10 +5725,60 @@ function renderNode(n){
    ${surveyBtn(n)}
    ${nodeCopyBox(n)}`;
   bindInfo('node',n);bindField(n);bindTempBtn(n);bindSurveyBtn(n);bindNodeCopy(n);bindRn(n);
-  bindMid(n);bindPrio(n);bindNodeTally(n);
+  bindMid(n);bindPrio(n);bindNodeTally(n);bindDest(n);
   const tb=$('turnBtn');if(tb)tb.onclick=()=>edit('auto_new',{what:'turn',node:n.id},isTurn(n.id)?'틀기 함체를 풀었어요 · 자동 배치 다시 맞춤':'틀기 함체로 정했어요 · 자동 배치 다시 맞춤');
 }
 
+/* V410 (user: 함체를 클릭하면 함체에 붙은 케이블들의 코어들이 가는 내역 표시): 「코어 행선지」 box in the 함체 panel.
+   Per cable at this 함체: its used numbers grouped by where they end going AWAY from this 함체 (도착 = route end,
+   미접속 = stops unspliced, 임시 끝 = 임시코어 end), then a table: 번호 · 코어ID/내역 · 이 함체에서 이어진 곳 · 행선지.
+   Read-only (server node_dest); 전도면 = 현장반영, 전+후도면·후도면 = 후도면. Group click = move the map to that place;
+   row click = purple path of that core (the 함체 panel stays). Open/closed is kept (localStorage workDestOpen). */
+let destCache={},destSeq=0,destOpen=(()=>{try{return localStorage.getItem('workDestOpen')!=='0'}catch(e){return true}})();
+const DEST_C={'도착':'#1565c0','미접속':'#c62828','임시 끝':'#7c3aed','순환':'#c62828'};
+function destKey(n){return view+'|'+n.id}
+function destBox(n){if(!LIVE||n.type==='sub')return'';return `<div id="ndSlot">${destHtml(n)}</div>`}
+function destHtml(n){
+  const v=destCache[destKey(n)];
+  const head=s=>`<details class="infoform nd-box" id="ndBox"${destOpen?' open':''}><summary>코어 행선지 ${s}</summary>`;
+  if(!v)return head('<small>찾는 중…</small>')+'<div class="ed-note">케이블마다 코어가 어디로 가는지 찾고 있어요.</div></details>';
+  if(v.error)return head('')+`<div class="ed-note badtxt">${esc(v.error)}</div></details>`;
+  if(!v.cables.length)return head('<small>케이블 없음</small>')+'<div class="ed-note">이 함체에 붙은 케이블이 없어요.</div></details>';
+  const body=v.cables.map(c=>{
+    const name=C[c.cable]?cableName(C[c.cable]):c.label;
+    const chips=c.groups.map(g=>`<button class="nd-g" data-ndn="${esc(g.node)}" title="${esc(g.name)} · ${esc(g.state)} ${g.count}코어 · 누르면 도면에서 그곳으로" style="--c:${DEST_C[g.state]||'#475569'}"><b>${g.state==='도착'?'→':g.state==='임시 끝'?'…':'✕'} ${esc(g.name)}</b><span>${esc(g.text)}</span><i>${g.count}코어${g.state==='도착'?'':' '+esc(g.state)}</i></button>`).join('');
+    const rows=c.cores.map(x=>`<tr data-ndt="${esc(c.cable)}|${x.n}" title="누르면 이 코어 경로를 보라색으로"><td class="no">${x.n}</td><td class="cid">${esc(x.id||'-')}${x.detail?`<span class="sub">${esc(x.detail)}</span>`:''}</td><td class="sub">${x.here.length?esc(x.here.join(', ')):'<span style="color:#94a3b8">여기서 안 이어짐</span>'}</td><td><b style="color:${DEST_C[x.state]||'#475569'}">${esc(x.dest_name)}</b>${x.state==='도착'?'':` <span class="sub" style="color:${DEST_C[x.state]||'#475569'}">${esc(x.state)}</span>`}</td></tr>`).join('');
+    return `<div class="nd-c"><div class="nd-h"><b>${esc(name)}</b><span>→ ${esc(c.far_name)} 쪽</span><small>사용 ${c.used}코어</small></div>
+      ${c.used?`<div class="nd-gs">${chips}</div><details class="nd-t"><summary>코어 ${c.used}개 하나씩 보기</summary><table><thead><tr><th>번호</th><th>코어ID · 내역</th><th>이 함체에서</th><th>행선지</th></tr></thead><tbody>${rows}</tbody></table></details>`:'<div class="ed-note">사용 중인 코어가 없어요.</div>'}</div>`}).join('');
+  return head(`<small>케이블 ${v.cables.length}개 · 코어 ${v.total}개 · ${esc(v.basis||'')} 기준</small>`)+`<div class="ed-note" style="margin:2px 0 6px">케이블마다 이 함체에서 나가는 쪽으로 코어가 끝나는 곳이에요.</div>${body}</details>`;
+}
+function bindDestHtml(n){
+  const box=$('ndBox');if(!box)return;
+  box.addEventListener('toggle',()=>{if(box.parentElement&&box.parentElement.id==='ndSlot'){destOpen=box.open;try{localStorage.setItem('workDestOpen',destOpen?'1':'0')}catch(e){}}});
+  box.querySelectorAll('[data-ndn]').forEach(b=>b.onclick=()=>{const t=N[b.dataset.ndn];if(!t)return;if(!nodeShown(t)){toast(`「${t.name||''}」은 이 보기에 없어요`);return}focusOn(t.x,t.y);toast(`${t.name||''} 쪽으로 옮겼어요`)});
+  box.querySelectorAll('[data-ndt]').forEach(tr=>tr.onclick=()=>{const [cab,no]=tr.dataset.ndt.split('|');destTrace(cab,+no,tr)});
+}
+async function destTrace(cab,no,tr){
+  const r=(cores[cab]||[]).find(x=>x.n===no);if(!r){toast('이 코어를 이 보기에서 찾지 못했어요');return}
+  const t=rowTraceTarget(r);if(!t.id){toast(`${no}번은 이 보기에서 코어ID가 비어 있어요`);return}
+  document.querySelectorAll('#ndBox tr.nd-on').forEach(x=>x.classList.remove('nd-on'));if(tr)tr.classList.add('nd-on');
+  const seq=++rowTraceSeq;
+  try{const res=await api('trace',{view:t.view,id:t.id});if(seq!==rowTraceSeq)return;
+    if(!res.ok){toast(res.error||'추적하지 못했어요');return}
+    traceResult=res.value;traceId=t.id;traceSet=new Set(res.value.cables||[]);draw();
+    toast(res.value.found?`「${t.id}」 경로를 보라색으로 표시했어요 · 케이블 ${traceSet.size}개`:`「${t.id}」 경로를 찾지 못했어요`)}
+  catch(e){toast('프로그램과 연결이 끊겼어요')}
+}
+async function bindDest(n){
+  const slot=$('ndSlot');if(!slot)return;bindDestHtml(n);
+  const key=destKey(n),seq=++destSeq;
+  try{const r=await api('node_dest',{view,node:n.id});if(seq!==destSeq)return;
+    destCache[key]=r.ok?r.value:{error:r.error||'코어 행선지를 찾지 못했어요'}}
+  catch(e){if(seq!==destSeq)return;destCache[key]={error:'프로그램과 연결이 끊겼어요'}}
+  const s=$('ndSlot');if(!s||!(sel.kind==='node'&&sel.id===n.id))return;
+  const keepT=[...s.querySelectorAll('details.nd-t')].map(d=>d.open);
+  s.innerHTML=destHtml(n);s.querySelectorAll('details.nd-t').forEach((d,i)=>{if(keepT[i])d.open=true});bindDestHtml(n);
+}
 /* V210 drawing tools: move / add facility / add cable / cable and facility info / delete */
 let tool='select',nodeDrag=null,justDragged=false,cableStart=null,newCable=null;
 const TOOLS=[['select','선택·이동','시설을 끌어서 옮겨요 (이 보기에서만)','Esc'],['hamche','+ 함체','빈 곳을 누르면 함체를 만들어요','Alt+1'],['rn','+ RN','빈 곳을 누르면 RN을 만들어요','Alt+2'],['sub','+ 가입자','빈 곳을 누르면 가입자를 만들어요','Alt+3'],['cable','+ 케이블','시설 두 개를 차례로 누르세요','Alt+`']];

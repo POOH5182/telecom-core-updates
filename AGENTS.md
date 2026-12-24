@@ -1,5 +1,12 @@
 # Telecom Core updater project
 
+- V410 / 261224.14v (user: 함체를 클릭하면 함체에 붙은 케이블들의 코어들이 가는 내역 표시). cable_route_overview.py
+  node_core_destinations(store,node) (read-only, field_slot_audit net incl. V401 virtual links): per non-드랍 cable at the node,
+  each used number is walked AWAY from the node along splices to where it ends -> state 도착 (cable_terminal / RN port) /
+  미접속 / 임시 끝 (임시- ID) / 순환; here = what it is joined to inside this node; groups per (dest,state) with number ranges.
+  App work_view_node_dest (read route 'node_dest', before -> 현장반영, during/after -> 후도면). Page: destBox/bindDest in renderNode
+  right after midBox (#ndSlot, cache per view|node, localStorage workDestOpen); group click = focusOn, row click = destTrace
+  (purple trace, panel stays on the node). Check: tools/check_node_dest.py.
 - V409 / 261224.13v (user: 시스템상 끊김 코어에서 한쪽 신호 OFF -> 「한쪽만 OFF」만 뜸, 시스템상 끊김 주석도 유지). work_view_during_status
   before rows: it['bbrk'] = (extra or sys) and bsig!='sys'. JS kSubs(it) = [kSub, 'sys'] when bbrk -> 보기 chip counts/filter
   include it in 시스템상 끊김 too; list row shows an extra red 「시스템상 끊김」 tag. Check: check_open_end_pass (10 tests).

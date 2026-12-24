@@ -146,3 +146,65 @@ def splice_overview(store):
              for (nid,x,y),found in sorted(joins.items(),key=lambda kv:(str(kv[0][0]),str(kv[0][1]),str(kv[0][2])))]
     stop_list=[dict(node=str(nid),cable=str(cab),nums=sorted(v)) for (nid,cab),v in sorted(stops.items(),key=lambda kv:(str(kv[0][0]),str(kv[0][1])))]
     return dict(splices=splices,stops=stop_list,count=len(splices))
+
+
+def _number_ranges(nums):
+    """[1,2,3,5,7,8] -> '1~3, 5, 7~8'."""
+    nums=sorted(set(nums));out=[];i=0
+    while i<len(nums):
+        j=i
+        while j+1<len(nums) and nums[j+1]==nums[j]+1:j+=1
+        out.append(str(nums[i]) if i==j else f'{nums[i]}~{nums[j]}');i=j+1
+    return ', '.join(out)
+
+
+def node_core_destinations(store,node_id):
+    """V410 (user: 함체를 클릭하면 함체에 붙은 케이블들의 코어들이 가는 내역 표시). Read-only.
+    For every cable at the clicked enclosure (드랍 left out), every used number of that cable is
+    followed AWAY from the enclosure, along saved splices (and the V401 끝단 virtual links the rest
+    of the program uses), to where it ends. Per core: what it is joined to inside this enclosure
+    (here) and the facility it reaches (dest) with 도착 (route end) / 미접속 (stops unspliced at a
+    middle enclosure; 임시코어 = 임시 끝, not an error, V359). Cores are also grouped per destination."""
+    audit=field_slot_audit(store);net=audit['net'];node_id=str(node_id)
+    if node_id not in net.nodes:raise ValueError('이 함체는 이 보기의 도면에 없어요.')
+    def name(nid):return str((net.nodes.get(nid) or {}).get('name') or nid)
+    def other_end(cable,nid):
+        a,b=str(cable['n1id']),str(cable['n2id'])
+        return b if a==nid else a
+    def is_temp(slot):
+        cid=str((audit['rows'].get(slot) or {}).get('core_id') or '').strip()
+        return cid.startswith('임시-')
+    result=[];total=0
+    mine=[cid for cid,c in net.cables.items() if node_id in (str(c['n1id']),str(c['n2id'])) and str(c.get('spec') or '').strip()!='드랍']
+    for cid in sorted(mine,key=lambda c:(name(other_end(net.cables[c],node_id)),str(net.cables[c].get('cable_id') or ''),str(c))):
+        cable=net.cables[cid];far=other_end(cable,node_id)
+        seeds=sorted(s for s in audit['by_slot'] if s[0]==cid)
+        cores=[];groups={}
+        for seed in seeds:
+            row=audit['rows'].get(seed) or {}
+            here=[net.title(o) for n,o in net.links.get(seed,()) if str(n)==node_id]
+            cur=seed;at=far;hops=1;seen={(seed,far)};state='도착';end_title=''
+            while True:
+                nxt=[o for n,o in net.links.get(cur,()) if str(n)==at]
+                if not nxt:
+                    node=net.nodes.get(at)
+                    if node and cable_terminal(node,net.degree[at]):state='도착'
+                    elif is_temp(cur):state='임시 끝'
+                    else:state='미접속'
+                    end_title=net.title(cur);break
+                o=nxt[0]
+                if o[0] not in net.cables:state='도착';end_title=net.title(o);break
+                at2=other_end(net.cables[o[0]],at)
+                if (o,at2) in seen or hops>400:state='순환';end_title=net.title(o);break
+                seen.add((o,at2));cur=o;at=at2;hops+=1
+            core=dict(n=int(seed[1]),id=str(row.get('core_id') or '').strip(),detail=str(row.get('detail') or '').strip(),
+                      signal=str(row.get('signal') or ''),here=here,dest=str(at),dest_name=name(at),state=state,end=end_title,hops=hops)
+            cores.append(core)
+            g=groups.setdefault((str(at),state),dict(node=str(at),name=name(at),state=state,nums=[]))
+            g['nums'].append(core['n'])
+        total+=len(cores)
+        gl=sorted(groups.values(),key=lambda g:(g['state']!='도착',-len(g['nums']),g['name']))
+        for g in gl:g['count']=len(g['nums']);g['text']=_number_ranges(g['nums'])
+        result.append(dict(cable=str(cid),label=str(cable.get('cable_id') or cable.get('spec') or '케이블'),spec=str(cable.get('spec') or ''),
+                           far=far,far_name=name(far),used=len(cores),groups=gl,cores=cores))
+    return dict(node=node_id,name=name(node_id),cables=result,total=total)
