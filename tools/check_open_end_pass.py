@@ -196,6 +196,26 @@ class OpenEndPass(unittest.TestCase):
             self.assertIn(part,src)
         print('PASS broken core keeps the system-break tag and filter next to one-side OFF/ON')
 
+    def test_hand_marked_end_node(self):
+        # V415 (user: 함체에 따로 끝단함체로 지정): J has 2 cables; X5 stops there -> 미완료 until J is marked as an end
+        s=self.s;s.update_core(self.c1,6,('X5','X5 내역','normal','',''));s.conn.commit()
+        ok,_=self.done((self.c1,6));self.assertFalse(ok)
+        s.set_node_terminal(self.j,True);s.conn.commit()
+        ok,why=self.done((self.c1,6));self.assertTrue(ok,why)
+        D=wf.work_view_data(s,None)
+        rows={(c,r['n']):r for c,rs in D['cores'].items() for r in rs}
+        self.assertEqual(rows[(self.c1,6)]['ks'],'');self.assertIs(rows[(self.c1,6)]['db'],True)
+        self.assertEqual(wf.work_view_stop_points(s,[(self.c1,6)]).get((self.c1,6),[]),[])
+        # the same ID on two cables at J (X3) is still a break to join, not hidden by the mark
+        self.assertIn((self.c1,3),self.sysbreak())
+        s.set_node_terminal(self.j,False);s.conn.commit()
+        ok,_=self.done((self.c1,6));self.assertFalse(ok)
+        src=Path(wf.__file__).read_text(encoding='utf-8')
+        for part in ("function termBtn(n)","edit('node_terminal'","if(n.term){const tg=el('g',{class:'term-badge'}"):self.assertIn(part,src)
+        app=Path(ROOT/'app'/'telecom_core_app.pyw').read_text(encoding='utf-8')
+        self.assertIn("if op=='node_terminal':",app);self.assertIn("term=bool(str(n['type'] or '')=='hamche' and workflow.terminal_marked(n))",app)
+        print('PASS a hand-marked end enclosure counts stopping cores as arrived; unmarking brings them back')
+
 
 if __name__=='__main__':
     unittest.main(verbosity=1)
