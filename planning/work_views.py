@@ -3246,6 +3246,7 @@ tbody tr.rsel td.no{box-shadow:inset 3px 0 0 #7c3aed}
 .mini.danger:hover{background:#fdecec}
 /* V298 edit box above the core table (under the sticky 선택한 코어 bar) */
 .side:has(>.cable-h)>.editbox{scroll-margin-top:52px;flex:none}
+.box-fs{display:inline-flex;align-items:center;gap:2px;margin:0 4px;padding:2px 4px;border:1px solid var(--line,#d0d7e2);border-radius:8px;background:#fff;font-size:12px;white-space:nowrap}.box-fs .bf-l{color:var(--ink-3,#64748b);margin:0 3px}.box-fs .bf-b{border:0;background:#eef2ff;color:#1d4ed8;font-weight:bold;border-radius:6px;padding:2px 7px;cursor:pointer;font-size:12px}.box-fs .bf-b:disabled{opacity:.35;cursor:default}.box-fs .bf-v{min-width:38px;text-align:center;font-weight:bold;cursor:pointer;color:#1d4ed8}
 .editbox{margin:8px 12px;border:1.5px solid var(--accent);border-radius:10px;background:#f8fbff;padding:10px 12px}
 .ed-h{display:flex;gap:8px;align-items:baseline;margin-bottom:8px}.ed-h span{color:var(--ink-3);font-size:11.5px}
 .ed-row{display:grid;grid-template-columns:52px 1fr 1fr;gap:6px;align-items:center;margin-bottom:6px}
@@ -3283,6 +3284,7 @@ __SHARE_CSS__
       <label class="search"><span style="color:#8ea3c4">⌕</span><input id="q" placeholder="코어ID · 케이블 · 함체 찾기"></label>
       <button class="btn-top" id="copyAll" title="전도면·후도면 배정이 다른 칸을 엑셀에 붙여 넣을 수 있게 복사">절체 목록 복사</button>
       <button class="btn-top" id="allBoxes" style="display:none" title="도면 전체의 코어 연결 번호 상자를 한꺼번에 봐요 · 상자를 끌어 옮기면 그 자리에 고정되고, 케이블을 누를 때도 같은 자리에 나와요">전체 연결 상자</button>
+      <span class="box-fs" id="boxFs" title="연결상자(글상자) 글자 크기 · 가−/가+ 로 10%씩 · 숫자를 두 번 누르면 100% · 이 컴퓨터에 저장돼요"><span class="bf-l">연결상자 글자</span><button class="bf-b" id="boxFsDn" aria-label="연결상자 글자 작게">가−</button><span class="bf-v" id="boxFsVal">100%</span><button class="bf-b" id="boxFsUp" aria-label="연결상자 글자 크게">가+</button></span>
       <button class="btn-top" id="xlsxOut" style="display:none" title="지금 보고 있는 화면 그대로 엑셀 파일로 만들어요 (보기·보이는 연결 상자·같은 자리·같은 선) · 함체·케이블·연결 상자(글상자, 번호)·상자 잇는 선이 모두 엑셀 도형이라 엑셀에서 옮기고 고칠 수 있어요 · 다운로드 폴더에 저장하고 바로 열어요">📊 엑셀 도형</button>
       <button class="btn-top" id="allBoxReset" style="display:none" title="이 도면에서 끌어 옮긴 상자 위치를 모두 지우고 자동 자리로 돌려요">상자 위치 초기화</button>
       <button class="btn-top" id="fit">전체 보기</button>
@@ -3686,7 +3688,7 @@ function routeBoxes(){
   const saved=rbSaved();
   const place=(c,n,items,p,bad,stop,key)=>{
     const head=stop?'끊김 ':'',rows=routeLines(items,(items.length>24?30:22)-head.length),lines=rows.map((r,i)=>(i?'':head)+r.map(k=>items[k]).join(', ')+(i<rows.length-1?',':''));
-    const w=Math.max(...lines.map(t=>t.length))*7.8+16,h=lines.length*17+9,G=geo(c,n);
+    const fs=boxFs(),w=(Math.max(...lines.map(t=>t.length))*7.8+16)*fs,h=(lines.length*17+9)*fs,G=geo(c,n);
     let pdx=0,pdy=0;if(p){const P=geo(p,n),q=P.at(Math.min(40,P.L*.5)),l=Math.hypot(q.x-n.x,q.y-n.y)||1;pdx=(q.x-n.x)/l;pdy=(q.y-n.y)/l}
     let best=null,bestC=Infinity,low=null,lowO=Infinity;
     const sv=key&&saved[key];
@@ -3738,7 +3740,7 @@ function routeBoxes(){
   const gA=el('g',{'pointer-events':'none'},gR);
   if(xcap)boxes.forEach(b=>{const BL='#1d4ed8',lines=b.rows.map((row,i)=>[...(i===0&&b.head?[[b.head,BAD]]:[]),...row.map((k,j)=>{const gk=(b.gray||[])[k];
       return [b.items[k]+(j<row.length-1||i<b.rows.length-1?', ':''),gk?'#94a3b8':b.bad[k]?BAD:BL]})]);
-    xcap.boxes.push({key:b.key,x:b.x,y:b.y,w:b.w,h:b.h,lines,fill:b.stop?'#fef2f2':'#ffffff',stroke:b.allGray?'#94a3b8':b.stop||b.bad.some((x,k)=>x&&!(b.gray||[])[k])?BAD:BL,sw:b.stop?2:1.4});
+    xcap.boxes.push({key:b.key,x:b.x,y:b.y,w:b.w,h:b.h,lines,fs:+(10*boxFs()).toFixed(1),fill:b.stop?'#fef2f2':'#ffffff',stroke:b.allGray?'#94a3b8':b.stop||b.bad.some((x,k)=>x&&!(b.gray||[])[k])?BAD:BL,sw:b.stop?2:1.4});
     {const [ex,ey]=edge(b,b.ax,b.ay);if((!allMode||b.stop)&&Math.hypot(ex-b.ax,ey-b.ay)>8)xcap.leaders.push({box:b.key,from:[ex,ey],to:[b.ax,b.ay],color:b.stop?BAD:'#1d4ed8'})}});
   boxes.forEach(b=>{const [x,y]=edge(b,b.ax,b.ay),col=b.stop?BAD:'#1d4ed8';if((!allMode||b.stop)&&Math.hypot(x-b.ax,y-b.ay)>8){el('line',{x1:x,y1:y,x2:b.ax,y2:b.ay,stroke:col,'stroke-width':1.2,'stroke-dasharray':'3 3','stroke-opacity':.7},gA);
     el('circle',{cx:b.ax,cy:b.ay,r:3.5,fill:col},gA)}});
@@ -3789,7 +3791,7 @@ function routeBoxes(){
     if(boxSel.has(b.key)){g.classList.add('route-sel');el('rect',{x:b.x-b.w/2-6,y:b.y-b.h/2-6,width:b.w+12,height:b.h+12,rx:8,fill:'none',stroke:'#16a34a','stroke-width':2.5,'stroke-dasharray':'6 4'},g)}
     el('rect',{class:'rb-main',x:b.x-b.w/2,y:b.y-b.h/2,width:b.w,height:b.h,rx:4,fill:on?(b===pick?'#fffbeb':'#fdf4ff'):b.stop?'#fef2f2':'#fff',stroke:on?(b===pick?'#d97706':'#a21caf'):b.allGray?'#94a3b8':b.stop||b.bad.some((x,k)=>x&&!(b.gray||[])[k])?BAD:'#1d4ed8','stroke-width':on?2.4:b.stop?2:1.4},g);
     if(on){const tag=el('text',{x:b.x,y:b.y-b.h/2-12,'text-anchor':'middle','font-size':11.5,'font-weight':'bold',fill:b===pick?'#b45309':'#a21caf','font-family':'var(--font)'},g);tag.textContent=cableName(C[b.cable]||{})+(b===pick?' · 누른 상자':b===pick.mate?' · 반대편':' · 이어지는 쪽')}
-    b.rows.forEach((row,i)=>{const tx=el('text',{x:b.x,y:b.y-b.h/2+13+i*17,'dominant-baseline':'central','text-anchor':'middle','font-size':13,'font-weight':'bold',fill:'#1d4ed8','font-family':'var(--font)'},g);
+    b.rows.forEach((row,i)=>{const fs=boxFs(),tx=el('text',{x:b.x,y:b.y-b.h/2+(13+i*17)*fs,'dominant-baseline':'central','text-anchor':'middle','font-size':+(13*fs).toFixed(1),'font-weight':'bold',fill:'#1d4ed8','font-family':'var(--font)'},g);
       if(i===0&&b.head){const h=el('tspan',{fill:BAD},tx);h.textContent=b.head}
       row.forEach((k,j)=>{const gk=(b.gray||[])[k],t=el('tspan',{fill:gk?'#94a3b8':b.bad[k]?BAD:'#1d4ed8',class:gk?'rt-gray':b.bad[k]?'rt-bad':null},tx);t.textContent=b.items[k]+(j<row.length-1||i<b.rows.length-1?', ':'')})})});
 }
@@ -3797,6 +3799,16 @@ function routeBoxes(){
    네모박스를 한꺼번에 보는 것, 그 기준으로 다른 케이블을 눌러도 같은 위치): each box has a key = enclosure +
    its cable + the cable it goes to (or 끊김); a drag stores its offset from the enclosure in the program
    settings per drawing, and every box view (one cable, one core, 전체 상자) puts that box there. */
+/* V398 (user: 글상자(연결상자) 글자 크기 조절하는 거 필요): 「연결상자 글자」 가− 100% 가+ next to 전체 연결 상자.
+   60~250 %, 10 % steps, saved in the program settings (prefs box_font) so it stays after restart; the box grows with
+   its text (placement, arrows, Excel 도형 export all use the same size). Double-click the % to go back to 100 %. */
+const BOX_FS_MIN=60,BOX_FS_MAX=250;
+let boxFsPct=(()=>{try{return +localStorage.getItem('workview.boxFont')||100}catch(e){return 100}})();
+function boxFsClamp(v){v=Math.round((+v||100)/10)*10;return Math.max(BOX_FS_MIN,Math.min(BOX_FS_MAX,v))}
+function boxFs(){return boxFsClamp(boxFsPct)/100}
+function renderBoxFs(){const t=$('boxFsVal');if(t)t.textContent=boxFsClamp(boxFsPct)+'%';const a=$('boxFsDn'),b=$('boxFsUp');if(a)a.disabled=boxFsClamp(boxFsPct)<=BOX_FS_MIN;if(b)b.disabled=boxFsClamp(boxFsPct)>=BOX_FS_MAX}
+function setBoxFs(v,quiet){boxFsPct=boxFsClamp(v);try{localStorage.setItem('workview.boxFont',boxFsPct)}catch(e){}
+  if(typeof savePrefs==='function')savePrefs({box_font:boxFsPct});renderBoxFs();draw();if(!quiet)toast(`연결상자 글자 크기 ${boxFsPct}%`+(route?'':' · 케이블을 누르거나 「전체 연결 상자」에서 보여요'))}
 function rbKey(node,cable,other){return `${node}|${cable}|${other}`}
 function rbSaved(){try{return ((prefs&&prefs.route_boxes)||{})[M.name||'']||{}}catch(e){return {}}}
 function rbStore(key,pos){try{prefs.route_boxes=prefs.route_boxes||{};const d=prefs.route_boxes[M.name||'']=prefs.route_boxes[M.name||'']||{};if(pos)d[key]=pos;else delete d[key]}catch(e){}
@@ -4262,6 +4274,7 @@ svg.addEventListener('click',e=>{if(drag&&drag.moved||justBanded||band)return;if
 $('zin').onclick=()=>{const r=svg.getBoundingClientRect();zoomAt(1/1.25,r.left+r.width/2,r.top+r.height/2)};
 $('zout').onclick=()=>{const r=svg.getBoundingClientRect();zoomAt(1.25,r.left+r.width/2,r.top+r.height/2)};
 $('fit').onclick=fit;
+$('boxFsDn').onclick=()=>setBoxFs(boxFsClamp(boxFsPct)-10);$('boxFsUp').onclick=()=>setBoxFs(boxFsClamp(boxFsPct)+10);$('boxFsVal').ondblclick=()=>setBoxFs(100);renderBoxFs();
 /* V388 (user: 같은 케이블ID면 알아서 연결): 열면 끝 미정·임시 함체로 따로 있는 같은 케이블ID를 하나로 이어요 (Ctrl+Z로 되돌림) */
 let pairsTried=false;
 async function joinOpenPairs(){if(!LIVE||pairsTried||!(D.open_pairs>0))return;pairsTried=true;
@@ -6815,6 +6828,7 @@ async function loadPrefs(){
   if(prefs.side_width)document.documentElement.style.setProperty('--side-w',Math.round(Math.max(340,Math.min(+prefs.side_width,window.innerWidth-320)))+'px');
   if(prefs.dash_width)setDashW(+prefs.dash_width);
   if(prefs.dash_height)setDashH(+prefs.dash_height);
+  if(prefs.box_font&&boxFsClamp(prefs.box_font)!==boxFsClamp(boxFsPct)){boxFsPct=boxFsClamp(prefs.box_font);try{localStorage.setItem('workview.boxFont',boxFsPct)}catch(e){}renderBoxFs();draw()}
   if(prefs.color_mode&&prefs.color_mode!==colorMode){colorMode=prefs.color_mode==='role'?'role':'spec';renderLegend();draw()}
   if((prefs.measures||{})[M.name||'']&&!msRows){msEnsure();draw();renderSide()}
   if(prefs.seen_version&&prefs.seen_version!==M.version){let notes=prefs.update_notes||'';

@@ -1,6 +1,6 @@
 # Telecom Core updater project
 
-- V398 / 261224.02v (user: 함체 파일 넣으니 「여기에 놓으면 시스템파일을 불러와요」에서 멈춤 + 지우기·도면에 넣기를 함체 이름 위로).
+- V399 / 261224.03v (user: 함체 파일 넣으니 「여기에 놓으면 시스템파일을 불러와요」에서 멈춤 + 지우기·도면에 넣기를 함체 이름 위로).
   Could not reproduce with synthetic drops (sample file loads fine in every view); overlay made self-healing: dragover heartbeat
   (400 ms without dragover -> off), dragleave with no relatedTarget -> off, dragend/blur/keydown/mousedown -> off, drop listener
   in capture phase closes first then toasts 「불러오는 중」 and catches errors. window.fiOverlayOff. work_server
@@ -13,6 +13,13 @@
   the seconds column (blank = 8 s); every check runs once, a failing check does not stop its shard (all failures listed at
   the end, ::error::FAILED lines). Shard count: RELEASE_SHARDS env + matrix list (test_release_checks keeps them in step).
   Logs: per-shard job, each check inside ::group::.
+
+- V398 / 261224.02v (user: 글상자(연결상자) 글자크기 조절하는 거 필요). Top bar 「연결상자 글자 가− N% 가+」 (#boxFsDn/#boxFsVal/#boxFsUp)
+  next to 전체 연결 상자: boxFsPct 60..250 step 10 (boxFsClamp), dblclick % = 100. Saved in localStorage workview.boxFont and
+  prefs box_font (work_view_prefs clamps 60..250), loadPrefs restores. routeBoxes place(): w/h ×boxFs(); text font 13×fs, line
+  step 17×fs. xcap box gets fs=10×boxFs → xlsx_drawing uses b['fs'] (5..30, default 10). 함체 이름 축소 크기는 다른 작업 (fixLabels).
+  Check: tools/check_box_font.py (BOXFS_SHOT=/tmp/x saves -100/-170 screenshots). check_xlsx_drawing 'capture cleared' was flaky
+  (timing) on baseline too: now polls up to 3 s.
 
 - V397 / 261224.01v (user: 코어 고칠때 0.1초로). Cable-panel core save no longer awaits: save.onclick patches the row
   (savePending key cable#n -> {patch, old, tok}), opens the next row, queueSave() chains onto saveTail (strict order, noscene,
