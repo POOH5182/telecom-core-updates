@@ -4,6 +4,7 @@ Path X1: MDF -K-> B -R-> C, R stored from C to B. The purple dashes flow the way
 (class rev when the drawn line runs the other way) and the arrowheads point that way.
 A trace with no direction (several cores / cable set only) keeps still dashes and no arrows.
 The 「N번」 badges stay.
+V440 (user): arrows ride along the line, stay readable when zoomed out, fewer on short screen length.
 V418 (user): spread from the clicked cable (both ways from its middle) or clicked 함체; nothing clicked = old rule.
 Prints stay ASCII (Windows console)."""
 import json
@@ -69,11 +70,12 @@ function check(c,m){if(!c){console.log('FAIL '+m);process.exit(1)}}
   await pg.route('**/api/**',r=>{const n=r.request().url().split('/api/')[1].split('?')[0];r.fulfill({status:200,contentType:'application/json',body:JSON.stringify(n==='trace'?T:n==='route'?RT:{ok:true})})});
   await pg.route('http://local.test/',r=>r.fulfill({status:200,contentType:'text/html; charset=utf-8',body:html}));
   await pg.goto('http://local.test/');
+  await pg.evaluate(()=>{window.__arw=s=>[...document.querySelectorAll(s+' g.flow-rider')].filter(r=>r.style.display!=='none').map(r=>{const p=r.querySelector('path'),m=p.getCTM();return [p.getAttribute('fill'),Math.round(Math.atan2(m.b,m.a)*180/Math.PI)]})});
   const K=String(__K__),R=String(__R__);
   await pg.evaluate(()=>{setView('before');blinkCore('X1','before')});
   await pg.waitForFunction("document.querySelectorAll('path.trace-flow').length>=2",null,{timeout:5000}).catch(()=>{});
   const st=await pg.evaluate(([K,R])=>{const f=id=>document.querySelector(`g.cable[data-id="${id}"] path.trace-flow`);
-    const arr=id=>[...document.querySelectorAll(`g.cable[data-id="${id}"] path.trace-arrow`)].map(p=>p.getAttribute('transform'));
+    const arr=id=>__arw(`g.cable[data-id="${id}"]`).map(a=>a[1]);
     return {k:f(K)&&f(K).getAttribute('class'),r:f(R)&&f(R).getAttribute('class'),ka:arr(K),ra:arr(R),
       kAnim:f(K)&&getComputedStyle(f(K)).animationName,rDir:f(R)&&getComputedStyle(f(R)).animationDirection,
       badges:document.querySelectorAll('g.trace-num').length,blink:document.querySelectorAll('.trace-blink').length}},[K,R]);
@@ -84,26 +86,37 @@ function check(c,m){if(!c){console.log('FAIL '+m);process.exit(1)}}
   check(st.k===(kRev?'trace-flow rev':'trace-flow')&&st.kAnim==='traceFlow','K flows MDF -> B: '+JSON.stringify(st)+' '+JSON.stringify(geo)+' '+errors.join('|'));
   check(st.r===(rRev?'trace-flow rev':'trace-flow')&&st.rDir===(rRev?'reverse':'normal'),'R flows B -> C: '+JSON.stringify(st)+' '+JSON.stringify(geo));
   /* K goes MDF(0,0) -> B(400,0): arrows point right (rotate ~0); R goes B(400,0) -> C(400,400): arrows point down (~90) */
-  const rot=t=>+(/rotate\(([-\d.e]+)\)/.exec(t)||[0,NaN])[1];
-  check(st.ka.length===2&&st.ka.every(t=>Math.abs(rot(t))<5),'K arrows point to B: '+st.ka.join(' / '));
-  check(st.ra.length===2&&st.ra.every(t=>Math.abs(rot(t)-90)<5),'R arrows point to C: '+st.ra.join(' / '));
+  /* V440: arrows ride along the line (animateMotion, rotate auto): the angle of each visible rider = its travel direction */
+  const rot=t=>t;
+  check(st.ka.length>=1&&st.ka.every(t=>Math.abs(rot(t))<5),'K arrows point to B: '+st.ka.join(' / '));
+  check(st.ra.length>=1&&st.ra.every(t=>Math.abs(rot(t)-90)<5),'R arrows point to C: '+st.ra.join(' / '));
   check(st.badges>=2&&st.blink===0,'N-number badges kept, nothing blinks: '+JSON.stringify(st));
+  /* V440: riders move along the cable, keep screen size when zoomed out and thin out on short screen length */
+  const mv=await pg.evaluate(k=>{const svg=document.getElementById('map');svg.pauseAnimations();const t=svg.getCurrentTime();
+    const r=[...document.querySelectorAll(`g.cable[data-id="${k}"] g.flow-rider`)].find(x=>x.style.display!=='none');
+    const at=()=>{const b=r.getBoundingClientRect();return [b.x+b.width/2,b.y+b.height/2]};const a=at();svg.setCurrentTime(t+0.05);const b=at();svg.setCurrentTime(t);svg.unpauseAnimations();
+    return {a,b,anim:r.querySelector('animateMotion').getAttribute('repeatCount')}},K);
+  check(mv.anim==='indefinite'&&Math.hypot(mv.b[0]-mv.a[0],mv.b[1]-mv.a[1])>0.5,'arrows travel along the cable: '+JSON.stringify(mv));
+  const z0=await pg.evaluate(k=>({n:__arw(`g.cable[data-id="${k}"]`).length,sc:(document.querySelector(`g.cable[data-id="${k}"] path.trace-arrow`).getAttribute('transform')||'')}),K);
+  await pg.evaluate(()=>{vb.x-=vb.w*2.5;vb.y-=vb.h*2.5;vb.w*=6;vb.h*=6;applyView();fixLabels()});
+  const z1=await pg.evaluate(k=>({n:__arw(`g.cable[data-id="${k}"]`).length,k:labK,sc:(document.querySelector(`g.cable[data-id="${k}"] path.trace-arrow`).getAttribute('transform')||''),
+    b:(()=>{const r=[...document.querySelectorAll(`g.cable[data-id="${k}"] g.flow-rider`)].find(x=>x.style.display!=='none');return r?Math.round(r.getBoundingClientRect().width):0})()}),K);
+  const scv=t=>+(/scale\(([\d.]+)\)/.exec(t)||[0,1])[1];
+  check(z1.k>1&&scv(z1.sc)>scv(z0.sc)&&z1.n<=z0.n&&(z1.n===0||z1.b>=14),'zoomed out: arrows scale up to stay readable, fewer on short screen length: '+JSON.stringify({z0,z1}));
+  await pg.evaluate(()=>{vb.w/=6;vb.h/=6;vb.x+=vb.w*15;vb.y+=vb.h*15;applyView();fixLabels()});
   /* V418: spread from what was clicked. Cable K selected -> K flows from its middle to both ends (2 half lines, 2 arrows
      pointing away from the middle), R runs on from B. 함체 B selected -> K runs back to MDF (arrows left), R on to C. */
   await pg.evaluate(k=>{sel={kind:'cable',id:k};draw()},K);
   const m=await pg.evaluate(([K,R])=>{const q=(id,s)=>[...document.querySelectorAll(`g.cable[data-id="${id}"] ${s}`)];
-    return {kMid:q(K,'path.trace-flow.mid').length,kWhole:q(K,'path.trace-flow:not(.mid)').length,ka:q(K,'path.trace-arrow').map(p=>p.getAttribute('transform')),
-      rA:q(R,'path.trace-arrow').map(p=>p.getAttribute('transform'))}},[K,R]);
-  const xs=m.ka.map(t=>+(/translate\(([-\d.e]+)/.exec(t)||[0,NaN])[1]),rs=m.ka.map(rot);
-  check(m.kMid===2&&m.kWhole===0&&m.ka.length===2,'clicked cable K = two half lines from the middle: '+JSON.stringify(m));
-  const left=xs[0]<xs[1]?0:1;
-  check(Math.abs(Math.abs(rs[left])-180)<5&&Math.abs(rs[1-left])<5,'K arrows point away from its middle: '+m.ka.join(' / '));
-  check(m.rA.length===2&&m.rA.every(t=>Math.abs(rot(t)-90)<5),'R runs on from B to C: '+m.rA.join(' / '));
+    return {kMid:q(K,'path.trace-flow.mid').length,kWhole:q(K,'path.trace-flow:not(.mid)').length,ka:__arw(`g.cable[data-id="${K}"]`).map(a=>a[1]),
+      rA:__arw(`g.cable[data-id="${R}"]`).map(a=>a[1])}},[K,R]);
+  check(m.kMid===2&&m.kWhole===0&&m.ka.length>=2,'clicked cable K = two half lines from the middle: '+JSON.stringify(m));
+  check(m.ka.some(a=>Math.abs(Math.abs(a)-180)<5)&&m.ka.some(a=>Math.abs(a)<5)&&m.ka.every(a=>Math.abs(Math.abs(a)-180)<5||Math.abs(a)<5),'K arrows run away from its middle both ways: '+m.ka.join(' / '));
+  check(m.rA.length>=1&&m.rA.every(t=>Math.abs(rot(t)-90)<5),'R runs on from B to C: '+m.rA.join(' / '));
   await pg.evaluate(b=>{sel={kind:'node',id:b};draw()},String(__B__));
-  const n2=await pg.evaluate(([K,R])=>({ka:[...document.querySelectorAll(`g.cable[data-id="${K}"] path.trace-arrow`)].map(p=>p.getAttribute('transform')),
-    ra:[...document.querySelectorAll(`g.cable[data-id="${R}"] path.trace-arrow`)].map(p=>p.getAttribute('transform'))}),[K,R]);
-  check(n2.ka.length===2&&n2.ka.every(t=>Math.abs(Math.abs(rot(t))-180)<5),'함체 B clicked: K runs back to MDF: '+n2.ka.join(' / '));
-  check(n2.ra.length===2&&n2.ra.every(t=>Math.abs(rot(t)-90)<5),'함체 B clicked: R runs to C: '+n2.ra.join(' / '));
+  const n2=await pg.evaluate(([K,R])=>({ka:__arw(`g.cable[data-id="${K}"]`).map(a=>a[1]),ra:__arw(`g.cable[data-id="${R}"]`).map(a=>a[1])}),[K,R]);
+  check(n2.ka.length>=1&&n2.ka.every(t=>Math.abs(Math.abs(rot(t))-180)<5),'함체 B clicked: K runs back to MDF: '+n2.ka.join(' / '));
+  check(n2.ra.length>=1&&n2.ra.every(t=>Math.abs(rot(t)-90)<5),'함체 B clicked: R runs to C: '+n2.ra.join(' / '));
   await pg.evaluate(()=>{sel={kind:null,id:null};draw()});
   /* a cable set with no direction: still dashes, no arrows */
   await pg.evaluate(([K,R])=>{clearRowTrace();traceSet=new Set([K,R]);traceResult=null;draw()},[K,R]);
@@ -113,10 +126,10 @@ function check(c,m){if(!c){console.log('FAIL '+m);process.exit(1)}}
   await pg.evaluate(k=>{clearRowTrace();select('cable',k);autoRoute(C[k])},K);
   await pg.waitForFunction(k=>route&&route.cable===k,K,{timeout:5000}).catch(()=>{});
   const r1=await pg.evaluate(([K,R])=>({mid:document.querySelectorAll(`g.cable[data-id="${K}"] path.trace-flow.mid`).length,
-    ra:[...document.querySelectorAll(`g.cable[data-id="${R}"] path.trace-arrow`)].map(p=>p.getAttribute('transform')),
+    ra:__arw(`g.cable[data-id="${R}"]`).map(a=>a[1]),
     glow:document.querySelectorAll('path.route-glow').length,boxes:document.querySelectorAll('g.route-boxes g').length}),[K,R]);
   check(r1.mid===2&&r1.glow>=2&&r1.boxes>0,'cable route flows from the clicked cable, boxes shown: '+JSON.stringify(r1)+' '+errors.join('|'));
-  check(r1.ra.length===2&&r1.ra.every(t=>Math.abs(rot(t)-90)<5),'route: R runs on from B to C: '+r1.ra.join(' / '));
+  check(r1.ra.length>=1&&r1.ra.every(t=>Math.abs(rot(t)-90)<5),'route: R runs on from B to C: '+r1.ra.join(' / '));
   /* one core picked inside that route: boxes, end pills and the route glow step aside, purple path only */
   await pg.click('tr[data-row="1"]');
   await pg.waitForFunction("traceResult&&routeCore===1",null,{timeout:5000}).catch(()=>{});
@@ -128,12 +141,12 @@ function check(c,m){if(!c){console.log('FAIL '+m);process.exit(1)}}
   /* box pick at B (K's box): pressed K orange flows from B back to MDF, partner R magenta from B to C */
   const key=await pg.evaluate(([K,R,B])=>{routePick=rbKey(B,K,R);draw();return routePick},[K,R,String(__B__)]);
   const r4=await pg.evaluate(([K,R])=>{const q=(id,s)=>[...document.querySelectorAll(`g.route-pick-cable ${s}`)].filter(p=>p.previousElementSibling&&p.previousElementSibling.dataset&&p.previousElementSibling.dataset.cable===id||p.dataset.cable===id);
-    const arrows=[...document.querySelectorAll('g.route-pick-cable path.trace-arrow')].map(p=>[p.getAttribute('fill'),p.getAttribute('transform')]);
+    const arrows=__arw('g.route-pick-cable');
     return {arrows,flows:[...document.querySelectorAll('g.route-pick-cable path.trace-flow')].map(p=>p.getAttribute('stroke'))}},[K,R]);
   const orange=r4.arrows.filter(a=>a[0]==='#f59e0b'),mag=r4.arrows.filter(a=>a[0]==='#c026d3');
   check(r4.flows.includes('#f59e0b')&&r4.flows.includes('#c026d3'),'box pick keeps colours (pressed orange, partner magenta) as flowing dashes: '+JSON.stringify(r4));
-  check(orange.length===2&&orange.every(a=>Math.abs(Math.abs(rot(a[1]))-180)<5),'pressed K flows from B to MDF: '+JSON.stringify(orange));
-  check(mag.length===2&&mag.every(a=>Math.abs(rot(a[1])-90)<5),'partner R flows from B to C: '+JSON.stringify(mag));
+  check(orange.length>=1&&orange.every(a=>Math.abs(Math.abs(rot(a[1]))-180)<5),'pressed K flows from B to MDF: '+JSON.stringify(orange));
+  check(mag.length>=1&&mag.every(a=>Math.abs(rot(a[1])-90)<5),'partner R flows from B to C: '+JSON.stringify(mag));
   check(errors.length===0,'page errors: '+errors.join(' | '));
   await browser.close();console.log('ALLOK');
 })().catch(e=>{console.log('FAIL '+e);process.exit(1)});

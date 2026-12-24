@@ -1,5 +1,12 @@
 # Telecom Core updater project
 
+- V440 / 261224.44v (user: 축소하면 흐르는 방향 화살표가 너무 작아 안 보임 + 화살표가 진행 방향으로 쭉쭉 가게). work_views.py
+  traceFlow/traceFlowMid -> flowArrows(g,d,L,rev,col,ends): g.flow-arrows (data-len/n/ends/rev) with up to 4 g.flow-rider, each
+  SMIL animateMotion (path=d, dur by screen length 1.6-9 s, begin -i*dur/n from document time 0 so redraws keep place,
+  rotate auto / auto-reverse + keyPoints reversed) + path.trace-arrow. fitFlowArrows(gA,k) (also from fixLabels on zoom):
+  scale(max(1,k*.85)) = same screen size, keyPoints trimmed by the 함체 symbol size at node ends ('ab' whole cable, 'b' half
+  from the middle), riders shown 0/1/2/4 by visible screen length (<36/150/380 px). FLOW_ARROW_MAX=240 riders per draw
+  (flowArrowBudget reset in draw). No blinking. Check: check_trace_flow.py (rider angle via getCTM, travels, zoom scale).
 - V439 / 261224.43v (user: RN 내부 코어 끝까지 안 이어지면 도면 RN·내부에 표시 + 미완료코어에). rn_ports.py rn_port_path_end (follow splices
   from the port; ok = another port / sub / single-cable node / terminal_marked; openEnd or middle node = stop), rn_port_problems; scene node
   rnbad (app pyw, after+before); map g.rn-bad red still badge at x+22,y-44 (N차 badge is left); info counts nolink/stop + row warn; JS rnStop

@@ -4167,7 +4167,7 @@ details.bd-more>summary{cursor:pointer;font-size:12.5px;color:var(--ink-2);paddi
    that flow the way the core goes (.rev = against the drawn line), and arrowheads; nothing blinks any more */
 @keyframes traceFlow{to{stroke-dashoffset:-26}}
 .trace-flow{animation:traceFlow .9s linear infinite;pointer-events:none}.trace-flow.rev{animation-direction:reverse}
-.trace-flow.still{animation:none}.trace-arrow{pointer-events:none}
+.trace-flow.still{animation:none}.trace-arrow,.flow-arrows{pointer-events:none}
 .tr-g{border:1px solid var(--line-2);border-radius:8px;padding:8px 10px;margin:8px 0}.tr-h{font-weight:700;font-size:12px;color:#7c3aed;margin-bottom:4px}
 .tr-path{margin:0;padding-left:20px;font-size:12px}.tr-path li{padding:4px 0;border-bottom:1px dashed var(--line-2)}.tr-path li[data-tc]{cursor:pointer}.tr-path li[data-tc]:hover{background:#f7faff}
 .tr-path li span{display:block;color:var(--ink-3);font-size:11.5px}
@@ -4343,22 +4343,42 @@ function traceDirs(){const out={},tr=traceResult,groups=[...(tr&&tr.groups||[]),
     st.forEach((x,i)=>{const c=C[x.cable_id],from=pick(i);
       if(out[c.id]!=null&&out[c.id]!==from)out[c.id]=0;else if(out[c.id]!==0)out[c.id]=from})}));
   return out}
-const flowArrow=(g,p,q,col)=>{const ang=Math.atan2(q.y-p.y,q.x-p.x)*180/Math.PI;
-  el('path',{d:'M -12 -11 L 8 0 L -12 11 L -6 0 Z',class:'trace-arrow',fill:col,stroke:'#fff','stroke-width':2.5,'stroke-linejoin':'round',transform:`translate(${p.x},${p.y}) rotate(${ang})`},g)};
+/* V440 (user: 축소하면 흐르는 방향 화살표가 너무 작아 안 보임 + 화살표가 진행 방향으로 쭉쭉 가게): arrows ride along the
+   line (SMIL animateMotion, begin at document time 0 so a redraw keeps the same place), one screen speed, and keep a
+   readable screen size when zoomed out (fixLabels -> fitFlowArrows: scale by labK and show 1, 2 or 4 of the 4 riders
+   by on-screen length; under 50 px on screen = none). A draw creates at most FLOW_ARROW_MAX riders (lag). */
+const FLOW_ARROW_MAX=240;let flowArrowBudget=FLOW_ARROW_MAX;
+function flowArrows(g,d,L,rev,col,ends){
+  if(!(L>40)||flowArrowBudget<=0)return;const k=typeof labK==='number'?labK:1;
+  const n=Math.min(4,flowArrowBudget),dur=Math.min(9,Math.max(1.6,L/k/110));flowArrowBudget-=n;
+  /* ends: which ends of this motion path sit on a 함체 ('ab' whole cable, 'b' half from the middle) - riders start and
+     stop at the edge of the 함체 symbol there, so they are not hidden under it */
+  const gA=el('g',{class:'flow-arrows','data-len':L.toFixed(0),'data-n':n,'data-ends':ends==null?'ab':ends,'data-rev':rev?1:0},g);
+  for(let i=0;i<n;i++){const r=el('g',{class:'flow-rider','data-i':i},gA);
+    el('animateMotion',{path:d,dur:dur.toFixed(2)+'s',begin:(-i*dur/n).toFixed(2)+'s',repeatCount:'indefinite',rotate:rev?'auto-reverse':'auto',keyPoints:rev?'1;0':'0;1',keyTimes:'0;1',calcMode:'linear'},r);
+    el('path',{d:'M -12 -11 L 8 0 L -12 11 L -6 0 Z',class:'trace-arrow',fill:col,stroke:'#fff','stroke-width':2.5,'stroke-linejoin':'round'},r)}
+  fitFlowArrows(gA,k)}
+function fitFlowArrows(gA,k){const L=+gA.dataset.len||0,n=+gA.dataset.n||0,e=gA.dataset.ends||'',rev=gA.dataset.rev==='1';
+  const cut=Math.min(L*.35,32*Math.max(1,k*.7)),a=e.includes('a')?cut/L:0,b=e.includes('b')?1-cut/L:1,px=(b-a)*L/Math.max(1,k);
+  const show=px<36?0:px<150?1:px<380?2:4,step=show?Math.max(1,Math.round(n/Math.min(show,n))):0,sc=Math.max(1,k*.85).toFixed(3);
+  const kp=rev?`${b.toFixed(4)};${a.toFixed(4)}`:`${a.toFixed(4)};${b.toFixed(4)}`;
+  gA.querySelectorAll('g.flow-rider').forEach(r=>{const i=+r.dataset.i,on=show&&i%step===0;r.style.display=on?'':'none';
+    const m=r.querySelector('animateMotion');if(m&&m.getAttribute('keyPoints')!==kp)m.setAttribute('keyPoints',kp);
+    const p=r.querySelector('path.trace-arrow');if(p)p.setAttribute('transform',`scale(${sc})`)})}
 /* V418: the clicked cable spreads both ways: two half lines from the middle out to each end (sampled points, any shape) */
 function traceFlowMid(c,g,line,col,L){
   const pts=[],n=Math.max(8,Math.ceil(L/8));for(let i=0;i<=n;i++){const p=line.getPointAtLength(L*i/n);pts.push([+p.x.toFixed(1),+p.y.toFixed(1)])}
   const m=Math.floor(n/2),halves=[pts.slice(0,m+1).reverse(),pts.slice(m)];
-  halves.forEach(h=>{el('path',{d:'M '+h.map(p=>p.join(' ')).join(' L '),class:'trace-flow mid',fill:'none',stroke:col,'stroke-width':6,'stroke-dasharray':'14 12','stroke-linecap':'round',style:flowPhase()},g);
-    if(L>60){const a=Math.floor(h.length/2),b=Math.min(h.length-1,a+1);flowArrow(g,{x:h[a][0],y:h[a][1]},{x:h[b][0],y:h[b][1]},col)}})}
+  halves.forEach(h=>{const d='M '+h.map(p=>p.join(' ')).join(' L ');
+    el('path',{d,class:'trace-flow mid',fill:'none',stroke:col,'stroke-width':6,'stroke-dasharray':'14 12','stroke-linecap':'round',style:flowPhase()},g);
+    flowArrows(g,d,L/2,false,col,'b')})}
 function traceFlow(c,g,line,from,col){col=col||'#7c3aed';
   let dir=0,L=0;try{L=line.getTotalLength()}catch(e){}
   if(from==='mid'&&L>0)return traceFlowMid(c,g,line,col,L);
   const f=from!=null&&from!==0&&N[from];
   if(f&&L>0){const p0=line.getPointAtLength(0),p1=line.getPointAtLength(L);dir=Math.hypot(p0.x-f.x,p0.y-f.y)<=Math.hypot(p1.x-f.x,p1.y-f.y)?1:-1}
   el('path',{d:c.d,class:'trace-flow'+(dir===-1?' rev':'')+(dir?'':' still'),fill:'none',stroke:col,'stroke-width':6,'stroke-dasharray':'14 12','stroke-linecap':'round',style:dir?flowPhase():''},g);
-  if(!dir||!(L>60))return;
-  [.22,.78].forEach(f=>{const at=L*f,p=line.getPointAtLength(at),q=line.getPointAtLength(dir===1?Math.min(L,at+2):Math.max(0,at-2));flowArrow(g,p,q,col)})}
+  if(dir)flowArrows(g,c.d,L,dir===-1,col)}
 const movedCut=c=>!stage&&!!c.moved&&c.role==='신설';
 // V264 (user): the moved cut cable exists only in 전+후도면/후도면, never in 전도면.
 const shown=c=>stage?stageRole(c)!==null:VISIBLE[view].includes(c.role)&&!(view==='before'&&movedCut(c));
@@ -4995,7 +5015,7 @@ function renderPhaseBar(){
   bar.querySelectorAll('[data-ph]').forEach(b=>b.onclick=()=>{phaseF=b.dataset.ph;try{localStorage.setItem('workview.phase',phaseF)}catch(e){}draw();renderPhaseBar();renderSide();
     if(phaseF)toast(`${phaseF} 케이블 ${count(phaseF)}개만 진하게 보여요`)});
 }
-function draw(){
+function draw(){flowArrowBudget=FLOW_ARROW_MAX;
   phaseNodes=new Set();if(phaseF)cables.forEach(c=>{if(shown(c)&&(c.phases||[]).includes(phaseF)){phaseNodes.add(c.a);phaseNodes.add(c.b)}});
   applyGeo();world.innerHTML='';
   if(gridOn&&LIVE){const defs=el('defs',{},world),pt=el('pattern',{id:'gridPat',width:GRID,height:GRID,patternUnits:'userSpaceOnUse'},defs);
@@ -5198,6 +5218,7 @@ function fixLabels(){
   svg.querySelectorAll('g.trace-num').forEach(g=>labScale(g,k));
   svg.querySelectorAll('g.prio-num').forEach(g=>labScale(g,k));
   svg.querySelectorAll('g.nr-pill').forEach(g=>labScale(g,k));
+  svg.querySelectorAll('g.flow-arrows').forEach(g=>fitFlowArrows(g,k));
   const traced=new Set([...svg.querySelectorAll('g.trace-num')].map(g=>g.dataset.cable));
   const labs=[...svg.querySelectorAll('g.lab-c')];labs.sort((a,b)=>(traced.has(b.dataset.cid)?1:0)-(traced.has(a.dataset.cid)?1:0));
   svg.querySelectorAll('g.trace-num').forEach(g=>keep.push(g.getBoundingClientRect()));
