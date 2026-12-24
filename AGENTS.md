@@ -1,9 +1,12 @@
 # Telecom Core updater project
 
-- V434 / 261224.38v (user: 표로만들기 탭은 없애고 파일을 넣으면 오른쪽에 그 화면이 뜨게). Tab 'build' removed from the tab row;
-  sideTab 'build' still renders buildPanel. Top button #fileIn 「📂 파일 넣기」 (+#fileInCnt = open ends + issues) -> openBuild()
-  (전도면, sel null, unfold side, scroll top); pressing it again while open goes back to 'work'. Panel header 「📂 파일 넣기」 + 닫기
-  (#bdClose). importFiles already switches to build. Texts that named the 「표로 만들기」 tab now say 「📂 파일 넣기」.
+- V435 / 261224.39v (user: 표로만들기 탭 없애고 파일 넣으면 오른쪽에 그 화면 + 최대한 심플: 충돌 빨갛게, RN 안 연결·다른 연결 상태 한번에,
+  도면에 넣기만). Tab 'build' removed; top button #fileIn 「📂 파일 넣기」 -> openBuild(); importFiles unfolds the side. buildPanel: header+닫기,
+  drop zone, 「도면에 넣기」 (only primary) above 함체 이름 (V397 order kept), #bdChkBox = auto read-only check (bdCheck -> api node_build
+  with table = work_view_build_preview): red rows (conflict+error, sorted first, skipped on save), 케이블 연결 per column (temp now in
+  build columns), RN 안 연결 from rn.list (work_view_build_rn_list: port/core_id/detail/to/sub/state join|open|sub|idle|bad).
+  Paste grid in <details id=bdPaste>, records/open ends/jc/undo in <details id=bdMore>. 지우기 and long help removed. Check re-runs on name
+  input (600 ms) and grid edits (900 ms) by replacing #bdChkBox only (keeps focus). check_system_import + check_node_build updated.
 - V434 / 261224.38v (user: RN 3차·규격 등은 이름·기설 오른쪽). JS rnHeadChips(n) in the node title row (RN N차, 규격, 전산화번호, 장비ID);
   rnBox keeps only the 「…로 추정」 note, counts and buttons. RN title buttons wrapped in span.rn-btns (rnListBtn + infoBtn, nowrap, margin-left
   auto). V432 failed check_node_panel_buttons (literal title-row string) and was never released; its changes ship in V434 (V433 was taken by another thread).

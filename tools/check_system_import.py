@@ -174,6 +174,19 @@ class SystemImportTests(unittest.TestCase):
         r=self.app.work_view_edit(dict(op='node_info',view='before',node=g,name='진짜함체',status='기설'));self.assertTrue(r['ok'],r)
         self.assertIsNone(self.s.node(g));c=self.cable('900000000001');self.assertEqual({c['n1id'],c['n2id']},{other,real})
 
+    def test_preview_rn_inside(self):
+        # V435: 파일 넣기 검사 화면 — RN이면 포트마다 안 연결 (이어진 케이블 코어 / 안 이어짐 / 가입자)
+        import check_rn_system_import as RS
+        p=self.app.work_view_node_build(dict(name='x',table=RS.SYS_RN))['value']
+        L={x['port']:x for x in p['rn']['list']}
+        self.assertEqual(L['I_P1']['state'],'join');self.assertIn('800000000001 2번',L['I_P1']['to'])
+        self.assertEqual(L['U_P1']['state'],'open');self.assertEqual(L['U_P1']['core_id'],'5005');self.assertIn('홍길동',L['U_P1']['sub'])
+        self.assertTrue(L['U_P1']['note'])
+        self.assertEqual(list(self.s.nodes()),[],'preview does not write')
+        cols={c['name']:c for c in p['columns']}
+        self.assertTrue(all('temp' in c for c in cols.values()))
+        print('PASS check screen: RN ports show joined cable core / not joined / subscriber')
+
     def test_page_marks(self):
         html=W.WORK_VIEW_TEMPLATE
         for mark in ('function fiSystem','function fiSysName','function tempBtn','node_temp_confirm','n.open&&!n.temp','function joinOpenPairs','open_pairs_join','function jcBox','join_clash_pick','코어ID 다름','window.fiOverlayOff','다른 이름으로 바꿔 저장하면 저절로 확정'):
@@ -186,7 +199,17 @@ const dir=process.argv[2];const html=fs.readFileSync(path.join(dir,'page.html'),
 (async()=>{
   let browser;try{browser=await chromium.launch()}catch(e){console.log('SKIPBROWSER');return}
   const pg=await browser.newPage();const errors=[];pg.on('pageerror',e=>errors.push(String(e)));
-  await pg.route('**/api/**',r=>r.fulfill({status:200,contentType:'application/json',body:JSON.stringify({ok:true,value:{status:{}}})}));
+  // V435: 표가 오면 검사 결과 (충돌 줄 하나 + RN 포트 목록)
+  const PREV={name:'시험함체',kind:'rn',created:true,counts:{change:1,same:0,conflict:1,error:0},issues:[],
+    columns:[{col:'C',title:'900000000001/24C',kind:'cable',cable:'c1',name:'900000000001',spec:'24C',action:'새로',temp:'임시 가함체',other:'',error:'',warn:''},
+             {col:'D',title:'900000000002/24C',kind:'cable',cable:'c2',name:'900000000002',spec:'24C',action:'이음',other:'나함체',error:'',warn:''}],
+    rows:[{row:2,core_id:'501',detail:'회선 하나',cells:{C:'1'},slots:[{cable:'c1',n:1,before:['',''],after:['501','회선 하나'],changed:true}],state:'change',message:'저장'},
+          {row:3,core_id:'502',detail:'회선 둘',cells:{C:'2'},slots:[{cable:'c1',n:2,before:['999',''],after:['999',''],changed:false}],state:'conflict',message:'충돌: 이미 999'}],
+    rn:{line:'장비ID 1',list:[{port:'I_P1',core_id:'501',detail:'회선 하나',sub:'',to:'900000000001 1번 (가함체 쪽)',state:'join',note:''},
+                             {port:'U_P1',core_id:'777',detail:'',sub:'홍길동',to:'',state:'open',note:'같은 코어ID 케이블 코어가 없어요'}]}};
+  const calls=[];
+  await pg.route('**/api/**',r=>{const n=r.request().url().split('/api/')[1].split('?')[0];const b=r.request().postData()?JSON.parse(r.request().postData()):{};calls.push([n,b]);
+    r.fulfill({status:200,contentType:'application/json',body:JSON.stringify({ok:true,value:n==='node_build'&&b.table?PREV:{status:{}}})})});
   await pg.route('http://local.test/',r=>r.fulfill({status:200,contentType:'text/html; charset=utf-8',body:html}));
   await pg.goto('http://local.test/');
   const f=fs.readdirSync(dir).find(x=>x.endsWith('.xlsx'));
@@ -199,9 +222,19 @@ const dir=process.argv[2];const html=fs.readFileSync(path.join(dir,'page.html'),
   const on1=await pg.evaluate(()=>document.body.classList.contains('fi-over'));await pg.waitForTimeout(900);
   const on2=await pg.evaluate(()=>document.body.classList.contains('fi-over'));
   if(!on1||on2){console.log('FAIL overlay '+on1+' '+on2);process.exit(1)}
-  // V397: 지우기·도면에 넣기 above 함체 이름
-  const order=await pg.evaluate(()=>{setView('before');sel={kind:null,id:null};sideTab='build';renderSide();const h=document.getElementById('side').innerHTML;return [h.indexOf('data-act="bdsave"'),h.indexOf('data-k="bdname"')]});
-  if(!(order[0]>0&&order[0]<order[1])){console.log('FAIL button order '+order);process.exit(1)}
+  // V435: 파일을 넣으면 바로 검사 → 충돌 줄 빨간색, 케이블 연결, RN 포트 연결 / 지우기 없음 / 도면에 넣기는 함체 이름 위
+  await pg.evaluate(async([n,b])=>{const u=Uint8Array.from(atob(b),c=>c.charCodeAt(0));setView('before');await importFiles([new File([u],n)])},[f,fs.readFileSync(path.join(dir,f)).toString('base64')]);
+  await pg.waitForSelector('#bdChkBox tr.bk-conflict',{timeout:5000});
+  const v=await pg.evaluate(()=>{const s=document.getElementById('side'),h=s.innerHTML,box=document.getElementById('bdChkBox');
+    return {order:[h.indexOf('data-act="bdsave"'),h.indexOf('data-k="bdname"')],clear:!!s.querySelector('[data-act="bdclear"]'),acts:[...s.querySelectorAll('#buildBox button.primary')].map(b=>b.textContent),
+      red:getComputedStyle(box.querySelector('tr.bk-conflict td')).backgroundColor,txt:box.innerText,first:box.querySelector('#bdChkRows tbody tr').className,
+      grid:document.getElementById('bdPaste').open,name:s.querySelector('[data-k="bdname"]').value}});
+  const bad=[];if(!(v.order[0]>0&&v.order[0]<v.order[1]))bad.push('order '+v.order);if(v.clear)bad.push('clear button');
+  if(v.acts.join('|')!=='도면에 넣기')bad.push('actions '+v.acts.join('|'));if(v.red!=='rgb(253, 236, 236)')bad.push('red '+v.red);
+  if(v.first!=='bk-conflict')bad.push('red rows first '+v.first);if(v.grid)bad.push('grid open');if(v.name!=='시험함체')bad.push('name '+v.name);
+  ['빨간 줄 1개','임시 가함체','나함체','RN 안 연결','I_P1','900000000001 1번','안 이어짐','홍길동'].forEach(w=>{if(!v.txt.includes(w))bad.push('missing '+w)});
+  if(!calls.some(c=>c[0]==='node_build'&&c[1].table&&c[1].name==='시험함체'))bad.push('no auto check');
+  if(bad.length){console.log('FAIL check screen '+bad.join(' / '));process.exit(1)}
   // V434: no 「표로 만들기」 tab; 「📂 파일 넣기」 opens the same screen (and unfolds the right side)
   const t=await pg.evaluate(()=>{setView('before');sel={kind:null,id:null};sideTab='work';renderSide();const noTab=!document.querySelector('[data-tab="build"]');
     setSideOff(true);document.getElementById('fileIn').click();return [noTab,sideTab,!!document.getElementById('buildBox'),document.body.classList.contains('side-off'),document.getElementById('fileIn').style.display]});

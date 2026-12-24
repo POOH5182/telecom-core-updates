@@ -181,6 +181,11 @@ function check(c,m){if(!c){console.log('FAIL '+m);process.exit(1)}}
   await pg.goto('http://local.test/');
   await pg.evaluate(()=>setView('before'));
   await pg.click('#fileIn');
+  await pg.waitForSelector('#bdPaste summary',{timeout:5000});
+  // V435: 붙여 넣기 칸은 접혀 있음 (파일을 넣는 게 기본)
+  check(!(await pg.isVisible('#bdGrid input[data-r="0"][data-c="0"]')),'paste grid folded');
+  check(!(await pg.$('[data-act="bdclear"]')),'no clear button');
+  await pg.click('#bdPaste summary');
   await pg.waitForSelector('#bdGrid input[data-r="0"][data-c="0"]',{timeout:5000});
   await pg.waitForTimeout(200);
   check(calls.some(c=>c[0]==='node_build'&&!c[1].table),'status loaded on open');
@@ -189,8 +194,8 @@ function check(c,m){if(!c){console.log('FAIL '+m);process.exit(1)}}
   // paste without a name -> asks for the name
   await pg.evaluate(t=>{const c=document.querySelector('#bdGrid input[data-r="0"][data-c="0"]');c.focus();const dt=new DataTransfer();dt.setData('text/plain',t);c.dispatchEvent(new ClipboardEvent('paste',{clipboardData:dt,bubbles:true,cancelable:true}))},A.text);
   await pg.waitForTimeout(150);
-  // V385: 붙여 넣기만으로는 검사·저장 안 함, 미리보기 버튼 없음
-  check(!calls.some(c=>c[0]==='node_build'&&c[1].table),'paste does not run a preview');
+  // V435: 이름이 없으면 검사 안 함, 미리보기 버튼 없음
+  check(!calls.some(c=>c[0]==='node_build'&&c[1].table),'no check without a name');
   check(!(await pg.$('[data-act="bdcheck"]'))&&!(await pg.innerText('#buildBox')).includes('미리보기'),'no preview button');
   await pg.click('[data-act="bdsave"]');await pg.waitForTimeout(150);
   check((await pg.innerText('#buildBox')).includes('함체 이름을 먼저'),'name required');
@@ -200,16 +205,19 @@ function check(c,m){if(!c){console.log('FAIL '+m);process.exit(1)}}
   check(await pg.inputValue('#bdGrid input[data-r="1"][data-c="3"]')==='9','cell D2');
   check(await pg.inputValue('#bdGrid input[data-r="7"][data-c="5"]')==='51','cell F8');
   // edit one cell by hand, Enter moves down
+  if(!(await pg.isVisible('#bdGrid input[data-r="2"][data-c="1"]')))await pg.click('#bdPaste summary');
   await pg.click('#bdGrid input[data-r="2"][data-c="1"]');await pg.keyboard.press('Enter');
   check(await pg.evaluate(()=>document.activeElement.dataset.r)==='3','Enter moves down');
   await pg.fill('#bdGrid input[data-r="3"][data-c="1"]','다다다');
   await pg.fill('#buildBox [data-k="bdname"]','함체A');
+  // V435: 이름을 쓰면 바로 검사 (충돌 줄 빨간색)
+  await pg.waitForSelector('#bdChkBox .bk-table',{timeout:5000});
+  check(calls.some(c=>c[0]==='node_build'&&c[1].table&&c[1].name==='함체A'),'name typed -> auto check');
   await pg.click('[data-act="bdsave"]');
   await pg.waitForFunction("document.querySelector('[data-bdu]')",null,{timeout:5000});
   const e=calls.find(c=>c[0]==='edit');check(e&&e[1].op==='node_build'&&e[1].view==='before'&&e[1].name==='함체A'&&e[1].table.length===8&&e[1].table[0][2]==='100000232939/72C'&&e[1].table[3][1]==='다다다','save call: '+JSON.stringify(e));
-  check(!calls.some(c=>c[0]==='node_build'&&c[1].table),'one press saves straight away (no preview call)');
   await pg.screenshot({path:path.join(dir,'shot1.png')});
-  const done=await pg.innerText('#buildBox');check(done.includes('끝 미정 케이블')&&done.includes('100000232939')&&done.includes('되돌리기'),'after save: '+done);
+  const done=await pg.$eval('#buildBox',e=>e.textContent);check(done.includes('끝 미정 케이블')&&done.includes('100000232939')&&done.includes('되돌리기'),'after save: '+done);
   check((await pg.$$('#map circle[stroke-dasharray="5 4"]')).length===4,'4 open-end spots drawn');
   await pg.screenshot({path:path.join(dir,'shot3.png')});
   // V241: drag the right panel's left edge to widen it

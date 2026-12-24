@@ -2982,6 +2982,37 @@ def work_view_build_rn(store,nid,rn,warns):
             if not linked:warns.append(dict(row=r['row'],text=f"RN {r['label']} 코어ID {r['core_id']}: {r['join'][2] or '케이블 코어와 잇지 못했어요'} · 포트에만 넣었어요"))
         elif r['kind'] in ('out','bad','noid'):warns.append(dict(row=r['row'],text=f"RN {r['label'] or r['port']}: {r['note']}"))
     out.update(spec=plan['spec']['text'],ports=len(plan['labels']),used=plan['counts'].get('use',0),subs=sum(len(v['via']) if v.get('via') else 1 for v in plan['subs'].values() if (v.get('name') or v.get('addr')) and not v.get('to')),joined=res['joined'],text=res['text'])
+    out['list']=work_view_build_rn_list(store,nid,plan)
+    return out
+
+
+def work_view_build_rn_list(store,nid,plan):
+    """V435 파일 넣기 화면: RN 안이 어떻게 이어지는지 한눈에 — 포트마다 코어ID·내역·가입자·이어진 케이블 코어.
+    state: join (케이블 코어와 이어짐) · open (코어ID 있는데 안 이어짐) · sub (가입자만) · idle (안 씀) · bad (규격 밖·잘못된 줄)"""
+    pid='PORT:'+nid;by={r['label']:r for r in plan['items'] if r.get('label')};out=[]
+    def sub_text(label):
+        v=plan['subs'].get(label) or {}
+        if v.get('to'):return f"→ {v['to']}"
+        if v.get('via'):return ', '.join(x['name'] or x['addr'] for x in v['via'] if x.get('name') or x.get('addr'))
+        return ' · '.join(x for x in (v.get('name'),v.get('no'),v.get('addr')) if x)
+    for p in store.conn.execute('SELECT port_index,label,core_id,detail FROM ports WHERE node_id=? ORDER BY port_index',(nid,)).fetchall():
+        idx=int(p['port_index']);label=str(p['label']);cid=str(p['core_id'] or '').strip();detail=str(p['detail'] or '').strip()
+        sp=store.conn.execute('SELECT * FROM splices WHERE node_id=? AND ((cable1_id=? AND core1_index=?) OR (cable2_id=? AND core2_index=?)) LIMIT 1',(nid,pid,idx,pid,idx)).fetchone()
+        to=''
+        if sp:
+            c,n=(sp['cable2_id'],sp['core2_index']) if sp['cable1_id']==pid else (sp['cable1_id'],sp['core1_index'])
+            cb=store.cable(c)
+            if cb:
+                far=cb['n2id'] if cb['n1id']==nid else cb['n1id'];fn=store.node(far)
+                to=f"{str(cb['cable_id'] or '').strip() or '(ID 없음)'} {n}번"+(f" ({str(fn['name'] or '').strip()} 쪽)" if fn and str(fn['name'] or '').strip() else '')
+            else:to=f"{c} {n}번"
+        r=by.get(label) or {};sub=sub_text(label)
+        state='join' if sp else ('open' if cid else ('sub' if sub else 'idle'))
+        note=r.get('note','') if state!='join' else ''
+        if state=='open' and not note:note=(r.get('join') or ('','',''))[2] or '같은 코어ID 케이블 코어가 없어요'
+        out.append(dict(port=label,core_id=cid,detail=detail,sub=sub,to=to,state=state,note=note))
+    for r in plan['items']:
+        if r['kind'] in ('out','bad'):out.append(dict(port=r.get('label') or r.get('port') or '',core_id=r.get('core_id',''),detail=r.get('detail',''),sub='',to='',state='bad',note=r.get('note','')))
     return out
 
 
@@ -3055,7 +3086,7 @@ def work_view_build_columns(store,run):
     for col in run['columns']:
         c=store.cable(col['cable']) if col['cable'] else None
         out.append(dict(col=col['col'],title=col['title'],kind='cable',cable=col['cable'],name=col['ident'],spec=str(c['spec']) if c else col['spec'],
-                        size=int(c['size'] or 0) if c else 0,action=col['action'],other=col['other'],error=col['error'],warn=col['warn'],
+                        size=int(c['size'] or 0) if c else 0,action=col['action'],other=col['other'],temp=col.get('temp',''),error=col['error'],warn=col['warn'],
                         pass_=col.get('pass_',''),passed=int(col.get('passed') or 0)))
     return out
 
@@ -3971,6 +4002,16 @@ tbody tr.rsel td.no{box-shadow:inset 3px 0 0 #7c3aed}
 .tools .tb-min{margin-left:2px;padding:2px 9px;font-weight:700}
 .tools.tb-moved{transform:none;position:fixed;z-index:60}.tools.tb-small{max-width:none}
 .tools .ow-on{background:#b91c1c!important;color:#fff!important;border-color:#b91c1c!important}
+.bd-chk{max-height:380px;overflow:auto;border:1px solid var(--line);border-radius:8px;margin:4px 2px 8px;background:#fff}
+.bd-chk table.bk-table{border-collapse:separate;border-spacing:0;font-size:12px;width:100%}
+.bd-chk .bk-table td{padding:4px 6px;border-bottom:1px solid #eef2f7;white-space:nowrap}
+.bd-chk .bk-table td.bk-msg{white-space:normal;min-width:180px}
+.bd-chk .bk-table tr.bk-error td,.bd-chk .bk-table tr.bk-conflict td{background:#fdecec;color:#991b1b;font-weight:600}
+.bd-head{display:flex;align-items:center;gap:8px;margin:2px 2px 8px}.bd-head b{flex:1;font-size:14px;white-space:nowrap}#buildBox .bd-head button{width:auto;flex:0 0 auto;display:inline-block}
+.bd-sum{margin:6px 2px;font-size:13px}.bd-red{color:#c62828}.bd-ok{color:#15803d}.bd-bad{color:#c62828;font-weight:600}.bd-warn{color:#b45309}
+.bd-cols>div{padding:5px 8px;border-bottom:1px solid #eef2f7;font-size:12.5px;line-height:1.5}
+details.bd-more{margin:8px 2px;border:1px solid var(--line);border-radius:8px;padding:4px 8px}
+details.bd-more>summary{cursor:pointer;font-size:12.5px;color:var(--ink-2);padding:4px 0}
 .fi-drop{margin:4px 2px 10px;padding:10px 12px;border:2px dashed #94a3b8;border-radius:12px;background:#f8fafc;font-size:12.5px;line-height:1.6}
 .fi-over::after{content:'📂 여기에 놓으면 시스템 파일을 불러와요';position:fixed;inset:0;display:flex;align-items:center;justify-content:center;font-size:26px;font-weight:bold;color:#1e3a8a;background:rgba(219,234,254,.82);border:6px dashed #2563eb;z-index:9999;pointer-events:none}
 .fi-over.ms-mode::after{content:'📂 여기에 놓으면 현장 측정표를 대조해요'}
@@ -7342,20 +7383,21 @@ async function importFiles(files){
   if(bad.length)toast('못 읽은 파일: '+bad.join(' / '));
   if(view!=='before')setView('before');sel={kind:null,id:null};sideTab='build';
   const label=files.length===1?files[0].name:`파일 ${files.length}개`;
-  if(groups.length===1){const g=groups[0];bdGrid=g.table.map(r=>r.slice());bdPrev=null;if(g.name)bdName=g.name;bdSyncText();bdMsg=`「${label}」을 불러왔어요 · ${g.table.length-1}줄`+(g.rn?' · RN 파일이에요 (RN 이름·전산화번호·규격·장비ID·포트·가입자를 같이 넣어요)':'')+(bdName?' · 함체 이름이 맞으면 「도면에 넣기」':' · 함체 이름을 쓰고 「도면에 넣기」를 누르세요');bdBad=false;renderSide();return}
+  if(document.body.classList.contains('side-off'))setSideOff(false);
+  if(groups.length===1){const g=groups[0];bdGrid=g.table.map(r=>r.slice());bdPrev=null;if(g.name)bdName=g.name;bdSyncText();bdMsg=`「${label}」`+(g.rn?' · RN 파일이에요 (포트·가입자도 같이 넣어요)':'')+(bdName?'':' · 함체 이름을 쓰세요');bdBad=false;clearTimeout(bdChkT);bdChkT=null;renderSide();bdCheckSoon(0);const sd=$('side');if(sd)sd.scrollTop=0;return}
   fiState={file:label,groups:groups.map(g=>Object.assign(g,{st:'',msg:''})),busy:false};renderSide();fiShow()}
 function fiShow(){
   const m=$('bulkModal');if(!m||!fiState)return;const F=fiState,done=F.groups.filter(g=>g.st==='saved').length;
   const ST={'':['대기','#64748b'],ok:['확인 OK','#15803d'],warn:['확인 필요','#b45309'],bad:['오류','#c62828'],saved:['넣음 ✓','#1565c0']};
   m.innerHTML=`<div class="box bk-box"><h3>시스템 파일 불러오기 · ${esc(F.file)}</h3>
-    <p class="sub">함체 <b>${F.groups.length}</b>개를 찾았어요. 「모두 도면에 넣기」를 누르면 함체마다 <b>파일 넣기</b>를 차례로 해요 (같은 케이블ID끼리 자동으로 이어짐). 넣은 뒤에도 「표로 만들기」 기록에서 하나씩 되돌릴 수 있어요.</p>
+    <p class="sub">함체 <b>${F.groups.length}</b>개를 찾았어요. 「모두 도면에 넣기」를 누르면 함체마다 <b>파일 넣기</b>를 차례로 해요 (같은 케이블ID끼리 자동으로 이어짐). 넣은 뒤에도 「📂 파일 넣기」 기록에서 하나씩 되돌릴 수 있어요.</p>
     <div class="bk-wrap"><table class="fi-tbl"><tr><th>함체 이름</th><th>줄</th><th>케이블 열</th><th>상태</th><th>내용</th><th></th></tr>
-    ${F.groups.map((g,i)=>{const s=ST[g.st]||ST[''];return `<tr><td><input data-fin="${i}" value="${esc(g.name)}" maxlength="60" placeholder="함체 이름" style="width:150px"></td><td>${g.table.length-1}</td><td>${Math.max(0,(g.table[0]||[]).length-2)}</td><td><span class="bk-chip" style="--c:${s[1]}">${s[0]}</span></td><td class="${g.st==='bad'?'bad':''}">${esc(g.msg)}</td><td><button class="mini" data-fio="${i}">표로 만들기에서 열기</button></td></tr>`}).join('')}</table></div>
+    ${F.groups.map((g,i)=>{const s=ST[g.st]||ST[''];return `<tr><td><input data-fin="${i}" value="${esc(g.name)}" maxlength="60" placeholder="함체 이름" style="width:150px"></td><td>${g.table.length-1}</td><td>${Math.max(0,(g.table[0]||[]).length-2)}</td><td><span class="bk-chip" style="--c:${s[1]}">${s[0]}</span></td><td class="${g.st==='bad'?'bad':''}">${esc(g.msg)}</td><td><button class="mini" data-fio="${i}">따로 열기</button></td></tr>`}).join('')}</table></div>
     <div class="ed-b" style="margin-top:10px"><span class="ed-msg" id="fiMsg">${done?`넣음 ${done} / ${F.groups.length}`:''}</span><button class="mini" id="fiClose">닫기 (Esc)</button><button class="mini primary" id="fiSave"${F.busy?' disabled':''}>모두 도면에 넣기</button></div></div>`;
   m.classList.add('open');
   m.querySelectorAll('[data-fin]').forEach(i=>i.addEventListener('input',()=>{const g=F.groups[+i.dataset.fin];g.name=i.value;if(g.st!=='saved'){g.st='';g.msg=''}}));
   m.querySelectorAll('[data-fin]').forEach(i=>i.addEventListener('keydown',e=>e.stopPropagation()));
-  m.querySelectorAll('[data-fio]').forEach(b=>b.onclick=()=>{const g=F.groups[+b.dataset.fio];bdGrid=g.table.map(r=>r.slice());bdName=g.name;bdPrev=null;bdSyncText();bdMsg='';m.classList.remove('open');sideTab='build';renderSide()});
+  m.querySelectorAll('[data-fio]').forEach(b=>b.onclick=()=>{const g=F.groups[+b.dataset.fio];bdGrid=g.table.map(r=>r.slice());bdName=g.name;bdPrev=null;bdSyncText();bdMsg='';m.classList.remove('open');sideTab='build';clearTimeout(bdChkT);bdChkT=null;renderSide();bdCheckSoon(0)});
   $('fiClose').onclick=()=>m.classList.remove('open');
   $('fiSave').onclick=()=>fiRun(true)}
 async function fiRun(save){
@@ -7442,43 +7484,85 @@ function bindAuto(){
     if(w==='off'&&!window.confirm('자동 배치를 끌까요? 이미 넣은 코어는 그대로 남아요.'))return;
     const res=await edit('auto_new',{what:w},T[w],msg);if(res&&res.ok){sideTab='auto';renderSide()}});
 }
+/* V435 (user): 「파일 넣기」를 최대한 심플하게 — 파일을 넣으면 바로 검사해서
+   ① 충돌·확인 필요 줄은 빨갛게 (그 줄은 넣지 않음) ② 케이블마다 어디로 이어지는지 ③ RN이면 포트마다 안이 어떻게 이어지는지.
+   버튼은 「도면에 넣기」 하나. 칸에 붙여 넣기·기록(되돌리기)·끝 미정 목록은 접어 둠. */
+const BD_RN_ST={join:['이어짐','#15803d'],open:['안 이어짐','#c62828'],sub:['가입자만','#64748b'],idle:['안 씀','#94a3b8'],bad:['잘못된 줄','#c62828']};
+function bdColText(c){
+  const t=BD_ACT[c.action]||['','#64748b'];let to='';
+  if(c.error)return `<span class="bd-bad">⚠ ${esc(c.error)}</span>`;
+  if(c.action==='새로')to=c.temp?`→ <b>${esc(c.temp)}</b> (새로 만듦)`:'→ 끝 미정 (반대쪽 함체 파일을 넣으면 이어져요)';
+  else if(c.action==='이음')to=`→ <b>${esc(c.other||'')}</b>와 이어짐`;
+  else if(c.action==='나눔')to=`→ ${esc(c.other||'')} 사이에 끼움`;
+  else if(c.action==='있음')to='도면에 이미 있음';
+  return `<span class="st ghost" style="--c:${t[1]}">${t[0]}</span> ${to}${c.warn?`<br><small class="bd-warn">${esc(c.warn)}</small>`:''}`}
+function bdChkHtml(){
+  const p=bdPrev;
+  if(!bdRows().length)return '';
+  if(!bdName.trim())return '<div class="bd-msg bad">함체 이름을 쓰면 바로 검사해요.</div>';
+  if(!p)return '<div class="ed-note" style="margin:6px 2px">검사하는 중…</div>';
+  if(p.error)return `<div class="bd-msg bad">${esc(p.error)}</div>`;
+  const cn=p.counts||{},red=(cn.conflict||0)+(cn.error||0),rn=p.rn;
+  const cols=(p.columns||[]).filter(c=>c.kind==='cable');
+  let h=`<div class="bd-sum">${red?`<b class="bd-red">빨간 줄 ${red}개 · 넣지 않아요</b>`:'<b class="bd-ok">충돌 없음</b>'} · 바뀜 ${cn.change||0} · 그대로 ${cn.same||0}${p.created?' · <b>새 함체</b>':''}</div>`;
+  if(cols.length)h+=`<h4 style="--c:#1565c0">케이블 연결 <span class="cnt">${cols.length}</span></h4><div class="bd-cols">${cols.map(c=>`<div><b>${esc(c.name||c.title)}</b> <small>${esc(c.spec||'')}</small><br>${bdColText(c)}</div>`).join('')}</div>`;
+  if(rn){const L=rn.list||[],open=L.filter(x=>x.state==='open'||x.state==='bad').length;
+    h+=`<h4 style="--c:#7c3aed">RN 안 연결 <span class="cnt">${L.filter(x=>x.state==='join').length} 이어짐</span>${open?` <span class="cnt" style="background:#c62828">${open} 확인</span>`:''}</h4><div class="sub" style="margin:2px 4px 4px">${esc(rn.line||'')}</div>
+    ${L.length?`<div class="bd-chk"><table class="bk-table"><thead><tr><th>포트</th><th>상태</th><th>코어ID</th><th>내역</th><th>이어진 케이블 코어</th><th>가입자</th></tr></thead><tbody>${L.map(x=>{const st=BD_RN_ST[x.state]||['',''];return `<tr class="${x.state==='open'||x.state==='bad'?'bk-conflict':x.state==='idle'?'bk-same':''}" title="${esc(x.note||'')}"><td>${esc(x.port)}</td><td><span class="bk-chip" style="--c:${st[1]}">${st[0]}</span></td><td>${esc(x.core_id)}</td><td>${esc(x.detail)}</td><td>${x.to?esc(x.to):esc(x.note||'')}</td><td>${esc(x.sub)}</td></tr>`}).join('')}</tbody></table></div>`:''}`}
+  if((p.rows||[]).length){const rows=[...p.rows].sort((x,y)=>((y.state==='conflict'||y.state==='error')-(x.state==='conflict'||x.state==='error'))||x.row-y.row);
+    h+=`<h4 style="--c:${red?'#c62828':'#64748b'}">코어 줄 <span class="cnt">${rows.length}</span></h4><div class="bd-chk" id="bdChkRows">${bulkTable(Object.assign({},p,{rows}))}</div>`}
+  const other=(p.issues||[]).filter(i=>i.kind==='warn');
+  if(other.length)h+=`<details class="bd-more"><summary>참고 ${other.length}건</summary>${other.map(i=>`<div class="sub" style="margin:2px 4px">${esc(i.text)}</div>`).join('')}</details>`;
+  return h}
+let bdChkT=null,bdChkSeq=0;
+function bdCheckSoon(ms){clearTimeout(bdChkT);bdChkT=setTimeout(bdCheck,ms==null?500:ms)}
+async function bdCheck(){
+  const box=$('bdChkBox'),rows=bdRows();bdPrev=null;
+  if(!rows.length||!bdName.trim()||rows.length<2){if(box)box.innerHTML=bdChkHtml();return}
+  if(box)box.innerHTML=bdChkHtml();const seq=++bdChkSeq;
+  try{const r=await api('node_build',{name:bdName,table:rows});if(seq!==bdChkSeq)return;
+    bdPrev=r.ok?(r.value||{}):{error:r.error||'검사하지 못했어요'};if(r.ok&&r.value&&r.value.status){bdStatus=r.value.status;fileInCount()}}
+  catch(e){if(seq!==bdChkSeq)return;bdPrev={error:'프로그램과 연결이 끊겼어요'}}
+  const b=$('bdChkBox');if(b)b.innerHTML=bdChkHtml()}
 function buildPanel(){
   const st=bdStatus||{};
   if(view!=='before')return `<div class="list"><div class="ed-note" style="margin:6px 2px">파일 넣기는 <b>전도면</b> 보기에서 써요. 숫자키 <b>1</b>을 누르거나 위 「전도면」을 고르세요.</div></div>`;
+  const has=bdRows().length>0;
   const brks=(issues.before||[]).filter(i=>i.kind==='끊김');
-  const opens=(st.open||[]).map(o=>`<button data-bdn="${esc(o.node)}"><i style="--c:#94a3b8"></i><span><span class="t">${esc(o.cable_id||'(ID 없음)')} · ${esc(o.spec)}</span><span class="d">${esc(o.name)} → ${o.temp?`<b>임시 ${esc(o.temp)}</b> · 그 함체를 확정하거나 「${esc(o.temp)}」 표를 넣으면 확정돼요`:'끝 미정 · 반대쪽 함체 표를 넣으면 이어져요'}</span></span></button>`).join('');
+  const opens=(st.open||[]).map(o=>`<button data-bdn="${esc(o.node)}"><i style="--c:#94a3b8"></i><span><span class="t">${esc(o.cable_id||'(ID 없음)')} · ${esc(o.spec)}</span><span class="d">${esc(o.name)} → ${o.temp?`<b>임시 ${esc(o.temp)}</b>`:'끝 미정'}</span></span></button>`).join('');
   const left=(st.issues||[]).map(i=>`<button data-bdn="${esc(i.node)}"><i style="--c:${i.kind==='warn'?'#b45309':'#c62828'}"></i><span><span class="t">${esc(i.name)}</span><span class="d">${esc(i.text)}</span></span></button>`).join('');
   const log=(st.log||[]).map(x=>`<div class="bk-log${x.undone?' undone':''}"><span><b>${esc(x.name||'')}</b> ${x.created?'새 함체':'기존 함체'} · ${x.rows}줄 · 새 케이블 ${x.made||0} · 이음 ${x.joined||0}${(x.issues||[]).length?` · 확인 ${(x.issues||[]).length}건`:''}<br><small>${esc(String(x.time||'').replace('T',' '))} · ${esc(x.who||'')}${x.undone?' · 되돌림':''}</small></span>${x.undone?'':`<button class="mini" data-bdu="${esc(x.id)}">되돌리기</button>`}</div>`).join('');
+  const jc=jcItems(null),more=(st.open||[]).length+(st.issues||[]).length+jc.length+brks.length;
   return `<div class="list" id="buildBox">
-   <div class="ed-b" style="margin:2px 2px 6px;align-items:center"><b style="flex:1;font-size:14px">📂 파일 넣기</b><button class="mini" id="bdClose" title="다른 탭으로 돌아가요 · 위 「📂 파일 넣기」로 다시 열어요">닫기</button></div>
-   <div class="ed-note" style="margin:4px 2px 8px">함체 이름을 쓰고, 그 함체 엑셀표를 <b>1행 제목부터</b> 복사해 Ctrl+V 하세요.<br>A 코어ID · B 코어명 · C부터 1행 「케이블ID/규격」(예 100000232939/72C), 아래 선번<br>함체·케이블이 없으면 새로 만들고, 다른 함체 표에 같은 케이블ID가 나오면 두 함체를 이어요. 함체를 하나씩 넣으면 전도면이 쭉 이어집니다.<br><b>중간 통과</b>(케이블이 이 함체를 그냥 지나감)는 같은 케이블ID를 두 칸(들어오는 쪽, 나가는 쪽)으로 쓰세요. 표에서 다른 케이블과 연결한 코어만 여기서 갈라지고, 나머지 코어는 그대로 지나가요.</div>
-   <div class="fi-drop" id="fiDrop"><b>📂 시스템 파일 끌어다 놓기</b> · 엑셀(xlsx)·CSV 파일을 여기(또는 도면 아무 곳)에 놓거나 <button class="mini" id="fiPick" style="width:auto;display:inline-block">파일 고르기</button><br><small>전도면에 넣던 함체 표 그대로예요. 파일 이름 = 함체 이름 (예: 강남1함체.xlsx). 파일 여러 개를 한 번에 놓거나, 엑셀은 첫 번째 시트만 읽어요 (함체 열로 나뉜 파일이면 함체 여러 개).</small><input type="file" id="fiInput" multiple accept=".xlsx,.xlsm,.csv,.tsv,.txt" style="display:none"></div>
-   <!-- V397 (user): 「지우기」「도면에 넣기」는 함체 이름 바로 위 -->
+   <div class="bd-head"><b>📂 파일 넣기</b><button class="mini" id="bdClose" title="다른 탭으로 돌아가요 · 위 「📂 파일 넣기」로 다시 열어요">닫기</button></div>
+   <div class="fi-drop" id="fiDrop">엑셀 파일을 여기(또는 도면 아무 곳)에 끌어다 놓거나 <button class="mini" id="fiPick" style="width:auto;display:inline-block">파일 고르기</button><input type="file" id="fiInput" multiple accept=".xlsx,.xlsm,.csv,.tsv,.txt" style="display:none"></div>
    ${bdMsg?`<div class="bd-msg${bdBad?' bad':''}">${esc(bdMsg)}</div>`:''}
-   <div class="ed-b"><span class="ed-msg" data-msg="bd"></span><button class="mini" data-act="bdclear">지우기</button><button class="mini primary" data-act="bdsave">도면에 넣기</button></div>
+   ${has?`<div class="ed-b"><span class="ed-msg" data-msg="bd"></span><button class="mini primary" data-act="bdsave">도면에 넣기</button></div>
    <div class="if-row"><label>함체 이름</label><div><input data-k="bdname" maxlength="60" placeholder="예: 강남1함체" value="${esc(bdName)}"></div></div>
+   <div id="bdChkBox">${bdChkHtml()}</div>`:''}
+   <details class="bd-more" id="bdPaste"><summary>${has?'원본 표 보기·고치기':'엑셀에서 복사해 붙여 넣기'}</summary>
+   ${has?'':`<div class="if-row"><label>함체 이름</label><div><input data-k="bdname" maxlength="60" placeholder="예: 강남1함체" value="${esc(bdName)}"></div></div>`}
    ${bdGridHtml()}
-   <div class="bd-gtools"><small>엑셀에서 복사해 아무 칸에 Ctrl+V · 칸을 눌러 바로 고치기 · Enter 아래 칸 · Tab 옆 칸</small><button class="mini" data-act="bdrow">+ 줄</button><button class="mini" data-act="bdcolm">+ 열</button></div>
-   <h4 style="--c:#b71c1c">끊긴 코어 <span class="cnt">${brks.length}</span></h4>
-   ${brks.length?brks.map((i,k)=>`<button data-bdk="${k}"><i style="--c:#b71c1c"></i><span><span class="t">${esc(i.id)} · ${esc(i.name)}</span><span class="d">${esc(i.text)}</span></span></button>`).join(''):'<div class="ok">함체에서 끊긴 코어가 없어요.</div>'}
-   <h4 style="--c:#64748b">끝 미정 케이블 <span class="cnt">${(st.open||[]).length}</span></h4>
-   ${opens||'<div class="ok">반대쪽이 정해지지 않은 케이블이 없어요.</div>'}
-   ${jcItems(null).length?`<h4 style="--c:#be123c">코어ID 다름 (이은 케이블) <span class="cnt">${jcItems(null).length}</span></h4><div class="ed-note" id="jcList" style="margin:2px 2px 8px">같은 케이블ID를 하나로 이을 때 같은 번호의 코어ID가 양쪽 자료에서 달랐어요. 맞는 쪽을 누르세요.${jcItems(null).map(jcRow).join('')}</div>`:''}
-   <h4 style="--c:#c62828">넣은 표의 오류·확인 <span class="cnt">${(st.issues||[]).length}</span></h4>
-   ${left||'<div class="ok">남은 오류가 없어요.</div>'}
-   ${log?`<div class="sp-h">넣은 표 기록 · 하나씩 되돌리기 (나중 것부터)</div>${log}`:''}
+   <div class="bd-gtools"><small>1행 제목(코어ID · 코어명 · 케이블ID/규격)부터 아무 칸에 Ctrl+V</small><button class="mini" data-act="bdrow">+ 줄</button><button class="mini" data-act="bdcolm">+ 열</button></div></details>
+   <details class="bd-more" id="bdMore"><summary>넣은 기록·남은 확인 ${more?`<span class="cnt">${more}</span>`:''}</summary>
+   ${brks.length?`<h4 style="--c:#b71c1c">끊긴 코어 <span class="cnt">${brks.length}</span></h4>${brks.map((i,k)=>`<button data-bdk="${k}"><i style="--c:#b71c1c"></i><span><span class="t">${esc(i.id)} · ${esc(i.name)}</span><span class="d">${esc(i.text)}</span></span></button>`).join('')}`:''}
+   ${opens?`<h4 style="--c:#64748b">끝 미정 케이블 <span class="cnt">${(st.open||[]).length}</span></h4>${opens}`:''}
+   ${jc.length?`<h4 style="--c:#be123c">코어ID 다름 (이은 케이블) <span class="cnt">${jc.length}</span></h4><div class="ed-note" id="jcList" style="margin:2px 2px 8px">맞는 쪽을 누르세요.${jc.map(jcRow).join('')}</div>`:''}
+   ${left?`<h4 style="--c:#c62828">넣지 않은 줄 <span class="cnt">${(st.issues||[]).length}</span></h4>${left}`:''}
+   ${log?`<div class="sp-h">넣은 기록 · 되돌리기 (나중 것부터) · Ctrl+Z도 돼요</div>${log}`:'<div class="ok">아직 넣은 파일이 없어요.</div>'}
+   </details>
   </div>`;
 }
 async function buildLoad(){
   const seq=++bdSeq;try{const r=await api('node_build',{});if(seq!==bdSeq)return;if(r.ok){bdStatus=r.value.status||{};if(sideTab==='build'&&!sel.kind)renderSide()}}catch(e){}
 }
 async function buildSave(){
-  // V385: 미리보기 없이 바로 도면에 넣기. 다른 코어ID가 이미 있는 줄·규격 밖 줄은 넣지 않고 아래 「넣은 표의 오류·확인」에 남김.
+  // V385: 미리보기 없이 바로 도면에 넣기. 다른 코어ID가 이미 있는 줄·규격 밖 줄(빨간 줄)은 넣지 않고 「넣은 기록·남은 확인」에 남김.
   bdSyncText();const rows=bdRows();
   if(!bdName.trim()){bdMsg='함체 이름을 먼저 입력하세요';bdBad=true;renderSide();const i=$('side').querySelector('[data-k="bdname"]');if(i)i.focus();return}
   if(rows.length<2){bdMsg='1행 제목과 그 아래 선번을 함께 붙여 넣으세요';bdBad=true;renderSide();return}
   const res=await edit('node_build',{name:bdName,table:rows},'표를 넣었어요',null);
-  if(res&&res.ok){const r=res.result||{};toast((r.text||'표를 넣었어요')+' · 전도면 저장');bdText='';bdGrid=[];bdName='';bdMsg=(r.text||'')+(/확인 필요/.test(r.text||'')?' · 넣지 않은 줄은 아래 「넣은 표의 오류·확인」에 있어요':'');bdBad=false;
+  if(res&&res.ok){const r=res.result||{};toast((r.text||'표를 넣었어요')+' · 전도면 저장');bdText='';bdGrid=[];bdName='';bdPrev=null;bdMsg='✓ '+(r.text||'넣었어요');bdBad=false;
     const n=N[r.node];if(n)focusOn(n.x,n.y);sideTab='build';sel={kind:null,id:null};renderSide();buildLoad()}
   else if(res&&res.error){bdMsg=res.error;bdBad=true;renderSide()}
 }
@@ -7488,13 +7572,13 @@ function bindBuild(){
   const fp=$('fiPick'),fin=$('fiInput');if(fp&&fin){fp.onclick=()=>fin.click();fin.onchange=()=>{const f=[...(fin.files||[])];if(f.length)importFiles(f);fin.value=''}}
   if(bdStatus===null)buildLoad();
   const nm=box.querySelector('[data-k="bdname"]'),grid=$('bdGrid');
-  nm.addEventListener('input',()=>{bdName=nm.value});
-  nm.addEventListener('keydown',e=>{e.stopPropagation();if(e.key==='Enter'){e.preventDefault();const f=grid.querySelector('input[data-r="0"][data-c="0"]');if(f)f.focus()}});
-  bindGrid(grid,bdGrid,()=>{bdSyncText()},()=>{bdSyncText();renderSide()});
-  box.querySelector('[data-act="bdrow"]').onclick=()=>{bdFill();bdGrid.push(bdGrid[0].map(()=>''));renderSide()};
-  box.querySelector('[data-act="bdcolm"]').onclick=()=>{bdFill();bdGrid.forEach(r=>r.push(''));renderSide()};
-  box.querySelector('[data-act="bdclear"]').onclick=()=>{bdText='';bdGrid=[];bdName='';bdMsg='';bdBad=false;renderSide()};
-  box.querySelector('[data-act="bdsave"]').onclick=()=>{bdName=nm.value;buildSave()};
+  if(nm){nm.addEventListener('input',()=>{bdName=nm.value;bdCheckSoon(600)});
+    nm.addEventListener('keydown',e=>{e.stopPropagation();if(e.key==='Enter'){e.preventDefault();bdName=nm.value;bdCheckSoon(0)}})}
+  bindGrid(grid,bdGrid,()=>{bdSyncText();bdCheckSoon(900)},()=>{bdSyncText();bdPrev=null;renderSide();bdCheckSoon(0);const d=$('bdPaste');if(d)d.open=!bdRows().length});
+  box.querySelector('[data-act="bdrow"]').onclick=()=>{bdFill();bdGrid.push(bdGrid[0].map(()=>''));renderSide();const d=$('bdPaste');if(d)d.open=true};
+  box.querySelector('[data-act="bdcolm"]').onclick=()=>{bdFill();bdGrid.forEach(r=>r.push(''));renderSide();const d=$('bdPaste');if(d)d.open=true};
+  const sv=box.querySelector('[data-act="bdsave"]');if(sv)sv.onclick=()=>{if(nm)bdName=nm.value;buildSave()};
+  if(bdRows().length>=2&&bdName.trim()&&!bdPrev&&!bdChkT)bdCheckSoon(0);
   const brks=(issues.before||[]).filter(i=>i.kind==='끊김');
   box.querySelectorAll('[data-bdk]').forEach(b=>b.onclick=()=>{const i=brks[+b.dataset.bdk];if(i)goIssue(i)});
   box.querySelectorAll('[data-bdn]').forEach(b=>b.onclick=()=>{const n=N[b.dataset.bdn];if(n){focusOn(n.x,n.y);select('node',n.id)}});
