@@ -5436,7 +5436,7 @@ const KSUB_T={ready:['양쪽 ON','#15803d'],diff:['내역다름','#c2410c'],half
 /* V321 (user): 모든 현황 칸에서 상태별 보기. 전도면 완료·미완료 = 상태별, 보류·예외·신호없음 = 완료/미완료, 전+후도면 = 상태·이유별 */
 function kSub(it){if(it.ed)return 'aed';if(it.aoff)return it.conf?'aoffc':'aoff';if(it.av)return it.state==='done'?(it.amark?'amm':'adone'):it.again?'again':it.ready?'aready':'r:'+((it.reasons||[])[0]||'wait');if(it.amm)return it.same?'asame':'adiff';if(it.bv)return (kpiSel==='d:hold'||kpiSel==='d:exc'||kpiSel==='d:off')?'s:'+it.state:(it.state==='done'&&it.bsig==='ready'&&!it.bsame)?'diff':(it.bsig||'undone');return it.state==='undone'&&(it.reasons||[]).length?'r:'+it.reasons[0]:it.state}
 /* V409: 시스템상 끊김 코어는 신호 이름표(한쪽만 OFF/ON 등)와 「시스템상 끊김」 보기 둘 다에 들어가요 */
-function kSubs(it){const k=kSub(it);if(it.amm&&it.edited)return [k,'aed'];return it.bv&&it.bbrk&&k!=='sys'&&!k.startsWith('s:')?[k,'sys']:[k]}
+function kSubs(it){const k=kSub(it);return it.bv&&it.bbrk&&k!=='sys'&&!k.startsWith('s:')?[k,'sys']:it.amm&&it.edited?[k,'aed']:[k]}
 function kSubT(k){if(KSUB_T[k])return KSUB_T[k];if(k.startsWith('r:'))return [durName(k.slice(2)),DUR_C[k.slice(2)]||'#64748b'];return [{done:'완료',undone:'미완료',chk:'신호확인필요',hold:'보류',exc:'예외',off:'신호없음'}[k]||k,'#475569']}
 function kSubBar(all){
   if(!kpiSel||!/^[da]:/.test(kpiSel))return '';
