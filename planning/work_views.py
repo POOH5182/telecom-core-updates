@@ -1994,6 +1994,23 @@ def _build_temp_node(store,label,skip=''):
     return ''
 
 
+def work_view_temp_rename(store,node_id,name):
+    """V402 (user: 함체명 고칠 때 「임시」 안 붙어 있게): the edit box shows only X; saving name Y keeps the
+    함체 임시 → drawing name 「임시 Y」, tempName Y. Returns True when something changed."""
+    node=store.node(node_id)
+    if not node or not work_view_temp_name(node):return False
+    name=str(name or '').strip()
+    if name.startswith(BUILD_TEMP_PREFIX.strip()):name=name[len(BUILD_TEMP_PREFIX.strip()):].strip()
+    if not name:raise ValueError('함체 이름을 입력하세요.')
+    full=(BUILD_TEMP_PREFIX+name)[:60]
+    try:extra=json.loads(node['extra_json'] or '{}')
+    except (TypeError,ValueError):extra={}
+    if str(node['name'] or '')==full and extra.get('tempName')==name:return False
+    extra['tempName']=name
+    store.conn.execute('UPDATE nodes SET name=?,extra_json=? WHERE id=?',(full,json.dumps(extra,ensure_ascii=False),node_id))
+    return True
+
+
 def work_view_temp_node_confirm(store,node_id):
     """「확정」 on a 「임시 X」 함체: the name becomes X. When a real 함체 X is
     already on the drawing, the cables move there and the 임시 함체 goes away."""
@@ -5561,7 +5578,8 @@ function infoForm(kind,x){
      <div class="if-row"><label>규격</label><select data-k="spec">${sizeOptions(v.spec)}</select></div>
      <div class="if-row"><label>케이블 ID</label><input data-k="cable_id" value="${esc(v.cable_id)}"></div>
      <div class="if-row"><label>LOT</label><input data-k="lot" value="${esc(v.lot)}"></div>`:
-    `<div class="if-row"><label>이름</label><input data-k="name" value="${esc(v.name)}"></div>
+    `<div class="if-row"><label>이름</label><input data-k="name" value="${esc(x.temp?String(v.name||'').replace(/^임시\s*/,''):v.name)}"${x.temp?' title="도면에는 앞에 「임시」가 붙어 보여요 · 「✔ 확정」을 누르면 빠져요"':''}></div>
+     ${x.temp?'<div class="ed-note">임시 함체예요. 이름만 고치면 돼요 (도면에는 「임시 」가 붙어 보이고, 「✔ 확정 (임시 빼기)」를 누르면 빠져요).</div>':''}
      <div class="if-row"><label>상태</label><div class="st-group">${statusButtons(v.status)}</div></div>
      ${x.type==='hamche'?`<div class="if-row"><label>규격</label><input data-k="hspec" value="${esc(v.spec||'')}" placeholder="예: 288C"></div>
      <div class="if-row" data-hidrow="1"${v.status==='신설'?' style="display:none"':''}><label>함체 ID</label><input data-k="hid" value="${esc(v.hid||'')}" placeholder="시스템 함체 ID"></div>

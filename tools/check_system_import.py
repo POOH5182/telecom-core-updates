@@ -159,9 +159,21 @@ class SystemImportTests(unittest.TestCase):
         for n in self.s.nodes():
             self.assertEqual((float(n['x'])%40,float(n['y'])%40),(0.0,0.0),(n['name'],n['x'],n['y']))
 
+    def test_rename_temp_keeps_temp(self):
+        self.assertTrue(self.build('시험함체',SYS_A)['ok'])
+        t=self.node('임시 다함체')['id']
+        r=self.app.work_view_edit(dict(op='node_info',view='before',node=t,name='다함체-1',status='기설'));self.assertTrue(r['ok'],r)
+        n=self.s.node(t);self.assertEqual(n['name'],'임시 다함체-1');self.assertEqual(W.work_view_temp_name(n),'다함체-1')
+        r=self.app.work_view_edit(dict(op='node_info',view='before',node=t,name='임시 다함체-2',status='기설'));self.assertTrue(r['ok'],r)
+        self.assertEqual(self.s.node(t)['name'],'임시 다함체-2')
+        r=self.app.work_view_edit(dict(op='node_temp_confirm',view='before',node=t));self.assertTrue(r['ok'],r)
+        self.assertEqual(self.s.node(t)['name'],'다함체-2')
+        r=self.app.work_view_edit(dict(op='node_info',view='before',node=t,name='보통이름',status='기설'));self.assertTrue(r['ok'],r)
+        self.assertEqual(self.s.node(t)['name'],'보통이름')
+
     def test_page_marks(self):
         html=W.WORK_VIEW_TEMPLATE
-        for mark in ('function fiSystem','function fiSysName','function tempBtn','node_temp_confirm','n.open&&!n.temp','function joinOpenPairs','open_pairs_join','function jcBox','join_clash_pick','코어ID 다름','window.fiOverlayOff'):
+        for mark in ('function fiSystem','function fiSysName','function tempBtn','node_temp_confirm','n.open&&!n.temp','function joinOpenPairs','open_pairs_join','function jcBox','join_clash_pick','코어ID 다름','window.fiOverlayOff','임시 함체예요. 이름만 고치면 돼요'):
             self.assertIn(mark,html)
 
 

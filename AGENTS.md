@@ -1,5 +1,8 @@
 # Telecom Core updater project
 
+- V402 / 261224.06v (user: 함체명 고칠 때 임시라고 붙어 있지 않게). infoForm name field shows n.name without the 「임시 」 prefix
+  for temp nodes (+ note). node_info: temp node -> no set_node_details; work_view_temp_rename(store,key,name) sets name
+  「임시 Y」 + tempName Y (typed 「임시 …」 stripped). Still temp until 「✔ 확정」. check_system_import test_rename_temp_keeps_temp.
 - V401 / 261224.05v (user: 9513762 등 14코어가 「시스템상 끊김」인데 확인해 보니 안 끊김 + 「임시함체든 함체든 끝단에 있는건
   따로 연결이 없어도돼」). Cause (checked on the user's real drawing): every one met only at 「임시 1543F573」 (openEnd, 2 cables,
   no splice data) -> 2 pieces -> sysbrk + completion 미접속. Fix: offmap_links open_end_nodes / open_end_terminal (openEnd
