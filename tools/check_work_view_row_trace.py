@@ -68,7 +68,7 @@ class RowTraceTests(unittest.TestCase):
             print('SKIP chromium not available');return
         self.assertEqual(r.returncode,0,(r.stdout+r.stderr)[-1500:])
         self.assertIn('ALLOK',r.stdout,r.stdout[-1500:])
-        print('PASS browser: core row click shows the path box and blinking purple glow; 철거 slot uses the 전도면 ID')
+        print('PASS browser: core row click shows the path box and blinking purple glow; removal slot uses the before-drawing ID')
 
 
 BROWSER_JS=r"""

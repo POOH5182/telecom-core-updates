@@ -51,7 +51,7 @@ class TightCableLabelTests(unittest.TestCase):
             print('SKIP chromium not available');return
         self.assertEqual(r.returncode,0,(r.stdout+r.stderr)[-1500:])
         self.assertIn('ALLOK',r.stdout,r.stdout[-1500:]);print(r.stdout.strip().splitlines()[-2])
-        print('PASS browser: tight cable pills stay visible, off 함체 and each other')
+        print('PASS browser: tight cable pills stay visible, off nodes and each other')
 
 
 BROWSER_JS=r"""

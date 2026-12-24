@@ -49,7 +49,7 @@ class BoxFontTests(unittest.TestCase):
         self.assertIn('sz="1500"',x)
         base['boxes'][0].pop('fs')
         z=zipfile.ZipFile(io.BytesIO(wf.drawing_xlsx(base)[0]));self.assertIn('sz="1000"',z.read('xl/drawings/drawing1.xml').decode('utf-8'))
-        print('PASS xlsx: 연결상자 font size follows the page (default 10)')
+        print('PASS xlsx: box font size follows the page (default 10)')
 
 
 class BoxFontBrowser(fm.Fixture):
@@ -71,7 +71,7 @@ class BoxFontBrowser(fm.Fixture):
             print('SKIP chromium not available');return
         self.assertEqual(r.returncode,0,(r.stdout+r.stderr)[-1500:])
         self.assertIn('ALLOK',r.stdout,r.stdout[-1500:])
-        print('PASS browser: box text and box grow with 가+, shrink with 가-, double-click = 100%')
+        print('PASS browser: box text and box grow with A+, shrink with A-, double-click = 100%')
 
 
 BROWSER_JS=r"""

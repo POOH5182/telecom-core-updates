@@ -48,7 +48,7 @@ class FreeMoveTests(unittest.TestCase):
             r=subprocess.run([node,str(js),str(d),sa],capture_output=True,text=True,timeout=120,encoding='utf-8')
         if 'SKIPBROWSER' in r.stdout:print('SKIP chromium not available');return
         self.assertEqual(r.returncode,0,(r.stdout+r.stderr)[-1500:]);self.assertIn('ALLOK',r.stdout,r.stdout[-1500:])
-        print('PASS browser: dragging 사 far up sends a y below 40 (no hidden wall)')
+        print('PASS browser: dragging a node far up sends a y below 40 (no hidden wall)')
 
 
 BROWSER_JS=r"""

@@ -32,7 +32,7 @@ class PrioNumbers(fm.Fixture):
                 if os.environ.get('PRIO_SHOT') and (d/name).exists():shutil.copy(d/name,os.environ['PRIO_SHOT']+'-'+name)
         if 'SKIPBROWSER' in r.stdout:print('SKIP chromium not available');return
         self.assertEqual(r.returncode,0,(r.stdout+r.stderr)[-1500:]);self.assertIn('ALLOK',r.stdout,r.stdout[-1500:])
-        print('PASS browser: priority numbers on the cables of the picked 함체, click-in-order, Esc, undo')
+        print('PASS browser: priority numbers on the cables of the picked node, click-in-order, Esc, undo')
 
 
 BROWSER_JS=r"""
