@@ -5,7 +5,7 @@ the path was shown only from the 코어 추적 tab. Now the row click also trace
 row's core (전+후도면: 후도면 ID, or the 전도면 ID on the 전도면 drawing when the
 slot was removed), keeps the cable panel open, lists the steps in a 「코어 경로」
 box and glows every cable of the path. 경로 끄기 / Esc / another view clear it.
-V233: the purple path glow blinks (CSS animation traceBlink) so it is easier to see."""
+V233: the purple path glow blinked. V412 (user): no blink; steady glow + purple dashes flowing the core's way + arrows."""
 import json
 import os
 import re
@@ -42,8 +42,9 @@ class RowTraceTests(unittest.TestCase):
         page=self.app.work_view_text(live='T')
         for mark in ('function traceRow','function rowTracePanel','id="rowTraceSlot"','traceRow(c,editN)',"id=\"rowTraceOff\"","'stroke-width':22"):
             self.assertIn(mark,page)
-        for mark in ("class:'trace-blink'",'@keyframes traceBlink','.trace-blink{animation:traceBlink'):
-            self.assertIn(mark,page,'V233 blinking path')
+        for mark in ("class:'trace-glow'",'@keyframes traceFlow','.trace-flow{animation:traceFlow','function traceDirs','function traceFlow'):
+            self.assertIn(mark,page,'V412 flowing path')
+        self.assertNotIn("class:'trace-blink'",page,'V412: the path no longer blinks')
         self.assertIn("r.a?{id:r.a,view:'during'}:{id:r.b||'',view:'before'}",page,'removed slot traces the 전도면 ID')
         print('PASS core row click traces that core (panel stays, purple glow)')
 
@@ -61,14 +62,14 @@ class RowTraceTests(unittest.TestCase):
         with tempfile.TemporaryDirectory() as d:
             d=Path(d);(d/'page.html').write_text(page_text,encoding='utf-8')
             (d/'answers.json').write_text(json.dumps(answers,ensure_ascii=False),encoding='utf-8')
-            js=d/'run.js';js.write_text(BROWSER_JS.replace('__K__',json.dumps(self.k)).replace('__R__',json.dumps(self.r)),encoding='utf-8')
+            js=d/'run.js';js.write_text(BROWSER_JS.replace('__K__',json.dumps(self.k)).replace('__R__',json.dumps(self.r)).replace('__S__',json.dumps(self.s)),encoding='utf-8')
             r=subprocess.run([node,str(js),str(d)],capture_output=True,text=True,timeout=120,encoding='utf-8')
             if os.environ.get('ROWTRACE_SHOT') and (d/'shot.png').exists():shutil.copy(d/'shot.png',os.environ['ROWTRACE_SHOT'])
         if 'SKIPBROWSER' in r.stdout:
             print('SKIP chromium not available');return
         self.assertEqual(r.returncode,0,(r.stdout+r.stderr)[-1500:])
         self.assertIn('ALLOK',r.stdout,r.stdout[-1500:])
-        print('PASS browser: core row click shows the path box and blinking purple glow; removal slot uses the before-drawing ID')
+        print('PASS browser: core row click shows the path box and flowing purple path; removal slot uses the before-drawing ID')
 
 
 BROWSER_JS=r"""
@@ -87,7 +88,7 @@ function check(c,m){if(!c){console.log('FAIL '+m);process.exit(1)}}
   await pg.route('http://local.test/',r=>r.fulfill({status:200,contentType:'text/html; charset=utf-8',body:html}));
   await pg.goto('http://local.test/');
   const glow=()=>pg.evaluate("[...document.querySelectorAll('path')].filter(p=>p.getAttribute('stroke')==='#a855f7').length");
-  const K=__K__,R=__R__;await pg.evaluate(k=>{setView('during');select('cable',k)},K);
+  const K=__K__,R=__R__,S=__S__;await pg.evaluate(k=>{setView('during');select('cable',k)},K);
   await pg.click('tr[data-row=\"1\"]');
   /* V261: the 코어 경로 box starts folded; open it for the rest of this check */
   await pg.waitForSelector('#rowTraceBox',{state:'attached',timeout:5000});
@@ -98,14 +99,17 @@ function check(c,m){if(!c){console.log('FAIL '+m);process.exit(1)}}
   check(box.includes('X1'),'box names the core: '+box);
   check(JSON.stringify(calls[calls.length-1])==='{"view":"during","id":"X1"}','during traces after id: '+JSON.stringify(calls));
   check(await glow()>=1,'purple glow on the drawing');
-  check(await pg.evaluate("[...document.querySelectorAll('path.trace-blink')].every(p=>getComputedStyle(p).animationName==='traceBlink'&&getComputedStyle(p).animationIterationCount==='infinite')&&document.querySelectorAll('path.trace-blink').length>0"),'glow blinks (V233)');
-  const ops=[];for(let i=0;i<6;i++){ops.push(await pg.evaluate("getComputedStyle(document.querySelector('path.trace-blink')).strokeOpacity"));await pg.waitForTimeout(170)}
-  check(new Set(ops).size>1,'blink opacity changes over time: '+ops.join(','));
-  /* V261: redrawing (e.g. clicking empty floor) keeps the same blink rhythm */
-  const phase=async()=>pg.evaluate("(()=>{const p=document.querySelector('path.trace-blink');const a=p.getAnimations()[0];const t=a&&a.effect.getComputedTiming();return t&&t.progress!=null?t.progress*1000:-1})()");
+  /* V412: glow does not blink; dashes flow along the path (K and S both drawn the way X1 goes) + 2 arrows each */
+  check(await pg.evaluate("[...document.querySelectorAll('path.trace-glow')].every(p=>getComputedStyle(p).animationName==='none')&&document.querySelectorAll('path.trace-glow').length>0"),'glow is steady (V412)');
+  const fl=await pg.evaluate("Object.fromEntries([...document.querySelectorAll('path.trace-flow')].map(p=>[p.parentNode.dataset.id,p.getAttribute('class')+'|'+getComputedStyle(p).animationName]))");
+  check([K,S].every(id=>/^trace-flow( rev)?\|traceFlow$/.test(fl[id]||'')),'dashes flow on K and S (direction: check_trace_flow): '+JSON.stringify(fl));
+  check(await pg.evaluate(([K,S])=>[K,S].every(id=>document.querySelectorAll(`g.cable[data-id="${id}"] path.trace-arrow`).length===2),[K,S]),'two arrows per path cable');
+  const offs=[];for(let i=0;i<5;i++){offs.push(await pg.evaluate("getComputedStyle(document.querySelector('path.trace-flow')).strokeDashoffset"));await pg.waitForTimeout(130)}
+  check(new Set(offs).size>1,'dashes move over time: '+offs.join(','));
+  const phase=async()=>pg.evaluate("(()=>{const p=document.querySelector('path.trace-flow');const a=p.getAnimations()[0];const t=a&&a.effect.getComputedTiming();return t&&t.progress!=null?t.progress*900:-1})()");
   const before=await phase();await pg.evaluate('draw()');const after=await phase();
-  const diff=Math.min(Math.abs(after-before),1000-Math.abs(after-before));
-  check(before>=0&&after>=0&&diff<120,'blink phase kept after redraw: '+before+' -> '+after);
+  const diff=Math.min(Math.abs(after-before),900-Math.abs(after-before));
+  check(before>=0&&after>=0&&diff<120,'flow phase kept after redraw: '+before+' -> '+after);
   check(await pg.evaluate("sel.kind+':'+sel.id")==='cable:'+K,'cable panel stays open');
   check(!!(await pg.$('.editbox')),'edit box still opens');
   await pg.screenshot({path:path.join(dir,'shot.png')});

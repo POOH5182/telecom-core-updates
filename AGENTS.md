@@ -1,5 +1,13 @@
 # Telecom Core updater project
 
+- V412 / 261224.16v (user: 코어 경로 깜빡임 대신 다른 안 -> 시안 4장 중 「흐르는 점선 + 화살표」 고름). work_views.py draw():
+  traced cable = steady glow path.trace-glow (#a855f7, 26, .22, under the cable) + traceFlow(c,g,line,from) on top: path.trace-flow
+  (#7c3aed 6px dash 14 12, @keyframes traceFlow dashoffset -26 in .9s, .rev = reverse, flowPhase() one clock) + 2 notched
+  path.trace-arrow at 22%/78%. traceDirs() -> {cable: entry node} from traceResult.groups paths (node walk from shared cable
+  ends, not names); path turned to run toward an rn/sub end, else away from a name matching MDF|FDF|OFD|국사, else trace order.
+  Direction vs drawn line by geometry (line start nearer the entry node), since c.d is not always a->b. No traceResult
+  (duringBlink, range pick, inbox cable sets) = .still dashes, no arrows. trace-blink/traceBlink removed (BLINK_MS stays for
+  others). Checks: check_trace_flow.py (new), check_work_view_row_trace.py (flow instead of blink).
 - V411 / 261224.15v (user: 158306 5번 시스템상 끊겼는데 완료 + 「임시함체가 끝단이란 건 아니야, 임시든 뭐든 끝단이면 끝단」 +
   「RN의 IN이나 포트에 들어가는 것도 끝단」). REPLACES V401: removed open_end_terminal (openEnd degree<=1) and the virtual
   joins (open_end_attach, work_view_open_end_links) from completion_report, field_slot_audit, mismatch pieces, jb and stop

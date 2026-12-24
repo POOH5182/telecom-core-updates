@@ -3477,8 +3477,11 @@ tbody tr.rsel td.no{box-shadow:inset 3px 0 0 #7c3aed}
 .kpi-list .kl-grp .dot{width:9px;height:9px;border-radius:50%;background:#ef4444;flex:none;animation:stopBlink 1s ease-in-out infinite}
 .kpi-list .kl-h button.on{background:#fee2e2;border-color:#ef4444;color:#991b1b}
 .kpi-list .kl-h{flex-wrap:wrap}.kpi-list .kl-h button{white-space:nowrap}.kpi-list .kl-h #klByNode+button,.kpi-list .kl-h #klByNode+#errAllOff+button{margin-left:0}
-@keyframes traceBlink{0%,100%{stroke-opacity:.85;stroke-width:26px}50%{stroke-opacity:.12;stroke-width:18px}}
-.trace-blink{animation:traceBlink 1s ease-in-out infinite}
+/* V412 (user 2026-12-24: 코어 경로 깜빡임 대신 「흐르는 점선 + 화살표」): steady light glow under the cable, purple dashes on top
+   that flow the way the core goes (.rev = against the drawn line), and arrowheads; nothing blinks any more */
+@keyframes traceFlow{to{stroke-dashoffset:-26}}
+.trace-flow{animation:traceFlow .9s linear infinite;pointer-events:none}.trace-flow.rev{animation-direction:reverse}
+.trace-flow.still{animation:none}.trace-arrow{pointer-events:none}
 .tr-g{border:1px solid var(--line-2);border-radius:8px;padding:8px 10px;margin:8px 0}.tr-h{font-weight:700;font-size:12px;color:#7c3aed;margin-bottom:4px}
 .tr-path{margin:0;padding-left:20px;font-size:12px}.tr-path li{padding:4px 0;border-bottom:1px dashed var(--line-2)}.tr-path li[data-tc]{cursor:pointer}.tr-path li[data-tc]:hover{background:#f7faff}
 .tr-path li span{display:block;color:var(--ink-3);font-size:11.5px}
@@ -3598,6 +3601,39 @@ let sel={kind:null,id:null},query='',hits=new Set(),hitCores=new Set(),focusRows
 /* V260 (user): 옮긴 절단 케이블 (Ctrl+끌기) = 전도면·후도면·전+후도면 모두 절단 모양 + 노란 ★ */
 /* V261 (user): 다시 그려도 깜빡임이 처음부터 시작하지 않게, 모든 경로가 같은 시계(1초)에 맞춰 깜빡여요. */
 const BLINK_MS=1000,blinkPhase=()=>`animation-delay:-${(performance.now()%BLINK_MS)/1000}s`;
+/* V412: one clock for every flowing path so a redraw does not restart the dashes */
+const FLOW_MS=900,flowPhase=()=>`animation-delay:-${(performance.now()%FLOW_MS)/1000}s`;
+/* V412: which way the traced core goes on each cable. The trace lists each path as cable steps; the node walk comes
+   from the cables themselves (shared node = entry of the next cable). The trace's own start is arbitrary, so a path is
+   turned to run from the office side: toward an RN/가입자 end, else away from an end named MDF/FDF/국사/OFD, else as listed.
+   value = the node the core enters the cable from; 0/absent = unknown (dashes stay still, no arrows). traceFlow compares
+   that node with the drawn line's first point, because a cable's line is not always drawn from a to b. */
+const OFFICE_RE=/MDF|FDF|OFD|국사/i;
+function traceDirs(){const out={},tr=traceResult;if(!tr||!tr.groups)return out;
+  const bare=t=>String(t||'').replace(/\([^()]*\)$/,'').trim();
+  tr.groups.forEach(g=>(g.paths||[]).forEach(path=>{const st=(path||[]).filter(x=>C[x.cable_id]);if(!st.length)return;
+    const ends=c=>[c.a,c.b];let entry=[];
+    st.forEach((x,i)=>{const c=C[x.cable_id];let e=null;
+      if(i>0){const pv=C[st[i-1].cable_id],sh=ends(c).filter(n=>ends(pv).includes(n));if(sh.length===1)e=sh[0]}
+      else if(st.length>1){const nx=C[st[1].cable_id],own=ends(c).filter(n=>!ends(nx).includes(n));if(own.length===1)e=own[0]}
+      if(e==null){const fa=bare((N[c.a]||{}).name)===bare(x.frm),fb=bare((N[c.b]||{}).name)===bare(x.frm);e=fa&&!fb?c.a:fb&&!fa?c.b:null}
+      entry.push(e)});
+    if(entry.some(e=>e==null))return;
+    const last=C[st[st.length-1].cable_id],start=entry[0],end=last.a===entry[entry.length-1]?last.b:last.a;
+    const tip=n=>{const o=N[n]||{};return o.type==='rn'||o.type==='sub'},office=n=>OFFICE_RE.test(String((N[n]||{}).name||''));
+    const flip=(tip(start)&&!tip(end))||(!tip(end)&&!tip(start)&&office(end)&&!office(start));
+    st.forEach((x,i)=>{const c=C[x.cable_id],from=flip?(entry[i]===c.a?c.b:c.a):entry[i];
+      if(out[c.id]!=null&&out[c.id]!==from)out[c.id]=0;else if(out[c.id]!==0)out[c.id]=from})}));
+  return out}
+function traceFlow(c,g,line,from){
+  let dir=0,L=0;try{L=line.getTotalLength()}catch(e){}
+  const f=from!=null&&from!==0&&N[from];
+  if(f&&L>0){const p0=line.getPointAtLength(0),p1=line.getPointAtLength(L);dir=Math.hypot(p0.x-f.x,p0.y-f.y)<=Math.hypot(p1.x-f.x,p1.y-f.y)?1:-1}
+  el('path',{d:c.d,class:'trace-flow'+(dir===-1?' rev':'')+(dir?'':' still'),fill:'none',stroke:'#7c3aed','stroke-width':6,'stroke-dasharray':'14 12','stroke-linecap':'round',style:dir?flowPhase():''},g);
+  if(!dir||!(L>60))return;
+  [.22,.78].forEach(f=>{const at=L*f,p=line.getPointAtLength(at),q=line.getPointAtLength(dir===1?Math.min(L,at+2):Math.max(0,at-2));
+    const ang=Math.atan2(q.y-p.y,q.x-p.x)*180/Math.PI;
+    el('path',{d:'M -12 -11 L 8 0 L -12 11 L -6 0 Z',class:'trace-arrow',fill:'#7c3aed',stroke:'#fff','stroke-width':2.5,'stroke-linejoin':'round',transform:`translate(${p.x},${p.y}) rotate(${ang})`},g)})}
 const movedCut=c=>!stage&&!!c.moved&&c.role==='신설';
 // V264 (user): the moved cut cable exists only in 전+후도면/후도면, never in 전도면.
 const shown=c=>stage?stageRole(c)!==null:VISIBLE[view].includes(c.role)&&!(view==='before'&&movedCut(c));
@@ -4233,7 +4269,7 @@ function draw(){
   if(gridOn&&LIVE){const defs=el('defs',{},world),pt=el('pattern',{id:'gridPat',width:GRID,height:GRID,patternUnits:'userSpaceOnUse'},defs);
     el('path',{d:`M ${GRID} 0 L 0 0 0 ${GRID}`,fill:'none',stroke:'#cfd8e6','stroke-width':1},pt);
     el('rect',{x:B[0]-20000,y:B[1]-20000,width:B[2]-B[0]+40000,height:B[3]-B[1]+40000,fill:'url(#gridPat)'},world)}
-  const bad=badSlots();
+  const bad=badSlots(),tDirs=traceSet.size?traceDirs():{};
   const gC=el('g',{},world),gL=el('g',{},world),gN=el('g',{},world);
   cables.filter(shown).forEach(c=>{
     const on=sel.kind==='cable'&&sel.id===c.id,st=cableStyle(c);
@@ -4250,7 +4286,7 @@ function draw(){
     const hasBad=(cores[c.id]||[]).some(r=>bad.has(c.id+'#'+r.n));
     if(hasBad)el('path',{d:c.d,fill:'none',stroke:'#ff1744','stroke-width':16,'stroke-opacity':.28},g);
     if(corePick&&corePick.list.includes(c.id))el('path',{d:c.d,class:'route-pick',fill:'none',stroke:'#ea580c','stroke-width':20,'stroke-opacity':.55,'stroke-linecap':'round'},g);
-    if(traceSet.has(c.id))el('path',{d:c.d,class:'trace-blink',fill:'none',stroke:'#a855f7','stroke-width':22,'stroke-opacity':.6,'stroke-linecap':'round',style:blinkPhase()},g);
+    if(traceSet.has(c.id))el('path',{d:c.d,class:'trace-glow',fill:'none',stroke:'#a855f7','stroke-width':26,'stroke-opacity':.22,'stroke-linecap':'round'},g);
     if(rOn){el('path',{d:c.d,class:'route-glow',fill:'none',stroke:route.colors[c.id],'stroke-width':34,'stroke-opacity':.22,'stroke-linecap':'round'},g);
       el('path',{d:c.d,fill:'none',stroke:route.colors[c.id],'stroke-width':20,'stroke-opacity':.55,'stroke-linecap':'round'},g)}
     if(on)el('path',{d:c.d,fill:'none',stroke:'#b9f6ca','stroke-width':16},g);
@@ -4258,6 +4294,7 @@ function draw(){
     const mv=movedCut(c),rr=mv?'절단':roleOf(c);
     el('path',{d:c.d,fill:'none',stroke:'#fff','stroke-width':(on?st.w+2:st.w)+4,'stroke-opacity':view==='during'&&rr==='신설'?1:.85,'stroke-linecap':'round','stroke-linejoin':'round'},g);
     const line=el('path',{d:c.d,fill:'none',stroke:on?'#00a843':st.color,'stroke-width':on?st.w+2:st.w,'stroke-dasharray':st.dash,'stroke-opacity':st.op,'stroke-linecap':st.cap||'round','stroke-linejoin':'round'},g);
+    if(traceSet.has(c.id))traceFlow(c,g,line,tDirs[c.id]);
     const rmk=removalMarks(c,rr,line);
     if(xcap)xcap.cables.push({id:c.id,name:cableName(c),pts:xcapPts(c.d,line),color:st.color,w:st.w,dash:!!st.dash,label:text0(c),label_fill:ROLE_C[rr]||'#475569',lab:c.lab||c.mid||null,
       mark:rr==='철거'||rr==='철거대기'?'x':rr==='절단'?'star':'',mark_fill:rr==='철거대기'?'#64748b':rr==='절단'?(mv?'#facc15':'#ff1744'):'#111111',marks:rmk.map(m=>[m[0],m[1]])});
@@ -4745,7 +4782,7 @@ function duringBlink(key){
   if(!key||!key.startsWith('d:')||key==='d:done'||key==='d:off'||key==='d:err'||key==='d:chk'||key==='d:hold'||key==='d:exc'){if(durBlink){durBlink=false;traceSet=new Set();traceResult=null;draw()}return}
   const set=new Set();kpiCollect(key).forEach(it=>(it.cables||[]).forEach(c=>{if(C[c])set.add(c)}));
   dropRoute();durBlink=true;traceResult=null;traceSet=set;draw();
-  toast(set.size?`미완료 코어가 있는 케이블 ${set.size}개를 깜빡여요`:'해당 코어가 없어요')}
+  toast(set.size?`미완료 코어가 있는 케이블 ${set.size}개를 보라색으로 표시했어요`:'해당 코어가 없어요')}
 /* V291 (user) 현황 칸: 완료 = 신호 ON + 끝까지 연결 · 미완료 = 신호 ON인데 연결 덜 됨 · 신호확인필요 = 신호 아직 모름
    · 신호없음 = OFF · 보류 = 다 안 이어졌는데 확인필요에서 보류로 넘긴 것 (신호를 ON/OFF로 정하면 알아서 다시 감)
    · 예외 = 미완료에서 따로 지정한 코어 (진행 %에서 빠짐). 전도면에는 절단절체 · 코어절체 칸도. */
@@ -5046,7 +5083,7 @@ function dropRoute(){if(route){route=null;routeEnd=null;routeCore=null;routeSeq+
 async function blinkCore(id,basis){
   if(!LIVE||!id)return;dropRoute();const seq=++rowTraceSeq;
   try{const res=await api('trace',{view:basis,id});if(seq!==rowTraceSeq)return;
-    if(res.ok&&res.value){traceResult=res.value;traceId=id;traceSet=new Set(res.value.cables||[]);draw();toast(`「${id}」 경로를 보라색으로 깜빡여요`)}
+    if(res.ok&&res.value){traceResult=res.value;traceId=id;traceSet=new Set(res.value.cables||[]);draw();toast(`「${id}」 경로를 보라색 화살표로 표시했어요`)}
     else toast(res.error||'경로를 찾지 못했어요')}catch(e){toast('프로그램과 연결이 끊겼어요.')}}
 /* V257 작업코어 목록 (사용자 요청): 철거·절단 케이블의 코어 전부 (전도면 기준).
    전도면 = 신호 있든 없든 전부, 전+후도면·후도면 = 신호 있는 코어는 후 경로에 들어갔는지,
