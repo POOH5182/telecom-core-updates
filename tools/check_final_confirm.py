@@ -142,8 +142,9 @@ function check(c,m){if(!c){console.log('FAIL '+m);process.exit(1)}}
   await pg.goto('http://local.test/');
   await pg.evaluate(()=>{select(null,null);setView('before')});
   /* V314 (user): 전도면 현황 = 완료·미완료 / 보류·예외 / 신호없음 */
+  /* V435 (user): 완료 · 미완료 · 신호없음/해지 · 보류 (보류는 오른쪽) */
   const keys=await pg.$$eval('#dash .kpis [data-kpi]',a=>a.map(x=>x.dataset.kpi));
-  check(JSON.stringify(keys)===JSON.stringify(['d:done','d:undone','d:hold']),'before tiles order: '+JSON.stringify(keys)+' '+errors.join('|'));
+  check(JSON.stringify(keys)===JSON.stringify(['d:done','d:undone','d:off','d:hold']),'before tiles order: '+JSON.stringify(keys)+' '+errors.join('|'));
   const un=await pg.$('#dash [data-kpi="d:undone"]');check(un,'undone tile');
   check((await un.textContent()).includes('확인 대기'),'undone tile shows waiting count: '+(await un.textContent()));
   await un.click();
@@ -178,13 +179,14 @@ function check(c,m){if(!c){console.log('FAIL '+m);process.exit(1)}}
   const hi=await pg.$$eval('#dash [data-kl] .t',a=>a.map(x=>x.textContent).indexOf('H-9'));await pg.click('#dash [data-kl="'+hi+'"]');
   check(await pg.$('#excGo')&&await pg.$('#excNote'),'hold row: exception with note');
   await pg.evaluate(()=>{kpiSel='d:hold';kpiPick=null;renderAll()});check((await pg.$$('#dash [data-kl]')).length===1,'hold tile lists H-9');
-  /* V380 (user): 양쪽 OFF 신호없음도 최종확인하면 완료 · 완료 안 「신호없음」 버튼으로 따로 보기 · 확정 풀기 */
+  /* V435 (user): 최종확인한 양쪽 OFF = 신호없음/해지 칸 (완료 칸에서 빠짐) · 확정 풀기 · 최종확인 전 OFF는 미완료 */
   await pg.evaluate(()=>{const r=D.during.rows[0];D.during.rows.push(Object.assign({},r,{id:'F-8',bstate:'done',bsub:'off',bsig:'off',bconf:'x'}),Object.assign({},r,{id:'F-7',bstate:'undone',bsub:'off',bsig:'off',bconf:''}));D.during.boffc=1;kpiSel='d:done';kpiPick=null;renderAll()});
-  const dchips=await pg.$$eval('#dash [data-ksub]',a=>a.map(x=>x.dataset.ksub));check(dchips.includes('off'),'done list has no-signal chip: '+JSON.stringify(dchips));
-  await pg.click('#dash [data-ksub="off"]');
-  let offIds=await pg.$$eval('#dash [data-kl] .t',a=>a.map(x=>x.textContent));check(JSON.stringify(offIds)===JSON.stringify(['F-8']),'done + no-signal chip lists confirmed OFF only: '+JSON.stringify(offIds));
+  let offIds=await pg.$$eval('#dash [data-kl] .t',a=>a.map(x=>x.textContent));check(!offIds.includes('F-8'),'V435: confirmed OFF not in done tile: '+JSON.stringify(offIds));
+  const kk=await pg.$$eval('#dash .kpis [data-kpi]',a=>a.map(x=>x.dataset.kpi));check(JSON.stringify(kk)===JSON.stringify(['d:done','d:undone','d:off','d:hold']),'V435 tile order: '+JSON.stringify(kk));
+  const offN=await pg.$eval('#dash [data-kpi="d:off"]',e=>e.innerText);check(offN.includes('신호없음/해지')&&offN.includes('1'),'V435 no-signal tile count: '+offN);
+  await pg.evaluate(()=>{kpiSel='d:off';kpiPick=null;renderAll()});
+  offIds=await pg.$$eval('#dash [data-kl] .t',a=>a.map(x=>x.textContent));check(JSON.stringify(offIds)===JSON.stringify(['F-8']),'no-signal tile lists confirmed OFF only: '+JSON.stringify(offIds));
   await pg.click('#dash [data-kl="0"]');const ub=await pg.$('#cfGo');check(ub&&(await ub.textContent()).includes('확정 풀기'),'confirmed OFF: unconfirm button');
-  await pg.click('#dash [data-ksub="*"]');
   await pg.evaluate(()=>{kpiSel='d:undone';kpiPick=null;renderAll()});offIds=await pg.$$eval('#dash [data-kl] .t',a=>a.map(x=>x.textContent));
   check(offIds.includes('F-7')&&!offIds.includes('F-8'),'unconfirmed OFF waits in undone: '+JSON.stringify(offIds));
   /* V354 (user): 현황 칸 아래 가장자리를 끌어서 높이 늘리기 */

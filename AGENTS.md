@@ -1,5 +1,10 @@
 # Telecom Core updater project
 
+- V435 / 261224.39v (user: 전도면 현황 보류 자리에 신호없음/해지, 보류는 오른쪽). JS only: statusBody(before) tiles = d:done (bc-boffc) ·
+  d:undone · d:off 「신호없음/해지」 (boffc = confirmed or V425-auto both-OFF, bstate stays 'done') · d:hold. kpiCollect before view:
+  d:off = bstate done && bsig off; d:done excludes bsig off. Python bstate/bdone unchanged (후도면 targets, 확정 풀기 still work); progress %
+  still counts OFF as finished. test_drawing ER guide wording updated. Checks: check_final_confirm, check_errcore (tile order).
+
 - V434 / 261224.38v (user: RN 3차·규격 등은 이름·기설 오른쪽). JS rnHeadChips(n) in the node title row (RN N차, 규격, 전산화번호, 장비ID);
   rnBox keeps only the 「…로 추정」 note, counts and buttons. RN title buttons wrapped in span.rn-btns (rnListBtn + infoBtn, nowrap, margin-left
   auto). V432 failed check_node_panel_buttons (literal title-row string) and was never released; its changes ship in V434 (V433 was taken by another thread).
