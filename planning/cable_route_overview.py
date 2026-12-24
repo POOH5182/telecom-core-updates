@@ -164,7 +164,9 @@ def node_core_destinations(store,node_id):
     followed AWAY from the enclosure, along saved splices (and the V401 끝단 virtual links the rest
     of the program uses), to where it ends. Per core: what it is joined to inside this enclosure
     (here) and the facility it reaches (dest) with 도착 (route end) / 미접속 (stops unspliced at a
-    middle enclosure; 임시코어 = 임시 끝, not an error, V359). Cores are also grouped per destination."""
+    middle enclosure; 임시코어 = 임시 끝, not an error, V359). Cores are also grouped per destination.
+    V413: route = {cable crossed: node it is entered from ('' when crossed both ways)} so the page can
+    draw every attached cable's routes on the drawing (one colour per cable, flow away from the node)."""
     audit=field_slot_audit(store);net=audit['net'];node_id=str(node_id)
     if node_id not in net.nodes:raise ValueError('이 함체는 이 보기의 도면에 없어요.')
     def name(nid):return str((net.nodes.get(nid) or {}).get('name') or nid)
@@ -179,11 +181,11 @@ def node_core_destinations(store,node_id):
     for cid in sorted(mine,key=lambda c:(name(other_end(net.cables[c],node_id)),str(net.cables[c].get('cable_id') or ''),str(c))):
         cable=net.cables[cid];far=other_end(cable,node_id)
         seeds=sorted(s for s in audit['by_slot'] if s[0]==cid)
-        cores=[];groups={}
+        cores=[];groups={};route={}
         for seed in seeds:
             row=audit['rows'].get(seed) or {}
             here=[net.title(o) for n,o in net.links.get(seed,()) if str(n)==node_id]
-            cur=seed;at=far;hops=1;seen={(seed,far)};state='도착';end_title=''
+            cur=seed;at=far;hops=1;seen={(seed,far)};state='도착';end_title='';steps=[(cid,node_id)]
             while True:
                 nxt=[o for n,o in net.links.get(cur,()) if str(n)==at]
                 if not nxt:
@@ -196,15 +198,19 @@ def node_core_destinations(store,node_id):
                 if o[0] not in net.cables:state='도착';end_title=net.title(o);break
                 at2=other_end(net.cables[o[0]],at)
                 if (o,at2) in seen or hops>400:state='순환';end_title=net.title(o);break
-                seen.add((o,at2));cur=o;at=at2;hops+=1
+                seen.add((o,at2));steps.append((o[0],at));cur=o;at=at2;hops+=1
             core=dict(n=int(seed[1]),id=str(row.get('core_id') or '').strip(),detail=str(row.get('detail') or '').strip(),
                       signal=str(row.get('signal') or ''),here=here,dest=str(at),dest_name=name(at),state=state,end=end_title,hops=hops)
             cores.append(core)
+            for x,frm in steps:
+                if route.get(x,frm)!=frm:route[x]=''
+                else:route[x]=frm
             g=groups.setdefault((str(at),state),dict(node=str(at),name=name(at),state=state,nums=[]))
             g['nums'].append(core['n'])
         total+=len(cores)
         gl=sorted(groups.values(),key=lambda g:(g['state']!='도착',-len(g['nums']),g['name']))
         for g in gl:g['count']=len(g['nums']);g['text']=_number_ranges(g['nums'])
         result.append(dict(cable=str(cid),label=str(cable.get('cable_id') or cable.get('spec') or '케이블'),spec=str(cable.get('spec') or ''),
-                           far=far,far_name=name(far),used=len(cores),groups=gl,cores=cores))
+                           far=far,far_name=name(far),used=len(cores),groups=gl,cores=cores,
+                           route={str(k):str(v) for k,v in route.items()}))
     return dict(node=node_id,name=name(node_id),cables=result,total=total)

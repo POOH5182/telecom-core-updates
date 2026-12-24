@@ -1,5 +1,6 @@
-"""V410 (user 2026-12-24): 함체를 누르면 붙은 케이블마다 코어가 이 함체에서 나가는 쪽으로 어디까지 가는지
-(도착·미접속·임시 끝) 묶어서 보이고, 코어 줄을 누르면 그 코어 경로가 보라색. Prints stay ASCII (Windows console)."""
+"""V410/V413 (user 2026-12-24): 함체를 누르면 붙은 케이블마다 코어가 이 함체에서 나가는 쪽으로 어디까지 가는지
+도면 위에 그린다 (케이블마다 한 색, 흐르는 점선+화살표, 끝마다 도착 코어 수, 가운데에서 멈추면 빨간 「멈춤」).
+나머지 케이블은 흐리게. 옆 칸 목록은 없음. Prints stay ASCII (Windows console)."""
 import json
 import shutil
 import subprocess
@@ -35,6 +36,7 @@ class NodeDest(unittest.TestCase):
         b.connect(self.nb,(self.k,4),(self.r,4));b.connect(self.nc,(self.r,4),(self.q,4))
         for c in (self.r,self.q):put(b,c,5,'P-5')
         b.connect(self.nc,(self.r,5),(self.q,5))           # P-5 starts unspliced at B, goes to D
+        self.nf=b.add_node('F',1200,400);self.e=b.add_cable(self.nc,self.nf,'E','12C','기설')  # no cores -> fades
         b.conn.commit()
         self.app=DestApp(self.before,'before',self.folder)
 
@@ -59,6 +61,8 @@ class NodeDest(unittest.TestCase):
         rc={x['n']:x for x in r['cores']}
         self.assertEqual(rc[4]['hops'],2);self.assertEqual(rc[5]['here'],[])
         self.assertEqual(v['total'],4+3+1)
+        self.assertEqual(r['route'],{self.r:self.nb,self.q:self.nc});self.assertEqual(k['route'],{self.k:self.nb})
+        self.assertEqual(t['route'],{self.t:self.nb})
         print('PASS per cable: cores grouped by where they end going away from the enclosure')
 
     def test_app_route(self):
@@ -76,13 +80,13 @@ class NodeDest(unittest.TestCase):
         trace=self.app.work_view_trace({'view':'before','id':'P-1'})['value']
         with tempfile.TemporaryDirectory() as d:
             d=Path(d);(d/'page.html').write_text(page,encoding='utf-8')
-            js=d/'run.js';js.write_text(BROWSER_JS.replace('__NB__',json.dumps(str(self.nb))).replace('__ND__',json.dumps(str(self.nd))).replace('__K__',json.dumps(str(self.k)))
+            js=d/'run.js';js.write_text(BROWSER_JS.replace('__NB__',json.dumps(str(self.nb))).replace('__ND__',json.dumps(str(self.nd))).replace('__K__',json.dumps(str(self.k))).replace('__NC__',json.dumps(str(self.nc))).replace('__NA__',json.dumps(str(self.na))).replace('__E__',json.dumps(str(self.e))).replace('__R__',json.dumps(str(self.r))).replace('__Q__',json.dumps(str(self.q)))
                                         .replace('__DEST__',json.dumps(dest,ensure_ascii=False)).replace('__TR__',json.dumps(trace,ensure_ascii=False)),encoding='utf-8')
             r=subprocess.run([node,str(js),str(d)],capture_output=True,text=True,timeout=120,encoding='utf-8')
         if 'SKIPBROWSER' in r.stdout:print('SKIP chromium not available');return
         self.assertEqual(r.returncode,0,(r.stdout+r.stderr)[-1500:])
         self.assertIn('ALLOK',r.stdout,r.stdout[-1500:])
-        print('PASS browser: enclosure panel shows core destinations, row click = purple path')
+        print('PASS browser: enclosure click draws every attached cable route on the map (colour per cable, end counts, stops)')
 
 
 BROWSER_JS=r"""
@@ -98,26 +102,43 @@ function check(c,m){if(!c){console.log('FAIL '+m);process.exit(1)}}
     r.fulfill({status:200,contentType:'application/json',body:JSON.stringify(u.includes('node_dest')?{ok:true,value:DEST}:u.includes('trace')?{ok:true,value:TR}:{ok:true})})});
   await pg.route('http://local.test/',r=>r.fulfill({status:200,contentType:'text/html; charset=utf-8',body:html}));
   await pg.goto('http://local.test/');
-  const NB=__NB__,ND=__ND__,K=__K__;
-  await pg.evaluate(()=>{try{localStorage.removeItem('workDestOpen')}catch(e){}setView('before')});
+  const NB=__NB__,ND=__ND__,K=__K__,NC=__NC__,NA=__NA__,E=__E__,R=__R__,Q=__Q__;
+  await pg.evaluate(()=>setView('before'));
   await pg.evaluate(NB=>select('node',NB),NB);
-  await pg.waitForFunction(()=>document.querySelectorAll('#ndBox .nd-c').length>0,null,{timeout:5000});
-  let st=await pg.evaluate(()=>({open:document.getElementById('ndBox').open,cables:document.querySelectorAll('#ndBox .nd-c').length,
-    groups:[...document.querySelectorAll('#ndBox .nd-g')].map(b=>b.dataset.ndn+':'+b.textContent),sum:document.querySelector('#ndBox summary').textContent}));
-  check(st.open&&st.cables===3,'box open with 3 cables: '+JSON.stringify(st)+' '+errors.join('|'));
-  check(st.groups.some(g=>g.startsWith(ND+':')&&g.includes('4~5')),'D group with 4~5: '+JSON.stringify(st.groups));
-  check(st.groups.some(g=>g.includes('미접속')),'stopped group shown: '+JSON.stringify(st.groups));
-  check(st.sum.includes('8'),'total in summary: '+st.sum);
-  // row click -> purple path, panel stays on the enclosure
-  await pg.evaluate(()=>document.querySelectorAll('#ndBox details.nd-t').forEach(d=>d.open=true));
-  await pg.click(`#ndBox tr[data-ndt="${K}|1"]`);
-  await pg.waitForFunction(()=>traceSet.size>0,null,{timeout:5000});
-  st=await pg.evaluate(()=>({kind:sel.kind,id:sel.id,on:document.querySelectorAll('#ndBox tr.nd-on').length,trace:traceId}));
-  check(st.kind==='node'&&st.id===NB&&st.on===1&&st.trace==='P-1','path shown, panel stays: '+JSON.stringify(st));
+  await pg.waitForFunction(()=>nodeRoute&&document.querySelectorAll('#world .nr-pill').length>0,null,{timeout:5000});
+  let st=await pg.evaluate(()=>({side:document.getElementById('ndBox')?1:0,
+    glow:[...document.querySelectorAll('#world g.cable .nr-glow')].map(p=>p.closest('g.cable').dataset.id+':'+p.getAttribute('stroke')),
+    flow:document.querySelectorAll('#world .trace-flow').length,arrows:document.querySelectorAll('#world .trace-arrow').length,
+    off:[...document.querySelectorAll('#world g.cable.route-off')].map(g=>g.dataset.id).filter(Boolean),
+    pills:[...document.querySelectorAll('#world .nr-pill')].map(g=>g.dataset.node+':'+g.dataset.state+':'+g.textContent),
+    legend:(document.getElementById('nrLegend')||{}).textContent||'',legendShown:document.getElementById('nrLegend')&&document.getElementById('nrLegend').style.display!=='none'}));
+  check(!st.side,'no side list: '+JSON.stringify(st));
+  const col=id=>st.glow.filter(x=>x.startsWith(id+':')).map(x=>x.split(':')[1]);
+  check(col(R).length===1&&col(Q).length===1&&col(R)[0]===col(Q)[0],'R and Q in the same colour: '+JSON.stringify(st.glow));
+  check(col(K).length===1&&col(K)[0]!==col(R)[0],'K another colour: '+JSON.stringify(st.glow));
+  check(st.flow>=4&&st.arrows>=2,'flowing dashes with arrows: '+JSON.stringify(st));
+  check(st.off.includes(E)&&!st.off.includes(R)&&!st.off.includes(Q),'unrelated cable fades: '+JSON.stringify(st.off));
+  check(st.pills.some(p=>p.startsWith(ND+':도착:')&&p.includes('4~5')&&p.includes('2코어')),'D pill: '+JSON.stringify(st.pills));
+  check(st.pills.some(p=>p.startsWith(NC+':미접속:')&&p.includes('멈춤')),'C stop pill: '+JSON.stringify(st.pills));
+  check(st.pills.some(p=>p.startsWith(NA+':도착:')&&p.includes('4코어')),'MDF pill: '+JSON.stringify(st.pills));
+  check(st.legendShown&&st.legend.includes('멈춤 1'),'legend: '+st.legend);
+  const fc=await pg.evaluate(()=>{const f=[...document.querySelectorAll('#world .trace-flow')].map(p=>p.getAttribute('stroke'));return [...new Set(f)].length});
+  check(fc>=3,'flow lines use the cable colours: '+fc);
   if(process.env.DEST_SHOT){await pg.waitForTimeout(300);await pg.screenshot({path:process.env.DEST_SHOT})}
-  // closing is remembered
-  await pg.evaluate(()=>{const b=document.getElementById('ndBox');b.open=false});await pg.waitForTimeout(100);
-  st=await pg.evaluate(()=>localStorage.getItem('workDestOpen'));check(st==='0','closed state saved: '+st);
+  // a cable click (route) hides it; Esc back to nothing
+  await pg.evaluate(()=>escStep());
+  st=await pg.evaluate(()=>({k:sel.kind,p:document.querySelectorAll('#world .nr-pill').length,lg:document.getElementById('nrLegend').style.display}));
+  check(!st.k&&st.p===0&&st.lg==='none','Esc clears the node and its routes: '+JSON.stringify(st));
+  // Ctrl+click two nodes = no routes
+  await pg.evaluate(NB=>select('node',NB),NB);
+  await pg.waitForFunction(()=>document.querySelectorAll('#world .nr-pill').length>0,null,{timeout:5000});
+  await pg.evaluate(([a,b])=>{msel.clear();msel.add(a);msel.add(b);draw()},[NB,ND]);
+  st=await pg.evaluate(()=>document.querySelectorAll('#world .nr-pill').length);check(st===0,'multi-select hides routes: '+st);
+  await pg.evaluate(()=>{msel.clear();draw()});
+  st=await pg.evaluate(()=>document.querySelectorAll('#world .nr-pill').length);check(st>0,'back after multi-select: '+st);
+  // 끄기
+  await pg.click('#nrOff');
+  st=await pg.evaluate(()=>document.querySelectorAll('#world .nr-pill').length+document.querySelectorAll('#world .nr-glow').length);check(st===0,'off button: '+st);
   check(calls>=1,'node_dest asked: '+calls);
   check(!errors.length,'errors: '+errors.join('|'));
   console.log('ALLOK');await browser.close();

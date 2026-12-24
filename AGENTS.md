@@ -1,5 +1,13 @@
 # Telecom Core updater project
 
+- V414 / 261224.18v (user: 함체 클릭하면 옆에 코어행선지가 아니라 도면상에 어디로 쭉쭉 뻗어가는지). V410 side box (destBox) REMOVED.
+  node_core_destinations now also returns per attached cable route {crossed cable: node entered from ('' both ways)}.
+  Page: renderNode -> loadNodeRoute(n) (api node_dest) -> nodeRoute {node,view,list(color NR_COLORS per attached cable),by}.
+  nodeRouteOn() only while that node is selected in that view and no cable route / core trace / msel>1 / prioPick / corePick /
+  drawing tool / 끄기 (nodeRouteOff). draw: nrOn fades other cables (route-off), nodeRouteCable glow, nodeRouteFlow =
+  traceFlow(c,g,line,from,color) (traceFlow got a colour arg, default purple). nodeRouteLabels after stopDots: pills
+  (g.nr-pill, labScale'd in fixLabels) under each end node 「N번 M코어 도착」/red 「✕ … 멈춤」 (+ blinking red dashed circle)/
+  purple 임시 끝, and map legend #nrLegend (top-right, 끄기). Check: tools/check_node_dest.py.
 - V413 / 261224.17v (user: 위쪽 메뉴 — 「열린 도면: 현장반영 ⇄」 삭제, 「전체 연결 상자」→「코어연결도 보기」(켜면 「코어연결도 끄기」),
   「📊 엑셀 도형」→「📊 도면을 엑셀로」; 도구 상자를 위쪽 메뉴 줄 위로도 자유롭게). work_views.py: switchKind button stays in the page
   but display:none (function switchKind kept for check_work_views). placeTools(): a moved tool box = .tools.tb-moved

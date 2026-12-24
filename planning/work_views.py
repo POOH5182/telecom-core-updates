@@ -3513,14 +3513,11 @@ footer b{color:#fff;font-weight:600}
 footer .r{margin-left:auto}
 __SHARE_CSS__
 .apptab.share{color:#d8ccfb}
-/* V410 코어 행선지 */
-.nd-c{border-top:1px solid var(--line);padding:6px 0}.nd-c:first-of-type{border-top:0}
-.nd-h{display:flex;align-items:baseline;gap:6px;flex-wrap:wrap;font-size:12.5px}.nd-h span{color:var(--ink-2)}.nd-h small{margin-left:auto;color:var(--ink-3)}
-.nd-gs{display:flex;flex-direction:column;gap:3px;margin:5px 0}
-.nd-g{display:flex;align-items:baseline;gap:6px;text-align:left;border:1px solid var(--line);border-left:4px solid var(--c);border-radius:7px;background:#fff;padding:4px 8px;font-size:12px;cursor:pointer}
-.nd-g:hover{background:#f1f5ff}.nd-g b{color:var(--c);white-space:nowrap}.nd-g span{flex:1;color:var(--ink);word-break:break-all}.nd-g i{font-style:normal;color:var(--ink-3);white-space:nowrap}
-.nd-t th{white-space:nowrap}.nd-t summary{font-size:12px;font-weight:500;color:#475569;cursor:pointer}.nd-t table{margin-top:4px;font-size:12px}
-.nd-t tbody tr{cursor:pointer}.nd-t tbody tr:hover td{background:#f5f3ff}.nd-t tbody tr.nd-on td{background:#ede9fe}
+/* V413 함체 코어 경로 */
+.nr-glow,.nr-labels{pointer-events:none}.nr-stop{animation:stopBlink 1s ease-in-out infinite}
+.nr-legend{right:14px;top:14px;max-width:360px;background:rgba(255,255,255,.96);border:1px solid var(--line);border-radius:12px;padding:8px 10px;font-size:12px;box-shadow:0 6px 18px rgba(15,23,42,.12);z-index:6}
+.nr-h{display:flex;align-items:center;gap:6px;margin-bottom:4px}.nr-h small{color:var(--ink-3)}.nr-h button{margin-left:auto;width:auto}
+.nr-row{display:flex;align-items:center;gap:6px;padding:2px 0}.nr-row i{width:16px;height:8px;border-radius:4px;flex:none}.nr-row span{flex:1}.nr-row small{color:var(--ink-3)}.nr-row em{font-style:normal;color:var(--ink-2);white-space:nowrap}
 </style>
 </head>
 <body>
@@ -3625,15 +3622,15 @@ function traceDirs(){const out={},tr=traceResult;if(!tr||!tr.groups)return out;
     st.forEach((x,i)=>{const c=C[x.cable_id],from=flip?(entry[i]===c.a?c.b:c.a):entry[i];
       if(out[c.id]!=null&&out[c.id]!==from)out[c.id]=0;else if(out[c.id]!==0)out[c.id]=from})}));
   return out}
-function traceFlow(c,g,line,from){
+function traceFlow(c,g,line,from,col){col=col||'#7c3aed';
   let dir=0,L=0;try{L=line.getTotalLength()}catch(e){}
   const f=from!=null&&from!==0&&N[from];
   if(f&&L>0){const p0=line.getPointAtLength(0),p1=line.getPointAtLength(L);dir=Math.hypot(p0.x-f.x,p0.y-f.y)<=Math.hypot(p1.x-f.x,p1.y-f.y)?1:-1}
-  el('path',{d:c.d,class:'trace-flow'+(dir===-1?' rev':'')+(dir?'':' still'),fill:'none',stroke:'#7c3aed','stroke-width':6,'stroke-dasharray':'14 12','stroke-linecap':'round',style:dir?flowPhase():''},g);
+  el('path',{d:c.d,class:'trace-flow'+(dir===-1?' rev':'')+(dir?'':' still'),fill:'none',stroke:col,'stroke-width':6,'stroke-dasharray':'14 12','stroke-linecap':'round',style:dir?flowPhase():''},g);
   if(!dir||!(L>60))return;
   [.22,.78].forEach(f=>{const at=L*f,p=line.getPointAtLength(at),q=line.getPointAtLength(dir===1?Math.min(L,at+2):Math.max(0,at-2));
     const ang=Math.atan2(q.y-p.y,q.x-p.x)*180/Math.PI;
-    el('path',{d:'M -12 -11 L 8 0 L -12 11 L -6 0 Z',class:'trace-arrow',fill:'#7c3aed',stroke:'#fff','stroke-width':2.5,'stroke-linejoin':'round',transform:`translate(${p.x},${p.y}) rotate(${ang})`},g)})}
+    el('path',{d:'M -12 -11 L 8 0 L -12 11 L -6 0 Z',class:'trace-arrow',fill:col,stroke:'#fff','stroke-width':2.5,'stroke-linejoin':'round',transform:`translate(${p.x},${p.y}) rotate(${ang})`},g)})}
 const movedCut=c=>!stage&&!!c.moved&&c.role==='신설';
 // V264 (user): the moved cut cable exists only in 전+후도면/후도면, never in 전도면.
 const shown=c=>stage?stageRole(c)!==null:VISIBLE[view].includes(c.role)&&!(view==='before'&&movedCut(c));
@@ -4279,14 +4276,18 @@ function draw(){
     /* V327 (user: 연결상자 누르면 연결된 두 케이블만 강조): with a box picked the route glow goes; only its two cables
        stand out (pick colours drawn in routeBoxes), every other cable fades */
     const pkR=routeChain(),pkC=pkR?[...pkR.first,...pkR.cables]:null;
+    const nrOn=nodeRouteOn();
     const rOn=!!(route&&route.colors[c.id]&&(!routeShow()||routeShow().cables.has(c.id))&&!pkC),rOff=!!(route&&(!route.all||pkC)&&!rOn&&!(pkC&&pkC.includes(c.id)))||
       /* V323 (user: 코어 클릭 때도 케이블 클릭처럼 경로만 강조, 나머지는 흐리게): a core path on screen fades the other cables */
-      !!(!route&&traceSet.size&&(traceResult||rowTrace||rsel)&&!traceSet.has(c.id));
+      !!(!route&&traceSet.size&&(traceResult||rowTrace||rsel)&&!traceSet.has(c.id))||
+      /* V413: 함체 경로 on screen fades the other cables */
+      !!(nrOn&&!nodeRoute.by[c.id]);
     const g=el('g',{class:'cable'+(dim?' dim':'')+(rOff&&!dim?' route-off':''),'data-id':c.id},gC);
     const hasBad=(cores[c.id]||[]).some(r=>bad.has(c.id+'#'+r.n));
     if(hasBad)el('path',{d:c.d,fill:'none',stroke:'#ff1744','stroke-width':16,'stroke-opacity':.28},g);
     if(corePick&&corePick.list.includes(c.id))el('path',{d:c.d,class:'route-pick',fill:'none',stroke:'#ea580c','stroke-width':20,'stroke-opacity':.55,'stroke-linecap':'round'},g);
     if(traceSet.has(c.id))el('path',{d:c.d,class:'trace-glow',fill:'none',stroke:'#a855f7','stroke-width':26,'stroke-opacity':.22,'stroke-linecap':'round'},g);
+    if(nrOn)nodeRouteCable(c,g);
     if(rOn){el('path',{d:c.d,class:'route-glow',fill:'none',stroke:route.colors[c.id],'stroke-width':34,'stroke-opacity':.22,'stroke-linecap':'round'},g);
       el('path',{d:c.d,fill:'none',stroke:route.colors[c.id],'stroke-width':20,'stroke-opacity':.55,'stroke-linecap':'round'},g)}
     if(on)el('path',{d:c.d,fill:'none',stroke:'#b9f6ca','stroke-width':16},g);
@@ -4295,6 +4296,7 @@ function draw(){
     el('path',{d:c.d,fill:'none',stroke:'#fff','stroke-width':(on?st.w+2:st.w)+4,'stroke-opacity':view==='during'&&rr==='신설'?1:.85,'stroke-linecap':'round','stroke-linejoin':'round'},g);
     const line=el('path',{d:c.d,fill:'none',stroke:on?'#00a843':st.color,'stroke-width':on?st.w+2:st.w,'stroke-dasharray':st.dash,'stroke-opacity':st.op,'stroke-linecap':st.cap||'round','stroke-linejoin':'round'},g);
     if(traceSet.has(c.id))traceFlow(c,g,line,tDirs[c.id]);
+    if(nrOn)nodeRouteFlow(c,g,line);
     const rmk=removalMarks(c,rr,line);
     if(xcap)xcap.cables.push({id:c.id,name:cableName(c),pts:xcapPts(c.d,line),color:st.color,w:st.w,dash:!!st.dash,label:text0(c),label_fill:ROLE_C[rr]||'#475569',lab:c.lab||c.mid||null,
       mark:rr==='철거'||rr==='철거대기'?'x':rr==='절단'?'star':'',mark_fill:rr==='철거대기'?'#64748b':rr==='절단'?(mv?'#facc15':'#ff1744'):'#111111',marks:rmk.map(m=>[m[0],m[1]])});
@@ -4392,7 +4394,7 @@ function draw(){
         if(msel.size>1)toast(`함체 ${msel.size}개 선택 · 하나를 끌면 함께 옮겨져요 · Esc로 해제`);renderTools();return select(msel.size===1?'node':null,msel.size===1?[...msel][0]:null)}
       msel.clear();select('node',n.id)});
   });
-  fieldBadges();routeLabels();traceNums();routeBoxes();prioMarks();stopDots();
+  fieldBadges();routeLabels();traceNums();routeBoxes();prioMarks();stopDots();nodeRouteLabels();
   /* V311 (user: 축소하면 연결상자가 함체 이름을 가림 -> 함체가 제일 위): number boxes go under the 함체 layer */
   {const rb=world.querySelector('g.route-boxes');if(rb)world.insertBefore(rb,gN)}
   fixLabels();
@@ -4443,6 +4445,7 @@ function fixLabels(){
   /* V316: cables on the traced core path keep their pill (never hidden) and the purple 「N번」 badge scales the same */
   svg.querySelectorAll('g.trace-num').forEach(g=>labScale(g,k));
   svg.querySelectorAll('g.prio-num').forEach(g=>labScale(g,k));
+  svg.querySelectorAll('g.nr-pill').forEach(g=>labScale(g,k));
   const traced=new Set([...svg.querySelectorAll('g.trace-num')].map(g=>g.dataset.cable));
   const labs=[...svg.querySelectorAll('g.lab-c')];labs.sort((a,b)=>(traced.has(b.dataset.cid)?1:0)-(traced.has(a.dataset.cid)?1:0));
   svg.querySelectorAll('g.trace-num').forEach(g=>keep.push(g.getBoundingClientRect()));
@@ -5714,7 +5717,6 @@ function renderNode(n){
   $('side').innerHTML=`<div class="side-h"><div class="crumb">${esc(n.type_label||'시설')}</div>
    <div class="title-row"><h2>${esc(n.name)}</h2><span class="pill" style="--c:${ROLE_C[n.role]||'#1565c0'}">${esc(n.role)}</span>${autoMarksOn()&&isTurn(n.id)?`<span class="pill" style="--c:${AUTO_TURN_C}">↻ 틀기 함체</span>`:''}${autoMarksOn()&&isMid(n.id)?`<span class="pill" style="--c:${MID_C}">↔ 중접함체</span>`:''}${infoBtn('node')}</div>${hamcheLine(n)}</div>
    ${midBox(n)}
-   ${destBox(n)}
    ${nodeTallyBox(n)}
    ${autoMarksOn()&&n.type==='hamche'?`<div class="ed-note" style="margin:6px 2px;display:flex;gap:6px;align-items:center;flex-wrap:wrap"><button class="mini${isTurn(n.id)?' primary':''}" id="turnBtn">${isTurn(n.id)?'↻ 틀기 함체 풀기':'↻ 여기서 틀기'}</button><span>양쪽 번호가 다를 때 이 함체에서만 선번을 틀고, 나머지는 직결해요.</span></div>`:''}
    ${prioBox(n)}
@@ -5725,59 +5727,62 @@ function renderNode(n){
    ${surveyBtn(n)}
    ${nodeCopyBox(n)}`;
   bindInfo('node',n);bindField(n);bindTempBtn(n);bindSurveyBtn(n);bindNodeCopy(n);bindRn(n);
-  bindMid(n);bindPrio(n);bindNodeTally(n);bindDest(n);
+  bindMid(n);bindPrio(n);bindNodeTally(n);loadNodeRoute(n);
   const tb=$('turnBtn');if(tb)tb.onclick=()=>edit('auto_new',{what:'turn',node:n.id},isTurn(n.id)?'틀기 함체를 풀었어요 · 자동 배치 다시 맞춤':'틀기 함체로 정했어요 · 자동 배치 다시 맞춤');
 }
 
-/* V410 (user: 함체를 클릭하면 함체에 붙은 케이블들의 코어들이 가는 내역 표시): 「코어 행선지」 box in the 함체 panel.
-   Per cable at this 함체: its used numbers grouped by where they end going AWAY from this 함체 (도착 = route end,
-   미접속 = stops unspliced, 임시 끝 = 임시코어 end), then a table: 번호 · 코어ID/내역 · 이 함체에서 이어진 곳 · 행선지.
-   Read-only (server node_dest); 전도면 = 현장반영, 전+후도면·후도면 = 후도면. Group click = move the map to that place;
-   row click = purple path of that core (the 함체 panel stays). Open/closed is kept (localStorage workDestOpen). */
-let destCache={},destSeq=0,destOpen=(()=>{try{return localStorage.getItem('workDestOpen')!=='0'}catch(e){return true}})();
-const DEST_C={'도착':'#1565c0','미접속':'#c62828','임시 끝':'#7c3aed','순환':'#c62828'};
-function destKey(n){return view+'|'+n.id}
-function destBox(n){if(!LIVE||n.type==='sub')return'';return `<div id="ndSlot">${destHtml(n)}</div>`}
-function destHtml(n){
-  const v=destCache[destKey(n)];
-  const head=s=>`<details class="infoform nd-box" id="ndBox"${destOpen?' open':''}><summary>코어 행선지 ${s}</summary>`;
-  if(!v)return head('<small>찾는 중…</small>')+'<div class="ed-note">케이블마다 코어가 어디로 가는지 찾고 있어요.</div></details>';
-  if(v.error)return head('')+`<div class="ed-note badtxt">${esc(v.error)}</div></details>`;
-  if(!v.cables.length)return head('<small>케이블 없음</small>')+'<div class="ed-note">이 함체에 붙은 케이블이 없어요.</div></details>';
-  const body=v.cables.map(c=>{
-    const name=C[c.cable]?cableName(C[c.cable]):c.label;
-    const chips=c.groups.map(g=>`<button class="nd-g" data-ndn="${esc(g.node)}" title="${esc(g.name)} · ${esc(g.state)} ${g.count}코어 · 누르면 도면에서 그곳으로" style="--c:${DEST_C[g.state]||'#475569'}"><b>${g.state==='도착'?'→':g.state==='임시 끝'?'…':'✕'} ${esc(g.name)}</b><span>${esc(g.text)}</span><i>${g.count}코어${g.state==='도착'?'':' '+esc(g.state)}</i></button>`).join('');
-    const rows=c.cores.map(x=>`<tr data-ndt="${esc(c.cable)}|${x.n}" title="누르면 이 코어 경로를 보라색으로"><td class="no">${x.n}</td><td class="cid">${esc(x.id||'-')}${x.detail?`<span class="sub">${esc(x.detail)}</span>`:''}</td><td class="sub">${x.here.length?esc(x.here.join(', ')):'<span style="color:#94a3b8">여기서 안 이어짐</span>'}</td><td><b style="color:${DEST_C[x.state]||'#475569'}">${esc(x.dest_name)}</b>${x.state==='도착'?'':` <span class="sub" style="color:${DEST_C[x.state]||'#475569'}">${esc(x.state)}</span>`}</td></tr>`).join('');
-    return `<div class="nd-c"><div class="nd-h"><b>${esc(name)}</b><span>→ ${esc(c.far_name)} 쪽</span><small>사용 ${c.used}코어</small></div>
-      ${c.used?`<div class="nd-gs">${chips}</div><details class="nd-t"><summary>코어 ${c.used}개 하나씩 보기</summary><table><thead><tr><th>번호</th><th>코어ID · 내역</th><th>이 함체에서</th><th>행선지</th></tr></thead><tbody>${rows}</tbody></table></details>`:'<div class="ed-note">사용 중인 코어가 없어요.</div>'}</div>`}).join('');
-  return head(`<small>케이블 ${v.cables.length}개 · 코어 ${v.total}개 · ${esc(v.basis||'')} 기준</small>`)+`<div class="ed-note" style="margin:2px 0 6px">케이블마다 이 함체에서 나가는 쪽으로 코어가 끝나는 곳이에요.</div>${body}</details>`;
+/* V413 (user: 함체 클릭하면 도면상에 코어가 어디로 쭉쭉 뻗어가는지; V410 옆 칸 목록은 원한 게 아니라 뺌):
+   clicking a 함체 draws, ON THE DRAWING, where the cores of every attached cable run (server node_dest, read-only;
+   전도면 = 현장반영, 후도면·전+후도면 = 후도면). One colour per attached cable, glow + flowing dashes and arrows going
+   away from the 함체 (same look as the V412 core path), every other cable fades. At each end a pill in that cable's
+   colour says how many cores arrive (도착) or stop there (빨간 「✕ N코어 멈춤」 = 가운데 함체에서 안 이어짐, 보라 = 임시코어 끝).
+   A small legend on the map (cable colour · 사용 · 도착 · 멈춤, 「끄기」) — nothing in the side panel. Hidden while a
+   cable route, a core path, Ctrl+클릭 여러 개 선택 or 우선순위 고르기 is on; Esc (selection step) clears it with the 함체. */
+let nodeRoute=null,nodeRouteSeq=0,nodeRouteOff=null;
+const NR_COLORS=['#0284c7','#ea580c','#16a34a','#db2777','#ca8a04','#0d9488','#4f46e5','#9a3412','#65a30d','#be185d'];
+function nodeRouteOn(){return !!(LIVE&&nodeRoute&&sel.kind==='node'&&sel.id===nodeRoute.node&&nodeRoute.view===view&&nodeRouteOff!==nodeRoute.node&&
+  msel.size<=1&&!prioPick&&!route&&!traceSet.size&&!corePick&&tool==='select')}
+async function loadNodeRoute(n){
+  if(!LIVE||!n||n.type==='sub')return;
+  if(nodeRouteOff&&nodeRouteOff!==n.id)nodeRouteOff=null;
+  const seq=++nodeRouteSeq,v0=view;
+  try{const r=await api('node_dest',{view:v0,node:n.id});if(seq!==nodeRouteSeq||view!==v0)return;
+    if(!r.ok){nodeRoute=null;draw();return}
+    const list=(r.value.cables||[]).filter(c=>c.used).map((c,i)=>({...c,color:NR_COLORS[i%NR_COLORS.length]}));
+    const by={};list.forEach((it,i)=>Object.keys(it.route||{}).forEach(cid=>{(by[cid]=by[cid]||[]).push(i)}));
+    nodeRoute={node:n.id,view:v0,list,by,basis:r.value.basis||''};draw();
+  }catch(e){}
 }
-function bindDestHtml(n){
-  const box=$('ndBox');if(!box)return;
-  box.addEventListener('toggle',()=>{if(box.parentElement&&box.parentElement.id==='ndSlot'){destOpen=box.open;try{localStorage.setItem('workDestOpen',destOpen?'1':'0')}catch(e){}}});
-  box.querySelectorAll('[data-ndn]').forEach(b=>b.onclick=()=>{const t=N[b.dataset.ndn];if(!t)return;if(!nodeShown(t)){toast(`「${t.name||''}」은 이 보기에 없어요`);return}focusOn(t.x,t.y);toast(`${t.name||''} 쪽으로 옮겼어요`)});
-  box.querySelectorAll('[data-ndt]').forEach(tr=>tr.onclick=()=>{const [cab,no]=tr.dataset.ndt.split('|');destTrace(cab,+no,tr)});
+function nodeRouteCable(c,g){
+  const L=nodeRoute.by[c.id];if(!L)return;
+  L.forEach((i,k)=>el('path',{d:c.d,class:'nr-glow',fill:'none',stroke:nodeRoute.list[i].color,'stroke-width':30-k*8,'stroke-opacity':.3,'stroke-linecap':'round'},g));
 }
-async function destTrace(cab,no,tr){
-  const r=(cores[cab]||[]).find(x=>x.n===no);if(!r){toast('이 코어를 이 보기에서 찾지 못했어요');return}
-  const t=rowTraceTarget(r);if(!t.id){toast(`${no}번은 이 보기에서 코어ID가 비어 있어요`);return}
-  document.querySelectorAll('#ndBox tr.nd-on').forEach(x=>x.classList.remove('nd-on'));if(tr)tr.classList.add('nd-on');
-  const seq=++rowTraceSeq;
-  try{const res=await api('trace',{view:t.view,id:t.id});if(seq!==rowTraceSeq)return;
-    if(!res.ok){toast(res.error||'추적하지 못했어요');return}
-    traceResult=res.value;traceId=t.id;traceSet=new Set(res.value.cables||[]);draw();
-    toast(res.value.found?`「${t.id}」 경로를 보라색으로 표시했어요 · 케이블 ${traceSet.size}개`:`「${t.id}」 경로를 찾지 못했어요`)}
-  catch(e){toast('프로그램과 연결이 끊겼어요')}
+function nodeRouteFlow(c,g,line){
+  const L=nodeRoute.by[c.id];if(!L)return;
+  L.forEach(i=>{const it=nodeRoute.list[i],f=it.route[c.id];traceFlow(c,g,line,f?f:null,it.color)});
 }
-async function bindDest(n){
-  const slot=$('ndSlot');if(!slot)return;bindDestHtml(n);
-  const key=destKey(n),seq=++destSeq;
-  try{const r=await api('node_dest',{view,node:n.id});if(seq!==destSeq)return;
-    destCache[key]=r.ok?r.value:{error:r.error||'코어 행선지를 찾지 못했어요'}}
-  catch(e){if(seq!==destSeq)return;destCache[key]={error:'프로그램과 연결이 끊겼어요'}}
-  const s=$('ndSlot');if(!s||!(sel.kind==='node'&&sel.id===n.id))return;
-  const keepT=[...s.querySelectorAll('details.nd-t')].map(d=>d.open);
-  s.innerHTML=destHtml(n);s.querySelectorAll('details.nd-t').forEach((d,i)=>{if(keepT[i])d.open=true});bindDestHtml(n);
+function nodeRouteLabels(){
+  const box=$('nrLegend');
+  if(!nodeRouteOn()){if(box)box.style.display='none';return}
+  const gl=el('g',{class:'nr-labels'},world),stack={};
+  nodeRoute.list.forEach(it=>it.groups.forEach(gp=>{const n=N[gp.node];if(!n||!nodeShown(n))return;
+    const k=stack[gp.node]=(stack[gp.node]||0)+1,stop=gp.state!=='도착',col=stop&&gp.state!=='임시 끝'?'#c62828':gp.state==='임시 끝'?'#7c3aed':it.color;
+    const word=gp.state==='도착'?'도착':gp.state==='임시 끝'?'임시 끝':'멈춤',rng=gp.text.length<=12?gp.text+'번 ':'';
+    const t=`${stop&&gp.state!=='임시 끝'?'✕ ':''}${rng}${gp.count}코어 ${word}`,w=t.length*12+26,x=n.x,y=n.y+66+(k-1)*30;
+    const g=el('g',{class:'nr-pill','data-node':gp.node,'data-state':gp.state,'data-x':n.x,'data-y':n.y},gl);
+    el('rect',{x:x-w/2,y:y-13,width:w,height:26,rx:13,fill:'#fff',stroke:col,'stroke-width':stop?3:2.5},g);
+    el('rect',{x:x-w/2+6,y:y-7,width:9,height:14,rx:3,fill:it.color},g);
+    const tx=el('text',{x:x+6,y:y+5,'text-anchor':'middle','font-size':14,'font-weight':800,fill:col},g);tx.textContent=t;
+    if(stop&&gp.state!=='임시 끝')el('circle',{cx:n.x,cy:n.y,r:40,fill:'none',stroke:'#c62828','stroke-width':4,'stroke-dasharray':'7 6',class:'nr-stop'},gl);
+  }));
+  const host=$('canvas');let b=box;
+  if(!b){b=document.createElement('section');b.className='float nr-legend';b.id='nrLegend';host.appendChild(b)}
+  const nd=N[nodeRoute.node]||{};
+  b.style.display='';
+  b.innerHTML=`<div class="nr-h"><b>${esc(nd.name||'')}</b> 코어 뻗어가는 길 <small>${esc(nodeRoute.basis)} 기준</small><button class="mini" id="nrOff" title="도면 경로 끄기 (다른 함체를 누르면 다시 보여요)">끄기</button></div>`+
+    (nodeRoute.list.length?nodeRoute.list.map(it=>{const a=it.groups.filter(g=>g.state==='도착').reduce((s,g)=>s+g.count,0),st=it.groups.filter(g=>g.state!=='도착'&&g.state!=='임시 끝').reduce((s,g)=>s+g.count,0);
+      const c=C[it.cable];return `<div class="nr-row"><i style="background:${it.color}"></i><span>${esc(c?cableName(c):it.label)} <small>→ ${esc(it.far_name)} 쪽</small></span><em>${it.used}코어${a?' · 도착 '+a:''}${st?` · <b style="color:#c62828">멈춤 ${st}</b>`:''}</em></div>`}).join(''):'<div class="nr-row">사용 중인 코어가 있는 케이블이 없어요</div>');
+  $('nrOff').onclick=()=>{nodeRouteOff=nodeRoute.node;draw()};
 }
 /* V210 drawing tools: move / add facility / add cable / cable and facility info / delete */
 let tool='select',nodeDrag=null,justDragged=false,cableStart=null,newCable=null;
