@@ -4757,7 +4757,7 @@ function draw(){
         const tg=el('g',{class:'tally-badge',style:'cursor:pointer'},g);el('rect',{x:bx,y:by,width:bw,height:20,rx:10,fill:done?'#15803d':'#7c3aed',stroke:'#fff','stroke-width':2},tg);
         const tt=el('text',{x:bx+bw/2,y:by+10,'dominant-baseline':'central','text-anchor':'middle','font-size':11,'font-weight':'bold',fill:'#fff','font-family':'var(--font)'},tg);tt.textContent=t;
         el('title',{},tg).textContent='작업집계: 새로 이은 코어 '+tn.cores+'개'+(tn.prep?' · 준비작업코어 '+tn.prep+'개':'')+(done?' · 작업 끝 체크 완료':'')+' · 누르면 함체 창';
-        tg.addEventListener('click',e=>{e.stopPropagation();select('node',n.id)})}}
+        tg.addEventListener('click',e=>{e.stopPropagation();nodeClickClear();select('node',n.id)})}}
     if(brk[n.id]){const t=`끊김 ${brk[n.id].size}`,bw=t.length*9+16,bx=x+22,by=y-44;
       const bg=el('g',{class:'brk-badge',style:'cursor:pointer'},g);el('rect',{x:bx,y:by,width:bw,height:20,rx:10,fill:'#c62828',stroke:'#fff','stroke-width':2},bg);
       const tt=el('text',{x:bx+bw/2,y:by+10,'dominant-baseline':'central','text-anchor':'middle','font-size':11,'font-weight':'bold',fill:'#fff','font-family':'var(--font)'},bg);tt.textContent=t;
@@ -4772,11 +4772,12 @@ function draw(){
       nodeDrag={id:n.id,sx:e.clientX,sy:e.clientY,moved:false,group:msel.has(n.id)&&msel.size>1?[...msel]:[n.id]}});
     g.addEventListener('click',e=>{e.stopPropagation();if(justDragged){justDragged=false;return}
       if(LIVE&&tool==='cable')return pickCableEnd(n);
-      if(route&&route.ends.some(x=>x.node===n.id)){routeEnd=n.id;select('cable',route.cable);return}
+      /* V421 (user: 케이블 눌렀다가 함체를 누르니 함체 정보도 경로도 안 나옴): an end 함체 of the cable route used to
+         switch the cable panel to that end (V201); a 함체 click now always opens the 함체 (ends stay clickable in the panel). */
       /* V293 (user: 함체 하나 집고 Ctrl 누르고 다른 거 집으면 다수 선택): Ctrl+클릭 = Shift+클릭 (더하기·빼기) */
       if(e.shiftKey||e.ctrlKey||e.metaKey){if(msel.has(n.id))msel.delete(n.id);else{msel.add(n.id);if(sel.kind==='node'&&sel.id&&sel.id!==n.id)msel.add(sel.id)}
         if(msel.size>1)toast(`함체 ${msel.size}개 선택 · 하나를 끌면 함께 옮겨져요 · Esc로 해제`);renderTools();return select(msel.size===1?'node':null,msel.size===1?[...msel][0]:null)}
-      msel.clear();select('node',n.id)});
+      msel.clear();nodeClickClear();select('node',n.id)});
   });
   fieldBadges();routeLabels();traceNums();routeBoxes();prioMarks();stopDots();nodeRouteLabels();
   /* V311 (user: 축소하면 연결상자가 함체 이름을 가림 -> 함체가 제일 위): number boxes go under the 함체 layer */
@@ -6265,8 +6266,15 @@ async function cmpTrace(cab,no,tr){
    cable route, a core path, Ctrl+클릭 여러 개 선택 or 우선순위 고르기 is on; Esc (selection step) clears it with the 함체. */
 let nodeRoute=null,nodeRouteSeq=0,nodeRouteOff=null;
 const NR_COLORS=['#0284c7','#ea580c','#16a34a','#db2777','#ca8a04','#0d9488','#4f46e5','#9a3412','#65a30d','#be185d'];
+/* V421: a 함체 clicked on the drawing clears a core path / picked connection box left from before (a cable route is
+   cleared by select), so its routes and panel always show; with 「코어연결도 보기」(all boxes) on the routes show too. */
+function nodeClickClear(){
+  if(rowTrace||rsel||traceResult||traceSet.size||routeCore!=null){clearRowTrace();durBlink=false;kpiPick=null}
+  if(routePick||boxSel.size){routePick=null;boxSel.clear();boxRows=new Set()}
+  editN=null;
+}
 function nodeRouteOn(){return !!(LIVE&&nodeRoute&&sel.kind==='node'&&sel.id===nodeRoute.node&&nodeRoute.view===view&&nodeRouteOff!==nodeRoute.node&&
-  msel.size<=1&&!prioPick&&!route&&!traceSet.size&&!corePick&&tool==='select')}
+  msel.size<=1&&!prioPick&&!(route&&!route.all)&&!routePick&&!traceSet.size&&!corePick&&tool==='select')}
 async function loadNodeRoute(n){
   if(!LIVE||!n||n.type==='sub')return;
   if(nodeRouteOff&&nodeRouteOff!==n.id)nodeRouteOff=null;

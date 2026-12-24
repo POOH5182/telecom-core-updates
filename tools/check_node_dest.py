@@ -78,15 +78,16 @@ class NodeDest(unittest.TestCase):
         page=self.app.work_view_text(live='T')
         dest=self.app.work_view_node_dest({'view':'before','node':self.nb})['value']
         trace=self.app.work_view_trace({'view':'before','id':'P-1'})['value']
+        rt=self.app.work_view_route({'view':'before','cable':self.r})['value']
         with tempfile.TemporaryDirectory() as d:
             d=Path(d);(d/'page.html').write_text(page,encoding='utf-8')
             js=d/'run.js';js.write_text(BROWSER_JS.replace('__NB__',json.dumps(str(self.nb))).replace('__ND__',json.dumps(str(self.nd))).replace('__K__',json.dumps(str(self.k))).replace('__NC__',json.dumps(str(self.nc))).replace('__NA__',json.dumps(str(self.na))).replace('__E__',json.dumps(str(self.e))).replace('__R__',json.dumps(str(self.r))).replace('__Q__',json.dumps(str(self.q)))
-                                        .replace('__DEST__',json.dumps(dest,ensure_ascii=False)).replace('__TR__',json.dumps(trace,ensure_ascii=False)),encoding='utf-8')
+                                        .replace('__DEST__',json.dumps(dest,ensure_ascii=False)).replace('__TR__',json.dumps(trace,ensure_ascii=False)).replace('__RT__',json.dumps(rt,ensure_ascii=False)),encoding='utf-8')
             r=subprocess.run([node,str(js),str(d)],capture_output=True,text=True,timeout=120,encoding='utf-8')
         if 'SKIPBROWSER' in r.stdout:print('SKIP chromium not available');return
         self.assertEqual(r.returncode,0,(r.stdout+r.stderr)[-1500:])
         self.assertIn('ALLOK',r.stdout,r.stdout[-1500:])
-        print('PASS browser: enclosure click draws every attached cable route on the map (colour per cable, end counts, stops)')
+        print('PASS browser: enclosure click draws every attached cable route on the map; works after cable route, core row, box, other node')
 
 
 BROWSER_JS=r"""
@@ -97,9 +98,9 @@ function check(c,m){if(!c){console.log('FAIL '+m);process.exit(1)}}
   let browser;try{browser=await chromium.launch()}catch(e){console.log('SKIPBROWSER');return}
   const pg=await browser.newPage({viewport:{width:1500,height:900}});const errors=[];
   pg.on('pageerror',e=>errors.push(String(e)));
-  const DEST=__DEST__,TR=__TR__;let calls=0;
+  const DEST=__DEST__,TR=__TR__,RT=__RT__;let calls=0;
   await pg.route('**/api/**',r=>{const u=r.request().url();if(u.includes('node_dest'))calls++;
-    r.fulfill({status:200,contentType:'application/json',body:JSON.stringify(u.includes('node_dest')?{ok:true,value:DEST}:u.includes('trace')?{ok:true,value:TR}:{ok:true})})});
+    r.fulfill({status:200,contentType:'application/json',body:JSON.stringify(u.includes('node_dest')?{ok:true,value:DEST}:u.includes('trace')?{ok:true,value:TR}:u.includes('/route')?{ok:true,value:RT}:{ok:true})})});
   await pg.route('http://local.test/',r=>r.fulfill({status:200,contentType:'text/html; charset=utf-8',body:html}));
   await pg.goto('http://local.test/');
   const NB=__NB__,ND=__ND__,K=__K__,NC=__NC__,NA=__NA__,E=__E__,R=__R__,Q=__Q__;
@@ -136,6 +137,26 @@ function check(c,m){if(!c){console.log('FAIL '+m);process.exit(1)}}
   st=await pg.evaluate(()=>document.querySelectorAll('#world .nr-pill').length);check(st===0,'multi-select hides routes: '+st);
   await pg.evaluate(()=>{msel.clear();draw()});
   st=await pg.evaluate(()=>document.querySelectorAll('#world .nr-pill').length);check(st>0,'back after multi-select: '+st);
+  // V421: whatever was on before, a click on a 함체 opens it and shows its routes
+  const clickNode=id=>pg.evaluate(id=>{const n=N[id];const g=[...document.querySelectorAll('#world g.node')].find(g=>+g.dataset.x===n.x&&+g.dataset.y===n.y);g.dispatchEvent(new MouseEvent('click',{bubbles:true}))},id);
+  const shownFor=async(id,what)=>{await pg.waitForFunction(id=>sel.kind==='node'&&sel.id===id&&nodeRoute&&nodeRoute.node===id&&document.querySelectorAll('#world .nr-pill').length>0,id,{timeout:5000}).catch(()=>{});
+    const r=await pg.evaluate(()=>({k:sel.kind,id:sel.id,p:document.querySelectorAll('#world .nr-pill').length,h:(document.querySelector('#side h2')||{}).textContent||'',route:!!route,tr:traceSet.size,rp:routePick}));
+    check(r.k==='node'&&r.id===id&&r.p>0&&r.h&&!r.route&&!r.tr&&!r.rp,what+': '+JSON.stringify(r)+' '+errors.join('|'))};
+  await pg.evaluate(()=>escStep());
+  await pg.evaluate(R=>{select('cable',R)},R);await pg.evaluate(R=>showRoute(C[R]),R);
+  await pg.waitForFunction(()=>route&&route.ends&&route.ends.length,null,{timeout:5000});
+  await clickNode(ND);await shownFor(ND,'cable route then its end node');
+  await pg.evaluate(R=>{select('cable',R)},R);await pg.evaluate(R=>showRoute(C[R]),R);
+  await pg.waitForFunction(()=>route&&route.ends&&route.ends.length,null,{timeout:5000});
+  st=await pg.evaluate(NC=>route.ends.some(e=>e.node===NC&&e.stop),NC);check(st,'cable route has the stop at C');
+  await clickNode(NC);await shownFor(NC,'cable with a broken core then the stop node');
+  await pg.evaluate(K=>select('cable',K),K);
+  await pg.click('#side tr[data-row="1"] td:first-child');
+  await pg.waitForFunction(()=>traceSet.size>0,null,{timeout:5000});
+  await clickNode(NB);await shownFor(NB,'core row then node');
+  await pg.evaluate(()=>{routePick='x|y|z';boxSel.add('x');draw()});
+  await clickNode(NA);await shownFor(NA,'picked box then node');
+  await clickNode(NB);await shownFor(NB,'node then another node');
   // 끄기
   await pg.click('#nrOff');
   st=await pg.evaluate(()=>document.querySelectorAll('#world .nr-pill').length+document.querySelectorAll('#world .nr-glow').length);check(st===0,'off button: '+st);

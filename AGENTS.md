@@ -1,5 +1,11 @@
 # Telecom Core updater project
 
+- V421 / 261224.25v (user: 케이블(시스템상 끊김 있는) 눌렀다가 함체 누르면 함체 정보·함체 경로 안 나옴). Cause: node click
+  handler had `if(route&&route.ends.some(e=>e.node===n.id)){routeEnd=n.id;select('cable',route.cable)}` (V201 end pick) ->
+  clicking an end/stop 함체 kept the cable panel. Removed (end pick stays in panel list + map end pills). New nodeClickClear()
+  before select('node') on map node / name tag click: clears core trace (clearRowTrace, durBlink, kpiPick), routePick/boxSel, editN.
+  nodeRouteOn allows route.all (코어연결도 보기) and needs !routePick. Check: check_node_dest (cable route -> end node, broken cable ->
+  stop node, core row -> node, picked box -> node, node -> node).
 - V420 / 261224.24v (user: 불일치정리에서 1번 내역·2번 내역·제3의 내역 중 골라서 맞추기; 수정했으면 수정했다고 따로 남겨야 앎).
   work_views.py: work_view_mm_sides(g,comp) orders a linear path end to end; ① = office end (away from rn/sub node type, else the
   end named MDF|FDF|OFD|국사), ② = other end, value = first non-empty walking in; mid = other values; known=False + why when it
