@@ -2255,6 +2255,13 @@ def _build_temp_node(store,label,skip=''):
     return ''
 
 
+def work_view_temp_renamed(node,name):
+    """V416: True when the name typed for a 임시 함체 is a different name (-> confirm by itself)."""
+    label=work_view_temp_name(node);name=str(name or '').strip()
+    if name.startswith(BUILD_TEMP_PREFIX.strip()):name=name[len(BUILD_TEMP_PREFIX.strip()):].strip()
+    return bool(label) and bool(name) and name!=label
+
+
 def work_view_temp_rename(store,node_id,name):
     """V402 (user: 함체명 고칠 때 「임시」 안 붙어 있게): the edit box shows only X; saving name Y keeps the
     함체 임시 → drawing name 「임시 Y」, tempName Y. Returns True when something changed."""
@@ -6110,7 +6117,7 @@ function infoForm(kind,x){
      <div class="if-row"><label>케이블 ID</label><input data-k="cable_id" value="${esc(v.cable_id)}"></div>
      <div class="if-row"><label>LOT</label><input data-k="lot" value="${esc(v.lot)}"></div>`:
     `<div class="if-row"><label>이름</label><input data-k="name" value="${esc(x.temp?String(v.name||'').replace(/^임시\s*/,''):v.name)}"${x.temp?' title="도면에는 앞에 「임시」가 붙어 보여요 · 「✔ 확정」을 누르면 빠져요"':''}></div>
-     ${x.temp?'<div class="ed-note">임시 함체예요. 이름만 고치면 돼요 (도면에는 「임시 」가 붙어 보이고, 「✔ 확정 (임시 빼기)」를 누르면 빠져요).</div>':''}
+     ${x.temp?'<div class="ed-note">임시 함체예요. <b>다른 이름으로 바꿔 저장하면 저절로 확정</b>돼서 「임시」가 빠져요 (같은 이름 함체가 있으면 그 함체로 합쳐요). 이름이 맞으면 아래 「✔ 확정 (임시 빼기)」를 누르세요.</div>':''}
      <div class="if-row"><label>상태</label><div class="st-group">${statusButtons(v.status)}</div></div>
      ${x.type==='hamche'?`<div class="if-row"><label>규격</label><input data-k="hspec" value="${esc(v.spec||'')}" placeholder="예: 288C"></div>
      <div class="if-row" data-hidrow="1"${v.status==='신설'?' style="display:none"':''}><label>함체 ID</label><input data-k="hid" value="${esc(v.hid||'')}" placeholder="시스템 함체 ID"></div>

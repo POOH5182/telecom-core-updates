@@ -159,21 +159,24 @@ class SystemImportTests(unittest.TestCase):
         for n in self.s.nodes():
             self.assertEqual((float(n['x'])%40,float(n['y'])%40),(0.0,0.0),(n['name'],n['x'],n['y']))
 
-    def test_rename_temp_keeps_temp(self):
+    def test_rename_temp_confirms(self):
         self.assertTrue(self.build('시험함체',SYS_A)['ok'])
         t=self.node('임시 다함체')['id']
+        # same name (e.g. only 규격 changed) -> still 임시
+        r=self.app.work_view_edit(dict(op='node_info',view='before',node=t,name='다함체',status='기설'));self.assertTrue(r['ok'],r)
+        self.assertEqual(self.s.node(t)['name'],'임시 다함체');self.assertTrue(W.work_view_temp_name(self.s.node(t)))
+        # another name -> confirmed by itself
         r=self.app.work_view_edit(dict(op='node_info',view='before',node=t,name='다함체-1',status='기설'));self.assertTrue(r['ok'],r)
-        n=self.s.node(t);self.assertEqual(n['name'],'임시 다함체-1');self.assertEqual(W.work_view_temp_name(n),'다함체-1')
-        r=self.app.work_view_edit(dict(op='node_info',view='before',node=t,name='임시 다함체-2',status='기설'));self.assertTrue(r['ok'],r)
-        self.assertEqual(self.s.node(t)['name'],'임시 다함체-2')
-        r=self.app.work_view_edit(dict(op='node_temp_confirm',view='before',node=t));self.assertTrue(r['ok'],r)
-        self.assertEqual(self.s.node(t)['name'],'다함체-2')
-        r=self.app.work_view_edit(dict(op='node_info',view='before',node=t,name='보통이름',status='기설'));self.assertTrue(r['ok'],r)
-        self.assertEqual(self.s.node(t)['name'],'보통이름')
+        n=self.s.node(t);self.assertEqual(n['name'],'다함체-1');self.assertEqual(W.work_view_temp_name(n),'');self.assertFalse(W.work_view_open_end(n))
+        # renamed to an existing 함체 name -> merged into it
+        g=self.node('임시 가함체')['id'];real=self.node('시험함체')['id']
+        with self.s.action('real'):other=self.s.add_node('진짜함체',800,800,'hamche')
+        r=self.app.work_view_edit(dict(op='node_info',view='before',node=g,name='진짜함체',status='기설'));self.assertTrue(r['ok'],r)
+        self.assertIsNone(self.s.node(g));c=self.cable('900000000001');self.assertEqual({c['n1id'],c['n2id']},{other,real})
 
     def test_page_marks(self):
         html=W.WORK_VIEW_TEMPLATE
-        for mark in ('function fiSystem','function fiSysName','function tempBtn','node_temp_confirm','n.open&&!n.temp','function joinOpenPairs','open_pairs_join','function jcBox','join_clash_pick','코어ID 다름','window.fiOverlayOff','임시 함체예요. 이름만 고치면 돼요'):
+        for mark in ('function fiSystem','function fiSysName','function tempBtn','node_temp_confirm','n.open&&!n.temp','function joinOpenPairs','open_pairs_join','function jcBox','join_clash_pick','코어ID 다름','window.fiOverlayOff','다른 이름으로 바꿔 저장하면 저절로 확정'):
             self.assertIn(mark,html)
 
 

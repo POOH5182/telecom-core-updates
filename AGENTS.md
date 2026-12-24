@@ -1,5 +1,9 @@
 # Telecom Core updater project
 
+- V416 / 261224.20v (user: 임시 함체를 다른 이름으로 한 번 바꿔 저장하면 알아서 임시 빼기, 같은 이름일 수 있으니 버튼은 남김).
+  node_info on a temp node: work_view_temp_renamed(old,name) (typed name != tempName) -> temp_rename + temp_node_confirm (merges
+  into an existing real 함체 of that name, no extra prompt, same as the button); same name keeps it 임시 (V402 behaviour).
+  check_system_import test_rename_temp_confirms (replaces test_rename_temp_keeps_temp).
 - V415 / 261224.19v (user: 함체 누르면 코어내역 + 현장조사결과 넣으면 같음·다름·없음을 색으로). work_views.py:
   _node_link_pairs(store,node) = (current, system, surveyed) shared with work_view_node_copy (system = node_system_links
   snapshot, else rebuilt from the survey log). work_view_node_compare(store,node,compare): rows same/diff/field_missing/
