@@ -5156,7 +5156,7 @@ function renderDash(){
         try{if(note)await excNote(it,note);if(await quickSignal(it.cable,it.n,sigSide(it.cable,it.side||'before'),'exception',''))toast(`${it.id} 예외로 지정했어요`+(note?' · '+note:''))}
         catch(e){toast('프로그램과 연결이 끊겼어요.')}finally{busy=false;kpiPick=null;renderAll()}};
       if(sv)sv.onclick=async()=>{if(busy)return;busy=true;try{if(await excNote(it,inp.value.trim()))toast(`${it.id} 예외 사유 저장`)}catch(e){toast('프로그램과 연결이 끊겼어요.')}finally{busy=false;renderAll()}}}
-    const t=it.trace||{id:it.id,view:view==='before'?'before':'after'};blinkCore(t.id,t.view,it.cable&&C[it.cable]?{cable:it.cable}:null)});
+    const t=it.trace||{id:it.id,view:view==='before'?'before':'after'};if(kpiGoRow(it.cable,it.n,t))return;blinkCore(t.id,t.view,it.cable&&C[it.cable]?{cable:it.cable}:null)});
   const kc=$('kpiClose');if(kc)kc.onclick=()=>{kpiSel=null;renderDash()};
   const kbn=$('klByNode');if(kbn)kbn.onclick=()=>{kpiByNode=!kpiByNode;kpiPick=null;try{localStorage.setItem('workKpiByNode',kpiByNode?'1':'0')}catch(e){}renderDash()};
   $('dash').querySelectorAll('[data-stopn]').forEach(b=>b.onclick=()=>stopGo(b.dataset.stopn));
@@ -5169,8 +5169,27 @@ function renderDash(){
   const wb=$('wcBox');if(wb){wb.addEventListener('toggle',()=>{wcOpen=wb.open});
     wb.querySelectorAll('[data-wc]').forEach(b=>b.onclick=()=>{const i=+b.dataset.wc,it=wcList[i];if(!it)return;
       $('dash').querySelectorAll('[data-kl].on,[data-wc].on').forEach(x=>x.classList.remove('on'));b.classList.add('on');wcPick=i;kpiPick=null;
-      blinkCore(it.id,view==='before'||!it.after?'before':(view==='after'?'after':'during'))})}
+      const wv=view==='before'||!it.after?'before':(view==='after'?'after':'during'),at=view!=='before'&&it.after&&C[it.after.cable]&&shown(C[it.after.cable])?it.after:it.from;
+      if(kpiGoRow(at.cable,at.n,{id:it.id,view:wv}))return;blinkCore(it.id,wv)})}
 }
+/* V424 (user 2026-12-24: 코어를 클릭하면 해당 케이블의 코어 위치로 가서 수정하기 쉽게): a core picked in a 현황 list
+   opens its cable in the right panel with that core's row chosen (코어 고치기 box open, row scrolled into view) and the
+   core path drawn, exactly like clicking the row in the cable panel. The 현황 list, its tile, filter and scroll stay as
+   they were (the list keeps the core marked), so the next core is one click away. Buttons inside the list
+   (최종확인·예외로 지정·신호) are bound separately and never jump. Returns false when the cable is not in this view. */
+function kpiGoRow(cid,n,t){
+  const c=cid&&C[cid];n=+n;if(!LIVE||!c||!n||!shown(c)||!(cores[c.id]||[]).some(r=>r.n===n))return false;
+  const kp=kpiPick,wp=wcPick,ds=$('dash').querySelector('.dash-b'),dTop=ds?ds.scrollTop:0;
+  if(document.body.classList.contains('side-off'))setSideOff(false);
+  if(!(sel.kind==='cable'&&sel.id===c.id))select('cable',c.id);
+  kpiPick=kp;wcPick=wp;if(ds)ds.scrollTop=dTop;
+  rsel=null;rAnchor={cable:c.id,n};editN=n;renderCable(c);coreInfo();
+  const tr=$('side').querySelector('tr.editing');if(tr)tr.scrollIntoView({block:'nearest'});
+  const r=(cores[c.id]||[]).find(x=>x.n===n),rt=r?rowTraceTarget(r):null;
+  if(rt&&rt.id&&(!t||!t.id||String(rt.id).toLowerCase()===String(t.id).toLowerCase()))traceRow(c,n);
+  else if(t&&t.id)blinkCore(t.id,t.view,{cable:c.id});
+  toast(`${cableName(c)} ${n}번 코어로 왔어요 · 오른쪽에서 고치세요`);
+  return true}
 /* V276 전+후도면 미완료 이유 색·이름, 이유(칸)를 누르면 그 코어들 케이블이 깜빡여요 */
 const DUR_C={rn:'#0891b2',sig:'#0284c7',mix:'#ea580c',wait:'#a16207',brk:'#b91c1c',dest:'#7c3aed',node:'#424242'};
 function durName(code){if(code==='rn')return 'RN 교체 미완료';if(code==='sig')return '전도면 신호 확인 안 됨';const r=((D.during||{}).reasons||[]).find(x=>x.code===code);return r?r.name:code}

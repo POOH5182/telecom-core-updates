@@ -1,5 +1,10 @@
 # Telecom Core updater project
 
+- V424 / 261224.28v (user 2026-12-24: 코어를 클릭하면 해당 케이블의 코어위치로 가서 수정하기 쉽게). work_views.py kpiGoRow(cid,n,t):
+  현황 list row ([data-kl], not mm/aoff/no-n) and 작업코어 row ([data-wc], after slot in 후/전+후 when shown, else from slot) ->
+  unfold side (setSideOff(false)), select('cable') only if another cable, restore kpiPick/wcPick + .dash-b scroll, editN=n,
+  renderCable, scroll row, traceRow (row's own trace id == list id) else blinkCore with origin cable. Returns false when the cable
+  is not shown in this view (old blinkCore path). klAct buttons untouched. Check: tools/check_kpi_go_row.py.
 - V423 / 261224.27v (user 2026-12-24: ER 코어 = 1·2·3·4 중 가운데에서 멈춘 코어, ON이면 끝까지 가야 함; 경우의 수 테스트 도면).
   work_view_during_status: erb = keys with any 전도면 slot r['ks'] (sys_before = breaks + unfinished real IDs). er = extra|sys|erb.
   er & sig on -> bsig 'brkon' (never ready, label 「이어야 함 (ON·끊김)」, AFTER_SIG_WHY too); er & sig off -> 'off' (one end OFF is
