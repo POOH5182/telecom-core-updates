@@ -4006,8 +4006,8 @@ function draw(){
     if(xcap)xcap.cables.push({id:c.id,name:cableName(c),pts:xcapPts(c.d,line),color:st.color,w:st.w,dash:!!st.dash,label:text0(c),label_fill:ROLE_C[rr]||'#475569',lab:c.lab||c.mid||null,
       mark:rr==='철거'||rr==='철거대기'?'x':rr==='절단'?'star':'',mark_fill:rr==='철거대기'?'#64748b':rr==='절단'?(mv?'#facc15':'#ff1744'):'#111111',marks:rmk.map(m=>[m[0],m[1]])});
     rmk.forEach(m=>{
-      if(rr==='철거'||rr==='철거대기')el('path',{d:`M ${m[0]-9} ${m[1]-9} L ${m[0]+9} ${m[1]+9} M ${m[0]-9} ${m[1]+9} L ${m[0]+9} ${m[1]-9}`,fill:'none',stroke:rr==='철거대기'?'#64748b':'#111','stroke-width':3},g);
-      else if(rr==='절단')el('polygon',{points:star(m[0],m[1],12,5.5),fill:mv?'#facc15':'#ff1744',stroke:'#111','stroke-width':2},g);
+      if(rr==='철거'||rr==='철거대기')el('path',{d:`M ${m[0]-9} ${m[1]-9} L ${m[0]+9} ${m[1]+9} M ${m[0]-9} ${m[1]+9} L ${m[0]+9} ${m[1]-9}`,class:'rm-mark',fill:'none',stroke:rr==='철거대기'?'#64748b':'#111','stroke-width':3},g);
+      else if(rr==='절단')el('polygon',{points:star(m[0],m[1],12,5.5),class:'rm-mark',fill:mv?'#facc15':'#ff1744',stroke:'#111','stroke-width':2},g);
     });
     el('path',{d:c.d,fill:'none',stroke:'transparent','stroke-width':22},g);
     g.addEventListener('click',e=>{e.stopPropagation();if(cutPick&&cutClick(c))return;if(corePick&&pickRouteCable(c))return;if(prioPick&&pickPrioCable(c))return;select('cable',c.id);autoRoute(c)});
@@ -4137,17 +4137,73 @@ function fixLabels(){
   /* symbol a bit smaller than full screen size (70%) so it doesn't swallow the cables; name card stays full size */
   const put=s=>{const sn=Math.max(1,s*.7);nodesG.forEach(g=>{labScale(g,sn);const NG=g.querySelector('g.lab-n');if(NG)labScale(NG,s/sn)})};
   names.forEach(g=>labName(g,false));put(k);
-  if(k>1&&clash()){names.forEach(g=>labName(g,true));let s=k;for(let i=0;i<8&&clash()&&s>k*.55;i++){s*=.92;put(s)}}
-  const nb=nodesG.map(g=>g.getBoundingClientRect()),keep=[];
+  /* V398 (user: 도면을 축소하면 함체 이름이 안 커져서 안 보임): one touching pair used to shrink EVERY name down to 55%.
+     Now names fold to two lines, and only the names that still touch another get a little smaller (never below 80%). */
+  if(k>1&&clash()){names.forEach(g=>labName(g,true));
+    const sn=Math.max(1,k*.7),sc=new Map();
+    for(let i=0;i<3;i++){const bs=names.map(g=>g.getBoundingClientRect()),bad=new Set();
+      const ord=bs.map((b,j)=>j).sort((a,b)=>bs[a].left-bs[b].left);
+      for(let a=0;a<ord.length;a++)for(let b=a+1;b<ord.length;b++){const A=bs[ord[a]],Bb=bs[ord[b]];if(Bb.left>A.right+pad)break;if(hit(A,Bb)){bad.add(ord[a]);bad.add(ord[b])}}
+      if(!bad.size)break;
+      bad.forEach(j=>{const f=Math.max(.8,(sc.get(j)||1)*.92);sc.set(j,f);labScale(names[j],k*f/sn)})}}
+  const keep=[];
   /* V316: cables on the traced core path keep their pill (never hidden) and the purple 「N번」 badge scales the same */
   svg.querySelectorAll('g.trace-num').forEach(g=>labScale(g,k));
   svg.querySelectorAll('g.prio-num').forEach(g=>labScale(g,k));
   const traced=new Set([...svg.querySelectorAll('g.trace-num')].map(g=>g.dataset.cable));
   const labs=[...svg.querySelectorAll('g.lab-c')];labs.sort((a,b)=>(traced.has(b.dataset.cid)?1:0)-(traced.has(a.dataset.cid)?1:0));
   svg.querySelectorAll('g.trace-num').forEach(g=>keep.push(g.getBoundingClientRect()));
-  labs.forEach(L=>{L.style.display='';labScale(L,k);if(L.classList.contains('lab-hover'))return;
-    if(k<=1)return;if(traced.has(L.dataset.cid)){keep.push(L.getBoundingClientRect());return}const bb=L.getBoundingClientRect();
-    if(nb.some(n=>hit(bb,n))||keep.some(n=>hit(bb,n)))L.style.display='none';else keep.push(bb)});
+  /* V398 (user: 함체 사이 간격이 좁으면 케이블 규격이 안 보임, 그렇다고 이질적으로 튀어나오는 건 싫음):
+     a pill that would sit on a 함체 (symbol or name card), an 철거 X/절단 ★ or another pill is not hidden at once.
+     It first slides along its own cable line to a free spot, then gets a little smaller (80%, 66%) and slides again,
+     and only then sits just beside the line (touching it). Same pill, same colours; hidden only when nothing fits. */
+  /* all writes first, then only reads (boxes worked out from sizes), then the moves: no re-layout per label */
+  labs.forEach(L=>{L.style.display='';labScale(L,k)});
+  const M=(world.getScreenCTM&&world.getScreenCTM())||null,sn=Math.max(1,k*.7);
+  const scrBox=(x0,y0,x1,y1)=>({left:M.a*x0+M.e,right:M.a*x1+M.e,top:M.d*y0+M.f,bottom:M.d*y1+M.f});
+  const obs=[];nodesG.forEach(g=>{const x=+g.dataset.x,y=+g.dataset.y,R=35*sn;if(M)obs.push(scrBox(x-R,y-R,x+R,y+R));
+    const NG=g.querySelector('g.lab-n');if(NG)obs.push(NG.getBoundingClientRect())});
+  svg.querySelectorAll('.rm-mark').forEach(e=>obs.push(e.getBoundingClientRect()));
+  const moves=[];
+  labs.forEach(L=>{if(L.classList.contains('lab-hover'))return;
+    const x=+L.dataset.x,y=+L.dataset.y,b0=L._bb||(L._bb=L.getBBox());
+    const bb=M?scrBox(x+(b0.x-x)*k,y+(b0.y-y)*k,x+(b0.x+b0.width-x)*k,y+(b0.y+b0.height-y)*k):L.getBoundingClientRect();
+    if(traced.has(L.dataset.cid)){if(k>1)keep.push(bb);return}
+    if(!obs.some(n=>hit(bb,n))&&!keep.some(n=>hit(bb,n))){keep.push(bb);return}
+    const spot=M&&labSpot(L,k,M,obs,keep,hit);
+    if(spot)keep.push(spot.box);moves.push([L,spot])});
+  moves.forEach(([L,spot])=>{if(spot)labPlace(L,spot.s,spot.x,spot.y);else L.style.display='none'});
+}
+/* V398: place pill L (scale s) with its centre at drawing point (px,py) */
+function labPlace(L,s,px,py){const x=+L.dataset.x,y=+L.dataset.y;L.setAttribute('transform',`translate(${px} ${py}) scale(${s}) translate(${-x} ${-y})`)}
+/* V398: first free spot for a pill along its cable (screen boxes worked out from its own size, no re-layout per try).
+   The cable's points are sampled once per drawing (labPts) so zooming and panning stay quick. */
+const labPtsMemo=new WeakMap();
+function labPts(line){let m=labPtsMemo.get(line);if(m)return m;let len=0;try{len=line.getTotalLength()}catch(e){len=0}
+  const N=Math.max(8,Math.min(40,Math.round(len/12))),pts=[];if(len>1)for(let i=0;i<=N;i++){const q=line.getPointAtLength(len*i/N);pts.push([q.x,q.y])}
+  m={len,pts};labPtsMemo.set(line,m);return m}
+function labSpot(L,k,M,obs,keep,hit){
+  const line=world.querySelector(`g.cable[data-id="${CSS.escape(L.dataset.cid)}"] path`);if(!line||!line.getTotalLength)return null;
+  const {len,pts}=labPts(line);if(!(len>1)||pts.length<2)return null;const N=pts.length-1;
+  const x=+L.dataset.x,y=+L.dataset.y,b0=L._bb||(L._bb=L.getBBox()),dl=b0.x-x,dt=b0.y-y,dr=b0.x+b0.width-x,db=b0.y+b0.height-y;
+  const pill=L.querySelector('rect'),ph=pill?(+pill.getAttribute('height')||22):22;
+  const scr=(px,py,s)=>{const l=M.a*(px+dl*s)+M.e,r=M.a*(px+dr*s)+M.e,t=M.d*(py+dt*s)+M.f,bo=M.d*(py+db*s)+M.f;return {left:Math.min(l,r),right:Math.max(l,r),top:Math.min(t,bo),bottom:Math.max(t,bo)}};
+  /* only obstacles near this cable are tested */
+  const lb=line.getBoundingClientRect(),m=60,near=obs.concat(keep).filter(o=>!(o.right<lb.left-m||o.left>lb.right+m||o.bottom<lb.top-m||o.top>lb.bottom+m));
+  const free=bx=>!near.some(o=>hit(bx,o));
+  let i0=0,best=1e18;pts.forEach((q,i)=>{const d=(q[0]-x)**2+(q[1]-y)**2;if(d<best){best=d;i0=i}});
+  /* about one try every 8 screen pixels of cable (fewer tries on a short, zoomed-out cable) */
+  const st=Math.max(1,Math.round(N/Math.max(2,Math.hypot(lb.width,lb.height)/8)));
+  const ix=[i0];for(let i=st;i<=N;i+=st){if(i0+i<=N)ix.push(i0+i);if(i0-i>=0)ix.push(i0-i)}
+  for(const f of [1,.8,.66]){const s=k*f;
+    for(const i of ix){const q=pts[i],bx=scr(q[0],q[1],s);if(free(bx))return {s,x:q[0],y:q[1],box:bx}}}
+  /* beside the line: shifted sideways just enough that the pill's edge touches the cable;
+     still no room (함체 almost touching): a small step further out, never far (at most ~2 pill heights) */
+  for(const f of [.8,.66])for(const ex of [0,.5,1,1.5,2]){const s=k*f,off=(ph/2)*s+2*k+ex*ph*s,ox=((dr-dl)/2)*s+2*k+ex*ph*s;
+    for(const i of (ex?ix.slice(0,5):ix)){const q=pts[i],a=pts[Math.max(0,i-1)],b=pts[Math.min(N,i+1)];
+      let nx=-(b[1]-a[1]),ny=b[0]-a[0];const nl=Math.hypot(nx,ny)||1;nx/=nl;ny/=nl;
+      for(const sg of [1,-1]){const px=q[0]+sg*nx*ox,py=q[1]+sg*ny*off,bx=scr(px,py,s);if(free(bx))return {s,x:px,y:py,box:bx}}}}
+  return null;
 }
 let labRaf=0;function fixLabelsSoon(){if(labRaf)return;labRaf=requestAnimationFrame(()=>{labRaf=0;fixLabels()})}
 /* V265 (user: 코어를 누르면 케이블마다 몇번에 배분됐는지 도면에 표시): every cable on
