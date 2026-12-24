@@ -2953,6 +2953,9 @@ def work_view_build_run(store,name,table):
     pairs,pair_skips=work_view_join_open_pairs(store)
     warns.extend(dict(row=0,text=t) for t in pair_skips)
     rn_out=work_view_build_rn(store,nid,rn,warns) if rn else None
+    # V437: 이 파일로 케이블 코어ID가 생겨서 다른 RN(또는 이 RN) 포트와 같아지면 저절로 잇기 (파일 순서 상관없음)
+    auto=rn_port_autojoin(store)
+    if auto:warns.append(dict(row=0,text=f'RN 포트와 같은 코어ID 케이블 코어 {auto}개를 이었어요.'))
     if renamed and renamed!=name:warns.append(dict(row=0,text=f'먼저 「{renamed}」 이름으로 넣은 RN이라 이름을 「{name}」로 고쳤어요.'))
     return dict(node=nid,name=name,created=created,confirmed=bool(confirmed),pairs=pairs,system=bool(system),columns=columns,parsed=parsed,results=results,before=before,warns=warns,rn=rn_out,kind=kind)
 
@@ -7598,7 +7601,7 @@ function rnBox(n){
   const lv=n.rnlv||{},i=rnInfoNode===n.id?rnInfo:null,c=(i&&i.counts)||{};
   const chip=(k,t,v)=>v?`<span class="bk-chip" style="--c:${RN_KIND_C[k]}">${t} ${v}</span>`:'';
   const head=lv.why?`<small class="rn-why">${esc(lv.why)}</small>`:'';
-  const sum=i?(i.rows.length?`<div style="display:flex;gap:4px;flex-wrap:wrap;margin-top:4px">${chip('use','사용',c.use)}${chip('subonly','가입자만',c.subonly)}${chip('noid','코어ID 없음',c.noid)}${chip('idle','빈 포트',c.idle)}${chip('out','규격 밖',c.out)}${c.nolink?`<span class="bk-chip" style="--c:#b45309">케이블 연결 안 됨 ${c.nolink}</span>`:''}</div>`:'<small>아직 RN 내부를 넣지 않았어요</small>'):'<small>불러오는 중…</small>';
+  const sum=i?(i.rows.length?`<div style="display:flex;gap:4px;flex-wrap:wrap;margin-top:4px">${chip('use','사용',c.use)}${chip('subonly','가입자만',c.subonly)}${chip('noid','코어ID 없음',c.noid)}${chip('idle','빈 포트',c.idle)}${chip('out','규격 밖',c.out)}${c.nolink?`<button class="bk-chip rn-nolink" id="rnNolink" style="--c:#b45309;cursor:pointer" title="눌러서 케이블·번호를 골라 잇거나, 시스템에서 뽑을 케이블ID를 복사해요">케이블 연결 안 됨 ${c.nolink} ›</button>`:''}</div>`:'<small>아직 RN 내부를 넣지 않았어요</small>'):'<small>불러오는 중…</small>';
   return `<div class="ed-note rnbox" style="margin:6px 2px">${head}${sum}
    <div style="display:flex;gap:6px;flex-wrap:wrap;margin-top:6px">${LIVE?'<button class="mini primary" id="rnOpen" title="시스템 RN 표를 붙여 넣어 포트·코어ID·가입자를 넣어요 (전도면에 저장)">🔌 RN 내부 입력</button>':''}<button class="mini" id="rnCopy"${i&&(i.rows.length||i.out.length)?'':' disabled'} title="포트 · 구분 · 코어ID · 코어내역 · 연결 · 가입자명 · 가입자번호 · 주소">📋 엑셀 복사</button></div>
    <small>케이블끼리 잇는 코어는 아래 「선번조사결과입력」으로 넣어요.</small></div>${rnSwapBox(n)}`}
@@ -7617,6 +7620,7 @@ function bindRn(n){
   if(rnInfoNode!==n.id||!rnInfo){rnInfo=null;rnInfoNode=n.id;rnLoad(n)}
   const o=$('rnOpen');if(o)o.onclick=()=>rnShow(n);
   const l=$('rnList');if(l)l.onclick=()=>rnListShow(n);
+  const nl=$('rnNolink');if(nl)nl.onclick=()=>rnListShow(n);
   const c=$('rnCopy');if(c)c.onclick=()=>{if(rnInfo)clip(rnInfo.tsv,`${n.name} 포트·가입자 ${rnInfo.rows.length+rnInfo.out.length}줄`)}}
 /* V374 (user: 기설 RN이 철거되고 신설 RN이 생기면 코어 끝단 처리): 철거 RN에 「대신하는 신설 RN」 짝 지정.
    후도면 점검에서 끝이 기설 RN이던 코어는 신설 RN에 닿으면 완료, 기설 포트는 신설 같은 포트로 자동, 바뀐 것만 「다른 포트로」. */
@@ -7671,8 +7675,24 @@ function rnListShow(n){
   m.innerHTML=`<div class="box bk-box"><h3>RN 포트·가입자 · ${esc(i.name)}${i.spec?' · '+esc(i.spec):''} · ${esc(i.where)}</h3>
    <p class="sub">사용 = 코어가 이 포트에서 끝나요. <b style="color:#7c3aed">가입자만</b> = 코어ID·내역 없이 가입자만 있는 포트. <b style="color:#c62828">규격 밖</b> = 규격에 없는 포트라 시스템 기록이 정확하지 않아요 (도면에 연결 안 함).</p>
    <div class="bk-wrap">${rnRowsTable(i.rows.filter(r=>r.kind!=='idle').concat(out),cols)}</div>
-   <div class="ed-b" style="margin-top:10px"><button class="mini" id="bkClose">닫기 (Esc)</button><button class="mini primary" id="rnCopy2">📋 엑셀 복사</button></div></div>`;
-  m.classList.add('open');$('bkClose').onclick=()=>m.classList.remove('open');$('rnCopy2').onclick=()=>clip(i.tsv,`${n.name} 포트·가입자`)}
+   ${rnLinkBox(n,i)}
+   <div class="ed-b" style="margin-top:10px"><span class="ed-msg" id="rnLinkMsg"></span><button class="mini" id="bkClose">닫기 (Esc)</button><button class="mini primary" id="rnCopy2">📋 엑셀 복사</button></div></div>`;
+  m.classList.add('open');$('bkClose').onclick=()=>m.classList.remove('open');$('rnCopy2').onclick=()=>clip(i.tsv,`${n.name} 포트·가입자`);
+  m.querySelectorAll('[data-rlb]').forEach(b=>b.onclick=async()=>{const port=b.dataset.rlb,cable=(m.querySelector(`[data-rlc="${port}"]`)||{}).value,num=(m.querySelector(`[data-rln="${port}"]`)||{}).value;
+    if(!cable||!num){const g=$('rnLinkMsg');if(g)g.textContent='케이블과 번호를 고르세요';return}
+    const res=await edit('rn_port_link',{node:n.id,port,cable,n:+num},`${n.name} ${port} 포트 이음`,$('rnLinkMsg'));
+    if(res&&res.ok){try{const r=await api('rn_ports',{view,node:n.id});if(r.ok&&r.value){rnInfo=r.value;rnInfoNode=n.id}}catch(e){}rnListShow(n);renderSide()}});
+  m.querySelectorAll('[data-rln]').forEach(x=>x.addEventListener('keydown',e=>e.stopPropagation()));
+  const ec=$('rnExpCopy');if(ec)ec.onclick=()=>{const ids=ec.dataset.ids.split(',');clip(ids.join('\r\n')+'\r\n',`케이블ID ${ids.length}개`)}}
+/* V437 (user): 파일에 케이블 번호가 없는 포트 코어 → 케이블·번호를 골라 잇기 (빈 번호면 코어ID·내역도 그 번호에 넣어요, Ctrl+Z 한 번) */
+function rnLinkBox(n,i){
+  const rows=(i.rows||[]).filter(r=>r.core_id&&!r.link);if(!rows.length)return '';
+  if(!LIVE)return `<div class="ed-note" style="margin-top:8px">케이블과 이어지지 않은 포트 ${rows.length}개 (프로그램에서 열면 이을 수 있어요)</div>`;
+  if(!(i.cables||[]).length)return `<div class="ed-note" style="margin-top:8px">케이블과 이어지지 않은 포트 ${rows.length}개 · 이 RN에 닿는 케이블이 아직 없어요. 케이블을 먼저 그리거나 이웃 함체 파일을 넣으세요 (같은 코어ID면 저절로 이어져요).</div>`;
+  const ids=[...new Set(i.cables.map(c=>c.cid).filter(Boolean))];
+  const exp=ids.length?`<div class="rn-export" style="margin:4px 0 6px;padding:6px;border:1px dashed #94a3b8;border-radius:6px"><b>📤 시스템에서 뽑을 케이블</b> (이 RN에 닿는 케이블 · 케이블 코어내역을 뽑아 넣으면 번호를 알 수 있어요): <span style="font-family:monospace">${ids.map(esc).join(', ')}</span> <button class="mini" id="rnExpCopy" data-ids="${esc(ids.join(','))}">📋 케이블ID 복사</button></div>`:'';
+  return `<div class="ed-note rn-link-box" style="margin-top:8px">${exp}<b>🔗 케이블과 잇기</b> · 파일에 케이블 번호가 없는 포트예요. 이웃 함체 파일에 같은 코어ID가 있으면 저절로 이어지고, 아니면 여기서 골라 이으세요 (빈 번호면 코어ID·내역도 넣어요 · Ctrl+Z로 되돌려요).
+    ${rows.map(r=>`<div style="display:flex;gap:6px;align-items:center;flex-wrap:wrap;margin-top:4px"><b style="min-width:44px">${esc(r.port)}</b><span style="min-width:90px">${esc(r.core_id)}</span><select data-rlc="${esc(r.port)}">${i.cables.map(c=>`<option value="${esc(c.id)}">${esc(c.name)}</option>`).join('')}</select><input data-rln="${esc(r.port)}" type="number" min="1" style="width:64px" placeholder="번호"><button class="mini primary" data-rlb="${esc(r.port)}">잇기</button></div>`).join('')}</div>`}
 function rnShow(n){
   const m=$('bulkModal');if(!m)return;
   if(rnPrev&&rnPrev.node!==n.id){rnPrev=null;rnText='';rnSpec=''}
@@ -8498,8 +8518,17 @@ function runSearch(){
     }
   }
   for(const n of nodes)if(nodeShown(n)&&(n.name||'').toLowerCase().includes(q))hits.add('n:'+n.id);
+  // V437: RN 포트에만 있는 코어ID도 찾아요 (그 RN을 노랗게)
+  rnHits=[];for(const n of nodes){if(!nodeShown(n))continue;for(const p of n.pids||[])if(String(p[1]).toLowerCase().includes(q)){hits.add('n:'+n.id);rnHits.push({node:n,port:p[0],id:p[1],linked:p[2]})}}
 }
-$('q').addEventListener('input',e=>{query=e.target.value.trim();runSearch();draw();renderSide()});
+let rnHits=[],rnHitShown='';
+/* V437 (user: 코어ID로 찾기 하면 경로 표시가 안 돼): 케이블에는 없고 RN 포트에만 있는 코어ID를 정확히 넣으면 그 RN을 고르고 이유를 알려요 */
+function rnHitExplain(){
+  const q=query.toLowerCase();if(!q||hitCores.size){rnHitShown='';return}
+  const x=rnHits.find(h=>String(h.id).toLowerCase()===q);if(!x||rnHitShown===q)return;rnHitShown=q;
+  select('node',x.node.id);
+  toast(x.linked?`코어 ${x.id}: ${x.node.name} ${x.port} 포트에서 끝나요`:`코어 ${x.id}는 ${x.node.name} ${x.port} 포트에만 있어요 · 케이블 번호와 이어지지 않아서 경로가 여기서 멈춰요 · 「👥 포트·가입자 보기」에서 케이블과 번호를 골라 이으세요`)}
+$('q').addEventListener('input',e=>{query=e.target.value.trim();runSearch();draw();renderSide();rnHitExplain()});
 
 function renderFoot(){
   const vis=cables.filter(shown),ro={};vis.forEach(c=>ro[c.role]=(ro[c.role]||0)+1);

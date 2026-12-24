@@ -1,5 +1,11 @@
 # Telecom Core updater project
 
+- V437 / 261224.41v (user: RN 내부로 가는 코어가 케이블과 안 이어짐, 코어ID 찾기 경로 없음). rn_ports.py rn_port_autojoin (every RN port
+  with core ID not joined -> rn_join_plan join; run at end of work_view_build_run, any file, any order), rn_port_ids (scene node pids for
+  search), rn_port_cables (+info.cables), rn_port_link (op rn_port_link in app pyw: write port core ID/detail on an empty number, refuse other
+  ID / taken number, connect; one undo). JS rnLinkBox in 포트·가입자 보기 (+📤 cable IDs copy), rnNolink chip opens it, runSearch rnHits +
+  rnHitExplain (exact ID only on an RN port -> select RN + toast). User rule (2026-12-24): RN = 함체 + one more side (내부); same joining tools.
+
 - V436 / 261224.40v (user: 표로만들기 탭 없애고 파일 넣으면 오른쪽에 그 화면 + 최대한 심플: 충돌 빨갛게, RN 안 연결·다른 연결 상태 한번에,
   도면에 넣기만). Tab 'build' removed; top button #fileIn 「📂 파일 넣기」 -> openBuild(); importFiles unfolds the side. buildPanel: header+닫기,
   drop zone, 「도면에 넣기」 (only primary) above 함체 이름 (V397 order kept), #bdChkBox = auto read-only check (bdCheck -> api node_build

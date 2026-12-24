@@ -335,7 +335,7 @@ def rn_ports_info(store,node_id):
     counts={}
     for r in rows:counts[r['kind']]=counts.get(r['kind'],0)+1
     counts['out']=len(out);counts['nolink']=sum(1 for r in rows if r['warn'])
-    return dict(name=str(node['name'] or ''),rid=str(extra.get('rnId') or ''),code=str(extra.get('rnCode') or ''),full=str(extra.get('rnFull') or ''),spec=rn_current_spec(node),rows=rows,out=out,counts=counts,at=str(extra.get('rnInputAt') or ''))
+    return dict(name=str(node['name'] or ''),cables=rn_port_cables(store,node_id),rid=str(extra.get('rnId') or ''),code=str(extra.get('rnCode') or ''),full=str(extra.get('rnFull') or ''),spec=rn_current_spec(node),rows=rows,out=out,counts=counts,at=str(extra.get('rnInputAt') or ''))
 
 
 def rn_ports_tsv(info):
@@ -500,3 +500,69 @@ def rn_system_block(rows):
     if line and not parsed:parsed=dict(name=line[0],code='',spec='',ident=line[1],full=line[0])
     parsed=parsed or dict(name='',code='',spec='',ident='',full='')
     return dict(name=parsed['name'],full=parsed['full'],code=parsed['code'],ident=parsed['ident'],spec=parsed['spec'],rows=ports,at=at)
+
+
+def _rn_port_linked(store,node_id,index):
+    owner='PORT:'+node_id
+    return bool(store.conn.execute('SELECT 1 FROM splices WHERE node_id=? AND ((cable1_id=? AND core1_index=?) OR (cable2_id=? AND core2_index=?)) LIMIT 1',
+                                   (node_id,owner,index,owner,index)).fetchone())
+
+
+def rn_port_ids(store):
+    """V437: {RN id: [[포트, 코어ID, 케이블과 이어짐]]} — 코어ID로 찾기가 RN 포트에만 있는 코어도 찾게."""
+    out={}
+    for p in store.conn.execute("SELECT p.node_id,p.port_index,p.label,p.core_id FROM ports p JOIN nodes n ON n.id=p.node_id WHERE n.type='rn' AND TRIM(COALESCE(p.core_id,''))<>'' ORDER BY p.node_id,p.port_index"):
+        nid=str(p['node_id']);out.setdefault(nid,[]).append([str(p['label']),str(p['core_id']).strip(),_rn_port_linked(store,nid,int(p['port_index']))])
+    return out
+
+
+def rn_port_autojoin(store):
+    """V437: 케이블 코어ID가 나중에 들어와도 (이웃 함체 파일 등) RN 포트와 같은 코어ID면 저절로 잇기. Returns joined count."""
+    import sqlite3
+    joined=0
+    for nid in [str(r['id']) for r in store.conn.execute("SELECT id FROM nodes WHERE type='rn'")]:
+        for p in list(store.conn.execute("SELECT port_index,label,core_id FROM ports WHERE node_id=? AND TRIM(COALESCE(core_id,''))<>''",(nid,))):
+            idx=int(p['port_index'])
+            if _rn_port_linked(store,nid,idx):continue
+            state,slot,_=rn_join_plan(store,nid,idx,p['core_id'])
+            if state!='join':continue
+            try:store.connect(nid,('PORT:'+nid,idx),slot);joined+=1
+            except (ValueError,sqlite3.Error):pass
+    return joined
+
+
+def rn_port_cables(store,node_id):
+    """RN 포트 직접 잇기에 고를 케이블 (이 RN에 닿는 케이블, 드랍 제외)."""
+    out=[]
+    for c in rn_node_cables(store,node_id):
+        title=str(c['cable_id'] or '').strip() or store.opposite_name(c,node_id)+' 방향'
+        out.append(dict(id=str(c['id']),cid=str(c['cable_id'] or '').strip(),name=f"{title} ({c['spec'] or ''}) · {store.opposite_name(c,node_id)} 방향",size=int(c['size'] or 0)))
+    return out
+
+
+def rn_port_link(store,node_id,label,cable_id,number):
+    """V437 (user): RN 포트 코어를 고른 케이블 번호와 잇기. 그 번호가 비어 있으면 포트의 코어ID·내역을 쓰고,
+    다른 코어ID면 막아요. 이미 이 RN에서 다른 것과 이어진 번호도 막아요. (store.action 안에서, Ctrl+Z 한 번)"""
+    if locked(store) or node_locked(store,node_id):raise ValueError('잠금을 해제한 뒤 이으세요.')
+    node=store.node(node_id)
+    if not node or node['type']!='rn':raise ValueError('RN을 고르세요.')
+    port=store.conn.execute('SELECT * FROM ports WHERE node_id=? AND label=?',(node_id,str(label or '').strip())).fetchone()
+    if not port:raise ValueError(f'{label} 포트가 없어요.')
+    idx=int(port['port_index']);pid=str(port['core_id'] or '').strip();pdet=str(port['detail'] or '').strip()
+    cable=store.cable(cable_id)
+    if not cable or node_id not in (str(cable['n1id']),str(cable['n2id'])):raise ValueError('이 RN에 닿는 케이블을 고르세요.')
+    try:n=int(str(number).strip())
+    except (TypeError,ValueError):raise ValueError('케이블 번호를 숫자로 넣으세요.')
+    if not 1<=n<=int(cable['size'] or 0):raise ValueError(f"번호는 1~{int(cable['size'] or 0)} 사이예요.")
+    if _rn_port_linked(store,node_id,idx):raise ValueError(f'{label} 포트는 이미 케이블과 이어져 있어요.')
+    if store.splice_for(node_id,cable['id'],n):raise ValueError(f'{n}번은 이 RN에서 이미 다른 코어와 이어져 있어요.')
+    row=store.core(cable['id'],n);cid=str(row['core_id'] or '').strip() if row else ''
+    if cid and pid and work_view_key(cid)!=work_view_key(pid) and not cid.startswith('임시-'):
+        raise ValueError(f'{n}번에는 다른 코어ID {cid}가 있어요. 빈 번호나 같은 코어ID 번호를 고르세요.')
+    if pid and (not cid or cid.startswith('임시-')):
+        vals=[pid,pdet or (str(row['detail'] or '') if row else ''),row['status1'] if row else '',row['status2'] if row else '',row['signal'] if row else '']
+        store._write_core(cable['id'],n,[v or '' for v in vals])
+    store.connect(node_id,('PORT:'+node_id,idx),(cable['id'],n))
+    title=str(cable['cable_id'] or '').strip() or store.opposite_name(cable,node_id)+' 방향'
+    return f'{label} ↔ {title} {n}번 이음'+(f' · 코어ID {pid} 넣음' if pid and not cid else '')
+

@@ -171,6 +171,35 @@ class RnSystemImportTests(unittest.TestCase):
         self.assertEqual(json.loads(rn['extra_json'])['rnCode'],'9999X111')
         print('PASS RN put in under the file name is renamed on re-import')
 
+    def linked(self,nid,label):
+        idx=self.s.conn.execute('SELECT port_index FROM ports WHERE node_id=? AND label=?',(nid,label)).fetchone()[0]
+        return bool(self.s.conn.execute("SELECT 1 FROM splices WHERE node_id=? AND ((cable1_id=? AND core1_index=?) OR (cable2_id=? AND core2_index=?))",(nid,'PORT:'+nid,idx,'PORT:'+nid,idx)).fetchone())
+
+    def test_port_joins_when_neighbour_file_comes(self):
+        # V436: U_P1 7202 is in no cable row of the RN file; a neighbour file puts 7202 on 800000000011 6번 -> joins (either order)
+        for order in ((RN_NOLETTERS,SYS_NEIGH),(SYS_NEIGH,RN_NOLETTERS)):
+            self.tearDown();self.setUp()
+            for t in order:self.assertTrue(self.build('x' if t is RN_NOLETTERS else '이웃함체',t)['ok'])
+            rn=self.node('가나101-2-6')
+            self.assertTrue(self.linked(rn['id'],'I_P1'));self.assertTrue(self.linked(rn['id'],'U_P1'),order is SYS_NEIGH)
+            ids={p[0]:p for p in W.rn_port_ids(self.s)[rn['id']]};self.assertTrue(ids['U_P1'][2])
+            self.assertEqual(len([c for c in self.s.cables() if c['cable_id']=='800000000011']),1)
+        print('PASS port joins by itself when a neighbour file gives the number (both orders)')
+
+    def test_manual_port_link_and_undo(self):
+        self.assertTrue(self.build('x',RN_NOLETTERS)['ok'])
+        rn=self.node('가나101-2-6');c=self.cable('800000000011')
+        self.assertFalse(self.linked(rn['id'],'U_P1'))
+        self.assertEqual(W.rn_port_ids(self.s)[rn['id']][1][:3],['U_P1','7202',False])
+        info=W.rn_ports_info(self.s,rn['id']);self.assertEqual([x['cid'] for x in info['cables']],['800000000011'])
+        with self.assertRaises(ValueError):self.app.work_view_edit(dict(op='rn_port_link',view='before',node=rn['id'],port='U_P1',cable=c['id'],n=5))  # 7201 there, joined to I_P1
+        with self.assertRaises(ValueError):self.app.work_view_edit(dict(op='rn_port_link',view='before',node=rn['id'],port='U_P1',cable=c['id'],n=99))
+        r=self.app.work_view_edit(dict(op='rn_port_link',view='before',node=rn['id'],port='U_P1',cable=c['id'],n=8));self.assertTrue(r['ok'],r)
+        self.assertTrue(self.linked(rn['id'],'U_P1'));self.assertEqual(self.core('800000000011',8),('7202','가나101-2-6~시험'))
+        self.s.undo()
+        self.assertFalse(self.linked(rn['id'],'U_P1'));self.assertEqual(self.core('800000000011',8),('',''))
+        print('PASS manual port link writes the core and is undone in one step')
+
     def test_type_clash(self):
         with self.s.action('h'):self.s.add_node(RN_SHORT,40,40,'hamche')
         with self.assertRaises(ValueError) as e:self.build('x',SYS_RN)
@@ -178,7 +207,7 @@ class RnSystemImportTests(unittest.TestCase):
 
     def test_page_marks(self):
         html=W.WORK_VIEW_TEMPLATE
-        for mark in ('function fiRnName','FI_RN_LINE','rn-id','RN 파일이에요','v.rn.line','function rnListBtn','${rnListBtn(n)}${infoBtn(\'node\')}</span>','${rnHeadChips(n)}${termBtn(n)}','function rnHeadChips'):self.assertIn(mark,html)
+        for mark in ('function fiRnName','FI_RN_LINE','rn-id','RN 파일이에요','v.rn.line','function rnListBtn','${rnListBtn(n)}${infoBtn(\'node\')}</span>','${rnHeadChips(n)}${termBtn(n)}','function rnHeadChips','function rnLinkBox','rn_port_link','function rnHitExplain','rnExpCopy','rnNolink'):self.assertIn(mark,html)
 
     def test_browser_names_rn(self):
         import check_file_import as FI
@@ -219,6 +248,14 @@ RN_NOLETTERS=[['RN(설치장소) 코어연결 정보','','','','','',''],
               ['M_P2','대기','','','','',''],
               ['M_P3','대기','','','','',''],
               ['M_P4','대기','','','','','']]
+
+SYS_NEIGH=[['■ 연결선로','','',''],
+           ['선로ID','규격','연결 접속점','긍장'],
+           ['800000000011','12C','T_가나101-2-6_9999X111(1:4)','54'],
+           ['■ 코어연결정보','','',''],
+           ['코어ID','코어명','800000000011/12C','800000000012/12C'],
+           ['7202','가나101-2-6~시험','6','2'],
+           ['7201','위~가나101-2-6','5','3']]
 
 NB_SYS=[['■ 연결선로','',''],['선로ID','규격','연결 접속점'],['1','12C','가'],['■ 코어연결정보','',''],['코어ID','코어명','1/12C'],['5','x','1']]
 
