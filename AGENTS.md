@@ -1,5 +1,12 @@
 # Telecom Core updater project
 
+- V401 / 261224.05v (user: 9513762 등 14코어가 「시스템상 끊김」인데 확인해 보니 안 끊김 + 「임시함체든 함체든 끝단에 있는건
+  따로 연결이 없어도돼」). Cause (checked on the user's real drawing): every one met only at 「임시 1543F573」 (openEnd, 2 cables,
+  no splice data) -> 2 pieces -> sysbrk + completion 미접속. Fix: offmap_links open_end_nodes / open_end_terminal (openEnd
+  함체 degree <= 1 = 끝단) / open_end_attach (same real ID on exactly 2 cables there, unspliced -> virtual link, never saved),
+  used by completion_report + field_slot_audit; work_views work_view_open_end_links joins pieces + path-end degree (jb) in
+  work_view_signal_mismatch and work_view_data. 3+ cables = still broken; confirmed node (no openEnd) = real splices only.
+  Check: tools/check_open_end_pass.py. Real drawing: sysbrk 56 slots -> 0, completion false 94 -> 0, nothing else changed.
 - V400 / 261224.04v (user: 함체 파일 넣으니 「여기에 놓으면 시스템파일을 불러와요」에서 멈춤 + 지우기·도면에 넣기를 함체 이름 위로).
   Could not reproduce with synthetic drops (sample file loads fine in every view); overlay made self-healing: dragover heartbeat
   (400 ms without dragover -> off), dragleave with no relatedTarget -> off, dragend/blur/keydown/mousedown -> off, drop listener

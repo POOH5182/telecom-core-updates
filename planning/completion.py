@@ -157,6 +157,9 @@ def completion_report(store,kind=None):
         # V187: 「도면 밖 연결」 marks act as checked virtual splices.
         offmap_attach(store,net)
         if stored_net is not None:offmap_attach(store,stored_net)
+    # V401: 끝단(임시) 함체에서 만나는 같은 코어ID = 이어진 것으로 봐요 (저장 안 함)
+    open_end_attach(net);open_end_terminal(net)
+    if stored_net is not None:open_end_attach(stored_net)
     if stored_net is not None:stored_net.degree=net.degree.copy()
     port_identities={**(stored_net.rn_port_identities if stored_net else {}),**net.rn_port_identities}
     grouped={};source_rows={}

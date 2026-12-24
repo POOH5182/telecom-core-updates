@@ -149,6 +149,9 @@ def work_view_data(before,after,work=None):
     try:
         for r in before.conn.execute('SELECT cable1_id,core1_index,cable2_id,core2_index FROM splices'):
             for x in ((str(r[0]),int(r[1])),(str(r[2]),int(r[3]))):deg_before[x]=deg_before.get(x,0)+1
+        # V401: 끝단(임시) 함체를 지나가는 같은 코어ID는 경로 중간 (끝 신호로 안 셈)
+        for pair in work_view_open_end_links(before):
+            for x in pair:deg_before[x]=deg_before.get(x,0)+1
     except Exception:pass
     # V285 (user): 완전히 연결 안 된 코어 = 신호 「시스템상 끊김」 (자동, 신호확인필요일 때만)
     try:brk_before=work_view_breaks(before)
@@ -822,6 +825,8 @@ def work_view_signal_mismatch(store,live_only=False,system=None,half=None):
         for r in store.conn.execute("SELECT node_id,port_index,core_id,signal FROM ports"):
             slots[('PORT:'+str(r[0]),int(r[1]))]=(str(r[2] or '').strip(),str(r[3] or '').strip().lower())
         links=[((str(r[0]),int(r[1])),(str(r[2]),int(r[3]))) for r in store.conn.execute('SELECT cable1_id,core1_index,cable2_id,core2_index FROM splices')]
+        # V401 (user: 임시함체든 함체든 끝단에 있는 건 따로 연결이 없어도 돼): 끝단(임시) 함체에서 만나는 같은 코어ID는 이어진 것으로 봐요
+        links+=work_view_open_end_links(store)
         titles={str(r[0]):(str(r[1] or '').strip() or str(r[2] or '케이블')) for r in store.conn.execute('SELECT id,cable_id,spec FROM cables')}
     except Exception:return found
     parent={}
@@ -876,6 +881,40 @@ def work_view_signal_mismatch(store,live_only=False,system=None,half=None):
         for m in members:
             if not m[0].startswith('PORT:'):found[m]=why
     return found
+
+
+def work_view_open_end_links(store):
+    """V401 (user 2026-12-24: 「임시함체든 함체든 끝단에 있는건 따로 연결이 없어도돼」):
+    an 임시 / 끝 미정 함체 (openEnd) is the edge of the drawing. It has no splice data of
+    its own (its own system file is not loaded), so the same real 코어ID arriving there
+    on exactly two cables is taken as passing through: [((cable, n), (cable, n))].
+    Only for 끊김 / path-end checks; nothing is written, no splice is made, and the
+    signal still has to be checked. 3+ cables = which two is unknown -> no link.
+    When the real 함체's file is loaded the node stops being openEnd and its own
+    splices decide. Read-only."""
+    out=[]
+    try:
+        opens={str(r[0]) for r in store.conn.execute('SELECT id,extra_json FROM nodes') if work_view_open_end({'extra_json':r[1]})}
+        if not opens:return out
+        ends={}
+        for r in store.conn.execute('SELECT id,n1id,n2id FROM cables'):
+            for nid in {str(r[1]),str(r[2])}:
+                if nid in opens:ends.setdefault(str(r[0]),set()).add(nid)
+        if not ends:return out
+        spliced=set()
+        for r in store.conn.execute('SELECT node_id,cable1_id,core1_index,cable2_id,core2_index FROM splices'):
+            if str(r[0]) in opens:spliced.add((str(r[0]),str(r[1]),int(r[2])));spliced.add((str(r[0]),str(r[3]),int(r[4])))
+        groups={}
+        for r in store.conn.execute("SELECT cable_id,core_index,core_id FROM cores WHERE TRIM(COALESCE(core_id,''))<>''"):
+            cid=str(r[0]);core=str(r[2]).strip()
+            if cid not in ends or core.startswith('임시-'):continue
+            for nid in ends[cid]:
+                if (nid,cid,int(r[1])) in spliced:continue
+                groups.setdefault((nid,work_view_key(core)),[]).append((cid,int(r[1])))
+        for (nid,_),slots in sorted(groups.items()):
+            if len(slots)==2 and slots[0][0]!=slots[1][0]:out.append((slots[0],slots[1]))
+    except Exception:return []
+    return out
 
 
 def work_view_signal_opposite(store,slot,signal):
