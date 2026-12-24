@@ -2799,6 +2799,19 @@ def work_view_build_run(store,name,table):
         # V387: 「임시 이름」 함체가 이미 있으면 그 함체가 이 함체 (표를 넣으면 확정)
         confirmed=_build_temp_node(store,name)
         if confirmed:found=[store.node(confirmed)]
+    renamed=''
+    if not found and kind=='rn':
+        # V431: 이름 줄을 못 알아봐서 다른 이름(파일 이름 등)으로 먼저 넣은 RN = 장비ID가 같거나 IN 코어ID가 같은 RN → 그 RN 이름을 고쳐 다시 넣음
+        pin=next((r['core_id'] for r in rn['rows'] if rn_port_label(r['port'])=='I_P1' and r['core_id']),'')
+        same=[]
+        for n in store.nodes():
+            if n['type']!='rn' or work_view_open_end(n):continue
+            if rn.get('ident') and str(rn_node_extra(n).get('rnId') or '')==rn['ident']:same.append(n);continue
+            row=store.conn.execute("SELECT core_id FROM ports WHERE node_id=? AND label='I_P1'",(n['id'],)).fetchone()
+            if pin and row and work_view_key(row['core_id'])==work_view_key(pin):same.append(n)
+        if len(same)==1:
+            found=same;renamed=str(same[0]['name'] or '')
+            store.conn.execute('UPDATE nodes SET name=? WHERE id=?',(name,same[0]['id']))
     columns=[];seen={}
     for index,title in enumerate(heads):
         if index<2 or not title or title.replace(' ','').casefold() in BULK_INFO_HEADERS:continue
@@ -2940,6 +2953,7 @@ def work_view_build_run(store,name,table):
     pairs,pair_skips=work_view_join_open_pairs(store)
     warns.extend(dict(row=0,text=t) for t in pair_skips)
     rn_out=work_view_build_rn(store,nid,rn,warns) if rn else None
+    if renamed and renamed!=name:warns.append(dict(row=0,text=f'먼저 「{renamed}」 이름으로 넣은 RN이라 이름을 「{name}」로 고쳤어요.'))
     return dict(node=nid,name=name,created=created,confirmed=bool(confirmed),pairs=pairs,system=bool(system),columns=columns,parsed=parsed,results=results,before=before,warns=warns,rn=rn_out,kind=kind)
 
 
@@ -6469,7 +6483,7 @@ function hamcheLine(n){
 }
 function renderNode(n){
   $('side').innerHTML=`<div class="side-h"><div class="crumb">${esc(n.type_label||'시설')}</div>
-   <div class="title-row"><h2>${esc(n.name)}</h2><span class="pill" style="--c:${ROLE_C[n.role]||'#1565c0'}">${esc(n.role)}</span>${autoMarksOn()&&isTurn(n.id)?`<span class="pill" style="--c:${AUTO_TURN_C}">↻ 틀기 함체</span>`:''}${autoMarksOn()&&isMid(n.id)?`<span class="pill" style="--c:${MID_C}">↔ 중접함체</span>`:''}${termBtn(n)}${infoBtn('node')}</div>${hamcheLine(n)}</div>
+   <div class="title-row"><h2>${esc(n.name)}</h2><span class="pill" style="--c:${ROLE_C[n.role]||'#1565c0'}">${esc(n.role)}</span>${autoMarksOn()&&isTurn(n.id)?`<span class="pill" style="--c:${AUTO_TURN_C}">↻ 틀기 함체</span>`:''}${autoMarksOn()&&isMid(n.id)?`<span class="pill" style="--c:${MID_C}">↔ 중접함체</span>`:''}${termBtn(n)}${rnListBtn(n)}${infoBtn('node')}</div>${hamcheLine(n)}</div>
    ${midBox(n)}
    ${cmpBox(n)}
    ${nodeTallyBox(n)}
@@ -7481,11 +7495,14 @@ function rnBox(n){
   const head=`<div style="display:flex;gap:6px;align-items:center;flex-wrap:wrap"><b>RN ${lv.level?lv.level+'차':'차수 모름'}</b>${i&&i.spec?`<span class="bk-chip" style="--c:${RN_LV_C}">규격 ${esc(i.spec)}</span>`:''}${i&&i.code?`<span class="bk-chip rn-code" style="--c:#475569">전산화번호 ${esc(i.code)}</span>`:''}${i&&i.rid?`<span class="bk-chip rn-id" style="--c:#475569">장비ID ${esc(i.rid)}</span>`:''}<small>${esc(lv.why||'')}</small></div>`;
   const sum=i?(i.rows.length?`<div style="display:flex;gap:4px;flex-wrap:wrap;margin-top:4px">${chip('use','사용',c.use)}${chip('subonly','가입자만',c.subonly)}${chip('noid','코어ID 없음',c.noid)}${chip('idle','빈 포트',c.idle)}${chip('out','규격 밖',c.out)}${c.nolink?`<span class="bk-chip" style="--c:#b45309">케이블 연결 안 됨 ${c.nolink}</span>`:''}</div>`:'<small>아직 RN 내부를 넣지 않았어요</small>'):'<small>불러오는 중…</small>';
   return `<div class="ed-note rnbox" style="margin:6px 2px">${head}${sum}
-   <div style="display:flex;gap:6px;flex-wrap:wrap;margin-top:6px">${LIVE?'<button class="mini primary" id="rnOpen" title="시스템 RN 표를 붙여 넣어 포트·코어ID·가입자를 넣어요 (전도면에 저장)">🔌 RN 내부 입력</button>':''}<button class="mini" id="rnList"${i&&(i.rows.length||i.out.length)?'':' disabled'}>👥 포트·가입자 보기</button><button class="mini" id="rnCopy"${i&&(i.rows.length||i.out.length)?'':' disabled'} title="포트 · 구분 · 코어ID · 코어내역 · 연결 · 가입자명 · 가입자번호 · 주소">📋 엑셀 복사</button></div>
+   <div style="display:flex;gap:6px;flex-wrap:wrap;margin-top:6px">${LIVE?'<button class="mini primary" id="rnOpen" title="시스템 RN 표를 붙여 넣어 포트·코어ID·가입자를 넣어요 (전도면에 저장)">🔌 RN 내부 입력</button>':''}<button class="mini" id="rnCopy"${i&&(i.rows.length||i.out.length)?'':' disabled'} title="포트 · 구분 · 코어ID · 코어내역 · 연결 · 가입자명 · 가입자번호 · 주소">📋 엑셀 복사</button></div>
    <small>케이블끼리 잇는 코어는 아래 「선번조사결과입력」으로 넣어요.</small></div>${rnSwapBox(n)}`}
 async function rnLoad(n){const seq=++rnSeq;
   try{const r=await api('rn_ports',{view,node:n.id});if(seq!==rnSeq)return;
     if(r.ok&&r.value){rnInfo=r.value;rnInfoNode=n.id;if(sel.kind==='node'&&sel.id===n.id)renderSide()}}catch(e){}}
+/* V431 (user): 「👥 포트·가입자 보기」는 제목 줄 「시설 정보 고치기」 왼쪽에 */
+function rnListBtn(n){if(n.type!=='rn')return '';const i=rnInfoNode===n.id?rnInfo:null;
+  return `<button class="mini rn-list-btn" id="rnList"${i&&(i.rows.length||i.out.length)?'':' disabled'} title="포트마다 코어ID·내역·연결·가입자를 봐요">👥 포트·가입자 보기</button>`}
 function bindRn(n){
   if(n.type!=='rn')return;
   bindRnSwap(n);

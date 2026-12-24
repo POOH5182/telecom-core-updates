@@ -1,5 +1,9 @@
 # Telecom Core updater project
 
+- V432 / 261224.36v (user: 「77」 RN, 포트·가입자 보기 → 시설 정보 고치기 왼쪽). work_view_build_run kind rn, not found by name: an RN with the
+  same rnId or same I_P1 core ID (exactly one) is the same RN -> renamed to the parsed name, warn shows the old name. JS rnListBtn(n) in the
+  node title row before infoBtn (id rnList kept; removed from rnBox).
+
 - V431 / 261224.35v (user 2026-12-24: 1:4 RN이 2차로 표기). Name line 「국사(신)_101_103031_이름_101-2-6_1744X111(1:4)_ID」 has no "RN":
   rn_name_line/rn_parse_name accept RN OR 전산화번호 (RN_CODE_ANY), only the FIRST cell of a row (core rows start with core ID);
   RN_SPEC_IN_TEXT 3rd pattern = code + (1:4); name = last 「텍스트_숫자…」 joined (포항장성101-2-6). rn_guess_spec: only M ports -> 1:M;

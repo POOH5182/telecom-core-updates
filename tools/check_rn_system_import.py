@@ -160,6 +160,17 @@ class RnSystemImportTests(unittest.TestCase):
         self.assertFalse([n for n in self.s.nodes() if n['name']=='77'])
         print('PASS name line without RN letters: split, spec 1:4, 3rd level')
 
+    def test_wrong_name_rn_renamed_on_reimport(self):
+        # V431: an RN first put in under the file name (name line not read) -> same IN core ID -> renamed, no duplicate
+        old=[r[:] for r in RN_NOLETTERS];old[7]=['','','','','','','']
+        res=self.build('77',old);self.assertTrue(res['ok'],res);first=self.node('77')
+        res=self.build('77',RN_NOLETTERS);self.assertTrue(res['ok'],res)
+        rn=self.node('가나101-2-6');self.assertEqual(rn['id'],first['id'])
+        self.assertFalse([n for n in self.s.nodes() if n['name']=='77'])
+        self.assertEqual(len([c for c in self.s.cables() if c['cable_id']=='800000000011']),1)
+        self.assertEqual(json.loads(rn['extra_json'])['rnCode'],'9999X111')
+        print('PASS RN put in under the file name is renamed on re-import')
+
     def test_type_clash(self):
         with self.s.action('h'):self.s.add_node(RN_SHORT,40,40,'hamche')
         with self.assertRaises(ValueError) as e:self.build('x',SYS_RN)
@@ -167,7 +178,7 @@ class RnSystemImportTests(unittest.TestCase):
 
     def test_page_marks(self):
         html=W.WORK_VIEW_TEMPLATE
-        for mark in ('function fiRnName','FI_RN_LINE','rn-id','RN 파일이에요','v.rn.line'):self.assertIn(mark,html)
+        for mark in ('function fiRnName','FI_RN_LINE','rn-id','RN 파일이에요','v.rn.line','function rnListBtn','${rnListBtn(n)}${infoBtn(\'node\')}'):self.assertIn(mark,html)
 
     def test_browser_names_rn(self):
         import check_file_import as FI
