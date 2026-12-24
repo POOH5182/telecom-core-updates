@@ -26,7 +26,7 @@ class NodePanelTrimTests(unittest.TestCase):
 
     def test_other_parts_stay(self):
         b=self.body()
-        for mark in ('midBox(n)','infoForm(\'node\',n)','fieldForm(n)','surveyBtn(n)','turnBtn'):
+        for mark in ('midBox(n)','infoForm(\'node\',n)','fieldForm(n)','cmpBox(n)','termBtn(n)','turnBtn'):
             self.assertIn(mark,b)
         print('PASS node panel keeps info, field, survey, mid, turn parts')
 

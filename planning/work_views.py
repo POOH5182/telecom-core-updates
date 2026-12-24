@@ -3580,7 +3580,7 @@ body.vresizing{cursor:row-resize;user-select:none}
 .side-h{padding:14px 16px 12px;border-bottom:1px solid var(--line-2)}
 .crumb{font-size:11px;color:var(--ink-3)}
 .title-row{display:flex;align-items:center;gap:8px;margin-top:6px;flex-wrap:wrap}
-.title-row .info-btn{margin-left:auto;font-weight:600}.title-row .info-btn.on{background:var(--accent,#2f5fc4);color:#fff;border-color:transparent}
+.title-row .term-btn{margin-left:auto;white-space:nowrap}.title-row .term-btn+.info-btn{margin-left:6px}.title-row .info-btn{margin-left:auto;font-weight:600}.title-row .info-btn.on{background:var(--accent,#2f5fc4);color:#fff;border-color:transparent}
 .infoform.if-open .if-hd{display:flex;align-items:center;gap:6px;margin-bottom:8px}.infoform.if-open .if-hd small{color:var(--ink-3)}.infoform.if-open .if-hd button{margin-left:auto}
 .title-row h2{margin:0;font-size:19px;letter-spacing:-.5px;word-break:break-all;color:var(--navy)}
 .pill{font-size:11px;font-weight:700;border-radius:999px;padding:2px 10px;color:#fff;background:var(--c);box-shadow:0 1px 2px rgba(0,0,0,.12),inset 0 1px 0 rgba(255,255,255,.2)}
@@ -6170,7 +6170,7 @@ function hamcheLine(n){
 }
 function renderNode(n){
   $('side').innerHTML=`<div class="side-h"><div class="crumb">${esc(n.type_label||'시설')}</div>
-   <div class="title-row"><h2>${esc(n.name)}</h2><span class="pill" style="--c:${ROLE_C[n.role]||'#1565c0'}">${esc(n.role)}</span>${autoMarksOn()&&isTurn(n.id)?`<span class="pill" style="--c:${AUTO_TURN_C}">↻ 틀기 함체</span>`:''}${autoMarksOn()&&isMid(n.id)?`<span class="pill" style="--c:${MID_C}">↔ 중접함체</span>`:''}${infoBtn('node')}</div>${hamcheLine(n)}</div>
+   <div class="title-row"><h2>${esc(n.name)}</h2><span class="pill" style="--c:${ROLE_C[n.role]||'#1565c0'}">${esc(n.role)}</span>${autoMarksOn()&&isTurn(n.id)?`<span class="pill" style="--c:${AUTO_TURN_C}">↻ 틀기 함체</span>`:''}${autoMarksOn()&&isMid(n.id)?`<span class="pill" style="--c:${MID_C}">↔ 중접함체</span>`:''}${termBtn(n)}${infoBtn('node')}</div>${hamcheLine(n)}</div>
    ${midBox(n)}
    ${cmpBox(n)}
    ${nodeTallyBox(n)}
@@ -6180,9 +6180,7 @@ function renderNode(n){
    ${fieldForm(n)}
    ${rnBox(n)}
    ${tempBtn(n)}
-   ${termBtn(n)}
    ${spliceTool(n)}
-   ${surveyBtn(n)}
    ${nodeCopyBox(n)}`;
   bindInfo('node',n);bindField(n);bindTempBtn(n);bindTermBtn(n);bindSpliceTool(n);bindSurveyBtn(n);bindNodeCopy(n);bindRn(n);
   bindMid(n);bindPrio(n);bindNodeTally(n);bindCmp(n);loadNodeRoute(n);
@@ -6204,9 +6202,10 @@ function cmpHtml(n){
   const v=cmpCache[cmpKey(n)];
   const title=view==='before'?'코어내역 · 현장조사 비교':'코어내역';
   const head=s=>`<details class="infoform nc-box" id="ncBox"${cmpOpen?' open':''}><summary>${title} ${s}</summary>`;
-  if(!v)return head('<small>불러오는 중…</small>')+'<div class="ed-note">이 함체 코어내역을 읽고 있어요.</div></details>';
-  if(v.error)return head('')+`<div class="ed-note badtxt">${esc(v.error)}</div></details>`;
-  if(!v.cables.length)return head('<small>케이블 없음</small>')+'<div class="ed-note">이 함체에 붙은 케이블이 없어요.</div></details>';
+  const tail=cmpOpen?cmpActions(n,v)+'</details>':'</details>'+cmpActions(n,v);
+  if(!v)return head('<small>불러오는 중…</small>')+'<div class="ed-note">이 함체 코어내역을 읽고 있어요.</div>'+tail;
+  if(v.error)return head('')+`<div class="ed-note badtxt">${esc(v.error)}</div>`+tail;
+  if(!v.cables.length)return head('<small>케이블 없음</small>')+'<div class="ed-note">이 함체에 붙은 케이블이 없어요.</div>'+tail;
   const k=v.counts||{},cmp=v.compare;
   const keys=cmp?['diff','field_missing','system_missing','same','none']:['none'];
   if(cmpFilter!=='all'&&!(k[cmpFilter]>0))cmpFilter='all';
@@ -6222,19 +6221,28 @@ function cmpHtml(n){
     const t=r.state==='system_missing'?b:a||b;return `<td class="no">${esc(t)}</td>`};
   const rows=list.map(([r,i])=>`<tr data-nct="${i}" style="--c:${CMP_C[r.state]};--bg:${CMP_BG[r.state]}" class="nc-${r.state}" title="${esc((CMP_TIP[r.state]||'')+(r.field_text&&r.state!=='same'?' · 현장: '+r.field_text:'')+(r.system_text&&r.state!=='same'?' · 시스템: '+r.system_text:''))} · 누르면 이 코어 경로를 보라색으로">
     ${cmp?`<td class="nc-st"><b>${esc(r.label)}</b></td>`:''}<td class="cid">${esc(r.core_id||'-')}${r.detail?`<span class="sub">${esc(r.detail)}</span>`:''}${r.state==='diff'&&r.field_text?`<span class="sub nc-ft">현장: ${esc(r.field_text)}</span>`:''}</td>${v.cables.map((c,j)=>cell(r,j)).join('')}<td class="nc-sig">${esc(r.signal||'')}</td></tr>`).join('');
-  const btns=`<div class="ed-note" style="margin:6px 0 0;display:flex;gap:6px;flex-wrap:wrap"><button class="mini" id="ncCopy" title="엑셀 A1에 붙여 넣으면 표가 돼요">📋 ${cmp?'비교표':'코어내역'} 엑셀 복사</button>${view==='before'&&LIVE&&(n.edit||{}).before?'<button class="mini primary" id="ncSurvey">📋 선번조사결과입력</button>':''}</div>`;
-  return head(`<small>${cmp?`다름 ${k.diff||0} · 없음 ${(k.field_missing||0)+(k.system_missing||0)} · 같음 ${k.same||0}`:`${v.rows.length}줄`} · ${esc(v.basis||'')} 기준</small>`)+note+
-    `<div class="nc-chips">${chips}</div><div class="nc-wrap"><table class="nc-t"><thead><tr>${cmp?'<th>상태</th>':''}<th>코어ID · 내역</th>${ths}<th>신호</th></tr></thead><tbody>${rows||`<tr><td colspan="${v.cables.length+3}" class="sub">이 함체에 코어내역이 없어요.</td></tr>`}</tbody></table></div>${btns}</details>`;
+    return head(`<small>${cmp?`다름 ${k.diff||0} · 없음 ${(k.field_missing||0)+(k.system_missing||0)} · 같음 ${k.same||0}`:`${v.rows.length}줄`} · ${esc(v.basis||'')} 기준</small>`)+note+
+    `<div class="nc-chips">${chips}</div><div class="nc-wrap"><table class="nc-t"><thead><tr>${cmp?'<th>상태</th>':''}<th>코어ID · 내역</th>${ths}<th>신호</th></tr></thead><tbody>${rows||`<tr><td colspan="${v.cables.length+3}" class="sub">이 함체에 코어내역이 없어요.</td></tr>`}</tbody></table></div>${tail}`;
+}
+/* V422 (user: 밑의 선번조사결과입력 버튼 없애고, 코어 접속(두 케이블)은 선번조사결과입력 오른쪽에): 상자 아래 한 줄.
+   상자를 접으면 이 줄은 상자 바로 밑에 그대로 보여요. 선번조사결과입력 = 어느 보기든 (전도면에 저장), 코어 접속 = 이 보기 도면에. */
+function cmpActions(n,v){
+  const b=[];
+  if(LIVE&&(n.edit||{}).before)b.push('<button class="mini primary" id="svOpen" title="이 함체 이름이 들어간 「선번조사결과입력」 탭을 엽니다 · 현장에서 조사한 선번을 방향 함체별로 넣어요 (전도면에 저장)">📋 선번조사결과입력</button>');
+  if(LIVE&&n.type!=='sub'&&(n.edit||{})[target()])b.push(`<button class="mini${spT.open&&spT.node===n.id?' on':''}" id="spOpen" title="이 함체에 붙은 케이블 두 개를 고르고 번호 범위를 한 번에 이어요 (${esc(targetName())})">🔗 코어 접속 (두 케이블)</button>`);
+  if(v&&v.rows&&v.rows.length)b.push(`<button class="mini" id="ncCopy" title="엑셀 A1에 붙여 넣으면 표가 돼요">📋 ${v.compare?'비교표':'코어내역'} 엑셀 복사</button>`);
+  return b.length?`<div class="ed-note nc-acts" style="margin:6px 0 0;display:flex;gap:6px;flex-wrap:wrap">${b.join('')}</div>`:'';
 }
 function bindCmpHtml(n){
   const box=$('ncBox');if(!box)return;const v=cmpCache[cmpKey(n)]||{};
-  box.addEventListener('toggle',()=>{if(box.parentElement&&box.parentElement.id==='ncSlot'){cmpOpen=box.open;try{localStorage.setItem('workCmpOpen',cmpOpen?'1':'0')}catch(e){}}});
+  box.addEventListener('toggle',()=>{if(box.parentElement&&box.parentElement.id==='ncSlot'&&cmpOpen!==box.open){cmpOpen=box.open;try{localStorage.setItem('workCmpOpen',cmpOpen?'1':'0')}catch(e){}
+    const s=$('ncSlot');if(s){s.innerHTML=cmpHtml(n);bindCmpHtml(n)}}});
   box.querySelectorAll('[data-ncf]').forEach(b=>b.onclick=()=>{cmpFilter=b.dataset.ncf;const s=$('ncSlot');if(s){s.innerHTML=cmpHtml(n);bindCmpHtml(n)}});
   box.querySelectorAll('[data-nct]').forEach(tr=>tr.onclick=()=>{const r=(v.rows||[])[+tr.dataset.nct];if(!r||!r.slots.length)return;
     document.querySelectorAll('#ncBox tr.nc-on').forEach(x=>x.classList.remove('nc-on'));tr.classList.add('nc-on');
     const [cab,no]=r.slots[0];cmpTrace(cab,+no,tr)});
   const cp=$('ncCopy');if(cp)cp.onclick=()=>{if(!v.rows||!v.rows.length){toast(`${n.name}: 복사할 코어가 없어요`);return}clip(v.tsv,`${n.name} ${v.compare?'비교표':'코어내역'} ${v.rows.length}줄`)};
-  const sv=$('ncSurvey');if(sv)sv.onclick=()=>surveyOpen(n);
+  bindSurveyBtn(n);bindSpOpen(n);
 }
 async function bindCmp(n){
   const slot=$('ncSlot');if(!slot)return;bindCmpHtml(n);
@@ -7317,7 +7325,7 @@ function spliceTool(n){
 }
 function spHtml(n){
   const list=nodeCables(n);
-  if(!spT.open)return `<div class="ed-note sp-tool sp-closed" style="margin:6px 2px;display:flex;gap:6px;align-items:center;flex-wrap:wrap"><button class="mini" id="spOpen" title="이 함체에 붙은 케이블 두 개를 고르고 번호 범위를 한 번에 이어요">🔗 코어 접속 (두 케이블)</button><span>케이블 두 개 골라 번호끼리 한 번에 잇기</span></div>`;
+  if(!spT.open)return '';  // V422: 닫혔을 땐 버튼만 「코어내역」 상자 줄(선번조사결과입력 오른쪽)에 있어요
   const basis=view==='before'?'전도면 (현장 기준) · 코어ID·내역은 케이블마다 그대로 남아요':'후도면 연결 규칙 · 코어ID가 서로 다르면 못 이어요';
   const head=`<div class="sp-tool-h" style="display:flex;align-items:center;gap:6px"><b>🔗 코어 접속 (두 케이블)</b><small style="flex:1">${esc(targetName())}</small><button class="mini" id="spClose" title="닫기">✕</button></div><div class="ed-note" style="margin:2px 0 6px">${esc(basis)}</div>`;
   if(list.length<2)return `<div class="infoform sp-tool" id="spBox">${head}<div class="ed-note">이 함체에 케이블이 2개 이상 있어야 이을 수 있어요.</div></div>`;
@@ -7339,10 +7347,13 @@ function spHtml(n){
   }
   return `<div class="infoform sp-tool" id="spBox">${head}${body}</div>`;
 }
-function spRedraw(n){const s=$('spSlot');if(s){s.innerHTML=spHtml(n);bindSpliceTool(n)}}
+function spRedraw(n){const s=$('spSlot');if(s){s.innerHTML=spHtml(n);bindSpliceTool(n)}const o=$('spOpen');if(o)o.classList.toggle('on',!!spT.open)}
 function spBody(n){return {node:n.id,a_cable:spT.a,b_cable:spT.b,a_start:spT.a1,a_end:spT.a2,b_start:spT.b1,b_end:spT.b2,temporary:spT.temp?1:0,allow_diff:spT.diff&&view==='before'?1:0}}
+function bindSpOpen(n){
+  const o=$('spOpen');if(o)o.onclick=()=>{spT.open=!spT.open;if(!spT.open){spT.prev=null;spT.err='';spT.done=''}spRedraw(n);const b=$('spBox');if(b)b.scrollIntoView({block:'nearest'})};
+}
 function bindSpliceTool(n){
-  const o=$('spOpen');if(o)o.onclick=()=>{spT.open=true;spRedraw(n)};
+  bindSpOpen(n);
   const box=$('spBox');if(!box)return;
   $('spClose').onclick=()=>{spT.open=false;spT.prev=null;spT.err='';spT.done='';spRedraw(n)};
   box.querySelectorAll('[data-spk]').forEach(el=>{const k=el.dataset.spk;
@@ -7367,10 +7378,13 @@ function bindSpliceTool(n){
     if(res&&res.ok){spT.prev=null;spT.err='';spT.done=String(res.result||'')+' · Ctrl+Z로 한 번에 되돌려요';spRedraw(n)}
     else if(res){spT.err=res.error||'잇지 못했어요';spRedraw(n)}};
 }
+/* V422 (user: 끝단함체로 지정은 시설 정보 고치기 왼쪽으로): 제목 줄의 작은 버튼, 설명은 마우스 대면 (지정됨 = 청록 「⛳ 끝단함체」 표시 + 풀기). */
 function termBtn(n){
   if(n.type!=='hamche')return'';
   const can=LIVE&&((n.edit||{}).before||(n.edit||{}).after);
-  return `<div class="ed-note" style="margin:6px 2px;display:flex;gap:6px;align-items:center;flex-wrap:wrap${n.term?';border:1.5px solid #0f766e':''}"><span style="flex:1 1 180px">${n.term?'<b style="color:#0f766e">끝단함체</b>로 지정했어요. 여기서 멈춘 코어는 도착한 것으로 봐요.':'끝단함체로 지정하면 케이블이 여러 개여도 여기서 멈춘 코어를 도착한 것으로 봐요.'}</span>${can?`<button class="mini${n.term?'':' primary'}" id="termBtn" title="${n.term?'끝단 지정을 풀어요 (케이블 1개면 원래 끝단)':'이 함체를 끝단으로 정해요 · Ctrl+Z로 되돌려요'}">${n.term?'끝단함체 풀기':'⛳ 끝단함체로 지정'}</button>`:''}</div>`}
+  const tip=n.term?'끝단함체로 지정했어요. 여기서 멈춘 코어는 도착한 것으로 봐요. 누르면 지정을 풀어요 (케이블 1개면 원래 끝단).':'끝단함체로 지정하면 케이블이 여러 개여도 여기서 멈춘 코어를 도착한 것으로 봐요 · Ctrl+Z로 되돌려요';
+  const mark=n.term?'<span class="pill term-pill" style="--c:#0f766e" title="여기서 멈춘 코어는 도착한 것으로 봐요">⛳ 끝단함체</span>':'';
+  return mark+(can?`<button class="mini term-btn${n.term?'':' primary'}" id="termBtn" title="${esc(tip)}">${n.term?'끝단 풀기':'⛳ 끝단함체로 지정'}</button>`:'')}
 function bindTermBtn(n){const b=$('termBtn');if(!b)return;b.onclick=async()=>{
   const on=!n.term;const res=await edit('node_terminal',{node:n.id,on:on?1:0},on?`「${n.name}」 끝단함체로 지정했어요`:`「${n.name}」 끝단 지정을 풀었어요`,null);
   if(res&&res.ok)renderSide()}}

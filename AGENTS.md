@@ -1,5 +1,10 @@
 # Telecom Core updater project
 
+- V422 / 261224.26v (user: 함체 창 밑의 선번조사결과입력 버튼 삭제, 끝단함체로 지정 = 시설 정보 고치기 왼쪽, 코어 접속(두 케이블) =
+  선번조사결과입력 오른쪽). work_views.py: renderNode no longer renders surveyBtn/termBtn lines; termBtn(n) now = compact title-row
+  button (+ ⛳ 끝단함체 pill when n.term), explanation in title, CSS .title-row .term-btn margin-left:auto. cmpActions(n,v) =
+  row #svOpen (any view with n.edit.before) · #spOpen (toggles spT.open; spHtml closed = '') · #ncCopy, inside #ncBox when open,
+  right after it when folded (toggle re-renders). bindSpOpen(n) split out of bindSpliceTool. Check: tools/check_node_panel_buttons.py.
 - V421 / 261224.25v (user: 케이블(시스템상 끊김 있는) 눌렀다가 함체 누르면 함체 정보·함체 경로 안 나옴). Cause: node click
   handler had `if(route&&route.ends.some(e=>e.node===n.id)){routeEnd=n.id;select('cable',route.cable)}` (V201 end pick) ->
   clicking an end/stop 함체 kept the cable panel. Removed (end pick stays in panel list + map end pills). New nodeClickClear()
