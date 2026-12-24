@@ -1,5 +1,11 @@
 # Telecom Core updater project
 
+- V425 / 261224.29v (user 2026-12-24: 전도면현황에서 양쪽신호 같고 양쪽코어내역 같으면 알아서 완료). during_status: auto = key not in
+  released and bsame and not er and key not in stopb and (ready or offready) -> bstate done, bconf '자동', bauto. stopb = keys with
+  row kx (work_view_data: _wv_open_stops(before) = numbers with an ID unjoined at a 2+cable / RN node that is not 끝단, signal
+  ignored, so both-OFF ER cores are caught; the 연결 검사 skips OFF). 「확정 풀기」 adds the key to workflow_state
+  work_view_auto_released (stays out of auto until 최종확인). Auto writes nothing; V339 후도면 clearing stays on pressed 최종확인 only.
+  check_final_confirm runs its button cases with every key released. ER test drawing: 1 and 5 start auto done.
 - V424 / 261224.28v (user 2026-12-24: 코어를 클릭하면 해당 케이블의 코어위치로 가서 수정하기 쉽게). work_views.py kpiGoRow(cid,n,t):
   현황 list row ([data-kl], not mm/aoff/no-n) and 작업코어 row ([data-wc], after slot in 후/전+후 when shown, else from slot) ->
   unfold side (setSideOff(false)), select('cable') only if another cable, restore kpiPick/wcPick + .dash-b scroll, editN=n,

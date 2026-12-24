@@ -116,6 +116,7 @@ def work_view_data(before,after,work=None):
     a_nodes={str(n['id']):dict(n) for n in after.nodes()} if has_after else {}
     methods=html_view_methods(work)
     b_report=_work_view_report(before);a_report=_work_view_report(after) if has_after else {}
+    b_stops=_wv_open_stops(before)
     b_errors=work_view_errors(before);a_errors=work_view_errors(after) if has_after else {}
     nodes=[]
     for nid in list(b_nodes)+[k for k in a_nodes if k not in b_nodes]:
@@ -204,7 +205,7 @@ def work_view_data(before,after,work=None):
             if da is False and aid.startswith('임시-'):da,ra=None,''
             result.append(dict(n=n,b=bid,bd=str(b.get('detail') or ''),a=aid,ad=str(a.get('detail') or ''),
                                sb=str(b.get('signal') or '') if bc else '',sa=str(a.get('signal') or '') if (has_after and ac) else str(b.get('signal') or ''),
-                               xb=x_before.get(slot,'') if bc else '',kb=(sys_before.get(slot,'') if bc and not str(b.get('signal') or '').strip() else ''),ks=(sys_before.get(slot,'') if bc else ''),xa=x_after.get(slot,'') if (ac or not has_after) else '',
+                               xb=x_before.get(slot,'') if bc else '',kb=(sys_before.get(slot,'') if bc and not str(b.get('signal') or '').strip() else ''),ks=(sys_before.get(slot,'') if bc else ''),kx=bool(bc) and slot in b_stops,xa=x_after.get(slot,'') if (ac or not has_after) else '',
                                xd=(x_before.get(slot,'') if (role in WORK_VIEW_REMOVED or not (has_after and ac)) else x_after.get(slot,'')),
                                hb=h_before.get(slot,'') if bc else '',jb=deg_before.get(slot,0) if bc else 0,ha=h_after.get(slot,'') if (ac or not has_after) else '',
                                hd=(h_before.get(slot,'') if (role in WORK_VIEW_REMOVED or not (has_after and ac)) else h_after.get(slot,'')),
@@ -239,7 +240,7 @@ def work_view_data(before,after,work=None):
         stops['after']=work_view_stop_map(after,work_view_stop_points(after,a_slots,skip_removed=True),a_ids) if has_after else stops['before']
     except Exception:stops={}
     return dict(has_after=has_after,nodes=nodes,cables=cables,cores=cores,issues=issues,splices=splices,cut=cut,tally=tally,stops=stops,
-                counts=work_view_counts(cables,cores,work,issues),during=work_view_during_status(nodes,cables,cores,work_view_exc_notes(before),work_view_confirmed(before)))
+                counts=work_view_counts(cables,cores,work,issues),during=work_view_during_status(nodes,cables,cores,work_view_exc_notes(before),work_view_confirmed(before),work_view_auto_released(before)))
 
 
 # V276 (user 2026-12-15): 전+후도면 현황 = 진행 % + 완료·미완료·신호없음, 미완료 코어는 이유별로.
@@ -323,15 +324,34 @@ def work_view_confirmed(store):
     except Exception:return {}
 
 
+AUTO_RELEASED_KEY='work_view_auto_released'
+
+
+def work_view_auto_released(store):
+    """V425: cores the user took out of 자동 완료 with 「확정 풀기」 ({key: {at}})."""
+    if store is None:return {}
+    try:
+        row=store.conn.execute('SELECT value FROM workflow_state WHERE key=?',(AUTO_RELEASED_KEY,)).fetchone()
+        value=json.loads(row[0]) if row and row[0] else {}
+        return {str(k):v for k,v in value.items()} if isinstance(value,dict) else {}
+    except Exception:return {}
+
+
 def work_view_confirm_set(store,keys,on):
-    """V306: 최종확인 (on) / 확정 풀기 (off) of core IDs (keys = work_view_key). Returns a short result text."""
+    """V306: 최종확인 (on) / 확정 풀기 (off) of core IDs (keys = work_view_key). Returns a short result text.
+    V425: 확정 풀기 also keeps the core out of 자동 완료 (until 최종확인 is pressed again)."""
     keys=[work_view_key(k) for k in (keys or ()) if work_view_key(k)][:2000]
     if not keys:raise ValueError('코어를 다시 고르세요.')
     data=work_view_confirmed(store);changed=0
+    rel=work_view_auto_released(store);rel0=len(rel)
     for k in keys:
         if on:
+            rel.pop(k,None)
             if k not in data:data[k]=dict(at=datetime.now().strftime('%Y-%m-%d %H:%M'));changed+=1
-        elif data.pop(k,None) is not None:changed+=1
+        else:
+            if k not in rel:rel[k]=dict(at=datetime.now().strftime('%Y-%m-%d %H:%M'));changed+=0 if k in data else 1
+            if data.pop(k,None) is not None:changed+=1
+    if rel or rel0:store.conn.execute('INSERT INTO workflow_state VALUES(?,?) ON CONFLICT(key) DO UPDATE SET value=excluded.value',(AUTO_RELEASED_KEY,json.dumps(rel,ensure_ascii=False)))
     store.conn.execute('INSERT INTO workflow_state VALUES(?,?) ON CONFLICT(key) DO UPDATE SET value=excluded.value',(CONFIRM_KEY,json.dumps(data,ensure_ascii=False)))
     return (f'최종확인 {changed}개' if on else f'확정 풀기 {changed}개')
 
@@ -365,14 +385,43 @@ def work_view_off_clear(after,before,keys):
     return len(slots)
 
 
-def work_view_during_status(nodes,cables,cores,exc_notes=None,confirmed=None):
+
+def _wv_open_stops(store):
+    """V425: numbers with a 코어ID whose cable end at a 함체 is not joined there although that
+    함체 is not an end (2+ cables, or an RN; a 함체 marked 끝단 counts as an end). Signal is not
+    looked at, so a core that is OFF at both ends but stops in the middle is found too
+    (the 연결 검사 skips OFF cores). Used only to keep such cores from 자동 완료."""
+    out=set()
+    try:
+        ncab={};ends={}
+        for r in store.conn.execute('SELECT id,n1id,n2id FROM cables'):
+            ends[str(r[0])]=(str(r[1] or ''),str(r[2] or ''))
+            for n in {str(r[1] or ''),str(r[2] or '')}:ncab[n]=ncab.get(n,0)+1
+        kind={};term=set()
+        for r in store.conn.execute('SELECT id,type,extra_json FROM nodes'):
+            kind[str(r[0])]=str(r[1] or '')
+            try:x=json.loads(r[2] or '{}')
+            except Exception:x={}
+            if x.get('terminal') or x.get('rn_terminal_v128'):term.add(str(r[0]))
+        joined=set()
+        for r in store.conn.execute('SELECT node_id,cable1_id,core1_index,cable2_id,core2_index FROM splices'):
+            joined.add((str(r[0]),str(r[1]),int(r[2])));joined.add((str(r[0]),str(r[3]),int(r[4])))
+        for r in store.conn.execute("SELECT cable_id,core_index FROM cores WHERE TRIM(COALESCE(core_id,''))<>''"):
+            cid=str(r[0]);n=int(r[1])
+            for node in ends.get(cid,()):
+                if not node or node in term or (node,cid,n) in joined:continue
+                if kind.get(node)=='rn' or ncab.get(node,0)>=2:out.add((cid,n));break
+    except Exception:return set()
+    return out
+
+def work_view_during_status(nodes,cables,cores,exc_notes=None,confirmed=None,released=None):
     """V276 전+후도면 현황. Work cores = core IDs on 철거·절단 cables (전도면) plus cores of
     기설 cables touching a 철거 함체. Signal comes from 전도면 (same ID anywhere).
     OFF -> 신호없음 (not counted in %). Others are 완료 or 미완료 with reasons
     (codes of WORK_DURING_REASONS). Read-only; works on work_view_data parts."""
     by_cable={c['id']:c for c in cables}
     sigs={};xb={};xa={};placed=set();notes={};ids={};acab={};sysb={}
-    bslots={};erb={}
+    bslots={};erb={};stopb=set()
     for c in cables:
         role=c['role']
         for r in cores.get(c['id'],()):
@@ -383,6 +432,7 @@ def work_view_during_status(nodes,cables,cores,exc_notes=None,confirmed=None):
                 if r.get('xb'):xb[kb]=r['xb']
                 if r.get('kb'):sysb.setdefault(kb,r['kb'])
                 if r.get('ks'):erb.setdefault(kb,r['ks'])
+                if r.get('kx'):stopb.add(kb)
             if not ka:continue
             if c['id'] not in acab.setdefault(ka,[]):acab[ka].append(c['id'])
             if role=='신설' or (role=='기설' and r.get('s') in ('코어절체','신규배정')):placed.add(ka)
@@ -488,7 +538,7 @@ def work_view_during_status(nodes,cables,cores,exc_notes=None,confirmed=None):
     # V315 (user): 전도면은 작업코어(철거·절단 케이블의 코어ID)만 셈. V321 (user): 시스템상 끊김 코어(끝까지 안 이어진
     # 기설 코어)도 미완료에 나와요 (나중에 보류·예외로 뺄 수 있음). 완료 = 최종확인한 코어만: 양쪽 ON뿐 아니라
     # 신호없음·예외도 미완료에서 「최종확인」을 받아야 완료. bsig = 칸별 상태 (ready·off·exc = 최종확인 대기).
-    conf=confirmed or {};bdone=bready=bhold=boff=boffc=bexc=btotal=0
+    conf=confirmed or {};rel=released or {};bdone=bready=bhold=boff=boffc=bexc=btotal=0
     for it in rows:
         if not (it.get('work') or it.get('extra')):it['bstate']='';continue
         btotal+=1
@@ -521,6 +571,16 @@ def work_view_during_status(nodes,cables,cores,exc_notes=None,confirmed=None):
         if bsig=='off':boff+=1
         elif bsig=='exc':bexc+=1
         elif bsig=='hold':bhold+=1
+        # V425 (user 2026-12-24: 양쪽 신호 같고 양쪽 코어내역 같으면 알아서 완료): both END numbers measured with the same
+        # signal (all ON = ready, all OFF = offready), one 내역 on the whole path, the core goes to the last 함체 (not ER,
+        # no stop in a middle 함체 even when OFF) -> 완료 without 최종확인. 「확정 풀기」 keeps it out (released) until
+        # 최종확인 again. Nothing is written: 후도면 is not emptied (that only happens on a pressed 최종확인 of an OFF core).
+        auto=bool(key) and key not in rel and it['bsame'] and not er and key not in stopb and ((bsig=='ready' and ready) or (bsig=='off' and offready))
+        it['bauto']=auto and key not in conf
+        if auto and key not in conf:
+            it['bconf']='자동';it['bstate']='done';bdone+=1
+            if bsig=='off':boffc+=1
+            continue
         if bsig in ('ready','off','exc') and key and key in conf:
             # V380 (user): 양쪽 OFF 신호없음도 미완료에서 최종확인하면 완료 (신호없음 칸 없앰, 완료 안에서 「신호없음」으로 따로 보기).
             it['bconf']=str((conf.get(key) or {}).get('at') or '')
@@ -5395,7 +5455,7 @@ function cfSlots(it){const sl=it.bslots||[];if(!sl.length)return '';
 function cfActs(it){
   const same=it.bsame,bs=it.bsig||'ready',kind=bs==='off'?'<span class="st" style="--c:#64748b">신호없음</span>':bs==='exc'?'<span class="st" style="--c:#7c3aed">예외</span>':'',tag=kind+(bs==='ready'?`<span class="st" style="--c:${same?'#15803d':'#c2410c'}">${same?'내역 같음':'내역다름 · 나중에 확인'}</span>`:'');
   const btn=!LIVE?'':(it.state==='done'||it.state==='off')?`<button class="mini" id="cfGo" data-on="0" title="다시 미완료로 돌려요">확정 풀기</button>`:`<button class="mini primary" id="cfGo" data-on="1" title="확인했어요 · 완료로 넘겨요">최종확인</button>`;
-  return `<div class="kl-act"><b>${esc(it.id)}</b>${tag}${it.bconf?`<span class="d">확인 ${esc(it.bconf)}</span>`:''}${btn}</div>${cfSlots(it)}`}
+  return `<div class="kl-act"><b>${esc(it.id)}</b>${tag}${it.bconf?`<span class="d">${it.bconf==='자동'?'자동 완료 (양쪽 신호·코어내역 같음) · 「확정 풀기」 하면 미완료로 남아요':'확인 '+esc(it.bconf)}</span>`:''}${btn}</div>${cfSlots(it)}`}
 async function cfSet(it,on){if(busy)return;busy=true;
   try{const res=await api('edit',{op:'core_confirm',view:'before',keys:[it.id],on});if(!res.ok){toast(res.error||'저장하지 못했어요');return}
     applyScene(res.scene);toast(`${it.id} ${on?'최종확인 → 완료':'확정 풀기 → 미완료'}`)}catch(e){toast('프로그램과 연결이 끊겼어요.')}finally{busy=false;kpiPick=null;renderAll()}}

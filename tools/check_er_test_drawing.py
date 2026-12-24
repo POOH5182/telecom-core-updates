@@ -58,12 +58,13 @@ class ErDrawing(unittest.TestCase):
         bad=[]
         for n,kind,s1,s2,diff,exp,_ in W.ER_TEST_CASES:
             it=r[f'ER-{n:02d}']
-            if it['bsig']!=exp or it['bstate']!='undone' or it['bsame']==diff:bad.append((n,it['bsig'],exp,it['bsame']))
+            want='done' if n in (1,5) else 'undone'  # V425: same signal both ends + same detail = auto done
+            if it['bsig']!=exp or it['bstate']!=want or it['bsame']==diff or bool(it.get('bauto'))!=(n in (1,5)):bad.append((n,it['bsig'],exp,it['bstate'],it['bsame']))
             if kind=='ER' and (s1 or s2) and not (s1=='off' and s2=='off'):self.assertTrue(it['bbrk'],n)
             if kind=='OK':self.assertFalse(it['bbrk'],n)
         self.assertEqual(bad,[])
-        d=self.scene()['during'];self.assertEqual((d['btotal'],d['bdone'],d['bready']),(28,0,10))
-        print('PASS 28 cases: first verdicts match the table (ER ON = must join, ER OFF one end = final confirm wait)')
+        d=self.scene()['during'];self.assertEqual((d['btotal'],d['bdone'],d['bready']),(28,2,8))
+        print('PASS 28 cases: first verdicts match the table (ER ON = must join, ER OFF one end = final confirm wait, 1 and 5 auto done)')
 
     def test_rule_er_values(self):
         """ER 15 (both ON) used to wait for final confirm; now it never counts even when confirmed."""
@@ -105,6 +106,24 @@ class ErDrawing(unittest.TestCase):
             self.assertEqual(s.core(k34,seed_n)['detail'],s.core(k23,seed_n)['detail'])
             self.assertEqual(s.core(k34,seed_n)['core_id'],f'ER-{seed_n:02d}')
         print('PASS a joined empty number takes the detail of the number it is joined to')
+
+    def test_auto_done(self):
+        """V425: same signal at both ends + same detail + reaches the last node = done without 최종확인;
+        not for ER (even both OFF), different detail or one end; 확정 풀기 keeps it out; changes undo it."""
+        r=self.rows()
+        self.assertEqual({n:r[f'ER-{n:02d}']['bstate'] for n in (1,2,5,6,15,21,22)},{1:'done',2:'undone',5:'done',6:'undone',15:'undone',21:'undone',22:'undone'})
+        self.sig('K-34',3,'on');self.assertEqual(self.rows()['ER-03']['bstate'],'done')   # fixed mismatch, same detail -> auto
+        self.sig('K-34',4,'on');self.assertEqual(self.rows()['ER-04']['bstate'],'undone') # different detail -> 최종확인
+        self.sig('K-34',1,'off');self.assertEqual(self.rows()['ER-01']['bstate'],'undone') # no longer the same -> back
+        self.sig('K-34',1,'on');self.assertEqual(self.rows()['ER-01']['bstate'],'done')
+        self.ed(op='core_confirm',view='before',keys=['ER-01'],on=False)
+        self.assertEqual(self.rows()['ER-01']['bstate'],'undone')                          # released stays released
+        self.confirm([1]);self.assertEqual(self.rows()['ER-01']['bstate'],'done')
+        self.ed(op='cable_add',view='during',a=self.N['함체2'],b=self.N['함체3'],status='신설',spec='36C',cable_id='K-23N')
+        k5=self.C['K-12'];after=code['Store'](self.folder/'after.sqlite3')
+        try:self.assertEqual(after.core(k5,5)['core_id'],'ER-05')                             # auto OFF done empties nothing in 후도면
+        finally:after.close()
+        print('PASS auto done: same signal+detail completes, ER / different detail do not, release sticks, no after clearing')
 
     def test_page(self):
         page=self.app.work_view_text(live='T')

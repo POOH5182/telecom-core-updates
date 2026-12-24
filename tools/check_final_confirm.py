@@ -26,7 +26,10 @@ class StatusValue(unittest.TestCase):
                       core(5,'F-5','F-5','off'),core(6,'D-6','D-6','on',bd='X'),core(7,'E-7','E-7','exception')],
                'OLD':[core(1,'R-1','R-1','on',s='유지',bd='A'),core(4,'M-4','M-4','off',s='유지'),core(6,'D-6','D-6','on',s='유지',bd='Y'),core(9,'Z-9','Z-9','errcore',s='유지')]}
         k8=core(8,'S-8','S-8','',s='유지');k8['ks']='같은 코어ID가 끊긴 채로 2조각이에요';cores['OLD'].append(k8)
-        st=wf.work_view_during_status([node('A'),node('B')],cables,cores,None,confirmed)
+        # V425: auto done (same signal + detail) is tested in check_er_test_drawing; here every core is released
+        # (「확정 풀기」) so the button flow is checked as before
+        rel={k:{'at':'x'} for k in ('r-1','c-2','h-3','m-4','f-5','d-6','e-7','s-8','z-9')}
+        st=wf.work_view_during_status([node('A'),node('B')],cables,cores,None,confirmed,rel)
         return st,{r['id']:r for r in st['rows']}
 
     def test_before_states(self):
@@ -80,6 +83,7 @@ class StoreOp(unittest.TestCase):
         na=b.add_node('MDF',0,0);nb=b.add_node('B',400,0)
         self.k=b.add_cable(na,nb,'K','12C','절단')
         put(b,self.k,1,'Q-1');b.conn.execute("UPDATE cores SET signal='on' WHERE cable_id=? AND core_index=1",(self.k,));b.conn.commit()
+        b.conn.execute("INSERT OR REPLACE INTO workflow_state VALUES('work_view_auto_released','{\"q-1\":{\"at\":\"x\"}}')");b.conn.commit()  # V425: test the button, not auto done
         self.app=FakeApp(self.before,'before',self.folder)
 
     def tearDown(self):
