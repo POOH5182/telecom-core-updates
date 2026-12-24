@@ -175,6 +175,50 @@ class MmPickAlignTests(unittest.TestCase):
         print('PASS browser: rows show 1/2, bulk preview then one edit, row pick sends how, edit log list')
 
 
+class BeforeDoneNotMovedTests(unittest.TestCase):
+    """V429 (user: 전도면에서 완료로 넘어간 내역다름 코어는 후도면 불일치정리에 나와야 함): listed before the core is
+    moved to a new cable in the after drawing; values from the before ends; the pick goes to the after cells only;
+    OFF cores stay out; mm-done keeps it out unless the after cells differ again."""
+    def setUp(self):
+        from check_er_test_drawing import LiveApp
+        self.temp=tempfile.TemporaryDirectory();self.folder=Path(self.temp.name)
+        res=W.build_er_test_drawing(code['Store'],self.folder/'made','er')
+        (self.folder/'before.sqlite3').write_bytes(Path(res['path']).read_bytes())
+        self.store=code['Store'](self.folder/'before.sqlite3');self.app=LiveApp(self.store,'before',self.folder)
+        self.C={str(r[1]):str(r[0]) for r in self.store.conn.execute('SELECT id,cable_id FROM cables')}
+        self.N={str(r[1]).split(' ')[0]:str(r[0]) for r in self.store.conn.execute('SELECT id,name FROM nodes')}
+
+    def tearDown(self):
+        self.store.close();self.temp.cleanup()
+
+    def ed(self,**p):
+        r=self.app.work_view_edit(p);self.assertTrue(r.get('ok'),(p,r));return r
+
+    def af(self):
+        s=self.app.work_view_scene();return s.get('value',s)['afterst']
+
+    def test_listed_before_move(self):
+        self.ed(op='core_confirm',view='before',keys=['ER-02','ER-06','ER-10'],on=True)
+        af=self.af();ids=[m['id'] for m in af['mmrows']]
+        self.assertEqual(ids,['ER-02'],'done + different detail listed at once; OFF (06, 10) left out')
+        self.assertEqual(af['mm'],len(af['mmrows']))
+        m=af['mmrows'][0];self.assertTrue(m['pre']);self.assertTrue(m['known']);self.assertTrue(m['n1'].startswith('함체1'))
+        self.assertIn('표기 다름',m['v1'][1]);self.assertNotIn('표기 다름',m['v2'][1])
+        self.ed(op='path_align_many',view='after',how='2',items=[dict(cable=m['cable'],n=m['n'],id=m['v2'][0],detail=m['v2'][1],slots=m['targets'])])
+        a=code['Store'](self.folder/'after.sqlite3')
+        try:
+            for c in ('K-12','K-34'):self.assertEqual(a.core(self.C[c],2)['detail'],m['v2'][1],c)
+            self.assertTrue(W.work_view_detail_edits(a)['log'])
+        finally:a.close()
+        self.assertIn('표기 다름',self.store.core(self.C['K-12'],2)['detail'],'before survey value kept')
+        m=self.af()['mmrows'][0];self.assertEqual(m['id'],'ER-02');self.assertTrue(m['same'],'stays until mm-done')
+        self.ed(op='after_mm_done',view='after',key=m['key'],on=True,snap=m['snap'],slots=[])
+        self.assertEqual(self.af()['mm'],0)
+        self.ed(op='cable_add',view='during',a=self.N['함체2'],b=self.N['함체3'],status='신설',spec='36C',cable_id='K-23N')
+        self.assertNotIn('ER-02',[x['id'] for x in self.af()['mmrows']],'moving after mm-done does not bring it back')
+        print('PASS before-done mismatch listed before the move, OFF left out, pick written to after only, done sticks')
+
+
 BROWSER_JS=r"""
 const {chromium}=require('playwright');const fs=require('fs'),path=require('path');
 const dir=process.argv[2];const html=fs.readFileSync(path.join(dir,'page.html'),'utf8');const answer=fs.readFileSync(path.join(dir,'answer.json'),'utf8');

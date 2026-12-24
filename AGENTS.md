@@ -1,5 +1,12 @@
 # Telecom Core updater project
 
+- V429 / 261224.33v (user: 전도면 완료 + 내역다름 코어는 후도면 불일치정리에 나와야 하는데 안 뜸). Cause: mmrows only from the
+  after path (comp1); before a core is moved the after piece is one cable with one value. work_view_after_status now adds a
+  pre row (pre=True, targets=after cells of the core: before path cells present in after + comp1) when bstate=='done' and the
+  before path IDs/details differ (OFF = offscope, never). v1/v2 from work_view_mm_sides(gb,compb). snap = before values +
+  distinct after target values; once 정리완료 it stays out unless the after cells differ again. path_align_many items take
+  slots (targets) and align each one's after component; JS go()/bulk send slots for pre rows. Check: check_mm_pick_align.py
+  BeforeDoneNotMovedTests (ER practice drawing).
 - V428 / 261224.32v (user 2026-12-24: 시스템 RN 엑셀 → RN). rn_ports.py rn_parse_name (T_ prefix off, 전산화번호 \d{4}[A-Z]\d{3,4},
   spec via RN_SPEC_IN_TEXT, trailing _digits = 장비ID), rn_name_line (row with 1-2 cells), rn_port_cells (merged B:C -> base 2, decided per
   sheet in rn_system_block), rn_system_block. work_views: work_view_system_table head = row with 코어ID AND 코어명 (RN 연결선로 header also

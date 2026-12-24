@@ -914,6 +914,37 @@ def work_view_after_status(before,after,during=None):
                                        v1=(sides or {}).get('v1',['','']),v2=(sides or {}).get('v2',['','']),vmid=(sides or {}).get('mid',[]),
                                        n1=(sides or {}).get('n1',''),n2=(sides or {}).get('n2',''),known=bool((sides or {}).get('known')),
                                        why=(sides or {}).get('why','경로를 읽지 못했어요'),edited=ed))
+        # V429 (user: 전도면에서 완료로 넘어간 내역다름 코어는 후도면 불일치정리에 나와야 함): 전도면 최종확인 코어인데
+        # 전도면 경로의 코어ID·내역이 서로 다르면, 후도면에 아직 안 이어졌어도 (신설로 안 옮김) 바로 목록에 나와요.
+        # 값(①·②)은 전도면 양 끝에서, 고른 값은 후도면의 이 코어 칸들에만 써요 (전도면 조사값은 그대로).
+        # 신호없음(OFF) 코어는 offscope라 여기 없어요. 「정리완료」를 눌러야 빠지는 규칙은 같아요.
+        if not row['mm'] and it.get('bstate')=='done':
+            bcs=sorted([s for s in compb if not s[0].startswith('PORT:') and s in gb['vals']])
+            bvs=[gb['vals'][s] for s in bcs];bids={v[0] for v in bvs if v[0]};bdets={v[1] for v in bvs if v[1]}
+            if bids and any(not v[0] for v in bvs):bids.add('')
+            if len(bids)>1 or len(bdets)>1:
+                if ga is not None:tg=sorted({s for s in bcs if s in ga['vals']}|{s for s in comp1 if not s[0].startswith('PORT:')})
+                else:tg=list(bcs)
+                tv=[(ga['vals'][s] if ga is not None else gb['vals'][s]) for s in tg]
+                tsame=len({tuple(v) for v in tv if any(v)})<=1
+                snap=json.dumps([['B',x[0],x[1],gb['vals'][x][0],gb['vals'][x][1]] for x in bcs]+sorted({('A',v[0],v[1]) for v in tv}),ensure_ascii=False)
+                d=(mmst['done'] or {}).get(key)
+                # 정리완료한 코어는 후도면 칸들이 다시 서로 달라질 때만 다시 나와요
+                if not (isinstance(d,dict) and (d.get('snap')==snap or tsame)):
+                    try:sides=work_view_mm_sides(gb,compb)
+                    except Exception:sides=None
+                    uniq=[]
+                    for v in bvs:
+                        if list(v)!=['',''] and list(v) not in uniq:uniq.append(list(v))
+                    ordered=[(c0,n0) for c0,n0 in (sides or {}).get('order',[]) if (c0,n0) in gb['vals']] or bcs
+                    row['mm']=True
+                    first=tg[0] if tg else (row.get('acable'),row.get('an'))
+                    mmrows.append(dict(id=it['id'],key=key,cable=first[0],n=first[1],values=uniq,same=tsame and bool(tg),snap=snap,pre=True,
+                                       slots=[[x[0],x[1],gb['vals'][x][0],gb['vals'][x][1]] for x in ordered[:200]],
+                                       targets=[[x[0],x[1]] for x in tg[:400]],
+                                       v1=(sides or {}).get('v1',['','']),v2=(sides or {}).get('v2',['','']),vmid=(sides or {}).get('mid',[]),
+                                       n1=(sides or {}).get('n1',''),n2=(sides or {}).get('n2',''),known=bool((sides or {}).get('known')),
+                                       why=(sides or {}).get('why','경로를 읽지 못했어요'),edited=sum(1 for x in tg if f'{x[0]}#{x[1]}' in edits)))
         # V393 (user 2026-12-23: 신호가 확인 안 된 코어가 남아 있으면 후도면 현황이 100%가 안 되게 미완료로):
         # a core whose 전도면 signal is not settled (한쪽만, 둘 다 모름, 양단 안맞음, 보류) is never ready/완료.
         sw=AFTER_SIG_WHY.get(it.get('bsig') or '')
@@ -5533,11 +5564,11 @@ function mmPick(it,which,typed){const any=[it.v1,it.v2,...(it.vmid||[])].map(v=>
   const borrowed=!v[0];if(!v[0])v[0]=which==='2'?((it.v1||[])[0]||any):((it.v2||[])[0]||any);return {id:v[0],det:v[1],borrowed}}
 function mmRow(it,i,k,where){const ck=mmChk.has(it.key);
   const side=(j,v)=>`<span class="mm-sd"><span class="mm-no">${j===1?'①':'②'}</span><span class="d">${esc((j===1?it.n1:it.n2)||(j===1?'한쪽 끝':'다른 끝'))}</span> <b>${esc(mmVal(v))}</b></span>`;
-  return `<div class="mm-row${ck?' ck':''}">${LIVE?`<input type="checkbox" class="mm-ck" data-mmck="${esc(it.key)}"${ck?' checked':''} title="체크해서 여러 개를 한 번에 맞춰요">`:''}<button class="wc-it wc-multi${kpiPick===i?' on':''}" data-kl="${i}" title="${esc(where)}"><span class="mm-top"><span class="t">${esc(it.id)}</span><span class="st" style="--c:${it.same?'#15803d':'#9a3412'}">${esc(it.text||'내역 다름')}</span><span class="st" style="--c:#0e7490">경로 ${k}칸</span>${it.st?`<span class="st" style="--c:${it.st.state==='done'?'var(--ok)':'var(--need)'}">${it.st.state==='done'?'완료':'미완료'}</span>`:''}${it.edited?`<span class="st" style="--c:#0f766e" title="이 경로에서 내역을 고친 칸 ${it.edited}개">✎ 내역 수정</span>`:''}</span>
+  return `<div class="mm-row${ck?' ck':''}">${LIVE?`<input type="checkbox" class="mm-ck" data-mmck="${esc(it.key)}"${ck?' checked':''} title="체크해서 여러 개를 한 번에 맞춰요">`:''}<button class="wc-it wc-multi${kpiPick===i?' on':''}" data-kl="${i}" title="${esc(where)}"><span class="mm-top"><span class="t">${esc(it.id)}</span><span class="st" style="--c:${it.same?'#15803d':'#9a3412'}">${esc(it.text||'내역 다름')}</span><span class="st" style="--c:#0e7490">경로 ${k}칸</span>${it.st?`<span class="st" style="--c:${it.st.state==='done'?'var(--ok)':'var(--need)'}">${it.st.state==='done'?'완료':'미완료'}</span>`:''}${it.edited?`<span class="st" style="--c:#0f766e" title="이 경로에서 내역을 고친 칸 ${it.edited}개">✎ 내역 수정</span>`:''}${it.pre?`<span class="st" style="--c:#475569" title="전도면에서 완료한 코어인데 내역이 달라요 · 후도면에서는 아직 이어지지 않았어요 · 값은 전도면 양 끝">전도면 값 · 후도면 아직 안 이어짐</span>`:''}</span>
     <span class="mm-sides">${side(1,it.v1)}${side(2,it.v2)}${(it.vmid||[]).length?`<span class="d">가운데 다른 값 ${it.vmid.length}개</span>`:''}${it.known?'':`<span class="mm-warn">⚠ ${esc(it.why||'방향 모름')}</span>`}</span></button></div>`}
 function mmActsSides(it){
   const rows=(it.slots||[]).map(x=>{const e=(((D.mismatch||{}).edits||{}).after||{})[x.cable+'#'+x.n];return `<div class="mm-sl"><span>${esc(cableName(C[x.cable]||{}))} ${x.n}번</span><b>${esc(x.id||'-')}</b><span class="d">${esc(x.det||'')}${e?` <span class="st" style="--c:#0f766e" title="${esc(edTitle(e))}">✎ 처음: ${esc(mmVal(e.b))}</span>`:''}</span></div>`}).join('');
-  const head=`<div class="mm-ph"><b>${esc(it.id)}</b> 경로 순서 (${it.known?'① 국사 쪽 → ② 반대쪽':'도면 순서'})</div>`;
+  const head=`<div class="mm-ph"><b>${esc(it.id)}</b> ${it.pre?'전도면 ':''}경로 순서 (${it.known?'① 국사 쪽 → ② 반대쪽':'도면 순서'})</div>`+(it.pre?`<div class="mm-warn">후도면에서 아직 이어지지 않아 전도면 양 끝 값을 보여요. 고르면 후도면의 이 코어 칸 ${(it.targets||[]).length}개에만 써요 (전도면 조사값은 그대로).</div>`:'');
   if(!LIVE)return `<div class="kl-act mm-act">${head}${rows}</div>`;
   const btn=(w,label,v)=>{const p=mmPick(it,w,v);return `<button class="mini mm-ch" data-mmw="${w}" title="경로 전체를 ${esc(p.id)}${p.det?' · '+esc(p.det):''}(으)로 맞춰요${p.borrowed?' (코어ID가 비어 있어 다른 끝의 코어ID를 써요)':''}">${esc(label)}<br><b>${esc(mmVal([p.id,p.det]))}</b></button>`};
   const mids=(it.vmid||[]).slice(0,6).map((v,j)=>`<button class="mini" data-mmm="${j}" title="가운데 칸의 값으로 경로 전체를 맞춰요">가운데 값: ${esc(mmVal(v))}</button>`).join('');
@@ -5573,7 +5604,7 @@ function bindMmBulk(){const d=$('dash');if(!d)return;
   const no=$('mmPrevNo');if(no)no.onclick=()=>{mmPrev=null;renderDash()};
   const go=$('mmPrevGo');if(go)go.onclick=async()=>{if(busy||!mmPrev)return;const p=mmPrev;busy=true;
     try{const res=await api('edit',{op:'path_align_many',view:'after',how:p.w==='1'?'① 국사 쪽 값':p.w==='2'?'② 반대쪽 값':'③ 직접 입력',
-        items:p.rows.map(r=>({cable:r.it.cable,n:r.it.n,id:r.id,detail:r.det,n1:r.it.n1,n2:r.it.n2}))});
+        items:p.rows.map(r=>Object.assign({cable:r.it.cable,n:r.it.n,id:r.id,detail:r.det,n1:r.it.n1,n2:r.it.n2},r.it.pre?{slots:r.it.targets||[]}:{}))});
       if(!res.ok){toast(res.error||'맞추지 못했어요');return}mmPrev=null;mmChk.clear();applyScene(res.scene);toast(res.result+' · 정리완료는 따로 눌러요')}
     catch(e){toast('프로그램과 연결이 끊겼어요.')}finally{busy=false;kpiPick=null;renderAll()}}}
 function mmActs(it){
@@ -5586,7 +5617,8 @@ function mmActs(it){
     <div class="mm-in"><input id="mmId" value="${esc(v0[0])}" placeholder="코어ID"><input id="mmDet" value="${esc(v0[1])}" placeholder="내역"><button class="mini primary" id="mmGo" title="입력한 코어ID·내역으로 경로 전체를 맞춰요">직접 입력으로 맞추기</button></div>${it.amm?`<div class="mm-done"><span class="d">${it.same?'내역이 맞춰졌어요.':'아직 내역이 서로 달라요.'} 정리가 끝나면 눌러요</span><button class="mini primary" id="mmDone" title="불일치정리에서 빼요">정리완료</button></div>`:''}</div>`}
 function bindMmActs(it){const ka=$('klAct');if(!ka)return;
   const go=async(id,det,how)=>{if(busy)return;id=String(id||'').trim();det=String(det||'').trim();if(!id){toast('맞출 코어ID를 입력하세요.');return}
-    busy=true;try{const res=await api('edit',{op:'path_align',view:'after',cable:it.cable,n:it.n,id,detail:det,how:how||'직접 입력',n1:it.n1||'',n2:it.n2||''});
+    busy=true;try{const res=it.pre?await api('edit',{op:'path_align_many',view:'after',how:how||'직접 입력',items:[{cable:it.cable,n:it.n,id,detail:det,n1:it.n1||'',n2:it.n2||'',slots:it.targets||[]}]})
+      :await api('edit',{op:'path_align',view:'after',cable:it.cable,n:it.n,id,detail:det,how:how||'직접 입력',n1:it.n1||'',n2:it.n2||''});
       if(!res.ok){toast(res.error||'맞추지 못했어요');return}applyScene(res.scene);toast(res.result+' · '+res.where)}catch(e){toast('프로그램과 연결이 끊겼어요.')}finally{busy=false;kpiPick=null;renderAll()}};
   ka.querySelectorAll('[data-mmv]').forEach(b=>b.onclick=()=>{const v=(it.values||[])[+b.dataset.mmv]||[];go(v[0],v[1],'값 골라 맞춤')});
   ka.querySelectorAll('[data-mmw]').forEach(b=>b.onclick=()=>{const p=mmPick(it,b.dataset.mmw,null);go(p.id,p.det,b.dataset.mmw==='1'?'① 국사 쪽 값':'② 반대쪽 값')});
@@ -5730,7 +5762,7 @@ function kpiCollect(key){
   else if(key==='a:off'){((D.afterst||{}).offrows||[]).forEach(it=>out.push({id:it.id,key:it.key,cable:it.cable,n:it.n,detail:it.detail||'',aoff:true,conf:!!it.conf,bslots:it.bslots||[],cables:[],text:'전도면 신호없음',trace:null}))}
   else if(key==='a:mm'){const rows=(D.afterst||{}).rows||[];((D.afterst||{}).mmrows||[]).forEach(g=>{const sl=g.slots||[],ids=[...new Set((g.values||[]).map(v=>v[0]).filter(Boolean))],dets=[...new Set((g.values||[]).map(v=>v[1]).filter(Boolean))];
     out.push({id:g.id,key:g.key,cable:g.cable||(sl[0]||[])[0],n:g.n||(sl[0]||[])[1],mm:true,amm:true,same:!!g.same,snap:g.snap||'',values:g.values||[],cables:[...new Set(sl.map(x=>x[0]))],
-      v1:g.v1||['',''],v2:g.v2||['',''],vmid:g.vmid||[],n1:g.n1||'',n2:g.n2||'',known:!!g.known,why:g.why||'',edited:g.edited||0,
+      v1:g.v1||['',''],v2:g.v2||['',''],vmid:g.vmid||[],n1:g.n1||'',n2:g.n2||'',known:!!g.known,why:g.why||'',edited:g.edited||0,pre:!!g.pre,targets:g.targets||null,
       slots:sl.map(x=>({cable:x[0],n:x[1],id:x[2],det:x[3]})),st:rows.find(r=>r.key===g.key)||null,
       text:g.same?'내역 맞춤 · 정리완료 대기':((ids.length>1?'코어ID 다름':'')+(dets.length>1?(ids.length>1?' · ':'')+'내역 다름':'')||'내역 다름')})})}
   else if(key==='a:ed'){edLog().forEach((e,j)=>{const sl=e.slots||[];out.push({id:(e.a||[])[0]||'(ID 없음)',ed:true,log:e,cable:(sl[0]||[])[0],n:(sl[0]||[])[1],cables:[...new Set(sl.map(x=>x[0]))],
