@@ -187,3 +187,4 @@ tools/check_open_end_pass.py | 임시 함체(끝단) 같은 코어ID 2케이블 
 tools/check_side_fold.py | 오른쪽 칸 접기·펴기(버튼·\ 키, 쓰던 글 유지, 도면 넓어짐·확대 % 유지, 설정 저장) 검증 | 4
 tools/check_core_pick_drops_box.py | 코어 누르면 연결상자 강조 끄고 코어 경로만 강조(노란 줄 유지, Esc 순서) 검증 | 4
 tools/check_core_row_signal_color.py | 케이블 코어 줄 신호별 색(ON 연한 파랑·OFF 회색·나머지 색 없음, 고른 줄 따로) 검증 | 4
+tools/check_stop_points.py | 미완료 코어 멈춘 함체(끝단·임시 함체 제외), 경로 누르면 빨간 점 깜빡임, 미완료 목록 멈춘 함체별 묶기 검증 | 4

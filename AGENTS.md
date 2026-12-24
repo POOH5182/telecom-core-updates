@@ -1,5 +1,13 @@
 # Telecom Core updater project
 
+- V408 / 261224.12v (user: 더 하면 좋은 것 1·2 = 끊긴 지점 빨간 점 깜빡임 + 미완료 목록 멈춘 함체별 묶기). work_views.py
+  work_view_stop_points(store,slots,breaks,skip_removed) -> {slot:[node ids]}: only for slots already 미완료 by the shared rule
+  (전도면 ks or db False; 후도면 da False; 임시- IDs skipped), piece = splices + V401 open-end links; a piece end is a stop
+  when the node is type hamche, not openEnd, and has 2+ cables (after store: 철거/절단 cables ignored); work_view_breaks node
+  goes first. work_view_stop_map -> D.stops {before,after} keyed by work_view_key (app pyw must pass stops= in the scene dict).
+  Page: stopsOf(id) (during view falls back to before), stopDots() after prioMarks in draw = blinking red dot (.stop-dot,
+  stopBlink) at the traced core's stops + stopPick (group head click, 15 s). kpiListBox: #klByNode toggle (localStorage
+  workKpiByNode) sorts kpiItems by first stop name, .kl-grp heads (data-stopn -> stopGo focus+dot). Check: check_stop_points.py.
 - V407 / 261224.11v (user: 케이블에서 코어 볼 때 신호없음 코어는 회색 줄, 신호 있는 코어는 연한 파랑). work_views.py renderCable:
   row class + sgc(r,side) = ' sg-on' / ' sg-off' from sigOf(r,side)[0] (side d in 전+후도면, b/a otherwise); other signals plain.
   CSS tbody tr.sg-on td #e3f2fd, tr.sg-off td #eceef1 + gray text, placed BEFORE hit/boxhit/bad/editing/rsel so selection wins.
