@@ -157,8 +157,9 @@ function check(c,m){if(!c){console.log('FAIL '+m);process.exit(1)}}
   check(lv.includes('1차')&&lv.includes('2차'),'level badges: '+JSON.stringify(lv)+' errors '+errors.join(' | '));
   await pg.evaluate(id=>select('node',id),__RN__);
   try{await pg.waitForSelector('#rnOpen',{timeout:5000})}catch(e){console.log('FAIL no RN box; errors: '+errors.join(' | ')+' side: '+(await pg.innerHTML('#side')).slice(0,1500));process.exit(1)}
-  await pg.waitForFunction(()=>document.querySelector('#side .rnbox')&&document.querySelector('#side .rnbox').innerText.includes('규격 1-2-8:4'),null,{timeout:5000});
-  check((await pg.innerText('#side .rnbox')).includes('RN 1차'),'RN panel shows level');
+  await pg.waitForFunction(()=>document.querySelector('#side .rn-head')&&document.querySelector('#side .rn-head').innerText.includes('규격 1-2-8:4'),null,{timeout:5000});
+  check((await pg.innerText('#side .rn-head')).includes('RN 1차'),'RN panel shows level');
+  if(process.env.RN_SHOT)await pg.screenshot({path:process.env.RN_SHOT,clip:{x:Math.max(0,(await pg.evaluate(()=>document.querySelector('#side').getBoundingClientRect().x))),y:0,width:560,height:300}});
   await pg.click('#rnOpen');await pg.waitForSelector('#rnText');
   await pg.fill('#rnText',__TEXT__);await pg.click('#rnCheck');
   await pg.waitForFunction(()=>document.querySelector('#bulkModal .bk-table'),null,{timeout:5000});

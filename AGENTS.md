@@ -1,5 +1,9 @@
 # Telecom Core updater project
 
+- V434 / 261224.38v (user: RN 3차·규격 등은 이름·기설 오른쪽). JS rnHeadChips(n) in the node title row (RN N차, 규격, 전산화번호, 장비ID);
+  rnBox keeps only the 「…로 추정」 note, counts and buttons. RN title buttons wrapped in span.rn-btns (rnListBtn + infoBtn, nowrap, margin-left
+  auto). V432 failed check_node_panel_buttons (literal title-row string) and was never released; its changes ship in V434 (V433 was taken by another thread).
+
 - V433 / 261224.37v (user: 코어내역 표 — 코어 누르면 보라 칸 테두리 이상, 코어ID·내역 분리, 케이블 칸 제목 너무 김). work_views.py cmpHtml:
   columns 코어ID (td.nc-id) · 코어내역 (td.nc-det) · cables (th.nc-cab = cmpShortName(dir): drop 「임시 」 and (...), last '_' part,
   10 chars; cmpShortNames adds ①② on equal names; title = full dir + cable ID/spec) · 신호 only if any row has one. Selected row
