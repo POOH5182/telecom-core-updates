@@ -223,6 +223,57 @@ class RnSystemImportTests(unittest.TestCase):
         pr=W.rn_port_problems(self.s).get(rn['id'],{});self.assertEqual(pr.get('nolink'),[])
         print('PASS unconnected RN cores: map badge data, panel counts, listed once in before-status undone')
 
+    def test_splice_tool_rn_inside_side(self):
+        # V442 (user: RN = 함체 + 내부): 「코어 접속 (두 케이블)」 한쪽 = RN 내부 (번호 = 포트 순서)
+        self.assertTrue(self.build('x',RN_NOLETTERS)['ok'])
+        rn=self.node('가나101-2-6');c=self.cable('800000000011');port='PORT:'+rn['id']
+        labels=list(self.ports(rn['id']));self.assertEqual(labels[0],'I_P1');up=labels.index('U_P1')+1
+        body=dict(view='before',node=rn['id'],a_cable=c['id'],b_cable=port,a_start=8,a_end=None,b_start=up,b_end=None)
+        prev=lambda a,b:W.splice_batch_preview(self.s,rn['id'],c['id'],port,W.splice_batch_numbers(a,None,b,None))
+        pv=prev(8,up)
+        self.assertEqual(pv['counts'],{'ok':1},pv);self.assertEqual(pv['rows'][0]['b_label'],'U_P1');self.assertFalse(self.linked(rn['id'],'U_P1'))
+        # I_P1 is already joined to 5 -> busy (not changed)
+        pv=prev(4,1);self.assertEqual(pv['counts'],{'busy':1},pv)
+        r=self.app.work_view_edit(dict(body,op='splice_batch'));self.assertTrue(r['ok'],r)
+        self.assertTrue(self.linked(rn['id'],'U_P1'));self.assertEqual(self.core('800000000011',8)[0],'7202')
+        self.s.undo();self.assertFalse(self.linked(rn['id'],'U_P1'));self.assertEqual(self.core('800000000011',8),('',''))
+        # RN 내부 on the A side works too
+        r=self.app.work_view_edit(dict(body,op='splice_batch',a_cable=port,b_cable=c['id'],a_start=up,b_start=8));self.assertTrue(r['ok'],r)
+        self.assertTrue(self.linked(rn['id'],'U_P1'))
+        # a 함체 cannot pick RN 내부
+        with self.assertRaises(ValueError):W.splice_batch_run(self.s,c['n2id'] if c['n1id']==rn['id'] else c['n1id'],c['id'],port,[(1,1)])
+        print('PASS splice tool: RN inside is one more side (preview, busy, join, undo, either side)')
+
+    def test_survey_rn_inside_column(self):
+        # V442: 선번조사결과입력 on an RN has a 「RN 내부」 column (port name or port order number)
+        self.assertTrue(self.build('x',RN_NOLETTERS)['ok'])
+        rn=self.node('가나101-2-6');c=self.cable('800000000011')
+        table=[['코어ID','코어명','@@'+c['id'],'@@PORT:'+rn['id']],['','','5','I_P1'],['','','8','u_p1']]
+        pv=W.work_view_survey_preview(self.s,rn['id'],table)
+        self.assertFalse(pv['block'],pv['block']);self.assertEqual([r['state'] for r in pv['rows']],['same','change'],pv['rows'])
+        self.assertEqual(pv['columns'][3]['name'],'RN 내부')
+        bad=W.work_view_survey_preview(self.s,rn['id'],[table[0],['','','8','Z_P9']])
+        self.assertEqual(bad['rows'][0]['state'],'error');self.assertIn('포트',bad['rows'][0]['message'])
+        r=self.app.work_view_edit(dict(op='node_bulk',view='before',node=rn['id'],table=table,replace=1));self.assertTrue(r['ok'],r)
+        self.assertTrue(self.linked(rn['id'],'U_P1'));self.assertTrue(self.linked(rn['id'],'I_P1'))
+        # pasted header 「RN내부」 works too; a 함체 has no such column
+        self.assertEqual(W.work_view_bulk_parse(self.s,rn['id'],[['코어ID','코어명','RN 내부'],['','','2']])['columns'][2]['cable'],'PORT:'+rn['id'])
+        print('PASS survey input: RN inside column by port name or number')
+
+    def test_browser_undone_row_shows_rn_port(self):
+        # V442 (user: RN 내부 안 이어진 코어 누르면 그 RN 강조 + 어떤 포트인지)
+        node=shutil.which('node')
+        if not node or subprocess.run([node,'-e',"require('playwright')"],capture_output=True,text=True).returncode:
+            print('SKIP node/playwright not installed');return
+        self.assertTrue(self.build('x',RN_NOLETTERS)['ok'])
+        with tempfile.TemporaryDirectory() as d:
+            d=Path(d);(d/'page.html').write_text(self.app.work_view_text(live='T'),encoding='utf-8')
+            (d/'run.js').write_text(UNDONE_JS,encoding='utf-8')
+            r=subprocess.run([node,str(d/'run.js'),str(d)],capture_output=True,text=True,timeout=120,encoding='utf-8')
+        if 'SKIPBROWSER' in r.stdout:print('SKIP chromium not available');return
+        self.assertEqual(r.returncode,0,(r.stdout+r.stderr)[-1500:]);self.assertIn('ALLOK',r.stdout,r.stdout[-1500:])
+        print('PASS browser: undone RN row names RN and port, press = still red ring with port and core ID')
+
     def test_type_clash(self):
         with self.s.action('h'):self.s.add_node(RN_SHORT,40,40,'hamche')
         with self.assertRaises(ValueError) as e:self.build('x',SYS_RN)
@@ -230,7 +281,7 @@ class RnSystemImportTests(unittest.TestCase):
 
     def test_page_marks(self):
         html=W.WORK_VIEW_TEMPLATE
-        for mark in ('function fiRnName','FI_RN_LINE','rn-id','RN 파일이에요','v.rn.line','function rnListBtn','${rnListBtn(n)}${infoBtn(\'node\')}</span>','${rnHeadChips(n)}${termBtn(n)}','function rnHeadChips','function rnLinkBox','rn_port_link','function rnHitExplain','rnNolink','function rnNumOptions','replace:other?1:0','rn-bad','rnStop','function rnGoPort','rnport:['):self.assertIn(mark,html)
+        for mark in ('function fiRnName','FI_RN_LINE','rn-id','RN 파일이에요','v.rn.line','function rnListBtn','${rnListBtn(n)}${infoBtn(\'node\')}</span>','${rnHeadChips(n)}${termBtn(n)}','function rnHeadChips','function rnLinkBox','rn_port_link','function rnHitExplain','rnNolink','function rnNumOptions','replace:other?1:0','rn-bad','rnStop','function rnGoPort','rnport:[','function spIsPort','RN 내부 (포트)','spLoadPorts(n)','function rnFocusSet','rn-focus','rn-where','RN 내부 (포트 이름'):self.assertIn(mark,html)
 
     def test_browser_names_rn(self):
         import check_file_import as FI
@@ -297,6 +348,34 @@ const dir=process.argv[2];const html=fs.readFileSync(path.join(dir,'page.html'),
   console.log('GROUP '+JSON.stringify(g))}
   if(errors.length){console.log('FAIL '+errors.join(' | '));process.exit(1)}
   await browser.close();
+})();
+"""
+
+
+UNDONE_JS=r"""
+const {chromium}=require('playwright');const fs=require('fs'),path=require('path');
+const dir=process.argv[2];const html=fs.readFileSync(path.join(dir,'page.html'),'utf8');
+function check(c,m){if(!c){console.log('FAIL '+m);process.exit(1)}}
+(async()=>{
+  let browser;try{browser=await chromium.launch()}catch(e){console.log('SKIPBROWSER');return}
+  const pg=await browser.newPage({viewport:{width:1500,height:900}});const errors=[];pg.on('pageerror',e=>errors.push(String(e)));
+  await pg.route('**/api/**',r=>r.fulfill({status:200,contentType:'application/json',body:JSON.stringify({ok:true,value:{rows:[],out:[],counts:{},cables:[]}})}));
+  await pg.route('http://local.test/',r=>r.fulfill({status:200,contentType:'text/html; charset=utf-8',body:html}));
+  await pg.goto('http://local.test/');await pg.evaluate(()=>setView('before'));
+  const tile=await pg.evaluateHandle(()=>[...document.querySelectorAll('#dash [data-kpi]')].find(t=>t.textContent.includes('미완료')));
+  check(tile&&tile.asElement(),'no undone tile; errors '+errors.join(' | '));await tile.asElement().click();
+  const row=await pg.waitForSelector('#dash [data-kl]:has-text("7202")',{timeout:5000}).catch(()=>null);
+  check(row,'no 7202 row: '+(await pg.innerText('#dash')).slice(0,600));
+  const rt=await row.innerText();check(rt.includes('가나101-2-6')&&rt.includes('U_P1'),'row text '+rt);
+  await row.click();
+  await pg.waitForSelector('g.rn-focus',{timeout:3000}).catch(()=>null);
+  const f=await pg.evaluate(()=>{const g=document.querySelector('g.rn-focus');return g?g.textContent:''});
+  check(f.includes('U_P1')&&f.includes('7202'),'focus label '+f);
+  check(await pg.$('#dash [data-kl]:has-text("7202")'),'list stays open');
+  if(process.env.RNF_SHOT)await pg.screenshot({path:process.env.RNF_SHOT});
+  await pg.keyboard.press('Escape');check(!(await pg.$('g.rn-focus')),'Esc clears the ring');
+  check(!errors.length,'page errors: '+errors.join(' | '));
+  console.log('ALLOK');await browser.close();
 })();
 """
 

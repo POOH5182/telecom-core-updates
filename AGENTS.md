@@ -1,5 +1,11 @@
 # Telecom Core updater project
 
+- V442 / 261224.46v (user: RN 내부 안 이어진 코어 누르면 RN 강조 + 어떤 포트인지; RN = 함체 + 내부 하나 더). work_views.py:
+  rnport rows (bsig 'rnport', no cable) show 「RN 이름 · 포트」 (rnPortName: I_P1 -> I_P1 (IN)); pressing one = rnFocusSet: still red
+  ring + 「포트 · 코어ID」 label (g.rn-focus, NO blink), pans only if off screen, list stays; Esc clears. splice_batch_run accepts
+  'PORT:<RN>' as A or B (numbers = port_index order; port core ID copied to an empty cable number; 함체 refuses). JS splice tool:
+  RN default B = 「🔌 RN 내부 (포트)」, port selects from api rn_ports rows. Survey/bulk parse: RN column '@@PORT:<RN>' or header
+  「RN내부」, values = port label or order number; work_view_bulk_slot_ok for port slots. Check: check_rn_system_import.py, check_rn_ports.py.
 - V441 / 261224.45v (user: 케이블-RN-케이블에서 가운데 RN 철거 -> RN 내부·지나는 코어 작업대상, 붙은 케이블 전부 철거). rn_ports.py
   rn_remove_cascade(store,node,old,new) called from op node_info (app pyw) only for type 'rn' (also runs in the mirror drawing):
   -> 철거 = every attached cable with status 기설 -> 철거 (신설·절단 untouched), ids kept in workflow_state 'rn_remove_cables'

@@ -160,6 +160,14 @@ function check(c,m){if(!c){console.log('FAIL '+m);process.exit(1)}}
   await pg.waitForFunction(()=>document.querySelector('#side .rn-head')&&document.querySelector('#side .rn-head').innerText.includes('규격 1-2-8:4'),null,{timeout:5000});
   check((await pg.innerText('#side .rn-head')).includes('RN 1차'),'RN panel shows level');
   if(process.env.RN_SHOT)await pg.screenshot({path:process.env.RN_SHOT,clip:{x:Math.max(0,(await pg.evaluate(()=>document.querySelector('#side').getBoundingClientRect().x))),y:0,width:560,height:300}});
+  // V442: 「코어 접속 (두 케이블)」 on an RN offers 「RN 내부 (포트)」 as a side, ports listed by name
+  try{await pg.waitForSelector('#spOpen',{timeout:5000})}catch(e){console.log('FAIL no splice button on RN; side: '+(await pg.innerText('#side')).slice(0,800));process.exit(1)}
+  await pg.click('#spOpen');await pg.waitForSelector('#spBox');
+  await pg.waitForFunction(()=>[...document.querySelectorAll('#spBox select[data-spk="b1"] option')].some(o=>o.textContent.startsWith('I_P1')),null,{timeout:5000});
+  const sp=await pg.evaluate(()=>({b:document.querySelector('#spBox select[data-spk="b"]').selectedOptions[0].textContent,ports:[...document.querySelectorAll('#spBox select[data-spk="b1"] option')].map(o=>o.textContent)}));
+  check(sp.b.includes('RN 내부')&&sp.ports.some(x=>x.startsWith('M_P1')),'splice tool RN side: '+JSON.stringify(sp));
+  if(process.env.SP_SHOT)await (await pg.$('#spBox')).screenshot({path:process.env.SP_SHOT});
+  await pg.click('#spClose');
   await pg.click('#rnOpen');await pg.waitForSelector('#rnText');
   await pg.fill('#rnText',__TEXT__);await pg.click('#rnCheck');
   await pg.waitForFunction(()=>document.querySelector('#bulkModal .bk-table'),null,{timeout:5000});
