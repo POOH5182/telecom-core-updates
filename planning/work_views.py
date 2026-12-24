@@ -3359,7 +3359,7 @@ tbody tr.rsel td.no{box-shadow:inset 3px 0 0 #7c3aed}
 .tools .coreinfo{flex-basis:100%;font-size:12.5px;padding:2px 10px 3px;display:flex;gap:8px;align-items:center;flex-wrap:wrap}.tools .coreinfo:empty{display:none}.tools .coreinfo b{font-weight:700}.tools .coreinfo .lb{font-size:11px;color:var(--ink-3)}
 .tools .tb-grip{cursor:move;user-select:none;padding:2px 6px;color:var(--ink-3);font-size:15px;line-height:1;border-radius:8px}.tools .tb-grip:hover{background:rgba(148,163,184,.18);color:var(--ink)}
 .tools .tb-min{margin-left:2px;padding:2px 9px;font-weight:700}
-.tools.tb-moved{transform:none}.tools.tb-small{max-width:none}
+.tools.tb-moved{transform:none;position:fixed;z-index:60}.tools.tb-small{max-width:none}
 .tools .ow-on{background:#b91c1c!important;color:#fff!important;border-color:#b91c1c!important}
 .fi-drop{margin:4px 2px 10px;padding:10px 12px;border:2px dashed #94a3b8;border-radius:12px;background:#f8fafc;font-size:12.5px;line-height:1.6}
 .fi-over::after{content:'📂 여기에 놓으면 시스템 파일을 불러와요';position:fixed;inset:0;display:flex;align-items:center;justify-content:center;font-size:26px;font-weight:bold;color:#1e3a8a;background:rgba(219,234,254,.82);border:6px dashed #2563eb;z-index:9999;pointer-events:none}
@@ -3540,9 +3540,9 @@ __SHARE_CSS__
       <button class="btn-top kind" id="switchKind" style="display:none" title="프로그램에서 열린 도면을 현장반영 ↔ 후도면으로 바꿉니다"></button>
       <label class="search"><span style="color:#8ea3c4">⌕</span><input id="q" placeholder="코어ID · 케이블 · 함체 찾기"></label>
       <button class="btn-top" id="copyAll" title="전도면·후도면 배정이 다른 칸을 엑셀에 붙여 넣을 수 있게 복사">절체 목록 복사</button>
-      <button class="btn-top" id="allBoxes" style="display:none" title="도면 전체의 코어 연결 번호 상자를 한꺼번에 봐요 · 상자를 끌어 옮기면 그 자리에 고정되고, 케이블을 누를 때도 같은 자리에 나와요">전체 연결 상자</button>
+      <button class="btn-top" id="allBoxes" style="display:none" title="도면 전체의 코어 연결 번호 상자를 한꺼번에 봐요 · 상자를 끌어 옮기면 그 자리에 고정되고, 케이블을 누를 때도 같은 자리에 나와요">코어연결도 보기</button>
       <span class="box-fs" id="boxFs" title="연결상자(글상자) 글자 크기 · 가−/가+ 로 10%씩 · 숫자를 두 번 누르면 100% · 이 컴퓨터에 저장돼요"><span class="bf-l">연결상자 글자</span><button class="bf-b" id="boxFsDn" aria-label="연결상자 글자 작게">가−</button><span class="bf-v" id="boxFsVal">100%</span><button class="bf-b" id="boxFsUp" aria-label="연결상자 글자 크게">가+</button></span>
-      <button class="btn-top" id="xlsxOut" style="display:none" title="지금 보고 있는 화면 그대로 엑셀 파일로 만들어요 (보기·보이는 연결 상자·같은 자리·같은 선) · 함체·케이블·연결 상자(글상자, 번호)·상자 잇는 선이 모두 엑셀 도형이라 엑셀에서 옮기고 고칠 수 있어요 · 다운로드 폴더에 저장하고 바로 열어요">📊 엑셀 도형</button>
+      <button class="btn-top" id="xlsxOut" style="display:none" title="지금 보고 있는 화면 그대로 엑셀 파일로 만들어요 (보기·보이는 연결 상자·같은 자리·같은 선) · 함체·케이블·연결 상자(글상자, 번호)·상자 잇는 선이 모두 엑셀 도형이라 엑셀에서 옮기고 고칠 수 있어요 · 다운로드 폴더에 저장하고 바로 열어요">📊 도면을 엑셀로</button>
       <button class="btn-top" id="allBoxReset" style="display:none" title="이 도면에서 끌어 옮긴 상자 위치를 모두 지우고 자동 자리로 돌려요">상자 위치 초기화</button>
       <button class="btn-top" id="fit">전체 보기</button>
       <button class="btn-top" id="helpBtn" title="단축키 보기 (F1)">단축키</button>
@@ -3719,7 +3719,7 @@ function renderHeader(){
   $('views').innerHTML=VIEWS.map((x,i)=>`<button class="view${x[0]===view&&!stage?' on':''}" data-v="${x[0]}" style="--vc:${x[3]}"><span class="n">${i+1}</span>${x[1]} <small>${x[2]}</small></button>`).join('');
   $('views').querySelectorAll('button').forEach(b=>b.onclick=()=>setView(b.dataset.v));
   const note=D.has_after?'한 도면 · 전도면·후도면에서 같이 쓰는 내용은 함께 바뀌어요':'한 도면 · 전+후도면·후도면에서 처음 고치면 후도면 배정이 자동으로 준비돼요';
-  if(LIVE){const k=D.kind||M.kind,b=$('switchKind');b.style.display='';b.textContent=`열린 도면: ${k==='after'?'후도면':'현장반영'} ⇄`;b.title=`프로그램에서 ${k==='after'?'현장반영':'후도면'}(으)로 전환합니다 · 작업차수는 열린 도면 기준`}
+  if(LIVE){const k=D.kind||M.kind,b=$('switchKind');/* V413 (user): 「열린 도면: 현장반영 ⇄」 버튼 삭제 — 숨김 유지 */b.style.display='none';b.textContent=`열린 도면: ${k==='after'?'후도면':'현장반영'} ⇄`;b.title=`프로그램에서 ${k==='after'?'현장반영':'후도면'}(으)로 전환합니다 · 작업차수는 열린 도면 기준`}
   renderStages();
   $('strip').innerHTML=`<span>●</span>${stage?esc(stageText()):v[1]+' 보기 · '+esc(v[2])}<span class="right">${esc(note)} · ${esc(D.created||M.created||'')} 기준 · ${LIVE?'코어 줄을 눌러 바로 수정':'보기 전용'}</span>`;
 }
@@ -4100,7 +4100,7 @@ function boxFsClamp(v){v=Math.round((+v||100)/10)*10;return Math.max(BOX_FS_MIN,
 function boxFs(){return boxFsClamp(boxFsPct)/100}
 function renderBoxFs(){const t=$('boxFsVal');if(t)t.textContent=boxFsClamp(boxFsPct)+'%';const a=$('boxFsDn'),b=$('boxFsUp');if(a)a.disabled=boxFsClamp(boxFsPct)<=BOX_FS_MIN;if(b)b.disabled=boxFsClamp(boxFsPct)>=BOX_FS_MAX}
 function setBoxFs(v,quiet){boxFsPct=boxFsClamp(v);try{localStorage.setItem('workview.boxFont',boxFsPct)}catch(e){}
-  if(typeof savePrefs==='function')savePrefs({box_font:boxFsPct});renderBoxFs();draw();if(!quiet)toast(`연결상자 글자 크기 ${boxFsPct}%`+(route?'':' · 케이블을 누르거나 「전체 연결 상자」에서 보여요'))}
+  if(typeof savePrefs==='function')savePrefs({box_font:boxFsPct});renderBoxFs();draw();if(!quiet)toast(`연결상자 글자 크기 ${boxFsPct}%`+(route?'':' · 케이블을 누르거나 「코어연결도 보기」에서 보여요'))}
 function rbKey(node,cable,other){return `${node}|${cable}|${other}`}
 function rbSaved(){try{return ((prefs&&prefs.route_boxes)||{})[M.name||'']||{}}catch(e){return {}}}
 function rbStore(key,pos){try{prefs.route_boxes=prefs.route_boxes||{};const d=prefs.route_boxes[M.name||'']=prefs.route_boxes[M.name||'']||{};if(pos)d[key]=pos;else delete d[key]}catch(e){}
@@ -4220,9 +4220,9 @@ async function xlsxExport(){
     const v=r.value||{};
     toast(`보고 있는 화면 그대로 엑셀로 저장했어요 · 함체 ${v.nodes} · 케이블 ${v.cables} · 연결상자 ${v.boxes} · 연결선 ${v.links} · ${v.file}${v.opened?' (엑셀로 열어요)':' · '+(v.folder||'')}`,9000);
   }catch(e){toast('프로그램과 연결이 끊겼어요')}
-  finally{xlsxBusy=false;if(btn){btn.disabled=false;btn.textContent='📊 엑셀 도형'}}
+  finally{xlsxBusy=false;if(btn){btn.disabled=false;btn.textContent='📊 도면을 엑셀로'}}
 }
-function renderAllBtn(){const b=$('allBoxes');if(b){b.classList.toggle('on',!!(route&&route.all));b.textContent=route&&route.all?'연결 상자 끄기':'전체 연결 상자'}
+function renderAllBtn(){const b=$('allBoxes');if(b){b.classList.toggle('on',!!(route&&route.all));b.textContent=route&&route.all?'코어연결도 끄기':'코어연결도 보기'}
   const r=$('allBoxReset');if(r)r.style.display=route&&route.all?'':'none'}
 function autoRoute(c){if(LIVE&&tool==='select'&&!(drag&&drag.moved)&&!(route&&route.cable===c.id))showRoute(c)}
 async function showRoute(c){
@@ -5787,12 +5787,19 @@ const targetName=()=>view==='before'?'전도면':'후도면';
 /* V355 (user): 가운데 도구 상자 ⠿ 손잡이로 끌어서 옮기기 (더블클릭 = 가운데로), – 버튼으로 최소화. 위치·최소화는 저장. */
 let toolsPos=null,toolsMin=false;
 try{toolsPos=JSON.parse(localStorage.getItem('workview.toolsPos')||'null');toolsMin=localStorage.getItem('workview.toolsMin')==='1'}catch(e){}
+/* V413 (user: 도구 상자를 위쪽 메뉴 줄 위로도 자유롭게): a moved box is placed in the whole window (position:fixed),
+   so it can sit over the dark top bar too. toolsPos stays relative to the drawing area (old saved spots still work);
+   it is kept inside the window, so it can always be dragged back (also after reload / smaller window). */
 function placeTools(box){
-  if(toolsPos&&box.parentElement){const P=box.parentElement,W=P.clientWidth,H=P.clientHeight,w=box.offsetWidth,h=box.offsetHeight;
-    const x=Math.max(0,Math.min(toolsPos.x,W-Math.min(w,W))),y=Math.max(0,Math.min(toolsPos.y,H-Math.min(h,H)));
-    box.classList.add('tb-moved');box.style.left=x+'px';box.style.top=y+'px';box.style.maxWidth=Math.max(240,Math.min(W-x-8,Math.max(420,W-660)))+'px'}
+  if(toolsPos&&box.parentElement){const P=box.parentElement.getBoundingClientRect(),VW=window.innerWidth,VH=window.innerHeight;
+    box.classList.add('tb-moved');
+    const mw=Math.max(240,Math.min(VW-16,Math.max(420,P.width-660),VW-(P.left+Math.max(0,toolsPos.x))-8));box.style.maxWidth=mw+'px';
+    const w=box.offsetWidth,h=box.offsetHeight;
+    const vx=Math.max(0,Math.min(P.left+toolsPos.x,VW-Math.min(w,VW))),vy=Math.max(0,Math.min(P.top+toolsPos.y,VH-Math.min(h,VH)));
+    box.style.left=vx+'px';box.style.top=vy+'px'}
   else{box.classList.remove('tb-moved');box.style.left='';box.style.top='';box.style.maxWidth=''}
   box.classList.toggle('tb-small',toolsMin)}
+window.addEventListener('resize',()=>{const b=$('tools');if(b&&toolsPos)placeTools(b)});
 function saveToolsUi(){try{localStorage.setItem('workview.toolsPos',JSON.stringify(toolsPos));localStorage.setItem('workview.toolsMin',toolsMin?'1':'0')}catch(e){}}
 function bindToolsUi(box){
   const g=box.querySelector('.tb-grip');

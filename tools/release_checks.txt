@@ -190,3 +190,4 @@ tools/check_core_row_signal_color.py | 케이블 코어 줄 신호별 색(ON 연
 tools/check_stop_points.py | 미완료 코어 멈춘 함체(끝단·임시 함체 제외), 경로 누르면 빨간 점 깜빡임, 미완료 목록 멈춘 함체별 묶기 검증 | 4
 tools/check_node_dest.py | 함체 누르면 케이블별 코어 행선지(도착·미접속·임시 끝 묶음, 줄 누르면 경로) 검증 | 4
 tools/check_trace_flow.py | 코어 경로 흐르는 점선+화살표(국사 쪽에서 흐름, 거꾸로 그린 케이블, 방향 모르면 멈춤, N번 배지 유지) 검증 | 4
+tools/check_top_menu_tools.py | 위쪽 메뉴 이름(코어연결도 보기·도면을 엑셀로)·현장반영 전환 버튼 숨김·도구 상자 메뉴 줄 위로 옮기기·창 줄여도 창 안 검증 | 4

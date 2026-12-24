@@ -1,5 +1,10 @@
 # Telecom Core updater project
 
+- V413 / 261224.17v (user: 위쪽 메뉴 — 「열린 도면: 현장반영 ⇄」 삭제, 「전체 연결 상자」→「코어연결도 보기」(켜면 「코어연결도 끄기」),
+  「📊 엑셀 도형」→「📊 도면을 엑셀로」; 도구 상자를 위쪽 메뉴 줄 위로도 자유롭게). work_views.py: switchKind button stays in the page
+  but display:none (function switchKind kept for check_work_views). placeTools(): a moved tool box = .tools.tb-moved
+  position:fixed z-index:60; toolsPos still relative to #canvas, clamped to the WINDOW (not the canvas) + window resize re-places,
+  so it can go over header.top and always be dragged back. Check: tools/check_top_menu_tools.py (playwright).
 - V412 / 261224.16v (user: 코어 경로 깜빡임 대신 다른 안 -> 시안 4장 중 「흐르는 점선 + 화살표」 고름). work_views.py draw():
   traced cable = steady glow path.trace-glow (#a855f7, 26, .22, under the cable) + traceFlow(c,g,line,from) on top: path.trace-flow
   (#7c3aed 6px dash 14 12, @keyframes traceFlow dashoffset -26 in .9s, .rev = reverse, flowPhase() one clock) + 2 notched
