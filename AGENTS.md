@@ -1,5 +1,9 @@
 # Telecom Core updater project
 
+- V438 / 261224.42v (user: RN 안에서 주변 케이블에 직접 잇는 게 제일 나음, 케이블 다시 뽑기 안 함). rn_port_cables nums [[n, core ID, joined
+  here]]; JS rnNumOptions (same ID, empty, other ID (confirm -> replace=1), joined = disabled). rn_port_link(replace) overwrites another core ID
+  only when asked. Export list removed.
+
 - V437 / 261224.41v (user: RN 내부로 가는 코어가 케이블과 안 이어짐, 코어ID 찾기 경로 없음). rn_ports.py rn_port_autojoin (every RN port
   with core ID not joined -> rn_join_plan join; run at end of work_view_build_run, any file, any order), rn_port_ids (scene node pids for
   search), rn_port_cables (+info.cables), rn_port_link (op rn_port_link in app pyw: write port core ID/detail on an empty number, refuse other

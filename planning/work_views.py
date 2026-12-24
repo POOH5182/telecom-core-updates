@@ -7678,21 +7678,28 @@ function rnListShow(n){
    ${rnLinkBox(n,i)}
    <div class="ed-b" style="margin-top:10px"><span class="ed-msg" id="rnLinkMsg"></span><button class="mini" id="bkClose">닫기 (Esc)</button><button class="mini primary" id="rnCopy2">📋 엑셀 복사</button></div></div>`;
   m.classList.add('open');$('bkClose').onclick=()=>m.classList.remove('open');$('rnCopy2').onclick=()=>clip(i.tsv,`${n.name} 포트·가입자`);
-  m.querySelectorAll('[data-rlb]').forEach(b=>b.onclick=async()=>{const port=b.dataset.rlb,cable=(m.querySelector(`[data-rlc="${port}"]`)||{}).value,num=(m.querySelector(`[data-rln="${port}"]`)||{}).value;
+  const fill=port=>{const cs=m.querySelector(`[data-rlc="${port}"]`),ns=m.querySelector(`[data-rln="${port}"]`),row=(i.rows||[]).find(r=>r.port===port);if(cs&&ns)ns.innerHTML=rnNumOptions(i,cs.value,row&&row.core_id)};
+  m.querySelectorAll('[data-rlc]').forEach(cs=>{fill(cs.dataset.rlc);cs.onchange=()=>fill(cs.dataset.rlc)});
+  m.querySelectorAll('[data-rlb]').forEach(b=>b.onclick=async()=>{const port=b.dataset.rlb,cable=(m.querySelector(`[data-rlc="${port}"]`)||{}).value,ns=m.querySelector(`[data-rln="${port}"]`),num=ns&&ns.value;
     if(!cable||!num){const g=$('rnLinkMsg');if(g)g.textContent='케이블과 번호를 고르세요';return}
-    const res=await edit('rn_port_link',{node:n.id,port,cable,n:+num},`${n.name} ${port} 포트 이음`,$('rnLinkMsg'));
+    const other=ns.selectedOptions[0]&&ns.selectedOptions[0].dataset.other;
+    if(other&&!window.confirm(`${num}번에 이미 코어ID ${other}가 있어요. ${port} 코어로 바꿀까요? (Ctrl+Z로 되돌릴 수 있어요)`))return;
+    const res=await edit('rn_port_link',{node:n.id,port,cable,n:+num,replace:other?1:0},`${n.name} ${port} 포트 이음`,$('rnLinkMsg'));
     if(res&&res.ok){try{const r=await api('rn_ports',{view,node:n.id});if(r.ok&&r.value){rnInfo=r.value;rnInfoNode=n.id}}catch(e){}rnListShow(n);renderSide()}});
-  m.querySelectorAll('[data-rln]').forEach(x=>x.addEventListener('keydown',e=>e.stopPropagation()));
-  const ec=$('rnExpCopy');if(ec)ec.onclick=()=>{const ids=ec.dataset.ids.split(',');clip(ids.join('\r\n')+'\r\n',`케이블ID ${ids.length}개`)}}
+  m.querySelectorAll('[data-rln]').forEach(x=>x.addEventListener('keydown',e=>e.stopPropagation()))}
 /* V437 (user): 파일에 케이블 번호가 없는 포트 코어 → 케이블·번호를 골라 잇기 (빈 번호면 코어ID·내역도 그 번호에 넣어요, Ctrl+Z 한 번) */
 function rnLinkBox(n,i){
   const rows=(i.rows||[]).filter(r=>r.core_id&&!r.link);if(!rows.length)return '';
   if(!LIVE)return `<div class="ed-note" style="margin-top:8px">케이블과 이어지지 않은 포트 ${rows.length}개 (프로그램에서 열면 이을 수 있어요)</div>`;
-  if(!(i.cables||[]).length)return `<div class="ed-note" style="margin-top:8px">케이블과 이어지지 않은 포트 ${rows.length}개 · 이 RN에 닿는 케이블이 아직 없어요. 케이블을 먼저 그리거나 이웃 함체 파일을 넣으세요 (같은 코어ID면 저절로 이어져요).</div>`;
-  const ids=[...new Set(i.cables.map(c=>c.cid).filter(Boolean))];
-  const exp=ids.length?`<div class="rn-export" style="margin:4px 0 6px;padding:6px;border:1px dashed #94a3b8;border-radius:6px"><b>📤 시스템에서 뽑을 케이블</b> (이 RN에 닿는 케이블 · 케이블 코어내역을 뽑아 넣으면 번호를 알 수 있어요): <span style="font-family:monospace">${ids.map(esc).join(', ')}</span> <button class="mini" id="rnExpCopy" data-ids="${esc(ids.join(','))}">📋 케이블ID 복사</button></div>`:'';
-  return `<div class="ed-note rn-link-box" style="margin-top:8px">${exp}<b>🔗 케이블과 잇기</b> · 파일에 케이블 번호가 없는 포트예요. 이웃 함체 파일에 같은 코어ID가 있으면 저절로 이어지고, 아니면 여기서 골라 이으세요 (빈 번호면 코어ID·내역도 넣어요 · Ctrl+Z로 되돌려요).
-    ${rows.map(r=>`<div style="display:flex;gap:6px;align-items:center;flex-wrap:wrap;margin-top:4px"><b style="min-width:44px">${esc(r.port)}</b><span style="min-width:90px">${esc(r.core_id)}</span><select data-rlc="${esc(r.port)}">${i.cables.map(c=>`<option value="${esc(c.id)}">${esc(c.name)}</option>`).join('')}</select><input data-rln="${esc(r.port)}" type="number" min="1" style="width:64px" placeholder="번호"><button class="mini primary" data-rlb="${esc(r.port)}">잇기</button></div>`).join('')}</div>`}
+  if(!(i.cables||[]).length)return `<div class="ed-note" style="margin-top:8px">케이블과 이어지지 않은 포트 ${rows.length}개 · 이 RN에 닿는 케이블이 아직 없어요. 케이블을 먼저 그리세요.</div>`;
+  return `<div class="ed-note rn-link-box" style="margin-top:8px"><b>🔗 케이블과 잇기</b> · 포트마다 케이블과 번호를 고르고 「잇기」 (포트의 코어ID·내역이 그 번호에 들어가요 · Ctrl+Z로 되돌려요).
+    <small style="display:block;margin:2px 0 4px">번호 목록: <b>빈 번호</b> · <b style="color:#15803d">같은 코어ID</b> · <b style="color:#b45309">다른 코어ID 있음 (바꿀지 물어봐요)</b> · <span style="color:#94a3b8">이 RN에서 이미 이어짐 (못 고름)</span></small>
+    ${rows.map(r=>`<div style="display:flex;gap:6px;align-items:center;flex-wrap:wrap;margin-top:4px"><b style="min-width:44px">${esc(r.port)}</b><span style="min-width:90px">${esc(r.core_id)}</span><select data-rlc="${esc(r.port)}">${i.cables.map(c=>`<option value="${esc(c.id)}">${esc(c.name)}</option>`).join('')}</select><select data-rln="${esc(r.port)}" style="min-width:150px"></select><button class="mini primary" data-rlb="${esc(r.port)}">잇기</button></div>`).join('')}</div>`}
+/* 번호 목록: 빈 번호 먼저 보이게 (같은 코어ID → 빈 번호 → 다른 코어ID → 이미 이어짐) */
+function rnNumOptions(i,cableId,coreId){const c=(i.cables||[]).find(x=>x.id===cableId);if(!c)return '';const k=String(coreId||'').trim().toLowerCase();
+  const rank=x=>x[2]?3:(x[1]&&x[1].toLowerCase()===k)?0:!x[1]?1:2;
+  return [...(c.nums||[])].sort((a,b)=>rank(a)-rank(b)||a[0]-b[0]).map(x=>{const r=rank(x);const t=r===3?`${x[0]}번 · ${x[1]||''} 이미 이어짐`:r===0?`${x[0]}번 · 같은 코어ID`:r===1?`${x[0]}번 · 빈 번호`:`${x[0]}번 · ${x[1]} 있음`;
+    return `<option value="${x[0]}" data-other="${r===2?esc(x[1]):''}"${r===3?' disabled':''} style="color:${r===3?'#94a3b8':r===0?'#15803d':r===2?'#b45309':'inherit'}">${esc(t)}</option>`}).join('')}
 function rnShow(n){
   const m=$('bulkModal');if(!m)return;
   if(rnPrev&&rnPrev.node!==n.id){rnPrev=null;rnText='';rnSpec=''}

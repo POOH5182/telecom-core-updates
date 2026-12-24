@@ -536,11 +536,13 @@ def rn_port_cables(store,node_id):
     out=[]
     for c in rn_node_cables(store,node_id):
         title=str(c['cable_id'] or '').strip() or store.opposite_name(c,node_id)+' 방향'
-        out.append(dict(id=str(c['id']),cid=str(c['cable_id'] or '').strip(),name=f"{title} ({c['spec'] or ''}) · {store.opposite_name(c,node_id)} 방향",size=int(c['size'] or 0)))
+        ids={int(r['core_index']):str(r['core_id'] or '').strip() for r in store.conn.execute('SELECT core_index,core_id FROM cores WHERE cable_id=?',(c['id'],))}
+        nums=[[n,ids.get(n,''),bool(store.splice_for(node_id,c['id'],n))] for n in range(1,int(c['size'] or 0)+1)]
+        out.append(dict(id=str(c['id']),cid=str(c['cable_id'] or '').strip(),name=f"{title} ({c['spec'] or ''}) · {store.opposite_name(c,node_id)} 방향",size=int(c['size'] or 0),nums=nums))
     return out
 
 
-def rn_port_link(store,node_id,label,cable_id,number):
+def rn_port_link(store,node_id,label,cable_id,number,replace=False):
     """V437 (user): RN 포트 코어를 고른 케이블 번호와 잇기. 그 번호가 비어 있으면 포트의 코어ID·내역을 쓰고,
     다른 코어ID면 막아요. 이미 이 RN에서 다른 것과 이어진 번호도 막아요. (store.action 안에서, Ctrl+Z 한 번)"""
     if locked(store) or node_locked(store,node_id):raise ValueError('잠금을 해제한 뒤 이으세요.')
@@ -557,12 +559,13 @@ def rn_port_link(store,node_id,label,cable_id,number):
     if _rn_port_linked(store,node_id,idx):raise ValueError(f'{label} 포트는 이미 케이블과 이어져 있어요.')
     if store.splice_for(node_id,cable['id'],n):raise ValueError(f'{n}번은 이 RN에서 이미 다른 코어와 이어져 있어요.')
     row=store.core(cable['id'],n);cid=str(row['core_id'] or '').strip() if row else ''
-    if cid and pid and work_view_key(cid)!=work_view_key(pid) and not cid.startswith('임시-'):
-        raise ValueError(f'{n}번에는 다른 코어ID {cid}가 있어요. 빈 번호나 같은 코어ID 번호를 고르세요.')
-    if pid and (not cid or cid.startswith('임시-')):
+    other=bool(cid and pid and work_view_key(cid)!=work_view_key(pid) and not cid.startswith('임시-'))
+    if other and not replace:
+        raise ValueError(f'{n}번에는 다른 코어ID {cid}가 있어요. 바꾸려면 확인을 누르세요.')
+    if pid and (not cid or cid.startswith('임시-') or other):
         vals=[pid,pdet or (str(row['detail'] or '') if row else ''),row['status1'] if row else '',row['status2'] if row else '',row['signal'] if row else '']
         store._write_core(cable['id'],n,[v or '' for v in vals])
     store.connect(node_id,('PORT:'+node_id,idx),(cable['id'],n))
     title=str(cable['cable_id'] or '').strip() or store.opposite_name(cable,node_id)+' 방향'
-    return f'{label} ↔ {title} {n}번 이음'+(f' · 코어ID {pid} 넣음' if pid and not cid else '')
+    return f'{label} ↔ {title} {n}번 이음'+(f' · 코어ID {cid} → {pid}' if other else f' · 코어ID {pid} 넣음' if pid and not cid else '')
 

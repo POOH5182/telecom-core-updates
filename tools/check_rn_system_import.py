@@ -198,6 +198,12 @@ class RnSystemImportTests(unittest.TestCase):
         self.assertTrue(self.linked(rn['id'],'U_P1'));self.assertEqual(self.core('800000000011',8),('7202','가나101-2-6~시험'))
         self.s.undo()
         self.assertFalse(self.linked(rn['id'],'U_P1'));self.assertEqual(self.core('800000000011',8),('',''))
+        nums={x[0]:x for x in W.rn_ports_info(self.s,rn['id'])['cables'][0]['nums']}
+        self.assertEqual(nums[5][1:],['7201',True]);self.assertEqual(nums[8][1:],['',False])
+        with self.s.action('x'):self.s._write_core(c['id'],9,['9999','딴 코어','','',''])
+        with self.assertRaises(ValueError):self.app.work_view_edit(dict(op='rn_port_link',view='before',node=rn['id'],port='U_P1',cable=c['id'],n=9))
+        r=self.app.work_view_edit(dict(op='rn_port_link',view='before',node=rn['id'],port='U_P1',cable=c['id'],n=9,replace=1));self.assertTrue(r['ok'],r)
+        self.assertEqual(self.core('800000000011',9)[0],'7202');self.assertTrue(self.linked(rn['id'],'U_P1'))
         print('PASS manual port link writes the core and is undone in one step')
 
     def test_type_clash(self):
@@ -207,7 +213,7 @@ class RnSystemImportTests(unittest.TestCase):
 
     def test_page_marks(self):
         html=W.WORK_VIEW_TEMPLATE
-        for mark in ('function fiRnName','FI_RN_LINE','rn-id','RN 파일이에요','v.rn.line','function rnListBtn','${rnListBtn(n)}${infoBtn(\'node\')}</span>','${rnHeadChips(n)}${termBtn(n)}','function rnHeadChips','function rnLinkBox','rn_port_link','function rnHitExplain','rnExpCopy','rnNolink'):self.assertIn(mark,html)
+        for mark in ('function fiRnName','FI_RN_LINE','rn-id','RN 파일이에요','v.rn.line','function rnListBtn','${rnListBtn(n)}${infoBtn(\'node\')}</span>','${rnHeadChips(n)}${termBtn(n)}','function rnHeadChips','function rnLinkBox','rn_port_link','function rnHitExplain','rnNolink','function rnNumOptions','replace:other?1:0'):self.assertIn(mark,html)
 
     def test_browser_names_rn(self):
         import check_file_import as FI
