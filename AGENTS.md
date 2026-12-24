@@ -1,5 +1,14 @@
 # Telecom Core updater project
 
+- V428 / 261224.32v (user 2026-12-24: 시스템 RN 엑셀 → RN). rn_ports.py rn_parse_name (T_ prefix off, 전산화번호 \d{4}[A-Z]\d{3,4},
+  spec via RN_SPEC_IN_TEXT, trailing _digits = 장비ID), rn_name_line (row with 1-2 cells), rn_port_cells (merged B:C -> base 2, decided per
+  sheet in rn_system_block), rn_system_block. work_views: work_view_system_table head = row with 코어ID AND 코어명 (RN 연결선로 header also
+  has 코어ID), stops core rows at name/port rows, returns rn; work_view_build_run kind rn (RN-only file = rn_only, no cable columns),
+  _build_name_eq (long RN name == short name) for found/temp/접속점 matching, temp node -> type rn + short name; work_view_build_rn ->
+  rn_ports_apply + extra rnId/rnCode/rnFull + warns for ports not joined. rn_ports_plan: spec without M/S = 3차 -> M_Pn alias U_Pn,
+  subonly 가입자 moved to subs[I_P1].via (port keeps 'to'). Info rows: ref, note; tsv +번호,메모. JS fiRnName/fiRnShort. Real files
+  have people's names: tests use made-up data only (check_rn_system_import.py).
+
 - V427 / 261224.31v (user 2026-12-24: 함체로 만든 걸 IJP나 가입자로, 케이블은 철거 등으로 — 마우스 오른쪽 클릭). work_views.py JS openCtx
   (contextmenu on g.node, g.cable and cable label g.lab-c; svg mousedown ignores button 2 on node/cable so no pan): #ctxMenu =
   node: kinds CTX_KINDS (hamche / rn / sub+subscriber|repeater|ijp) + status; cable: status. Status reuses cable_info / node_info

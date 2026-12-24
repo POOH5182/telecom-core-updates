@@ -1,0 +1,204 @@
+"""V427 시스템 RN 엑셀 「RN(설치장소) 코어연결 정보」 그대로 넣기.
+
+- 함체 파일과 같은 연결선로·코어연결정보 + 「<RN 이름>_<RN ID>」 줄 + 포트 줄 (I_P1·U_P1 …)
+- 이름 줄 → RN 이름(T_ 뺌)·전산화번호(9999X001)·규격(1:4)·장비ID(끝 숫자), 코어ID 칸이든 다른 칸이든 모양으로 찾음
+- RN 내부만 있는 파일 (이름 줄 + 포트 줄)도 읽음, 병합 없는 칸 순서도 읽음
+- 3차 RN(분배 없음): M_P = 가입자 포트(U_P), 코어ID 없는 포트의 가입자는 IN(I_P1) 코어에 담김
+- 시설 종류 RN, 규격은 이름 속 「RN 1:4」, 포트 줄 → RN 내부 (코어ID·내역·번호·가입자)
+- 포트 코어ID와 같은 케이블 코어가 없으면 잇지 않고 확인 목록에
+- 연결 접속점이 이 RN 자신이면 자기와 잇지 않음 (끝 미정)
+- 함체 파일이 먼저 이 RN을 연결 접속점으로 만든 「임시 RN이름」 → RN 파일을 넣으면 그 자리가 RN
+All data here is made up."""
+import json
+import shutil
+import subprocess
+import tempfile
+import unittest
+from pathlib import Path
+
+import check_node_build as NB
+
+W=NB.W
+RN_NAME='T_시험동1-2-3_9999X001_RN 1:4'   # 원래 이름 (연결 접속점에도 이렇게)
+RN_SHORT='시험동1-2-3'                     # 나눈 RN 이름 (T_·전산화번호·규격 뺌)
+
+# system layout: A 코어ID/포트, B:C 코어명/상태 (C blank = merged), D~ 선로 칸 / 코어ID·내역·번호·가입자
+SYS_RN=[['RN(설치장소) 코어연결 정보','','','','','','','',''],
+        ['■  연결선로','','','','','','','',''],
+        ['순번','선로ID','','규격','연결 접속점','긍장(m)','선로NW구분','선로명','코어ID'],
+        ['1','800000000001','','36C',RN_NAME,'79','가입자선로','가~나',''],
+        ['2','800000000002','','12C','9999X002','11','가입자선로','나~다',''],
+        ['3','800000000003','','12C',RN_NAME,'135','가입자선로','다~라',''],
+        ['■  코어연결정보','','','','','','','',''],
+        ['코어ID','코어명','','800000000001/36C','800000000002/12C','800000000003/12C','','',''],
+        ['7001','(OK)회선 하나','','3','1','','','',''],
+        ['7002','(OK)회선 둘','','7','','1','','',''],
+        ['7003','(OK)회선 셋','','2','','','','',''],
+        [RN_NAME+'_300000001','','','','','','','',''],
+        ['I_P1','사용','','7003','회선 셋 내역~RN','1800000001','','',''],
+        ['U_P1','사용','','5005','가입자 하나 회선','1800000002','홍길동','010-0000-0000','시험시 시험동 1'],
+        ['U_P2','사용','','','','','','',''],
+        ['U_P3','대기','','','','','','',''],
+        ['U_P4','대기','','','','','','','']]
+
+# a 함체 file that names the RN as the far end of 800000000001 (made before the RN file)
+SYS_HAM=[['■ 연결선로','','',''],
+         ['선로ID','규격','연결 접속점','긍장'],
+         ['800000000001','36C',RN_NAME,'79'],
+         ['■ 코어연결정보','','',''],
+         ['코어ID','코어명','800000000001/36C','800000000009/12C'],
+         ['7001','(OK)회선 하나','3','1']]
+
+
+class RnSystemImportTests(unittest.TestCase):
+    setUp=NB.NodeBuildTests.setUp;tearDown=NB.NodeBuildTests.tearDown
+    s=NB.NodeBuildTests.s;build=NB.NodeBuildTests.build;node=NB.NodeBuildTests.node;cable=NB.NodeBuildTests.cable;core=NB.NodeBuildTests.core
+
+    def ports(self,nid):
+        return {r['label']:(str(r['core_id'] or ''),str(r['detail'] or '')) for r in self.s.conn.execute('SELECT * FROM ports WHERE node_id=? ORDER BY port_index',(nid,))}
+
+    def test_parse(self):
+        sys_=W.work_view_system_table(SYS_RN)
+        self.assertEqual(len(sys_['rows']),4,'name line and port rows are not core rows')
+        rn=sys_['rn'];self.assertEqual((rn['name'],rn['code'],rn['ident'],rn['spec']),(RN_SHORT,'9999X001','300000001','1:4'))
+        p=W.rn_parse_name('T_시험동5-6_9999W002(1:4RN)_300000002')
+        self.assertEqual((p['name'],p['code'],p['spec'],p['ident']),('시험동5-6','9999W002','1:4','300000002'))
+        p=W.rn_parse_name('A_시험동7_9999Z003(1-8:4RN)(1-2-1)')
+        self.assertEqual((p['name'],p['code'],p['spec'],p['ident']),('시험동7','9999Z003','1-8:4',''))
+        self.assertIsNone(W.rn_parse_name('1544H432'))
+        self.assertEqual([p['port'] for p in rn['rows']],['I_P1','U_P1','U_P2','U_P3','U_P4'])
+        i=rn['rows'][0];self.assertEqual((i['state'],i['core_id'],i['detail'],i['sub']['ref']),('사용','7003','회선 셋 내역~RN','1800000001'))
+        u=rn['rows'][1]['sub'];self.assertEqual((u['name'],u['no'],u['addr'],u['ref']),('홍길동','010-0000-0000','시험시 시험동 1','1800000002'))
+        # name line found in another column too; plain 함체 file has no RN
+        self.assertEqual(W.rn_name_line(['','',RN_NAME+'_300000001']),(RN_NAME,'300000001'))
+        self.assertIsNone(W.rn_name_line(['7001','(OK)RN(가)~RN(나)_1744W841#1430013']))
+        self.assertIsNone(W.work_view_system_table(NB_SYS)['rn'])
+        # unmerged layout (no blank C)
+        p=W.rn_port_cells(['I_P1','사용','7003','내역','1800000001'])
+        self.assertEqual((p['core_id'],p['detail'],p['sub']['ref']),('7003','내역','1800000001'))
+        print('PASS RN sheet parsed: name, RN ID, spec, ports, subscriber')
+
+    def test_build_rn(self):
+        res=self.build('파일이름',SYS_RN);self.assertTrue(res['ok'],res)
+        text=res['result']['text']
+        for part in ('RN 새로 만듦','전산화번호 9999X001','장비ID 300000001','1:4 포트 5개','케이블 연결 1','가입자 1명'):self.assertIn(part,text)
+        rn=self.node(RN_SHORT);self.assertEqual(rn['type'],'rn')
+        self.assertFalse([n for n in self.s.nodes() if RN_NAME in str(n['name'])],'no node with the long name')
+        extra=json.loads(rn['extra_json']);self.assertEqual(extra['rnId'],'300000001');self.assertEqual(extra['rnSpec']['text'],'1:4')
+        self.assertEqual((extra['rnCode'],extra['rnFull']),('9999X001',RN_NAME))
+        self.assertFalse([n for n in self.s.nodes() if n['name']=='파일이름'],'name comes from the RN line')
+        ports=self.ports(rn['id']);self.assertEqual(list(ports),['I_P1','U_P1','U_P2','U_P3','U_P4'])
+        self.assertEqual(ports['I_P1'],('7003','회선 셋 내역~RN'))
+        # I_P1 7003 = 800000000001 2번 at this RN -> joined; U_P1 5005 has no cable core -> port only + 확인
+        c1=self.cable('800000000001');self.assertTrue(self.s.splice_for(rn['id'],c1['id'],2))
+        info=W.rn_ports_info(self.s,rn['id']);self.assertEqual((info['rid'],info['code']),('300000001','9999X001'))
+        row={r['port']:r for r in info['rows']}
+        self.assertTrue(row['I_P1']['link']);self.assertEqual(row['U_P1']['warn'],'케이블 코어와 연결 안 됨')
+        self.assertEqual((row['U_P1']['name'],row['U_P1']['ref']),('홍길동','1800000002'))
+        self.assertEqual(row['U_P2']['kind'],'subonly' if row['U_P2']['name'] else 'idle')
+        st=self.app.work_view_node_build({})['value']['status']
+        self.assertTrue(any('U_P1' in i['text'] and '5005' in i['text'] for i in st['issues']),st['issues'])
+        # 연결 접속점 = this RN itself -> no self join, no 임시 RN copy
+        self.assertFalse([n for n in self.s.nodes() if str(n['name']).startswith('임시 ')
+                          and RN_NAME in str(n['name'])])
+        for c in self.s.cables():self.assertNotEqual(c['n1id'],c['n2id'])
+        # passthrough splice inside the RN kept like a 함체
+        self.assertTrue(self.s.splice_for(rn['id'],c1['id'],3))
+        print('PASS RN built: type rn, RN ID, ports, join by core ID, subscriber kept')
+
+    def test_preview_has_rn_line(self):
+        p=self.app.work_view_node_build(dict(name='x',table=SYS_RN))['value']
+        self.assertEqual(p['kind'],'rn');self.assertIn('장비ID 300000001',p['rn']['line'])
+        self.assertEqual(list(self.s.nodes()),[],'preview does not write')
+
+    def test_hamche_first_then_rn(self):
+        self.assertTrue(self.build('함체가',SYS_HAM)['ok'])
+        t=self.node('임시 '+RN_NAME);self.assertEqual(t['type'],'hamche')
+        res=self.build('x',SYS_RN);self.assertTrue(res['ok'],res)
+        rn=self.node(RN_SHORT);self.assertEqual(rn['id'],t['id'],'the 임시 node became the RN');self.assertEqual(rn['type'],'rn')
+        self.assertEqual(len([c for c in self.s.cables() if c['cable_id']=='800000000001']),1)
+        c1=self.cable('800000000001');self.assertEqual({c1['n1id'],c1['n2id']},{rn['id'],self.node('함체가')['id']})
+        self.assertEqual(self.ports(rn['id'])['I_P1'][0],'7003')
+        print('PASS 함체 file first, RN file later: 임시 node becomes the RN')
+
+    def test_rn_first_then_hamche(self):
+        self.assertTrue(self.build('x',SYS_RN)['ok'])
+        res=self.build('함체가',SYS_HAM);self.assertTrue(res['ok'],res)
+        rn=self.node(RN_SHORT);c1=self.cable('800000000001')
+        self.assertEqual({c1['n1id'],c1['n2id']},{rn['id'],self.node('함체가')['id']})
+        print('PASS RN file first, 함체 file later: joined to the RN')
+
+    def test_rn_only_file_third_level(self):
+        res=self.build('ExcelFile_1',RN_ONLY);self.assertTrue(res['ok'],res)
+        rn=self.node('시험동5-6');self.assertEqual(rn['type'],'rn')
+        extra=json.loads(rn['extra_json']);self.assertEqual((extra['rnCode'],extra['rnId'],extra['rnSpec']['text']),('9999W002','300000002','1:4'))
+        self.assertEqual(W.rn_spec_level(extra['rnSpec']['text']),3)
+        ports=self.ports(rn['id']);self.assertEqual(list(ports),['I_P1','U_P1','U_P2','U_P3','U_P4'],'M_P1~4 of a 1:4 RN = 가입자 포트')
+        self.assertEqual(ports['I_P1'][0],'7101')
+        info=W.rn_ports_info(self.s,rn['id']);row={r['port']:r for r in info['rows']}
+        self.assertEqual(row['I_P1']['name'],'김시험','3차 RN: 코어ID 없는 포트의 가입자 = IN 코어');self.assertIn('M_P3',row['I_P1']['note'])
+        self.assertEqual(row['I_P1']['no'],'500000000001');self.assertEqual(row['I_P1']['ref'],'600000001')
+        self.assertIn('IN 코어 7101',row['U_P3']['note'])
+        self.assertFalse(info['out'],'M_P ports are not 규격 밖')
+        self.assertIn('가입자 1명',res['result']['text'])
+        self.assertEqual(list(self.s.cables()),[],'no cables in an RN-only file')
+        print('PASS RN-only file: name split, 3rd-level ports, subscriber on IN core')
+
+    def test_type_clash(self):
+        with self.s.action('h'):self.s.add_node(RN_SHORT,40,40,'hamche')
+        with self.assertRaises(ValueError) as e:self.build('x',SYS_RN)
+        self.assertIn('RN 파일',str(e.exception))
+
+    def test_page_marks(self):
+        html=W.WORK_VIEW_TEMPLATE
+        for mark in ('function fiRnName','FI_RN_LINE','rn-id','RN 파일이에요','v.rn.line'):self.assertIn(mark,html)
+
+    def test_browser_names_rn(self):
+        import check_file_import as FI
+        node=shutil.which('node')
+        if not node or subprocess.run([node,'-e',"require('playwright')"],capture_output=True,text=True).returncode:
+            print('SKIP node/playwright not installed');return
+        with tempfile.TemporaryDirectory() as d:
+            d=Path(d);(d/'page.html').write_text(self.app.work_view_text(live='T'),encoding='utf-8')
+            (d/'a시험동1-2-3.xlsx').write_bytes(FI.xlsx([('Table 1',SYS_RN)]))
+            (d/'bExcelFile_1.xlsx').write_bytes(FI.xlsx([('Table 1',RN_ONLY)]))
+            (d/'run.js').write_text(BROWSER_JS,encoding='utf-8')
+            r=subprocess.run([node,str(d/'run.js'),str(d)],capture_output=True,text=True,timeout=120,encoding='utf-8')
+            if 'SKIPBROWSER' in r.stdout:print('SKIP chromium not available');return
+            self.assertEqual(r.returncode,0,(r.stdout+r.stderr)[-1500:])
+            gs=[json.loads(x[6:]) for x in r.stdout.splitlines() if x.startswith('GROUP ')];g,g2=gs
+        self.assertEqual(g['name'],RN_SHORT);self.assertTrue(g['rn']);self.assertTrue(g['system'])
+        self.assertEqual(g2['name'],'시험동5-6');self.assertTrue(g2['rn'])
+        print('PASS browser names the group by the RN line')
+
+
+RN_ONLY=[['T_시험동5-6_9999W002(1:4RN)_300000002','','','','',''],
+         ['I_P1','사용','7101','T_시험동5_9999Z003(1-8:4RN)(1-2-1)~T_시험동5-6_9999W002(1:4RN)','600000001',''],
+         ['M_P1','대기','','','',''],
+         ['M_P2','대기','','','',''],
+         ['M_P3','사용','','','','김시험 / 500000000001 / 시험도 시험시 시험동 1'],
+         ['M_P4','대기','','','','']]
+
+NB_SYS=[['■ 연결선로','',''],['선로ID','규격','연결 접속점'],['1','12C','가'],['■ 코어연결정보','',''],['코어ID','코어명','1/12C'],['5','x','1']]
+
+BROWSER_JS=r"""
+const {chromium}=require('playwright');const fs=require('fs'),path=require('path');
+const dir=process.argv[2];const html=fs.readFileSync(path.join(dir,'page.html'),'utf8');
+(async()=>{
+  let browser;try{browser=await chromium.launch()}catch(e){console.log('SKIPBROWSER');return}
+  const pg=await browser.newPage();const errors=[];pg.on('pageerror',e=>errors.push(String(e)));
+  await pg.route('**/api/**',r=>r.fulfill({status:200,contentType:'application/json',body:JSON.stringify({ok:true,value:{status:{}}})}));
+  await pg.route('http://local.test/',r=>r.fulfill({status:200,contentType:'text/html; charset=utf-8',body:html}));
+  await pg.goto('http://local.test/');
+  for(const f of fs.readdirSync(dir).filter(x=>x.endsWith('.xlsx')).sort()){
+  const g=await pg.evaluate(async([n,b])=>{const u=Uint8Array.from(atob(b),c=>c.charCodeAt(0));const gs=fiGroups(await fiRead(n,u.buffer,true));
+    if(gs.length===1&&!gs[0].rn)gs[0].name=gs[0].system?fiSysName(fiBase(n)):fiBase(n);return gs.length===1?gs[0]:{bad:gs.length}},[f,fs.readFileSync(path.join(dir,f)).toString('base64')]);
+  console.log('GROUP '+JSON.stringify(g))}
+  if(errors.length){console.log('FAIL '+errors.join(' | '));process.exit(1)}
+  await browser.close();
+})();
+"""
+
+
+if __name__=='__main__':
+    unittest.main(verbosity=1)

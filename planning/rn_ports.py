@@ -67,6 +67,16 @@ def rn_split_sub(raw):
 
 def rn_table_rows(text):
     """Pasted text (or rows of cells) -> [dict(row, port, label, state, core_id, detail, sub)]."""
+    if isinstance(text,list) and text and all(isinstance(r,dict) for r in text):
+        # V427: rows already read from a system RN 엑셀 (rn_system_block)
+        out=[]
+        for no,r in enumerate(text,1):
+            sub=r.get('sub') if isinstance(r.get('sub'),dict) else {}
+            out.append(dict(row=int(r.get('row') or no),port=str(r.get('port') or '').strip()[:40],label=rn_port_label(r.get('port')),
+                            state=str(r.get('state') or '').strip()[:20],core_id=str(r.get('core_id') or '').strip()[:120],
+                            detail=str(r.get('detail') or '').strip()[:500],
+                            sub={k:str(sub.get(k) or '').strip()[:300] for k in ('name','no','addr','ref') if k!='ref' or sub.get('ref')}))
+        return out
     if isinstance(text,list):lines=[[str(c or '') for c in (r if isinstance(r,list) else [r])] for r in text]
     else:lines=[l.split('\t') for l in str(text or '').replace('\r\n','\n').replace('\r','\n').split('\n')]
     out=[]
@@ -159,8 +169,12 @@ def rn_ports_plan(store,node_id,text,spec_text=''):
     spec=rn_spec_parse(spec_text or guess)
     labels=rn_spec_labels(spec);index={l:i for i,l in enumerate(labels,1)}
     seen={};items=[];ports={};subs={};out_rows=[]
+    direct=not spec['m'] and not spec['s']   # V427 3차 RN (분배 단계 없음): 포트 = 바로 가입자
     for r in rows:
         r=dict(r);used=r['state'].replace(' ','') in ('사용','使用','USE','사용중')
+        if direct and r['label'].startswith('M_') and r['label'] not in index:
+            # V427 (user): 시스템이 1:4 RN 가입자 포트를 M_P1~로 적기도 해요 → U_P 같은 번호
+            r['alias']=r['label'];r['label']='U_'+r['label'][2:]
         has_id=bool(r['core_id'])
         if not r['label']:r.update(kind='bad',note=f"'{r['port']}'은 포트 이름이 아니에요 (I_P1, M_P1, S_P1, U_P1 형식)")
         elif r['label'] in seen:r.update(kind='bad',note=f"{r['label']} 포트가 {seen[r['label']]}행에도 있어요")
@@ -176,10 +190,25 @@ def rn_ports_plan(store,node_id,text,spec_text=''):
         if r['kind']=='use':
             r['join']=rn_join_plan(store,node_id,r['index'] if rn_port_slot_same(store,node_id,r['label'],r['index']) else 0,r['core_id'])
             r['peers']=rn_peers(store,node_id,r['core_id'])
+        if r.get('alias') and not r['note']:r['note']=f"{r['alias']} → {r['label']} (분배 없는 RN이라 가입자 포트)"
         sub=r['sub'];has_sub=any(sub.values())
         if r['kind']=='out':out_rows.append(dict(port=r['label'] or r['port'],state=r['state'],core_id=r['core_id'],detail=r['detail'],**sub))
         elif has_sub and r['kind']!='bad':subs[r['label']]=dict(sub,only=r['kind']=='subonly')
         items.append(r)
+    # V427 (user 2026-12-24): 3차 RN 포트는 바로 가입자로 나가요. 코어ID 없는 포트의 가입자는 그 포트가 아니라
+    # IN(I_P1) 코어에 담긴 것 → I_P1 가입자 목록에 넣고, 원래 포트는 「→ IN」으로 남겨요.
+    if direct and ports.get('I_P1',('',''))[0]:
+        moved=[dict(port=r.get('alias') or r['label'],**{k:r['sub'].get(k,'') for k in ('name','no','addr')})
+               for r in items if r['kind']=='subonly' and (r['sub'].get('name') or r['sub'].get('addr'))]
+        if moved:
+            entry=dict(subs.get('I_P1') or dict(name='',no='',addr='',only=False))
+            entry['via']=moved
+            if not entry.get('name') and not entry.get('addr'):
+                entry.update(name=', '.join(m['name'] for m in moved if m['name']),no=', '.join(m['no'] for m in moved if m['no']),
+                             addr=' | '.join(m['addr'] for m in moved if m['addr']))
+            subs['I_P1']=entry
+            for r in items:
+                if r['kind']=='subonly' and r['label'] in subs:subs[r['label']]['to']='I_P1';r['note']=(r['note']+' · ' if r['note'] else '')+f"가입자는 IN 코어 {ports['I_P1'][0]}에 담김"
     old=[dict(label=str(p['label']),core_id=str(p['core_id'] or '').strip(),detail=str(p['detail'] or '').strip())
          for p in store.conn.execute('SELECT label,core_id,detail FROM ports WHERE node_id=? ORDER BY port_index',(node_id,))]
     keep={p['label'] for p in old}&set(labels)
@@ -290,23 +319,28 @@ def rn_ports_info(store,node_id):
             link=(f"{str(cable['cable_id'] or '').strip() or store.opposite_name(cable,node_id)+' 방향'} {other[1]}번" if cable else '')
         sub=subs.get(label) or {}
         kind='use' if core_id else 'noid' if detail else 'subonly' if sub.get('only') else 'idle'
+        note=''
+        if sub.get('via'):note='가입자 포트 '+', '.join(str(v.get('port') or '') for v in sub['via'])+'에서 옴 (3차 RN · IN 코어)'
+        elif sub.get('to'):
+            pin=store.conn.execute("SELECT core_id FROM ports WHERE node_id=? AND label='I_P1'",(node_id,)).fetchone()
+            note=f"→ IN 코어 {str(pin['core_id'] or '').strip() if pin else ''}에 담김 (3차 RN)"
         rows.append(dict(port=label,core_id=core_id,detail=detail,link=link,kind=kind,kind_label=RN_KIND_LABEL[kind],
-                         name=sub.get('name',''),no=sub.get('no',''),addr=sub.get('addr',''),peers=rn_peers(store,node_id,core_id) if core_id else [],
+                         name=sub.get('name',''),no=sub.get('no',''),addr=sub.get('addr',''),ref=sub.get('ref',''),note=note,peers=rn_peers(store,node_id,core_id) if core_id else [],
                          warn='' if not core_id or link else '케이블 코어와 연결 안 됨'))
     out=[dict(x) for x in (extra.get('rnOut') or []) if isinstance(x,dict)]
     counts={}
     for r in rows:counts[r['kind']]=counts.get(r['kind'],0)+1
     counts['out']=len(out);counts['nolink']=sum(1 for r in rows if r['warn'])
-    return dict(name=str(node['name'] or ''),spec=rn_current_spec(node),rows=rows,out=out,counts=counts,at=str(extra.get('rnInputAt') or ''))
+    return dict(name=str(node['name'] or ''),rid=str(extra.get('rnId') or ''),code=str(extra.get('rnCode') or ''),full=str(extra.get('rnFull') or ''),spec=rn_current_spec(node),rows=rows,out=out,counts=counts,at=str(extra.get('rnInputAt') or ''))
 
 
 def rn_ports_tsv(info):
     """포트별 가입자·코어 엑셀 복사 (CRLF, A1에 붙이면 칸이 맞음)."""
-    head=['포트','구분','코어ID','코어내역','연결','가입자명','가입자번호','주소']
+    head=['포트','구분','코어ID','코어내역','연결','가입자명','가입자번호','주소','번호','메모']
     clean=lambda v:str(v or '').replace('\t',' ').replace('\r',' ').replace('\n',' ')
     lines=['\t'.join(head)]
-    for r in info['rows']:lines.append('\t'.join(clean(r.get(k)) for k in ('port','kind_label','core_id','detail','link','name','no','addr')))
-    for r in info['out']:lines.append('\t'.join(clean(v) for v in (r.get('port'),'규격 밖 · 시스템 기록 부정확',r.get('core_id'),r.get('detail'),'',r.get('name'),r.get('no'),r.get('addr'))))
+    for r in info['rows']:lines.append('\t'.join(clean(r.get(k)) for k in ('port','kind_label','core_id','detail','link','name','no','addr','ref','note')))
+    for r in info['out']:lines.append('\t'.join(clean(v) for v in (r.get('port'),'규격 밖 · 시스템 기록 부정확',r.get('core_id'),r.get('detail'),'',r.get('name'),r.get('no'),r.get('addr'),'','')))
     return '\r\n'.join(lines)+'\r\n'
 
 
@@ -351,3 +385,104 @@ def rn_levels(store):
 def rn_port_rows(store,node_id):
     return [(str(r['label']),str(r['core_id'] or '').strip(),str(r['detail'] or '').strip())
             for r in store.conn.execute('SELECT label,core_id,detail FROM ports WHERE node_id=? ORDER BY port_index',(node_id,))]
+
+
+# V427 (user 2026-12-24): 시스템 「RN(설치장소) 코어연결 정보」 엑셀. 함체 파일과 같은 연결선로·코어연결정보
+# 아래(또는 다른 칸)에 「<RN 이름>_<RN ID>」 줄 (예: T_가나다1-2_1744X031_RN 1:4_308744759) 이 있고, 그 밑에
+# 포트 줄: 포트 | 상태 | (코어명 병합 빈칸) | 코어ID | 코어내역 | 번호 | 가입자 정보….
+# 이름 줄은 코어ID 칸이든 다른 칸이든 모양으로 찾는다 (RN 글자 + 끝에 「_숫자」, 그 줄에 다른 값 거의 없음).
+RN_NAME_LINE_RE=re.compile(r'^(?P<name>.*RN.*?)[_\s]+(?P<id>\d{5,})$',re.I)
+
+
+def rn_name_line(cells):
+    """One row -> (RN 이름, RN ID) when it is the 「이름_ID」 line, else None."""
+    cells=[str(c if c is not None else '').strip() for c in cells]
+    filled=[c for c in cells if c]
+    if not filled or len(filled)>2:return None
+    for c in filled:
+        if rn_port_label(c):return None
+        m=RN_NAME_LINE_RE.match(c)
+        if m and m.group('name').strip(' _'):return m.group('name').strip(' _')[:60],m.group('id')
+    return None
+
+
+def _rn_digits(value):
+    text=str(value or '').strip()
+    if text.endswith('.0') and text[:-2].isdigit():text=text[:-2]
+    return text
+
+
+RN_CODE_RE=re.compile(r'_(?P<code>\d{4}[A-Z]\d{3,4})(?=[_(\s]|$)',re.I)
+
+
+def rn_parse_name(text):
+    """V427 (user): 「T_포항장성102-2-6_1744W921(1:4RN)_135311090」 / 「T_포항장성21-2-6_1744X031_RN 1:4_308744759」
+    -> dict(name='포항장성102-2-6', code='1744W921', spec='1:4', ident='135311090', full=ID 앞 원래 이름). None = RN 모양 아님."""
+    full=str(text or '').strip()
+    if not full or not re.search('RN',full,re.I):return None
+    ident=''
+    m=re.search(r'[_\s]+(\d{5,})$',full)
+    if m:ident=m.group(1);full=full[:m.start()].strip(' _')
+    spec=''
+    for pattern in RN_SPEC_IN_TEXT:
+        found=pattern.search(full)
+        if found:
+            try:spec=rn_spec_parse(found.group(1))['text'];break
+            except ValueError:pass
+    code='';name=full
+    c=RN_CODE_RE.search(full)
+    if c:code=c.group('code').upper();name=full[:c.start()]
+    else:
+        for pattern in RN_SPEC_IN_TEXT:name=pattern.sub('',name)
+        name=re.sub(r'\(\s*\)|_RN\b','',name,flags=re.I)
+    name=re.sub(r'^[A-Z]_','',name.strip(' _'))
+    name=name.strip(' _()')
+    if not name:return None
+    return dict(name=name[:60],code=code,spec=spec,ident=ident,full=full[:80])
+
+
+def rn_port_cells(cells,row_no=0,base=0):
+    """One port row of the system file -> dict(port,state,core_id,detail,sub) (None when not a port row).
+    Order: 포트 | 상태 | 코어ID | 코어내역 | 번호 | 가입자 (「이름 / 가입자번호 / 주소」 또는 여러 칸).
+    시스템 파일에 따라 상태 칸이 두 칸 병합(B:C)이라 한 칸씩 밀려 있어요 → base=2 (rn_system_block이 정함)."""
+    cells=[_rn_digits(c if c is not None else '') for c in cells]
+    first=next((j for j,c in enumerate(cells) if c),-1)
+    if first<0 or not rn_port_label(cells[first]):return None
+    rest=cells[first+1:]
+    state=rest[0] if rest else ''
+    if not base:base=2 if len(rest)>1 and not rest[1] else 1
+    cell=lambda j:rest[j] if 0<=j<len(rest) else ''
+    core_id,detail,ref=cell(base),cell(base+1),cell(base+2)
+    extra=[c for c in rest[base+3:] if c]
+    if ref and not re.fullmatch(r'\d{1,20}',ref) and not extra:extra,ref=[ref],''   # 번호 칸 없이 가입자
+    if core_id and not re.fullmatch(r'[0-9A-Za-z\-_.]{1,40}',core_id) and not detail:core_id,detail='',core_id  # 내역이 코어ID 칸에
+    sub=dict(name='',no='',addr='',ref=ref)
+    if len(extra)==1:sub.update({k:v for k,v in rn_split_sub(extra[0]).items()})
+    elif extra:sub.update(name=extra[0],no=extra[1] if len(extra)>2 else '',addr=' / '.join(extra[2:] if len(extra)>2 else extra[1:]))
+    return dict(row=row_no,port=cells[first],state=state,core_id=core_id,detail=detail,sub=sub)
+
+
+def rn_system_block(rows):
+    """System RN sheet rows -> dict(name, full, code, ident, spec, rows=[port dicts], at=first row of the RN block) or None.
+    이름 줄이 없고 포트 줄만 있어도 RN (이름은 파일 이름으로)."""
+    rows=[[str(c if c is not None else '').strip() for c in r] for r in rows]
+    line=None;at=-1;found=[]
+    for i,r in enumerate(rows):
+        got=rn_name_line(r)
+        if got and not line:
+            line=got
+            if at<0:at=i
+            continue
+        if rn_port_cells(r):
+            found.append((i,r))
+            if at<0:at=i
+    if not line and not found:return None
+    # 병합(B:C) 여부는 파일 전체로: 어느 포트 줄이든 C칸(상태 다음 칸)에 값이 있으면 병합 아님
+    def c_cell(r):
+        first=next((j for j,c in enumerate(r) if c),0);return r[first+2] if first+2<len(r) else ''
+    base=1 if any(c_cell(r) for _,r in found) else 2
+    ports=[rn_port_cells(r,i+1,base) for i,r in found]
+    parsed=rn_parse_name(line[0]+'_'+line[1]) if line else None
+    if line and not parsed:parsed=dict(name=line[0],code='',spec='',ident=line[1],full=line[0])
+    parsed=parsed or dict(name='',code='',spec='',ident='',full='')
+    return dict(name=parsed['name'],full=parsed['full'],code=parsed['code'],ident=parsed['ident'],spec=parsed['spec'],rows=ports,at=at)

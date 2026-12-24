@@ -2448,7 +2448,9 @@ def work_view_system_table(rows):
         for j,c in enumerate(cells):
             if _sys_norm(c) in names:return j
         return -1
-    head=next((i for i,r in enumerate(rows) if find(r,'코어id')>=0),-1)
+    # V427: RN 파일은 「■ 연결선로」 제목 줄에도 코어ID 칸이 있어요 → 코어ID와 코어명이 함께 있는 줄이 코어연결정보 제목
+    head=next((i for i,r in enumerate(rows) if find(r,'코어id')>=0 and find(r,'코어명','코어내역','내역')>=0),-1)
+    if head<0:head=next((i for i,r in enumerate(rows) if find(r,'코어id')>=0),-1)
     if head<0 or (head==0 and find(rows[0],'코어id')==0):return None
     ends={};specs={}
     line=next((i for i,r in enumerate(rows[:head]) if find(r,'선로id','케이블id')>=0),-1)
@@ -2473,17 +2475,28 @@ def work_view_system_table(rows):
     for r in rows[head+1:]:
         first=next((c for c in r if c),'')
         if first.startswith('■'):break
+        # V427 RN 파일: 「RN 이름_ID」 줄과 포트 줄(I_P1·M_P·S_P·U_P)은 코어 줄이 아니에요 → RN 내부로
+        if rn_name_line(r) or rn_port_cells(r):break
         cell=lambda j:r[j] if 0<=j<len(r) else ''
         line_cells=[_sys_ident(cell(idc)),cell(dc)]+[_sys_ident(cell(j)) for j,_,_ in keep]
         if not any(line_cells[2:]) and not line_cells[0]:continue
         out.append(line_cells)
-    return dict(rows=out,ends=ends,specs=specs)
+    return dict(rows=out,ends=ends,specs=specs,rn=rn_system_block(rows))
+
+
+def _build_name_eq(a,b):
+    """Same 시설 name? V427: RN 원래 이름 「T_가나1-2_1744W921(1:4RN)」 = 나눈 RN 이름 「가나1-2」."""
+    if not _build_key(a) or not _build_key(b):return False
+    if _build_key(a)==_build_key(b):return True
+    pa=rn_parse_name(a);pb=rn_parse_name(b)
+    if not pa and not pb:return False
+    return _build_key(pa['name'] if pa else a)==_build_key(pb['name'] if pb else b)
 
 
 def _build_temp_node(store,label,skip=''):
-    key=_build_key(label)
+    if not _build_key(label):return ''
     for n in store.nodes():
-        if str(n['id'])!=str(skip) and _build_key(work_view_temp_name(n))==key and key:return str(n['id'])
+        if str(n['id'])!=str(skip) and _build_name_eq(work_view_temp_name(n),label):return str(n['id'])
     return ''
 
 
@@ -2726,15 +2739,27 @@ def work_view_build_run(store,name,table):
     if name==BUILD_OPEN_NAME:raise ValueError(f'「{BUILD_OPEN_NAME}」은 쓸 수 없는 이름이에요.')
     if name.startswith(BUILD_TEMP_PREFIX):name=name[len(BUILD_TEMP_PREFIX):].strip()
     if not name:raise ValueError('함체 이름을 먼저 입력하세요.')
-    rows=work_view_bulk_rows(table);sys_ends={}
-    system=work_view_system_table(rows)
+    raw=[[str(c if c is not None else '').strip() for c in (r if isinstance(r,(list,tuple)) else [r])] for r in (table or [])]
+    system=work_view_system_table(raw);rn=None;sys_ends={}
+    if not system:
+        # V427: RN 내부만 있는 RN 파일 (「RN 이름_장비ID」 줄 + 포트 줄, 케이블 표 없음)
+        only=rn_system_block(raw)
+        if only and (only['name'] or only['rows']) and not any(_sys_norm(c)=='코어id' for r in raw for c in r):
+            system=dict(rows=[['코어ID','코어명']],ends={},specs={},rn=only,rn_only=True)
+    rows=work_view_bulk_rows(table) if not system or not system.get('rn_only') else [['코어ID','코어명']]
     if system:
         # V387 시스템 엑셀: 필요한 칸만 (코어ID·코어명·선로ID/규격), 연결 접속점 = 반대쪽 함체
-        table=system['rows'];sys_ends=system['ends'];rows=work_view_bulk_rows(table)
+        table=system['rows'];sys_ends=system['ends'];rows=work_view_bulk_rows(table) if not system.get('rn_only') else table
+        # V427 RN 파일: 「RN 이름_RN ID」 줄 → 이름은 그 RN 이름, 시설 종류 RN, 포트 줄 → RN 내부
+        rn=system.get('rn')
+        if rn and rn['name']:name=rn['name']
+    kind='rn' if rn else 'hamche'
     heads=rows[0]
-    found=[n for n in store.nodes() if str(n['name'] or '').strip()==name and not work_view_open_end(n)]
+    found=[n for n in store.nodes() if (_build_name_eq(str(n['name'] or '').strip(),name) if rn else str(n['name'] or '').strip()==name) and not work_view_open_end(n)]
     if len(found)>1:raise ValueError(f'「{name}」 이름의 시설이 도면에 {len(found)}개 있어요. 이름을 다르게 고친 뒤 넣으세요.')
-    if found and found[0]['type']!='hamche':raise ValueError(f'「{name}」은 함체가 아니라 {"RN" if found[0]["type"]=="rn" else "가입자"}이에요.')
+    if found and found[0]['type']!=kind:
+        what=lambda t:{'rn':'RN','hamche':'함체'}.get(t,'가입자')
+        raise ValueError(f'「{name}」은 도면에 {what(found[0]["type"])}로 있어요. 이 파일은 {what(kind)} 파일이에요. 시설 종류를 맞춘 뒤 넣으세요.')
     confirmed=''
     if not found:
         # V387: 「임시 이름」 함체가 이미 있으면 그 함체가 이 함체 (표를 넣으면 확정)
@@ -2755,7 +2780,7 @@ def work_view_build_run(store,name,table):
                 if not col['spec']:col['spec']=first['spec']
         else:seen[_build_key(ident)]=col
         columns.append(col)
-    if not columns:raise ValueError('C열부터 1행에 「케이블ID/규격」 제목이 있어야 해요. (예: 100000232939/72C)')
+    if not columns and not rn:raise ValueError('C열부터 1행에 「케이블ID/규격」 제목이 있어야 해요. (예: 100000232939/72C)')
     cables=[dict(c) for c in store.cables()];nodes={str(n['id']):n for n in store.nodes()}
     nid=str(found[0]['id']) if found else ''
     def same(c,col):return _build_key(c['cable_id'])==_build_key(col['ident'])
@@ -2804,7 +2829,14 @@ def work_view_build_run(store,name,table):
     created=not nid
     # V402: 이 함체에서 프로그램이 짐작으로 이었던 것은 빼고, 넣는 표·파일의 연결만 써요
     if nid:work_view_open_end_unjoin(store,nid)
-    if confirmed:work_view_temp_node_confirm(store,confirmed)
+    if confirmed:
+        work_view_temp_node_confirm(store,confirmed)
+        if kind=='rn':
+            # V427: 다른 함체 파일의 연결 접속점으로 먼저 생긴 「임시 RN이름」 = 이 RN
+            nid=next((str(n['id']) for n in store.nodes() if _build_name_eq(str(n['name'] or '').strip(),name) and not work_view_open_end(n)),nid)
+            if store.node(nid) and store.node(nid)['type']!='rn':
+                store.conn.execute("UPDATE nodes SET type='rn' WHERE id=?",(nid,));store.ensure_ports(nid)
+            if store.node(nid) and str(store.node(nid)['name'] or '')!=name:store.conn.execute('UPDATE nodes SET name=? WHERE id=?',(name,nid))
     if created:
         hole=next((c for c in columns if c['action']=='이음'),None)
         split=next((c for c in columns if c['action']=='나눔' and c['pass_']=='in'),None)
@@ -2815,7 +2847,7 @@ def work_view_build_run(store,name,table):
             c=next(x for x in cables if x['id']==split['cable']);a=nodes[str(c['n1id'])];b=nodes[str(c['n2id'])]
             x,y=_build_free_point(store,(float(a['x'])+float(b['x']))/2,(float(a['y'])+float(b['y']))/2+60)
         else:x,y=_build_new_place(store)
-        nid=store.add_node(name,round(x),round(y),'hamche')
+        nid=store.add_node(name,round(x),round(y),kind)
     # 3) cables: join an open end, or make a new one
     made=0;base=None
     for col in columns:
@@ -2840,11 +2872,11 @@ def work_view_build_run(store,name,table):
         elif col['action']=='새로':
             label=sys_ends.get(_build_key(col['ident']),'')
             if label.startswith(BUILD_TEMP_PREFIX):label=label[len(BUILD_TEMP_PREFIX):].strip()
-            if _build_key(label)==_build_key(name):label=''
+            if _build_name_eq(label,name):label=''
             hole=''
             if label:
-                real=[n for n in store.nodes() if str(n['name'] or '').strip()==label and not work_view_open_end(n) and str(n['id'])!=str(nid)]
-                if len(real)==1 and str(real[0]['type'] or 'hamche')=='hamche':
+                real=[n for n in store.nodes() if _build_name_eq(str(n['name'] or '').strip(),label) and not work_view_open_end(n) and str(n['id'])!=str(nid)]
+                if len(real)==1 and str(real[0]['type'] or 'hamche') in ('hamche','rn'):
                     hole=str(real[0]['id']);col['temp']=label
                     col['warn']=(col['warn']+' ' if col['warn'] else '')+f'연결 접속점 「{label}」 함체가 이미 있어서 바로 이었어요 ({label} 표에는 이 케이블이 없어요).'
                 else:
@@ -2860,10 +2892,10 @@ def work_view_build_run(store,name,table):
     cable_map={}
     for col in columns:
         cable_map[col['index']]=(store.cable(col['cable']),'') if col['cable'] else (None,col['error'] or '케이블을 정하지 못했어요')
-    parsed=work_view_bulk_parse(store,nid,table,cable_map)
+    parsed=work_view_bulk_parse(store,nid,table,cable_map) if columns else dict(items=[],columns=[],errors=[])
     before={s:store.core(*s) for it in parsed['items'] for s in it['slots']}
     before={s:([str(r['core_id'] or '').strip(),str(r['detail'] or '').strip()] if r else ['','']) for s,r in before.items()}
-    results=work_view_bulk_apply(store,nid,parsed['items'])
+    results=work_view_bulk_apply(store,nid,parsed['items']) if parsed['items'] else []
     warns=work_view_build_pass(store,nid,columns,parsed['items'],results);by_row={r['row']:r for r in results}
     for it in parsed['items']:
         if not by_row[it['row']]['ok'] or not it.get('detail'):continue
@@ -2873,7 +2905,36 @@ def work_view_build_run(store,name,table):
     # V388: 같은 케이블ID가 끝 미정·임시 함체로 두 번 있으면 하나로 잇기
     pairs,pair_skips=work_view_join_open_pairs(store)
     warns.extend(dict(row=0,text=t) for t in pair_skips)
-    return dict(node=nid,name=name,created=created,confirmed=bool(confirmed),pairs=pairs,system=bool(system),columns=columns,parsed=parsed,results=results,before=before,warns=warns)
+    rn_out=work_view_build_rn(store,nid,rn,warns) if rn else None
+    return dict(node=nid,name=name,created=created,confirmed=bool(confirmed),pairs=pairs,system=bool(system),columns=columns,parsed=parsed,results=results,before=before,warns=warns,rn=rn_out,kind=kind)
+
+
+def work_view_build_rn(store,nid,rn,warns):
+    """V427 RN 파일의 RN ID·포트 줄 → RN 내부 (rn_ports_apply 그대로: 규격대로 포트, 같은 코어ID 케이블 코어와 연결).
+    잇지 못한 포트·가입자는 확인 목록에. Returns dict(id, spec, ports, used, subs, joined, text)."""
+    out=dict(id=rn.get('ident') or '',spec='',ports=0,used=0,subs=0,joined=0,text='')
+    def keep_ids():
+        extra=rn_node_extra(store.node(nid));new=dict(extra)
+        for key,val in (('rnId',rn.get('ident')),('rnCode',rn.get('code')),('rnFull',rn.get('full'))):
+            if val:new[key]=val
+        if new!=extra:store.conn.execute('UPDATE nodes SET extra_json=? WHERE id=?',(json.dumps(new,ensure_ascii=False),nid))
+    keep_ids();out['code']=rn.get('code') or ''
+    if not rn.get('rows'):
+        warns.append(dict(row=0,text='RN 포트 줄(I_P1·U_P1 …)이 없어서 RN 내부는 넣지 않았어요.'));return out
+    try:
+        plan=rn_ports_plan(store,nid,rn['rows'],rn.get('spec') or '')
+        res=rn_ports_apply(store,nid,rn['rows'],rn.get('spec') or '')
+    except ValueError as error:
+        warns.append(dict(row=0,text=f'RN 내부를 넣지 못했어요: {error}'));return out
+    keep_ids()
+    for r in plan['items']:
+        if r['kind']=='use':
+            linked=store.conn.execute('SELECT 1 FROM splices WHERE node_id=? AND ((cable1_id=? AND core1_index=?) OR (cable2_id=? AND core2_index=?)) LIMIT 1',
+                                      (nid,'PORT:'+nid,r['index'],'PORT:'+nid,r['index'])).fetchone()
+            if not linked:warns.append(dict(row=r['row'],text=f"RN {r['label']} 코어ID {r['core_id']}: {r['join'][2] or '케이블 코어와 잇지 못했어요'} · 포트에만 넣었어요"))
+        elif r['kind'] in ('out','bad','noid'):warns.append(dict(row=r['row'],text=f"RN {r['label'] or r['port']}: {r['note']}"))
+    out.update(spec=plan['spec']['text'],ports=len(plan['labels']),used=plan['counts'].get('use',0),subs=sum(len(v['via']) if v.get('via') else 1 for v in plan['subs'].values() if (v.get('name') or v.get('addr')) and not v.get('to')),joined=res['joined'],text=res['text'])
+    return out
 
 
 def work_view_build_pass(store,nid,columns,items,results):
@@ -2968,8 +3029,18 @@ def work_view_build_commit(store,name,table,who=''):
         slots=[[c,n] for it in run['parsed']['items'] for c,n in it['slots']]))
     temps=sum(1 for c in run['columns'] if c['action']=='새로' and str(c.get('temp') or '').startswith(BUILD_TEMP_PREFIX))
     joined+=int(run.get('pairs') or 0)
-    head=('함체 새로 만듦' if run['created'] else '임시 함체 확정' if run.get('confirmed') else '기존 함체')+f" · 케이블 새로 {made}개 · 이음 {joined}개"+(f" · 임시 함체로 {temps}개" if temps else '')+(f" · 그냥 지나감 {passed}코어" if passed else '')
+    what='RN' if run.get('kind')=='rn' else '함체'
+    head=(f'{what} 새로 만듦' if run['created'] else ('임시 함체 확정' if what=='함체' else '임시 함체 → RN 확정') if run.get('confirmed') else f'기존 {what}')+f" · 케이블 새로 {made}개 · 이음 {joined}개"+(f" · 임시 함체로 {temps}개" if temps else '')+(f" · 그냥 지나감 {passed}코어" if passed else '')
+    if run.get('rn'):head+=' · '+work_view_build_rn_text(run['rn'])
     return run,states,f"{head} · {ok}줄 저장 · 연결 {total['splices']}개"+(f" · 확인 필요 {len(issues)}건" if issues else '')
+
+
+def work_view_build_rn_text(rn):
+    """V427 한 줄 요약: RN ID · 규격 · 포트 사용 · 포트↔케이블 연결 · 가입자."""
+    parts=([f"전산화번호 {rn['code']}"] if rn.get('code') else [])+[f"장비ID {rn['id']}" if rn.get('id') else '장비ID 없음']
+    if rn.get('spec'):parts.append(f"{rn['spec']} 포트 {rn['ports']}개 · 사용 {rn['used']} · 케이블 연결 {rn['joined']}")
+    if rn.get('subs'):parts.append(f"가입자 {rn['subs']}명")
+    return ' · '.join(parts)
 
 
 def work_view_build_preview(store,name,table):
@@ -2982,10 +3053,11 @@ def work_view_build_preview(store,name,table):
             rows=work_view_build_rows(trial,run);states=work_view_bulk_states(trial,None)
             opens=[x for x in work_view_build_open_ends(trial)]
             columns=work_view_build_columns(trial,run)
+            rn=dict(run['rn'],line=work_view_build_rn_text(run['rn'])) if run.get('rn') else None
     finally:trial.close()
     counts={k:sum(1 for r in rows if r['state']==k) for k in ('change','same','conflict','error')}
     made=sum(1 for c in columns if c['action']=='새로');joined=sum(1 for c in columns if c['action']=='이음')
-    return dict(name=run['name'],created=run['created'],columns=columns,rows=rows,counts=counts,total=work_view_bulk_summary(states),
+    return dict(name=run['name'],kind=run.get('kind','hamche'),rn=rn,created=run['created'],columns=columns,rows=rows,counts=counts,total=work_view_bulk_summary(states),
                 made=made,joined=joined,issues=work_view_build_issues(run,rows),open_after=len(opens),revision=store.data_revision())
 
 
@@ -7159,11 +7231,19 @@ const FI_NODE=/함체|접속함|시설명|노드|node/i;
 /* V387 시스템 엑셀 「접속함체 코어연결 정보」: 위 「■ 연결선로」(선로ID·연결 접속점) + 아래 「■ 코어연결정보」(코어ID·코어명·선로ID/규격).
    시트를 통째로 보내고 필요한 칸은 프로그램이 뽑아요 (다른 칸·줄은 무시). */
 const fiNorm=v=>String(v||'').replace(/\s+/g,'').toLowerCase();
-function fiSystem(rows){const h=rows.findIndex(r=>r.some(c=>fiNorm(c)==='코어id'));return h>0&&rows.slice(0,h).some(r=>r.some(c=>fiNorm(c)==='선로id'||fiNorm(c)==='케이블id'))}
+/* V427 RN 파일: 「T_…_RN 1:4_308744759」 줄 (RN 글자 + 끝 「_숫자」, 그 줄에 값 1~2개) → RN 이름 = 「_숫자」 앞 */
+const FI_RN_LINE=/^(.*RN.*?)[_\s]+(\d{5,})$/i,FI_PORT=/^\s*[IMSU]\s*_?\s*P\s*\d{1,3}\s*$/i;
+/* V427 (user): 이름 줄 = RN 이름 + 전산화번호(1744W921) + 규격 + 장비ID → 보여 줄 이름은 「T_」·번호·규격 뺀 RN 이름 (나누기는 프로그램이 다시 해요) */
+function fiRnShort(full){let t=String(full||'').trim();const c=t.match(/_(\d{4}[A-Z]\d{3,4})(?=[_(\s]|$)/i);
+  if(c)t=t.slice(0,c.index);else t=t.replace(/\(?\s*1(?:\s*[:\-]\s*\d{1,3})+(?:\s*\/\s*\d{1,3})?\s*RN\s*\)?|_?RN\s*1(?:\s*[:\-]\s*\d{1,3})+/ig,'');
+  return t.replace(/^[ _]+|[ _()]+$/g,'').replace(/^[A-Z]_/,'').replace(/^[ _]+/,'').slice(0,60)||String(full).slice(0,60)}
+function fiRnName(rows){for(const r of rows){const f=r.map(c=>String(c||'').trim()).filter(Boolean);if(!f.length||f.length>2||f.some(c=>FI_PORT.test(c)))continue;
+  for(const c of f){const m=c.match(FI_RN_LINE);if(m&&m[1].replace(/^[ _]+|[ _]+$/g,''))return fiRnShort(m[1])}}return ''}
+function fiSystem(rows){let h=rows.findIndex(r=>r.some(c=>fiNorm(c)==='코어id')&&r.some(c=>['코어명','코어내역','내역'].includes(fiNorm(c))));if(h<0)h=rows.findIndex(r=>r.some(c=>fiNorm(c)==='코어id'));return h>0&&rows.slice(0,h).some(r=>r.some(c=>fiNorm(c)==='선로id'||fiNorm(c)==='케이블id'))}
 function fiGroups(sheets){
   const out=[],used=sheets.filter(s=>(s.rows||[]).some(r=>r.filter(Boolean).length>=2));
   used.forEach(s=>{const rows=s.rows,h=rows.findIndex(r=>r.filter(Boolean).length>=2);if(h<0)return;
-    if(fiSystem(rows)){out.push({name:used.length>1?String(s.name).slice(0,60):'',table:rows,sheet:s.name,system:true});return}
+    if(fiSystem(rows)||fiRnName(rows)){const rn=fiRnName(rows);out.push({name:rn||(used.length>1?String(s.name).slice(0,60):''),table:rows,sheet:s.name,system:true,rn:!!rn});return}
     const head=rows[h],nc=head.findIndex(x=>FI_NODE.test(x)&&!/케이블|cable/i.test(x));
     if(nc>=0){const g={};const order=[];
       rows.slice(h+1).forEach(r=>{const k=String(r[nc]||'').trim();if(!k||!r.some((v,j)=>j!==nc&&v))return;if(!g[k]){g[k]=[];order.push(k)}g[k].push(r.filter((_,j)=>j!==nc))});
@@ -7184,14 +7264,14 @@ async function importFiles(files){
   let groups=[];const bad=[];
   for(const file of files){
     try{const gs=fiGroups(await fiRead(file.name,await file.arrayBuffer(),true)),base=fiBase(file.name);
-      if(gs.length===1)gs[0].name=gs[0].system?fiSysName(base):base;
+      if(gs.length===1&&!gs[0].rn)gs[0].name=gs[0].system?fiSysName(base):base;
       if(!gs.length)bad.push(file.name+' (표 없음)');groups=groups.concat(gs.map(g=>Object.assign(g,{file:file.name})))}
     catch(e){bad.push(file.name+' · '+(String(e&&e.message||e)||'읽지 못함'))}}
   if(!groups.length){toast(bad.length?bad.join(' / '):'파일에서 표를 찾지 못했어요 (1행 제목 + 아래 선번)');return}
   if(bad.length)toast('못 읽은 파일: '+bad.join(' / '));
   if(view!=='before')setView('before');sel={kind:null,id:null};sideTab='build';
   const label=files.length===1?files[0].name:`파일 ${files.length}개`;
-  if(groups.length===1){const g=groups[0];bdGrid=g.table.map(r=>r.slice());bdPrev=null;if(g.name)bdName=g.name;bdSyncText();bdMsg=`「${label}」을 불러왔어요 · ${g.table.length-1}줄`+(bdName?' · 함체 이름이 맞으면 「도면에 넣기」':' · 함체 이름을 쓰고 「도면에 넣기」를 누르세요');bdBad=false;renderSide();return}
+  if(groups.length===1){const g=groups[0];bdGrid=g.table.map(r=>r.slice());bdPrev=null;if(g.name)bdName=g.name;bdSyncText();bdMsg=`「${label}」을 불러왔어요 · ${g.table.length-1}줄`+(g.rn?' · RN 파일이에요 (RN 이름·전산화번호·규격·장비ID·포트·가입자를 같이 넣어요)':'')+(bdName?' · 함체 이름이 맞으면 「도면에 넣기」':' · 함체 이름을 쓰고 「도면에 넣기」를 누르세요');bdBad=false;renderSide();return}
   fiState={file:label,groups:groups.map(g=>Object.assign(g,{st:'',msg:''})),busy:false};renderSide();fiShow()}
 function fiShow(){
   const m=$('bulkModal');if(!m||!fiState)return;const F=fiState,done=F.groups.filter(g=>g.st==='saved').length;
@@ -7215,7 +7295,7 @@ async function fiRun(save){
     try{const r=await api('node_build',{name:g.name,table:g.table});
       if(!r.ok){g.st='bad';g.msg=r.error||'검사하지 못했어요';bad++;fiShow();continue}
       const v=r.value||{},iss=(v.issues||[]).filter(i=>i.kind!=='warn');
-      g.st=iss.length?'warn':'ok';g.msg=`새 케이블 ${v.made||0} · 이음 ${v.joined||0} · 코어 ${(v.total||{}).cores||0}칸`+(iss.length?` · 확인 ${iss.length}건 (그 줄은 빼고 넣어요)`:'');
+      g.st=iss.length?'warn':'ok';g.msg=(v.rn?`RN · ${v.rn.line} · `:'')+`새 케이블 ${v.made||0} · 이음 ${v.joined||0} · 코어 ${(v.total||{}).cores||0}칸`+(iss.length?` · 확인 ${iss.length}건 (그 줄은 빼고 넣어요)`:'');
       if(save){const res=await edit('node_build',{name:g.name,table:g.table},`「${g.name}」 넣음`,null);
         if(res&&res.ok){g.st='saved';made++}else{g.st='bad';g.msg=(res&&res.error)||'넣지 못했어요';bad++}}
     }catch(e){g.st='bad';g.msg='프로그램과 연결이 끊겼어요';bad++}
@@ -7358,7 +7438,7 @@ function rnBox(n){
   if(n.type!=='rn')return'';
   const lv=n.rnlv||{},i=rnInfoNode===n.id?rnInfo:null,c=(i&&i.counts)||{};
   const chip=(k,t,v)=>v?`<span class="bk-chip" style="--c:${RN_KIND_C[k]}">${t} ${v}</span>`:'';
-  const head=`<div style="display:flex;gap:6px;align-items:center;flex-wrap:wrap"><b>RN ${lv.level?lv.level+'차':'차수 모름'}</b>${i&&i.spec?`<span class="bk-chip" style="--c:${RN_LV_C}">규격 ${esc(i.spec)}</span>`:''}<small>${esc(lv.why||'')}</small></div>`;
+  const head=`<div style="display:flex;gap:6px;align-items:center;flex-wrap:wrap"><b>RN ${lv.level?lv.level+'차':'차수 모름'}</b>${i&&i.spec?`<span class="bk-chip" style="--c:${RN_LV_C}">규격 ${esc(i.spec)}</span>`:''}${i&&i.code?`<span class="bk-chip rn-code" style="--c:#475569">전산화번호 ${esc(i.code)}</span>`:''}${i&&i.rid?`<span class="bk-chip rn-id" style="--c:#475569">장비ID ${esc(i.rid)}</span>`:''}<small>${esc(lv.why||'')}</small></div>`;
   const sum=i?(i.rows.length?`<div style="display:flex;gap:4px;flex-wrap:wrap;margin-top:4px">${chip('use','사용',c.use)}${chip('subonly','가입자만',c.subonly)}${chip('noid','코어ID 없음',c.noid)}${chip('idle','빈 포트',c.idle)}${chip('out','규격 밖',c.out)}${c.nolink?`<span class="bk-chip" style="--c:#b45309">케이블 연결 안 됨 ${c.nolink}</span>`:''}</div>`:'<small>아직 RN 내부를 넣지 않았어요</small>'):'<small>불러오는 중…</small>';
   return `<div class="ed-note rnbox" style="margin:6px 2px">${head}${sum}
    <div style="display:flex;gap:6px;flex-wrap:wrap;margin-top:6px">${LIVE?'<button class="mini primary" id="rnOpen" title="시스템 RN 표를 붙여 넣어 포트·코어ID·가입자를 넣어요 (전도면에 저장)">🔌 RN 내부 입력</button>':''}<button class="mini" id="rnList"${i&&(i.rows.length||i.out.length)?'':' disabled'}>👥 포트·가입자 보기</button><button class="mini" id="rnCopy"${i&&(i.rows.length||i.out.length)?'':' disabled'} title="포트 · 구분 · 코어ID · 코어내역 · 연결 · 가입자명 · 가입자번호 · 주소">📋 엑셀 복사</button></div>

@@ -98,7 +98,7 @@ class RnPortTests(unittest.TestCase):
         self.assertEqual(info['spec'],'1-2-8:4');self.assertEqual(info['counts']['out'],2)
         self.assertEqual({r['port'] for r in info['out']},{'S_P9','S_P11'})
         self.assertEqual([r['port'] for r in info['rows'] if r['kind']=='use'],['I_P1','M_P1','S_P1'])
-        tsv=W.rn_ports_tsv(info).split('\r\n');self.assertEqual(tsv[0].split('\t'),['포트','구분','코어ID','코어내역','연결','가입자명','가입자번호','주소'])
+        tsv=W.rn_ports_tsv(info).split('\r\n');self.assertEqual(tsv[0].split('\t'),['포트','구분','코어ID','코어내역','연결','가입자명','가입자번호','주소','번호','메모'])
         self.assertIn('규격 밖 · 시스템 기록 부정확',W.rn_ports_tsv(info))
         lv=W.rn_levels(st)
         self.assertEqual((lv[self.r1]['level'],lv[self.r2]['level'],lv[self.r3]['level']),(1,2,3))
