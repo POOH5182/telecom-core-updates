@@ -1,5 +1,9 @@
 # Telecom Core updater project
 
+- V434 / 261224.38v (user: 표로만들기 탭은 없애고 파일을 넣으면 오른쪽에 그 화면이 뜨게). Tab 'build' removed from the tab row;
+  sideTab 'build' still renders buildPanel. Top button #fileIn 「📂 파일 넣기」 (+#fileInCnt = open ends + issues) -> openBuild()
+  (전도면, sel null, unfold side, scroll top); pressing it again while open goes back to 'work'. Panel header 「📂 파일 넣기」 + 닫기
+  (#bdClose). importFiles already switches to build. Texts that named the 「표로 만들기」 tab now say 「📂 파일 넣기」.
 - V433 / 261224.37v (user: 코어내역 표 — 코어 누르면 보라 칸 테두리 이상, 코어ID·내역 분리, 케이블 칸 제목 너무 김). work_views.py cmpHtml:
   columns 코어ID (td.nc-id) · 코어내역 (td.nc-det) · cables (th.nc-cab = cmpShortName(dir): drop 「임시 」 and (...), last '_' part,
   10 chars; cmpShortNames adds ①② on equal names; title = full dir + cable ID/spec) · 신호 only if any row has one. Selected row

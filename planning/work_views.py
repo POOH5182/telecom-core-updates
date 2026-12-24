@@ -4159,6 +4159,7 @@ __SHARE_CSS__
       <button class="btn-top" id="copyAll" title="전도면·후도면 배정이 다른 칸을 엑셀에 붙여 넣을 수 있게 복사">절체 목록 복사</button>
       <button class="btn-top" id="allBoxes" style="display:none" title="도면 전체의 코어 연결 번호 상자를 한꺼번에 봐요 · 상자를 끌어 옮기면 그 자리에 고정되고, 케이블을 누를 때도 같은 자리에 나와요">코어연결도 보기</button>
       <span class="box-fs" id="boxFs" title="연결상자(글상자) 글자 크기 · 가−/가+ 로 10%씩 · 숫자를 두 번 누르면 100% · 이 컴퓨터에 저장돼요"><span class="bf-l">연결상자 글자</span><button class="bf-b" id="boxFsDn" aria-label="연결상자 글자 작게">가−</button><span class="bf-v" id="boxFsVal">100%</span><button class="bf-b" id="boxFsUp" aria-label="연결상자 글자 크게">가+</button></span>
+      <button class="btn-top" id="fileIn" style="display:none" title="시스템 엑셀·CSV 파일을 넣어 함체를 만들어요 · 파일을 도면에 끌어다 놓아도 돼요 · 넣은 결과·오류·되돌리기도 여기서 봐요">📂 파일 넣기<span id="fileInCnt"></span></button>
       <button class="btn-top" id="xlsxOut" style="display:none" title="지금 보고 있는 화면 그대로 엑셀 파일로 만들어요 (보기·보이는 연결 상자·같은 자리·같은 선) · 함체·케이블·연결 상자(글상자, 번호)·상자 잇는 선이 모두 엑셀 도형이라 엑셀에서 옮기고 고칠 수 있어요 · 다운로드 폴더에 저장하고 바로 열어요">📊 도면을 엑셀로</button>
       <button class="btn-top" id="allBoxReset" style="display:none" title="이 도면에서 끌어 옮긴 상자 위치를 모두 지우고 자동 자리로 돌려요">상자 위치 초기화</button>
       <button class="btn-top" id="fit">전체 보기</button>
@@ -5310,6 +5311,11 @@ async function joinOpenEnds(){if(!LIVE||openJoinTried||!(D.open_joins>0))return;
   if(busy||!pairsTried&&D.open_pairs>0){setTimeout(joinOpenEnds,1500);return}openJoinTried=true;
   const res=await edit('open_end_join',{},'임시 함체에서 같은 코어ID를 이었어요',document.createElement('span'));if(res&&res.ok&&typeof res.result==='string')toast(res.result+' · 전도면 저장')}
 if(LIVE)setTimeout(joinOpenEnds,1300);
+/* V434: 「📂 파일 넣기」 = 예전 표로 만들기 화면 (파일 고르기·끌어다 놓기·칸에 붙여 넣기·결과·오류·되돌리기) */
+function openBuild(){if(view!=='before')setView('before');sel={kind:null,id:null};sideTab='build';if(document.body.classList.contains('side-off'))setSideOff(false);renderSide();
+  const sd=$('side');if(sd)sd.scrollTop=0}
+function fileInCount(){const b=$('fileInCnt');if(!b)return;const st=bdStatus||{},n=(st.open||[]).length+(st.issues||[]).length;b.textContent=n?' '+n:''}
+if(LIVE){const fb=$('fileIn');if(fb){fb.style.display='';fb.onclick=()=>{if(sideTab==='build'&&!sel.kind&&view==='before'&&!document.body.classList.contains('side-off')){sideTab='work';renderSide()}else openBuild()}}}
 if(LIVE){$('allBoxes').style.display='';$('allBoxes').onclick=()=>showAllBoxes();$('xlsxOut').style.display='';$('xlsxOut').onclick=()=>xlsxExport();
   $('allBoxReset').onclick=()=>{try{if(prefs.route_boxes)delete prefs.route_boxes[M.name||'']}catch(e){}api('prefs',{set:{route_box_reset:M.name||''}}).catch(()=>{});draw();toast('상자 위치를 자동으로 되돌렸어요')}}window.addEventListener('resize',fit);
 /* V264 (user): drag the right edge of the left 현황 card to make it wider (saved in prefs) */
@@ -5924,7 +5930,7 @@ function renderSide(){
   if(view!=='before')tabs.splice(1,0,['measure','현장대조',msBadCount()||null]);
   if(LIVE)tabs.push(['survey','선번조사결과입력',null]);
   if(LIVE)tabs.push(['detail','코어내역 일괄',dbPending?dbPending.items.length:null]);
-  if(LIVE)tabs.push(['build','표로 만들기',bdStatus?(bdStatus.open||[]).length+(bdStatus.issues||[]).length+(issues.before||[]).filter(i=>i.kind==='끊김').length||null:null]);
+  /* V434 (user 2026-12-24): 「표로 만들기」 탭은 없앰 — 파일을 넣으면 오른쪽에 이 화면이 저절로 뜨고, 위 「📂 파일 넣기」로 다시 열어요 */
   const head=`<div class="side-h"><div class="crumb">작업도면 요약 · ${VIEWS.find(x=>x[0]===view)[1]}</div><div class="title-row"><h2>${esc(M.name||'')}</h2></div>
    <div class="meta"><div><span>기설</span><b>${(counts.roles||{})['기설']||0}</b></div><div><span>철거·절단</span><b>${((counts.roles||{})['철거']||0)+((counts.roles||{})['절단']||0)}</b></div><div><span>신설</span><b>${(counts.roles||{})['신설']||0}</b></div></div></div>
    <div class="tabs">${tabs.map(t=>`<button class="tab${sideTab===t[0]?' on':''}" data-tab="${t[0]}">${t[1]}${t[2]!=null?` <span>${t[2]}</span>`:''}</button>`).join('')}</div>`;
@@ -7206,7 +7212,7 @@ function msPanel(){const R=msCompare();
     return `<button data-mr="${i}"${bad?' class="ms-bad"':''}><i style="--c:${col}"></i><span><span class="t">${esc(cb.id?cableName(cb):(x.m?x.m.cab:''))} ${x.n}번 ${bad?`<span class="st" style="--c:#c62828">${esc(x.why.join(' · '))}</span>`:x.m?'<span class="st ghost" style="--c:#15803d">맞음</span>':'<span class="st ghost" style="--c:#64748b">측정 안 함</span>'}</span><span class="d">예상 ${esc(x.exp||'(빈 코어)')}${x.det?' '+esc(x.det):''} · ${MS_SIGT[x.esig]||'-'} → 측정 ${esc(got||'-')}</span></span></button>`};
   return `<div class="list" id="msBox">
    <div class="ed-note" style="margin:4px 2px 8px">작업 후 현장에서 받은 <b>신호 측정표</b>를 붙여 넣거나 파일을 끌어다 놓으세요. 후도면에서 예상한 코어와 비교해서 <b style="color:#c62828">다른 코어만 빨갛게</b> 보여 줘요 (도면의 케이블에도 「측정 다름」 배지).</div>
-   <details class="infoform" style="margin:0 2px 6px"><summary>표 모양 보기</summary><div class="ed-note">① <b>목록형</b>: 1행 제목 = <b>케이블ID · 코어번호</b> (꼭) + <b>코어ID</b> · <b>신호</b> (있으면). 신호는 ON/OFF, O/X, 있음/없음, dBm 숫자(-40보다 크면 ON).<br>② <b>표로 만들기 모양</b>: A 코어ID · B 코어명 · C부터 1행 「케이블ID/규격」, 아래 칸에 선번.<br>예상 신호 = 그 코어ID의 전도면 신호. 측정표에 나온 케이블에서 예상 ON인데 측정이 없는 번호는 「측정 안 함」.</div></details>
+   <details class="infoform" style="margin:0 2px 6px"><summary>표 모양 보기</summary><div class="ed-note">① <b>목록형</b>: 1행 제목 = <b>케이블ID · 코어번호</b> (꼭) + <b>코어ID</b> · <b>신호</b> (있으면). 신호는 ON/OFF, O/X, 있음/없음, dBm 숫자(-40보다 크면 ON).<br>② <b>파일 넣기 표 모양</b>: A 코어ID · B 코어명 · C부터 1행 「케이블ID/규격」, 아래 칸에 선번.<br>예상 신호 = 그 코어ID의 전도면 신호. 측정표에 나온 케이블에서 예상 ON인데 측정이 없는 번호는 「측정 안 함」.</div></details>
    <textarea id="msText" rows="6" style="width:100%;box-sizing:border-box;font-family:Consolas,monospace;font-size:12px" placeholder="엑셀에서 복사해서 붙여 넣기 (Ctrl+V)&#10;케이블ID	코어번호	코어ID	신호&#10;K-200	1	C0001	ON">${esc(msText)}</textarea>
    ${msMsg?`<div class="ed-note" id="msMsg" style="margin:4px 2px">${esc(msMsg)}</div>`:''}<div class="ed-b" style="margin:4px 2px 8px"><button class="mini" id="msSample" title="지금 후도면으로 연습용 측정표를 만들어요 (한 줄은 일부러 다르게)">예시 만들기</button><button class="mini" id="msPick">파일 고르기</button><button class="mini" id="msClear">지우기</button><button class="mini primary" id="msRun">대조하기</button><input type="file" id="msFile" accept=".xlsx,.xlsm,.csv,.tsv,.txt" style="display:none"></div>
    ${R?`${R.bad.length?`<div class="bd-msg bad" style="margin:4px 2px 8px">예상과 다른 코어 <b>${R.bad.length}</b>개</div>`:`<div class="ok" style="margin:4px 2px 8px;font-size:14px">✅ 측정 ${R.rows.length}줄 모두 후도면과 같아요</div>`}
@@ -7342,7 +7348,7 @@ function fiShow(){
   const m=$('bulkModal');if(!m||!fiState)return;const F=fiState,done=F.groups.filter(g=>g.st==='saved').length;
   const ST={'':['대기','#64748b'],ok:['확인 OK','#15803d'],warn:['확인 필요','#b45309'],bad:['오류','#c62828'],saved:['넣음 ✓','#1565c0']};
   m.innerHTML=`<div class="box bk-box"><h3>시스템 파일 불러오기 · ${esc(F.file)}</h3>
-    <p class="sub">함체 <b>${F.groups.length}</b>개를 찾았어요. 「모두 도면에 넣기」를 누르면 함체마다 <b>표로 만들기</b>를 차례로 해요 (같은 케이블ID끼리 자동으로 이어짐). 넣은 뒤에도 「표로 만들기」 기록에서 하나씩 되돌릴 수 있어요.</p>
+    <p class="sub">함체 <b>${F.groups.length}</b>개를 찾았어요. 「모두 도면에 넣기」를 누르면 함체마다 <b>파일 넣기</b>를 차례로 해요 (같은 케이블ID끼리 자동으로 이어짐). 넣은 뒤에도 「표로 만들기」 기록에서 하나씩 되돌릴 수 있어요.</p>
     <div class="bk-wrap"><table class="fi-tbl"><tr><th>함체 이름</th><th>줄</th><th>케이블 열</th><th>상태</th><th>내용</th><th></th></tr>
     ${F.groups.map((g,i)=>{const s=ST[g.st]||ST[''];return `<tr><td><input data-fin="${i}" value="${esc(g.name)}" maxlength="60" placeholder="함체 이름" style="width:150px"></td><td>${g.table.length-1}</td><td>${Math.max(0,(g.table[0]||[]).length-2)}</td><td><span class="bk-chip" style="--c:${s[1]}">${s[0]}</span></td><td class="${g.st==='bad'?'bad':''}">${esc(g.msg)}</td><td><button class="mini" data-fio="${i}">표로 만들기에서 열기</button></td></tr>`}).join('')}</table></div>
     <div class="ed-b" style="margin-top:10px"><span class="ed-msg" id="fiMsg">${done?`넣음 ${done} / ${F.groups.length}`:''}</span><button class="mini" id="fiClose">닫기 (Esc)</button><button class="mini primary" id="fiSave"${F.busy?' disabled':''}>모두 도면에 넣기</button></div></div>`;
@@ -7438,12 +7444,13 @@ function bindAuto(){
 }
 function buildPanel(){
   const st=bdStatus||{};
-  if(view!=='before')return `<div class="list"><div class="ed-note" style="margin:6px 2px">표로 만들기는 <b>전도면</b> 보기에서 써요. 숫자키 <b>1</b>을 누르거나 위 「전도면」을 고르세요.</div></div>`;
+  if(view!=='before')return `<div class="list"><div class="ed-note" style="margin:6px 2px">파일 넣기는 <b>전도면</b> 보기에서 써요. 숫자키 <b>1</b>을 누르거나 위 「전도면」을 고르세요.</div></div>`;
   const brks=(issues.before||[]).filter(i=>i.kind==='끊김');
   const opens=(st.open||[]).map(o=>`<button data-bdn="${esc(o.node)}"><i style="--c:#94a3b8"></i><span><span class="t">${esc(o.cable_id||'(ID 없음)')} · ${esc(o.spec)}</span><span class="d">${esc(o.name)} → ${o.temp?`<b>임시 ${esc(o.temp)}</b> · 그 함체를 확정하거나 「${esc(o.temp)}」 표를 넣으면 확정돼요`:'끝 미정 · 반대쪽 함체 표를 넣으면 이어져요'}</span></span></button>`).join('');
   const left=(st.issues||[]).map(i=>`<button data-bdn="${esc(i.node)}"><i style="--c:${i.kind==='warn'?'#b45309':'#c62828'}"></i><span><span class="t">${esc(i.name)}</span><span class="d">${esc(i.text)}</span></span></button>`).join('');
   const log=(st.log||[]).map(x=>`<div class="bk-log${x.undone?' undone':''}"><span><b>${esc(x.name||'')}</b> ${x.created?'새 함체':'기존 함체'} · ${x.rows}줄 · 새 케이블 ${x.made||0} · 이음 ${x.joined||0}${(x.issues||[]).length?` · 확인 ${(x.issues||[]).length}건`:''}<br><small>${esc(String(x.time||'').replace('T',' '))} · ${esc(x.who||'')}${x.undone?' · 되돌림':''}</small></span>${x.undone?'':`<button class="mini" data-bdu="${esc(x.id)}">되돌리기</button>`}</div>`).join('');
   return `<div class="list" id="buildBox">
+   <div class="ed-b" style="margin:2px 2px 6px;align-items:center"><b style="flex:1;font-size:14px">📂 파일 넣기</b><button class="mini" id="bdClose" title="다른 탭으로 돌아가요 · 위 「📂 파일 넣기」로 다시 열어요">닫기</button></div>
    <div class="ed-note" style="margin:4px 2px 8px">함체 이름을 쓰고, 그 함체 엑셀표를 <b>1행 제목부터</b> 복사해 Ctrl+V 하세요.<br>A 코어ID · B 코어명 · C부터 1행 「케이블ID/규격」(예 100000232939/72C), 아래 선번<br>함체·케이블이 없으면 새로 만들고, 다른 함체 표에 같은 케이블ID가 나오면 두 함체를 이어요. 함체를 하나씩 넣으면 전도면이 쭉 이어집니다.<br><b>중간 통과</b>(케이블이 이 함체를 그냥 지나감)는 같은 케이블ID를 두 칸(들어오는 쪽, 나가는 쪽)으로 쓰세요. 표에서 다른 케이블과 연결한 코어만 여기서 갈라지고, 나머지 코어는 그대로 지나가요.</div>
    <div class="fi-drop" id="fiDrop"><b>📂 시스템 파일 끌어다 놓기</b> · 엑셀(xlsx)·CSV 파일을 여기(또는 도면 아무 곳)에 놓거나 <button class="mini" id="fiPick" style="width:auto;display:inline-block">파일 고르기</button><br><small>전도면에 넣던 함체 표 그대로예요. 파일 이름 = 함체 이름 (예: 강남1함체.xlsx). 파일 여러 개를 한 번에 놓거나, 엑셀은 첫 번째 시트만 읽어요 (함체 열로 나뉜 파일이면 함체 여러 개).</small><input type="file" id="fiInput" multiple accept=".xlsx,.xlsm,.csv,.tsv,.txt" style="display:none"></div>
    <!-- V397 (user): 「지우기」「도면에 넣기」는 함체 이름 바로 위 -->
@@ -7476,7 +7483,8 @@ async function buildSave(){
   else if(res&&res.error){bdMsg=res.error;bdBad=true;renderSide()}
 }
 function bindBuild(){
-  const box=$('buildBox');if(!box)return;bindJc($('jcList'));
+  const box=$('buildBox');if(!box)return;bindJc($('jcList'));fileInCount();
+  const bc=$('bdClose');if(bc)bc.onclick=()=>{sideTab='work';renderSide()};
   const fp=$('fiPick'),fin=$('fiInput');if(fp&&fin){fp.onclick=()=>fin.click();fin.onchange=()=>{const f=[...(fin.files||[])];if(f.length)importFiles(f);fin.value=''}}
   if(bdStatus===null)buildLoad();
   const nm=box.querySelector('[data-k="bdname"]'),grid=$('bdGrid');
@@ -7775,7 +7783,7 @@ function surveyPanel(){
   const who=!svName.trim()?'<small>도면에서 함체를 누르고 「📋 선번조사결과입력」을 눌러도 이름이 들어가요</small>'
     :n?`<small style="color:#166534">✓ 전도면의 「${esc(n.name)}」 <button class="mini" data-act="svgo" style="padding:1px 8px;width:auto;display:inline-block;margin-left:4px">도면에서 보기</button></small>`
     :many>1?`<small style="color:#b45309">같은 이름 함체가 ${many}개예요. 도면에서 넣을 함체를 누르고 「📋 선번조사결과입력」을 누르세요.</small>`
-    :'<small style="color:#c62828">전도면에 없는 이름이에요. 새 함체는 「표로 만들기」로 만드세요.</small>';
+    :'<small style="color:#c62828">전도면에 없는 이름이에요. 새 함체는 위 「📂 파일 넣기」로 만드세요.</small>';
   const chips=p?Object.keys(BULK_ST).filter(k=>c[k]).map(k=>`<span class="bk-chip" style="--c:${BULK_ST[k][1]}">${BULK_ST[k][0]} ${c[k]}줄</span>`).join(''):'';
   const warn=p?p.columns.filter(x=>x.kind==='cable'&&(x.error||x.warn)).map(x=>`<div class="bk-warn${x.error?' bad':''}">${esc(x.title)} 열 · ${esc(x.error||x.warn)}</div>`).join(''):'';
   const log=svLogNode===svNode?svLogHtml():'';
@@ -8278,7 +8286,7 @@ async function reload(quiet){if(!LIVE||busy||movesPending)return;try{const res=a
 /* V229 테스트 도면: a NEW practice drawing with many cases; the open drawing stays. */
 function showTestGuide(){let g=null;try{g=JSON.parse(localStorage.getItem('workview.testguide')||'null');localStorage.removeItem('workview.testguide')}catch(e){}
   if(!g||!g.name)return;const h=$('help');
-  h.innerHTML=`<div class="box" style="max-width:min(640px,94vw);max-height:86vh;overflow:auto"><h3>🧪 테스트 도면 · ${esc(g.name)}</h3><p class="sub">${g.kind==='er'?'함체1 - 함체2 - 함체3 - 함체4 한 줄이에요. OK 코어는 함체1~4를 다 지나고, ER 코어는 함체3에서 멈춰 있어요. 코어 번호 = 경우 번호, 코어내역 앞 숫자도 같아요. K-23(함체2-함체3)이 절단 케이블이라 모든 코어가 전도면 현황에 나와요.':g.kind==='branch'?'함체 10개 표를 「표로 만들기」로 하나씩 넣어 만든 전도면이에요. 오른쪽 「표로 만들기」 탭에 끊긴 코어와 넣은 표 기록이 있어요.':'순서대로 해 보세요. 지금 도면(현장반영)만 만들어져 있고, 전+후도면·후도면는 1차작업을 할 때 자동으로 생겨요.'}</p><ol>${(g.steps||[]).map(s=>`<li><b>${esc(s[0])}</b> · ${esc(s[1])}</li>`).join('')}</ol><h3 style="font-size:13px">들어 있는 경우</h3><ol>${(g.cases||[]).map(s=>`<li><b>${esc(s[0])}</b> · ${esc(s[1])}</li>`).join('')}</ol><div style="text-align:right;margin-top:8px"><button class="mini" id="helpClose">닫기 (Esc)</button></div></div>`;
+  h.innerHTML=`<div class="box" style="max-width:min(640px,94vw);max-height:86vh;overflow:auto"><h3>🧪 테스트 도면 · ${esc(g.name)}</h3><p class="sub">${g.kind==='er'?'함체1 - 함체2 - 함체3 - 함체4 한 줄이에요. OK 코어는 함체1~4를 다 지나고, ER 코어는 함체3에서 멈춰 있어요. 코어 번호 = 경우 번호, 코어내역 앞 숫자도 같아요. K-23(함체2-함체3)이 절단 케이블이라 모든 코어가 전도면 현황에 나와요.':g.kind==='branch'?'함체 10개 표를 「📂 파일 넣기」로 하나씩 넣어 만든 전도면이에요. 오른쪽 「📂 파일 넣기」 화면에 끊긴 코어와 넣은 표 기록이 있어요.':'순서대로 해 보세요. 지금 도면(현장반영)만 만들어져 있고, 전+후도면·후도면는 1차작업을 할 때 자동으로 생겨요.'}</p><ol>${(g.steps||[]).map(s=>`<li><b>${esc(s[0])}</b> · ${esc(s[1])}</li>`).join('')}</ol><h3 style="font-size:13px">들어 있는 경우</h3><ol>${(g.cases||[]).map(s=>`<li><b>${esc(s[0])}</b> · ${esc(s[1])}</li>`).join('')}</ol><div style="text-align:right;margin-top:8px"><button class="mini" id="helpClose">닫기 (Esc)</button></div></div>`;
   h.classList.add('open');$('helpClose').onclick=()=>toggleHelp(false);
   if(g.kind==='branch'&&view==='before'){sideTab='build';sel={kind:null,id:null};renderSide();buildLoad()}}
 async function makeTestDrawing(kind){

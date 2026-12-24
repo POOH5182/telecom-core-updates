@@ -202,6 +202,10 @@ const dir=process.argv[2];const html=fs.readFileSync(path.join(dir,'page.html'),
   // V397: 지우기·도면에 넣기 above 함체 이름
   const order=await pg.evaluate(()=>{setView('before');sel={kind:null,id:null};sideTab='build';renderSide();const h=document.getElementById('side').innerHTML;return [h.indexOf('data-act="bdsave"'),h.indexOf('data-k="bdname"')]});
   if(!(order[0]>0&&order[0]<order[1])){console.log('FAIL button order '+order);process.exit(1)}
+  // V434: no 「표로 만들기」 tab; 「📂 파일 넣기」 opens the same screen (and unfolds the right side)
+  const t=await pg.evaluate(()=>{setView('before');sel={kind:null,id:null};sideTab='work';renderSide();const noTab=!document.querySelector('[data-tab="build"]');
+    setSideOff(true);document.getElementById('fileIn').click();return [noTab,sideTab,!!document.getElementById('buildBox'),document.body.classList.contains('side-off'),document.getElementById('fileIn').style.display]});
+  if(!(t[0]&&t[1]==='build'&&t[2]&&!t[3]&&t[4]==='')){console.log('FAIL fileIn '+JSON.stringify(t));process.exit(1)}
   console.log('OVERLAYOK');
   await browser.close()})();
 """

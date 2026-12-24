@@ -180,7 +180,7 @@ function check(c,m){if(!c){console.log('FAIL '+m);process.exit(1)}}
   pg.on('dialog',d=>d.accept());
   await pg.goto('http://local.test/');
   await pg.evaluate(()=>setView('before'));
-  await pg.click('[data-tab="build"]');
+  await pg.click('#fileIn');
   await pg.waitForSelector('#bdGrid input[data-r="0"][data-c="0"]',{timeout:5000});
   await pg.waitForTimeout(200);
   check(calls.some(c=>c[0]==='node_build'&&!c[1].table),'status loaded on open');
