@@ -3225,6 +3225,10 @@ table{width:100%;border-collapse:separate;border-spacing:0;font-size:12px}
 thead th{position:sticky;top:0;background:#f4f7fb;letter-spacing:.1px;color:var(--ink-3);font-weight:600;font-size:11px;text-align:left;padding:7px 6px;border-bottom:1px solid var(--line);z-index:1}
 tbody td{padding:6px;border-bottom:1px solid #f0f3f7;vertical-align:top}
 tbody tr:hover td{background:#f7faff}
+/* V405 (user 2026-12-24): 케이블 코어 줄 신호별 색 = 신호없음(OFF) 회색 줄, 신호 있음(ON) 연한 파랑 줄. 나머지(신호확인필요 등)는 색 없음.
+   고른 줄(editing·rsel·hit·boxhit·bad)은 아래 규칙이 이겨요. */
+tbody tr.sg-on td{background:#e3f2fd}tbody tr.sg-on:hover td{background:#d3eafb}
+tbody tr.sg-off td{background:#eceef1;color:#6b7280}tbody tr.sg-off:hover td{background:#e2e5ea}
 tbody tr.hit td{background:#fff7d6}
 tbody tr.boxhit td{background:#fde68a}
 tbody tr.bad td{background:#fdecec}
@@ -3279,7 +3283,7 @@ td.det{font-size:11.5px;color:var(--ink-2);word-break:break-all}
 .list button .d{display:block;color:var(--ink-3);font-size:11.5px;margin-top:2px}
 .list .ok{padding:10px 12px;border:1px dashed #b7dfc2;border-radius:8px;color:var(--ok);background:#f4fbf6;font-size:12px;margin-bottom:6px}
 .side-f{padding:9px 16px;border-top:1px solid var(--line-2);background:#fbfcfe;font-size:11.5px;color:var(--ink-3)}
-tbody tr.editing td{background:#e8f0ff}
+tbody tr.editing td{background:#c7d7fe;color:inherit}tbody tr.editing td.no{box-shadow:inset 4px 0 0 #2563eb}
 tbody tr.rsel td{background:#f3e8ff}td.sigc{cursor:pointer}td.sigc:hover{background:#fef3c7!important;box-shadow:inset 0 0 0 1.5px #f59e0b}
 .sigmenu{position:fixed;z-index:60;background:#fff;border:1.5px solid #f59e0b;border-radius:10px;padding:6px;box-shadow:0 10px 24px -8px rgba(14,26,47,.45);display:flex;flex-direction:column;gap:4px;min-width:150px;font-size:12.5px}
 .sigmenu .sm-h{font-size:11px;color:#92400e;font-weight:700;padding:2px 4px}.sigmenu button{text-align:left;border:1px solid var(--line-2);background:#fff;border-radius:7px;padding:5px 8px;cursor:pointer;font:inherit}
@@ -5376,7 +5380,7 @@ function renderCable(c){
   const fiber=n=>{const f=FIBER[(Math.max(1,n)-1)%12];return `<span class="fc"><i style="--c:${f[1]}"></i>${f[0]}</span>`};
   let head,body;
   /* V251 칸 순서 (사용자 지시): # · 색 · 신호 · 상태 · 코어ID · 코어내역 · 연결 */
-  const dash='<span style="color:#cbd5e1">-</span>',cls=k=>editN===+k.split('#').pop()?'editing':rselHas(c,+k.split('#').pop())?'rsel':boxRows.has(k)?'boxhit':focusRows.has(k)||hitCores.has(k)?'hit':bad.has(k)?'bad':'';
+  const dash='<span style="color:#cbd5e1">-</span>',cls=k=>editN===+k.split('#').pop()?'editing':rselHas(c,+k.split('#').pop())?'rsel':boxRows.has(k)?'boxhit':focusRows.has(k)||hitCores.has(k)?'hit':bad.has(k)?'bad':'',sgc=(r,side)=>{const v=sigOf(r,side)[0];return v==='on'?' sg-on':v==='off'?' sg-off':''};
   const sigCell=(r,side)=>sigShow(r,side)||dash;
   head='<th>#</th><th>색</th><th>신호</th><th>상태</th><th>코어ID</th><th>코어내역</th><th>연결'+(view==='during'?'(후)':'')+'</th>';
   if(view==='during'){
@@ -5384,12 +5388,12 @@ function renderCable(c){
       const pair=same?esc(r.a):(r.b||r.a)?`${r.b?esc(r.b):'<span style="color:#cbd5e1">빈칸</span>'}<span class="arrow">→</span>${r.a?esc(r.a):(c.role==='철거'||c.role==='절단')?'<s>철거</s>':'<span style="color:#cbd5e1">빈칸</span>'}`:dash;
       const err=[r.eb&&('전도면: '+r.eb),r.ea&&('후도면: '+r.ea)].filter(Boolean).join(' / ');
       const det=(r.bd&&r.ad&&r.bd!==r.ad&&!same)?`${esc(r.bd)}<span class="arrow">→</span>${esc(r.ad)}`:(r.ad||r.bd)?esc(r.ad||r.bd):dash;
-      return `<tr data-row="${r.n}" class="${cls(k)}"><td class="no">${r.n}</td><td>${fiber(r.n)}</td><td class="sigc" title="눌러서 신호 바꾸기">${sigCell(r,'d')}</td><td>${stateTag(r.s)}${r.m?`<span class="sub" style="color:${METHOD_C[r.m]}">${esc(r.m)}</span>`:''}</td><td class="cid">${pair}${(r.ph||[]).map(p=>`<span class="ph-tag">${esc(p)}</span>`).join('')}${slotTags(c,r)}${saveMark(c,r)}${err?`<span class="sub badtxt">${esc(err)}</span>`:''}</td><td class="det">${det}</td><td>${doneCell(r.da,r.ra)}</td></tr>`}).join('');
+      return `<tr data-row="${r.n}" class="${cls(k)}${sgc(r,'d')}"><td class="no">${r.n}</td><td>${fiber(r.n)}</td><td class="sigc" title="눌러서 신호 바꾸기">${sigCell(r,'d')}</td><td>${stateTag(r.s)}${r.m?`<span class="sub" style="color:${METHOD_C[r.m]}">${esc(r.m)}</span>`:''}</td><td class="cid">${pair}${(r.ph||[]).map(p=>`<span class="ph-tag">${esc(p)}</span>`).join('')}${slotTags(c,r)}${saveMark(c,r)}${err?`<span class="sub badtxt">${esc(err)}</span>`:''}</td><td class="det">${det}</td><td>${doneCell(r.da,r.ra)}</td></tr>`}).join('');
   }else{
     const b=view==='before';
     body=rows.map(r=>{const k=c.id+'#'+r.n,id=b?r.b:r.a,det=b?r.bd:r.ad,err=b?r.eb:r.ea;
       const tag=b?(r.m?`<span class="st" style="--c:${METHOD_C[r.m]}">${esc(r.m)}</span>`:(r.s==='코어절체'?`<span class="st ghost" style="--c:#7c3aed">후: ${esc(r.a||'빈칸')}</span>`:'')):(stateTag(r.s)+(r.s==='코어절체'?`<span class="sub">전: ${esc(r.b)}</span>`:''));
-      return `<tr data-row="${r.n}" class="${cls(k)}"><td class="no">${r.n}</td><td>${fiber(r.n)}</td><td class="sigc" title="눌러서 신호 바꾸기">${sigCell(r,b?'b':'a')}</td><td>${tag||dash}</td><td class="cid">${id?esc(id):dash}${(r.ph||[]).map(p=>`<span class="ph-tag">${esc(p)}</span>`).join('')}${slotTags(c,r)}${saveMark(c,r)}${err?`<span class="sub badtxt">${esc(err)}</span>`:''}</td><td class="det">${det?esc(det):dash}</td><td>${b?doneCell(r.db,r.rb):doneCell(r.da,r.ra)}</td></tr>`}).join('');
+      return `<tr data-row="${r.n}" class="${cls(k)}${sgc(r,b?'b':'a')}"><td class="no">${r.n}</td><td>${fiber(r.n)}</td><td class="sigc" title="눌러서 신호 바꾸기">${sigCell(r,b?'b':'a')}</td><td>${tag||dash}</td><td class="cid">${id?esc(id):dash}${(r.ph||[]).map(p=>`<span class="ph-tag">${esc(p)}</span>`).join('')}${slotTags(c,r)}${saveMark(c,r)}${err?`<span class="sub badtxt">${esc(err)}</span>`:''}</td><td class="det">${det?esc(det):dash}</td><td>${b?doneCell(r.db,r.rb):doneCell(r.da,r.ra)}</td></tr>`}).join('');
   }
   $('side').innerHTML=`<div class="side-h cable-h" data-cable="${esc(c.id)}"><div class="crumb">케이블 · ${esc(ends(c))}</div>
    <div class="title-row"><h2>${esc(cableName(c))}</h2><span class="pill" style="--c:${ROLE_C[c.role]}">${esc(c.role)}</span>${movedCut(c)?'<span class="pill" style="--c:#ca8a04" title="전+후도면에서 절단 케이블 끝을 Ctrl+끌어 옮긴 케이블이에요 (전+후도면에는 절단 모양 + 노란 ★)">옮긴 절단</span>':''}${(c.phases||[]).map(p=>`<span class="pill" style="--c:#7c3aed">${esc(p)}</span>`).join('')}${autoMarksOn()&&isMain(c.id)?`<span class="pill" style="--c:${AUTO_MAIN_C}" title="자동 배치 때 이 케이블 코어를 먼저 넣고 번호를 지켜요">★ 메인</span>`:autoMarksOn()&&isAutoMain(c.id)?'<span class="pill" style="--c:#94a3b8" title="메인을 따로 안 정해서 가장 큰 용량 케이블을 메인으로 봐요">자동 메인</span>':''}${((D.field||{}).cables||{})[c.id]?`<span class="pill" style="--c:#b91c1c" title="시스템(임시도면)과 비교">${esc(D.field.cables[c.id])}</span>`:''}${infoBtn('cable')}</div>

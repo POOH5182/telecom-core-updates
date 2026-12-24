@@ -1,5 +1,9 @@
 # Telecom Core updater project
 
+- V407 / 261224.11v (user: 케이블에서 코어 볼 때 신호없음 코어는 회색 줄, 신호 있는 코어는 연한 파랑). work_views.py renderCable:
+  row class + sgc(r,side) = ' sg-on' / ' sg-off' from sigOf(r,side)[0] (side d in 전+후도면, b/a otherwise); other signals plain.
+  CSS tbody tr.sg-on td #e3f2fd, tr.sg-off td #eceef1 + gray text, placed BEFORE hit/boxhit/bad/editing/rsel so selection wins.
+  tr.editing now #c7d7fe + 4px blue bar on td.no (was #e8f0ff, too close to ON blue). Check: tools/check_core_row_signal_color.py.
 - V406 / 261224.10v (user: 케이블 클릭 -> 빨간 글씨 상자 누름 -> 코어 목록에서 시스템상 끊김 코어 누르면 상자 케이블이 먼저
   도드라져 코어 경로 강조가 잘 안 보임). work_views.py dropBoxPick(): traceRow (core row click) and pickRange (Shift range)
   clear routePick/boxSel, so the orange/magenta box-cable glow and the 30% faded boxes go away and only the purple core path
