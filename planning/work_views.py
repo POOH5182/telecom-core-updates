@@ -3852,7 +3852,7 @@ body.vresizing{cursor:row-resize;user-select:none}
 .side-h{padding:14px 16px 12px;border-bottom:1px solid var(--line-2)}
 .crumb{font-size:11px;color:var(--ink-3)}
 .title-row{display:flex;align-items:center;gap:8px;margin-top:6px;flex-wrap:wrap}
-.title-row .term-btn{margin-left:auto;white-space:nowrap}.title-row .term-btn+.info-btn{margin-left:6px}.title-row .info-btn{margin-left:auto;font-weight:600}.title-row .info-btn.on{background:var(--accent,#2f5fc4);color:#fff;border-color:transparent}
+.title-row .rn-btns{margin-left:auto;display:inline-flex;gap:6px;white-space:nowrap}.title-row .rn-btns .info-btn{margin-left:0}.title-row .info-btn{white-space:nowrap}.title-row .term-btn{margin-left:auto;white-space:nowrap}.title-row .term-btn+.info-btn{margin-left:6px}.title-row .info-btn{margin-left:auto;font-weight:600}.title-row .info-btn.on{background:var(--accent,#2f5fc4);color:#fff;border-color:transparent}
 .infoform.if-open .if-hd{display:flex;align-items:center;gap:6px;margin-bottom:8px}.infoform.if-open .if-hd small{color:var(--ink-3)}.infoform.if-open .if-hd button{margin-left:auto}
 .title-row h2{margin:0;font-size:19px;letter-spacing:-.5px;word-break:break-all;color:var(--navy)}
 .pill{font-size:11px;font-weight:700;border-radius:999px;padding:2px 10px;color:#fff;background:var(--c);box-shadow:0 1px 2px rgba(0,0,0,.12),inset 0 1px 0 rgba(255,255,255,.2)}
@@ -6489,7 +6489,7 @@ function hamcheLine(n){
 }
 function renderNode(n){
   $('side').innerHTML=`<div class="side-h"><div class="crumb">${esc(n.type_label||'시설')}</div>
-   <div class="title-row"><h2>${esc(n.name)}</h2><span class="pill" style="--c:${ROLE_C[n.role]||'#1565c0'}">${esc(n.role)}</span>${autoMarksOn()&&isTurn(n.id)?`<span class="pill" style="--c:${AUTO_TURN_C}">↻ 틀기 함체</span>`:''}${autoMarksOn()&&isMid(n.id)?`<span class="pill" style="--c:${MID_C}">↔ 중접함체</span>`:''}${termBtn(n)}${rnListBtn(n)}${infoBtn('node')}</div>${hamcheLine(n)}</div>
+   <div class="title-row"><h2>${esc(n.name)}</h2><span class="pill" style="--c:${ROLE_C[n.role]||'#1565c0'}">${esc(n.role)}</span>${autoMarksOn()&&isTurn(n.id)?`<span class="pill" style="--c:${AUTO_TURN_C}">↻ 틀기 함체</span>`:''}${autoMarksOn()&&isMid(n.id)?`<span class="pill" style="--c:${MID_C}">↔ 중접함체</span>`:''}${rnHeadChips(n)}${termBtn(n)}${n.type==='rn'?`<span class="rn-btns">${rnListBtn(n)}${infoBtn('node')}</span>`:infoBtn('node')}</div>${hamcheLine(n)}</div>
    ${midBox(n)}
    ${cmpBox(n)}
    ${nodeTallyBox(n)}
@@ -7511,7 +7511,7 @@ function rnBox(n){
   if(n.type!=='rn')return'';
   const lv=n.rnlv||{},i=rnInfoNode===n.id?rnInfo:null,c=(i&&i.counts)||{};
   const chip=(k,t,v)=>v?`<span class="bk-chip" style="--c:${RN_KIND_C[k]}">${t} ${v}</span>`:'';
-  const head=`<div style="display:flex;gap:6px;align-items:center;flex-wrap:wrap"><b>RN ${lv.level?lv.level+'차':'차수 모름'}</b>${i&&i.spec?`<span class="bk-chip" style="--c:${RN_LV_C}">규격 ${esc(i.spec)}</span>`:''}${i&&i.code?`<span class="bk-chip rn-code" style="--c:#475569">전산화번호 ${esc(i.code)}</span>`:''}${i&&i.rid?`<span class="bk-chip rn-id" style="--c:#475569">장비ID ${esc(i.rid)}</span>`:''}<small>${esc(lv.why||'')}</small></div>`;
+  const head=lv.why?`<small class="rn-why">${esc(lv.why)}</small>`:'';
   const sum=i?(i.rows.length?`<div style="display:flex;gap:4px;flex-wrap:wrap;margin-top:4px">${chip('use','사용',c.use)}${chip('subonly','가입자만',c.subonly)}${chip('noid','코어ID 없음',c.noid)}${chip('idle','빈 포트',c.idle)}${chip('out','규격 밖',c.out)}${c.nolink?`<span class="bk-chip" style="--c:#b45309">케이블 연결 안 됨 ${c.nolink}</span>`:''}</div>`:'<small>아직 RN 내부를 넣지 않았어요</small>'):'<small>불러오는 중…</small>';
   return `<div class="ed-note rnbox" style="margin:6px 2px">${head}${sum}
    <div style="display:flex;gap:6px;flex-wrap:wrap;margin-top:6px">${LIVE?'<button class="mini primary" id="rnOpen" title="시스템 RN 표를 붙여 넣어 포트·코어ID·가입자를 넣어요 (전도면에 저장)">🔌 RN 내부 입력</button>':''}<button class="mini" id="rnCopy"${i&&(i.rows.length||i.out.length)?'':' disabled'} title="포트 · 구분 · 코어ID · 코어내역 · 연결 · 가입자명 · 가입자번호 · 주소">📋 엑셀 복사</button></div>
@@ -7519,6 +7519,9 @@ function rnBox(n){
 async function rnLoad(n){const seq=++rnSeq;
   try{const r=await api('rn_ports',{view,node:n.id});if(seq!==rnSeq)return;
     if(r.ok&&r.value){rnInfo=r.value;rnInfoNode=n.id;if(sel.kind==='node'&&sel.id===n.id)renderSide()}}catch(e){}}
+/* V433 (user): RN 차수·규격·전산화번호·장비ID는 제목 줄 이름·기설 오른쪽에 (사용·빈 포트 개수는 아래 RN 칸에) */
+function rnHeadChips(n){if(n.type!=='rn')return '';const lv=n.rnlv||{},i=rnInfoNode===n.id?rnInfo:null;
+  return `<span class="rn-head" style="display:inline-flex;gap:4px;flex-wrap:wrap;align-items:center"><span class="bk-chip rn-lv" style="--c:${RN_LV_C}">RN ${lv.level?lv.level+'차':'차수 모름'}</span>${i&&i.spec?`<span class="bk-chip" style="--c:${RN_LV_C}">규격 ${esc(i.spec)}</span>`:''}${i&&i.code?`<span class="bk-chip rn-code" style="--c:#475569">전산화번호 ${esc(i.code)}</span>`:''}${i&&i.rid?`<span class="bk-chip rn-id" style="--c:#475569">장비ID ${esc(i.rid)}</span>`:''}</span>`}
 /* V431 (user): 「👥 포트·가입자 보기」는 제목 줄 「시설 정보 고치기」 왼쪽에 */
 function rnListBtn(n){if(n.type!=='rn')return '';const i=rnInfoNode===n.id?rnInfo:null;
   return `<button class="mini rn-list-btn" id="rnList"${i&&(i.rows.length||i.out.length)?'':' disabled'} title="포트마다 코어ID·내역·연결·가입자를 봐요">👥 포트·가입자 보기</button>`}

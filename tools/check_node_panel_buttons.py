@@ -41,8 +41,7 @@ class NodePanelButtonTests(unittest.TestCase):
         html=W.WORK_VIEW_TEMPLATE
         i=html.index('function renderNode(n)');body=html[i:html.index('\n}\n',i)]
         self.assertNotIn('${surveyBtn(n)}',body);self.assertNotIn('   ${termBtn(n)}',body)
-        row=body[body.index('class="title-row"'):body.index('</div>',body.index('class="title-row"'))]
-        self.assertLess(row.index('${termBtn(n)}'),row.index("${infoBtn('node')}"))
+        self.assertIn("${termBtn(n)}${n.type==='rn'?`<span class=\"rn-btns\">${rnListBtn(n)}${infoBtn('node')}</span>`:infoBtn('node')}",body)
         self.assertIn('function cmpActions(n,v)',html)
         print('PASS source: lower survey button gone, terminal button in title row, action row in the box')
 
