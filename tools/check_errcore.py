@@ -180,7 +180,9 @@ function check(c,m){if(!c){console.log('FAIL '+m);process.exit(1)}}
   /* V306 (user): 전도면 = 완료 · 미완료(신호확인필요·보류 포함) · 절단절체 · 코어절체 · 신호없음 · 예외 */
   /* V314 (user): 전도면 = 완료 · 미완료 / 보류 · 예외 / 신호없음 (절단절체·코어절체 칸 없음) */
   for(const w of ['완료','미완료','보류'])check(t.includes(w),'before tile '+w+': '+t);
-  check(!(await pg.$('#dash [data-kpi="d:off"]')),'V380: no no-signal tile in before view');
+  /* V435 (user): 전도면 칸 순서 = 완료 · 미완료 · 신호없음/해지 · 보류 */
+  const bk=await pg.$$eval('#dash .kpis [data-kpi]',a=>a.map(x=>x.dataset.kpi));check(JSON.stringify(bk)===JSON.stringify(['d:done','d:undone','d:off','d:hold']),'V435 before tile order: '+JSON.stringify(bk));
+  check(t.includes('신호없음/해지'),'V435 no-signal tile name: '+t);
   check(!(await pg.$('#dash [data-kpi="d:exc"]')),'V354: no exception tile in before view');
   check(!(await pg.$('#dash [data-kpi="d:chk"]'))&&!(await pg.$('#dash [data-kpi="m:절단절체"]')),'before: chk inside undone, no cut tiles');
   check(!t.includes('철거 칸'),'old tiles gone');

@@ -92,7 +92,7 @@ tools/check_off_clear.py | 한쪽 OFF도 확인필요 표시 + 양단 OFF 최종
 tools/check_during_status.py | 작업중 현황 진행 % + 완료·미완료·신호없음, 미완료 이유 6가지(신호 미확정·양단 안맞음·아직 안 옮김·끊김·목적지 다름·철거 함체 기설) 검증 | 2
 tools/check_errcore.py | 에러코어(임시로 미완료·확인 필요에서 빠짐, OFF로 바꿔야 마무리) + 확인 필요 목록 바로 처리 검증 | 4
 tools/check_broken_signal_reason.py | 확인 필요 사유 = 전도면 양단 신호 상태 + 후도면 현황 칸 순서 검증 | 1
-tools/check_final_confirm.py | 작업전 미완료 안에서 최종확인(신호확인필요·보류 포함, 양쪽 ON 맨 위, 내역 같음/다름, 완료·확정 풀기) 검증 | 2
+tools/check_final_confirm.py | 작업전 미완료 안에서 최종확인(신호확인필요·보류 포함, 양쪽 ON 맨 위, 내역 같음/다름, 완료·확정 풀기, 칸 순서 완료·미완료·신호없음/해지·보류) 검증 | 2
 tools/check_core_trace_focus.py | 코어 경로 보일 때 다른 케이블 누르면 케이블 정보만, 코어 경로 때 나머지 케이블 흐리게 검증 | 1
 tools/check_core_range_signal.py | 케이블 코어 목록 Shift+클릭 범위 선택 + 신호 칸 클릭 메뉴 → 신호 한번에 바꾸기(한 번에 되돌리기) 검증 | 2
 tools/check_zoom_labels.py | 도면 축소해도 함체 이름·케이블 규격·코어 N번 배지 같은 크기, 케이블은 규격만 + 마우스 올리면 케이블ID 검증 | 3
