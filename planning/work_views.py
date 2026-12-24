@@ -1904,6 +1904,30 @@ def _copy_cell(v):
     return str(v if v is not None else '').replace('\t',' ').replace('\r',' ').replace('\n',' ').strip()
 
 
+def _pair_key(a,b):
+    return tuple(sorted(((str(a[0]),int(a[1])),(str(b[0]),int(b[1])))))
+
+
+def _node_link_pairs(store,node_id):
+    """(지금 연결, 시스템 연결 = 선번조사결과입력 전, 조사 입력 있음) of one 함체. 도면은 안 바꾼다."""
+    node_id=str(node_id);key=_pair_key
+    current={key((r['cable1_id'],r['core1_index']),(r['cable2_id'],r['core2_index'])) for r in store.conn.execute('SELECT * FROM splices WHERE node_id=?',(node_id,))}
+    entries=[x for x in work_view_bulk_log(store) if x.get('node')==node_id and x.get('replace') and not x.get('undone')]
+    kept=_node_system_links(store).get(node_id)
+    surveyed=bool(entries) or isinstance(kept,list)
+    if isinstance(kept,list):
+        system={key(*p) for p in kept if isinstance(p,list) and len(p)==2}
+    else:
+        # 선번조사결과입력이 바꾼 연결을 최근 것부터 거꾸로 되돌려 시스템(조사 전) 연결을 만든다 (도면은 안 바꿈)
+        system=set(current)
+        for x in reversed(entries):
+            for s in reversed([s for s in x.get('states',[]) if isinstance(s,dict) and s.get('t')=='splices']):
+                old,new=s.get('old'),s.get('new')
+                if new and str(new.get('node_id'))==node_id:system.discard(key((new['cable1_id'],new['core1_index']),(new['cable2_id'],new['core2_index'])))
+                if old and str(old.get('node_id'))==node_id:system.add(key((old['cable1_id'],old['core1_index']),(old['cable2_id'],old['core2_index'])))
+    return current,system,surveyed
+
+
 def work_view_node_copy(store,node_id,mode='system'):
     """mode: system (전도면 시스템 = 선번조사결과입력 전 연결) / survey (신호 형식, 지금 연결) / current (지금 연결, 코어ID 형식).
     Returns dict(tsv, rows, cables, surveyed)."""
@@ -1911,20 +1935,8 @@ def work_view_node_copy(store,node_id,mode='system'):
     if not node:raise ValueError('이 함체는 이 보기의 도면에 없어요.')
     cables=[c for c in store.node_cables(node_id) if str(c['spec'] or '').strip()!='드랍']
     col={str(c['id']):i for i,c in enumerate(cables)}
-    key=lambda a,b:tuple(sorted(((str(a[0]),int(a[1])),(str(b[0]),int(b[1])))))
-    pairs={key((r['cable1_id'],r['core1_index']),(r['cable2_id'],r['core2_index'])) for r in store.conn.execute('SELECT * FROM splices WHERE node_id=?',(node_id,))}
-    entries=[x for x in work_view_bulk_log(store) if x.get('node')==node_id and x.get('replace') and not x.get('undone')]
-    kept=_node_system_links(store).get(node_id)
-    surveyed=bool(entries) or isinstance(kept,list)
-    if mode=='system' and isinstance(kept,list):
-        pairs={key(*p) for p in kept if isinstance(p,list) and len(p)==2}
-    elif mode=='system':
-        # 선번조사결과입력이 바꾼 연결을 최근 것부터 거꾸로 되돌려 시스템(조사 전) 연결을 만든다 (도면은 안 바꿈)
-        for x in reversed(entries):
-            for s in reversed([s for s in x.get('states',[]) if isinstance(s,dict) and s.get('t')=='splices']):
-                old,new=s.get('old'),s.get('new')
-                if new and str(new.get('node_id'))==node_id:pairs.discard(key((new['cable1_id'],new['core1_index']),(new['cable2_id'],new['core2_index'])))
-                if old and str(old.get('node_id'))==node_id:pairs.add(key((old['cable1_id'],old['core1_index']),(old['cable2_id'],old['core2_index'])))
+    current,system,surveyed=_node_link_pairs(store,node_id)
+    pairs=set(system) if mode=='system' else set(current)
     cores={}
     for c in cables:
         for r in store.conn.execute('SELECT * FROM cores WHERE cable_id=? ORDER BY core_index',(str(c['id']),)):cores[(str(c['id']),int(r['core_index']))]=r
@@ -1960,6 +1972,93 @@ def work_view_node_copy(store,node_id,mode='system'):
     head+=[f"{_copy_cell(c['cable_id']) or _copy_cell(store.opposite_name(c,node_id))}/{_copy_cell(c['spec']) or str(c['size'])+'C'}" for c in cables]
     lines=['\t'.join(_copy_cell(v) for v in head)]+['\t'.join(_copy_cell(v) for v in r) for _,r in out]
     return dict(tsv='\r\n'.join(lines)+'\r\n',rows=len(out),cables=len(cables),surveyed=surveyed,node=str(node['name'] or ''))
+
+# V415 함체 코어내역 + 현장조사 비교 (user 2026-12-24: 함체 누르면 코어내역, 현장조사결과를 넣으면 같은 것·다른 것·없는 것을
+# 색깔로). 시스템 = 선번조사결과입력 전 연결(보관본), 현장 = 지금 전도면 연결(선번조사결과입력 후). 보기만 (도면 안 바꿈).
+NODE_COMPARE_STATES=('diff','field_missing','system_missing','same','none')
+NODE_COMPARE_LABEL={'same':'같음','diff':'다름','field_missing':'현장에 없음','system_missing':'시스템에 없음','none':'안 이어짐','plain':''}
+
+
+def work_view_node_compare(store,node_id,compare=True):
+    """Rows of one 함체: 코어ID · 코어내역 · cable numbers + 상태.
+    compare=False (후도면 보기) or no survey yet -> plain 코어내역 rows (state 'plain' / 'none')."""
+    node_id=str(node_id);node=store.node(node_id)
+    if not node:raise ValueError('이 함체는 이 보기의 도면에 없어요.')
+    cables=[c for c in store.node_cables(node_id) if str(c['spec'] or '').strip()!='드랍']
+    col={str(c['id']):i for i,c in enumerate(cables)}
+    current,system,surveyed=_node_link_pairs(store,node_id)
+    current={p for p in current if p[0][0] in col or p[1][0] in col};system={p for p in system if p[0][0] in col or p[1][0] in col}
+    compare=bool(compare and surveyed)
+    if not compare:system=set(current)
+    cores={}
+    for c in cables:
+        for r in store.conn.execute('SELECT * FROM cores WHERE cable_id=? ORDER BY core_index',(str(c['id']),)):cores[(str(c['id']),int(r['core_index']))]=r
+    def get(slot,name):
+        r=cores.get(slot)
+        try:return str(r[name] or '').strip() if r is not None else ''
+        except (IndexError,KeyError):return ''
+    heads=[]
+    for c in cables:
+        heads.append(dict(cable=str(c['id']),dir=_copy_cell(store.opposite_name(c,node_id)),label=f"{_copy_cell(c['cable_id']) or _copy_cell(store.opposite_name(c,node_id))}/{_copy_cell(c['spec']) or str(c['size'])+'C'}"))
+    def slot_text(s):
+        if s[0] not in col:return f'(다른 함체) {s[1]}'
+        return f"{heads[col[s[0]]]['dir']} {s[1]}"
+    def pair_text(p):return ' ↔ '.join(slot_text(s) for s in sorted(p,key=lambda s:col.get(s[0],99)))
+    sys_slots={s for p in system for s in p};cur_slots={s for p in current for s in p}
+    def cells_of(slots):
+        cells=['']*len(cables)
+        for s in slots:
+            if s[0] in col:cells[col[s[0]]]=str(s[1]) if not cells[col[s[0]]] else cells[col[s[0]]]+','+str(s[1])
+        return cells
+    def signal_of(slots):
+        sig=[]
+        for s in slots:
+            v=get(s,'signal');t=NODE_COPY_SIGNAL.get(v,v)
+            if t and t not in sig:sig.append(t)
+        return '/'.join(sig)
+    rows=[];attached=set()
+    def add(state,sys_pair,field_pairs,slots):
+        slots=sorted(set(slots),key=lambda s:(col.get(s[0],99),s[1]))
+        own=sorted(sys_pair,key=lambda s:(col.get(s[0],99),s[1])) if sys_pair else slots
+        ids=[get(s,'core_id') for s in own+slots];dets=[get(s,'detail') for s in own+slots]
+        sys_cells=cells_of(sys_pair) if sys_pair else ['']*len(cables)
+        field_slots=sorted({s for p in field_pairs for s in p},key=lambda s:(col.get(s[0],99),s[1]))
+        main=field_pairs
+        if sys_pair and field_pairs:
+            # 다름 줄 칸 = 시스템 짝의 첫 코어(케이블 순서)가 현장에서 이어진 짝 → 「2 → 3」처럼 바뀐 번호만 보임
+            main=next(([q] for s in own for q in field_pairs if s in q),field_pairs[:1])
+        field_cells=cells_of([s for q in main for s in q]) if field_pairs else ['']*len(cables)
+        if state=='none':sys_cells=field_cells=cells_of(slots)
+        changed=[i for i in range(len(cables)) if state=='diff' and sys_cells[i]!=field_cells[i]]
+        rows.append(dict(state=state,label=NODE_COMPARE_LABEL[state],core_id=next((v for v in ids if v),''),detail=next((v for v in dets if v),''),
+                         system=sys_cells,field=field_cells,changed=changed,signal=signal_of(field_slots or slots),
+                         system_text=pair_text(sys_pair) if sys_pair else '',field_text=' · '.join(pair_text(p) for p in sorted(field_pairs)),
+                         slots=[[s[0],s[1]] for s in own+[x for x in slots if x not in own] if s[0] in col]))
+    for p in sorted(system):
+        if p in current:add('same' if compare else 'plain',p,[p],p);continue
+        touch=sorted(q for q in current-system if q[0] in p or q[1] in p)
+        if touch:attached.update(touch);add('diff',p,touch,[s for q in touch for s in q]+list(p))
+        else:add('field_missing',p,[],p)
+    for q in sorted(current-system):
+        if q in attached:continue
+        if q[0] in sys_slots or q[1] in sys_slots:
+            # 시스템에서 다른 짝과 이어져 있던 코어 (위 다름 줄에 다 안 들어간 것)
+            sp=next(p for p in sorted(system) if q[0] in p or q[1] in p)
+            add('diff',sp,[q],list(q)+list(sp))
+        else:add('system_missing',None,[q],q)
+    for slot in sorted(cores):
+        if slot in sys_slots or slot in cur_slots:continue
+        if get(slot,'core_id') or get(slot,'detail'):add('none',None,[],[slot])
+    order={k:i for i,k in enumerate(NODE_COMPARE_STATES+('plain',))}
+    first=lambda r:min((int(v.split(',')[0]) for v in (r['system']+r['field']) if v),default=10**9)
+    rows.sort(key=lambda r:(first(r),order.get(r['state'],9)))
+    counts={k:sum(1 for r in rows if r['state']==k) for k in NODE_COMPARE_STATES+('plain',)}
+    head=['상태','코어ID','코어내역']+[f"시스템 {h['label']}" for h in heads]+[f"현장 {h['label']}" for h in heads]+['신호','현장 연결']
+    lines=['\t'.join(_copy_cell(v) for v in head)]
+    for r in rows:lines.append('\t'.join(_copy_cell(v) for v in [r['label'] or '코어내역',r['core_id'],r['detail']]+r['system']+r['field']+[r['signal'],r['field_text']]))
+    return dict(node=str(node['name'] or ''),cables=heads,rows=rows,counts=counts,compare=compare,surveyed=surveyed,
+                tsv='\r\n'.join(lines)+'\r\n',revision=store.data_revision())
+
 
 def _bulk_pk(store,table):
     cache=store.__dict__.setdefault('_bulk_pk_cache',{})
@@ -3518,6 +3617,16 @@ __SHARE_CSS__
 .nr-legend{right:14px;top:14px;max-width:360px;background:rgba(255,255,255,.96);border:1px solid var(--line);border-radius:12px;padding:8px 10px;font-size:12px;box-shadow:0 6px 18px rgba(15,23,42,.12);z-index:6}
 .nr-h{display:flex;align-items:center;gap:6px;margin-bottom:4px}.nr-h small{color:var(--ink-3)}.nr-h button{margin-left:auto;width:auto}
 .nr-row{display:flex;align-items:center;gap:6px;padding:2px 0}.nr-row i{width:16px;height:8px;border-radius:4px;flex:none}.nr-row span{flex:1}.nr-row small{color:var(--ink-3)}.nr-row em{font-style:normal;color:var(--ink-2);white-space:nowrap}
+.nc-chips{display:flex;flex-wrap:wrap;gap:4px;margin:4px 0}
+.nc-chip{border:1px solid var(--c);color:var(--c);background:var(--bg,#fff);border-radius:999px;padding:2px 9px;font-size:12px;cursor:pointer}
+.nc-chip.on{background:var(--c);color:#fff}.nc-chip b{font-weight:700}
+.nc-wrap{max-height:360px;overflow:auto;border:1px solid var(--line);border-radius:7px}
+.nc-t{font-size:12px;width:100%;border-collapse:collapse}.nc-t th{position:sticky;top:0;background:#f8fafc;white-space:nowrap;z-index:1}
+.nc-t th .sub{display:block;font-weight:400}
+.nc-t tbody tr{cursor:pointer}.nc-t tbody td{background:var(--bg)}.nc-t tbody tr td:first-child{border-left:4px solid var(--c)}
+.nc-t tbody tr:hover td{filter:brightness(.97)}.nc-t tbody tr.nc-on td{outline:2px solid #7c3aed;outline-offset:-2px}
+.nc-st b{color:var(--c);white-space:nowrap}.nc-chg{white-space:nowrap}.nc-chg s{color:#94a3b8}.nc-chg b{color:#e65100}
+.nc-ft{color:#e65100 !important}.nc-sig{color:var(--ink-2);white-space:nowrap}
 </style>
 </head>
 <body>
@@ -5717,6 +5826,7 @@ function renderNode(n){
   $('side').innerHTML=`<div class="side-h"><div class="crumb">${esc(n.type_label||'시설')}</div>
    <div class="title-row"><h2>${esc(n.name)}</h2><span class="pill" style="--c:${ROLE_C[n.role]||'#1565c0'}">${esc(n.role)}</span>${autoMarksOn()&&isTurn(n.id)?`<span class="pill" style="--c:${AUTO_TURN_C}">↻ 틀기 함체</span>`:''}${autoMarksOn()&&isMid(n.id)?`<span class="pill" style="--c:${MID_C}">↔ 중접함체</span>`:''}${infoBtn('node')}</div>${hamcheLine(n)}</div>
    ${midBox(n)}
+   ${cmpBox(n)}
    ${nodeTallyBox(n)}
    ${autoMarksOn()&&n.type==='hamche'?`<div class="ed-note" style="margin:6px 2px;display:flex;gap:6px;align-items:center;flex-wrap:wrap"><button class="mini${isTurn(n.id)?' primary':''}" id="turnBtn">${isTurn(n.id)?'↻ 틀기 함체 풀기':'↻ 여기서 틀기'}</button><span>양쪽 번호가 다를 때 이 함체에서만 선번을 틀고, 나머지는 직결해요.</span></div>`:''}
    ${prioBox(n)}
@@ -5727,10 +5837,78 @@ function renderNode(n){
    ${surveyBtn(n)}
    ${nodeCopyBox(n)}`;
   bindInfo('node',n);bindField(n);bindTempBtn(n);bindSurveyBtn(n);bindNodeCopy(n);bindRn(n);
-  bindMid(n);bindPrio(n);bindNodeTally(n);loadNodeRoute(n);
+  bindMid(n);bindPrio(n);bindNodeTally(n);bindCmp(n);loadNodeRoute(n);
   const tb=$('turnBtn');if(tb)tb.onclick=()=>edit('auto_new',{what:'turn',node:n.id},isTurn(n.id)?'틀기 함체를 풀었어요 · 자동 배치 다시 맞춤':'틀기 함체로 정했어요 · 자동 배치 다시 맞춤');
 }
 
+/* V415 (user 2026-12-24: 함체 누르면 코어내역, 현장조사결과를 넣으면 같은 것·다른 것·없는 것을 색깔로): 「코어내역 · 현장조사 비교」 box.
+   전도면: 시스템(선번조사결과입력 전 연결) vs 현장(지금 전도면 연결) row by row — 같음 초록 · 다름 주황(바뀐 번호 시스템→현장) ·
+   현장에 없음 빨강 · 시스템에 없음 파랑 · 안 이어짐 회색. 조사 전·후도면 = 코어내역만. Read-only (server node_compare);
+   chips filter, row click = purple path, 📋 = Excel copy. Open/closed is kept (localStorage workCmpOpen). */
+let cmpCache={},cmpSeq=0,cmpFilter='all',cmpOpen=(()=>{try{return localStorage.getItem('workCmpOpen')!=='0'}catch(e){return true}})();
+const CMP_C={same:'#2e7d32',diff:'#e65100',field_missing:'#c62828',system_missing:'#1565c0',none:'#64748b',plain:'#334155'};
+const CMP_BG={same:'#e8f5e9',diff:'#fff3e0',field_missing:'#ffebee',system_missing:'#e3f2fd',none:'#f1f5f9',plain:'#fff'};
+const CMP_NAME={same:'같음',diff:'다름',field_missing:'현장에 없음',system_missing:'시스템에 없음',none:'안 이어짐'};
+const CMP_TIP={same:'시스템과 현장조사 연결이 같아요',diff:'같은 코어가 현장에서는 다른 번호와 이어져 있어요',field_missing:'시스템엔 있는데 현장조사에는 없는 연결이에요',system_missing:'현장조사에만 있고 시스템엔 없는 연결이에요',none:'이 함체에서 시스템·현장 모두 안 이어진 코어예요'};
+function cmpKey(n){return view+'|'+n.id}
+function cmpBox(n){if(!LIVE||n.type==='sub')return'';return `<div id="ncSlot">${cmpHtml(n)}</div>`}
+function cmpHtml(n){
+  const v=cmpCache[cmpKey(n)];
+  const title=view==='before'?'코어내역 · 현장조사 비교':'코어내역';
+  const head=s=>`<details class="infoform nc-box" id="ncBox"${cmpOpen?' open':''}><summary>${title} ${s}</summary>`;
+  if(!v)return head('<small>불러오는 중…</small>')+'<div class="ed-note">이 함체 코어내역을 읽고 있어요.</div></details>';
+  if(v.error)return head('')+`<div class="ed-note badtxt">${esc(v.error)}</div></details>`;
+  if(!v.cables.length)return head('<small>케이블 없음</small>')+'<div class="ed-note">이 함체에 붙은 케이블이 없어요.</div></details>';
+  const k=v.counts||{},cmp=v.compare;
+  const keys=cmp?['diff','field_missing','system_missing','same','none']:['none'];
+  if(cmpFilter!=='all'&&!(k[cmpFilter]>0))cmpFilter='all';
+  const chips=`<button class="nc-chip${cmpFilter==='all'?' on':''}" data-ncf="all" style="--c:#334155">전체 <b>${v.rows.length}</b></button>`+
+    keys.filter(x=>k[x]>0||(cmp&&x!=='none')).map(x=>`<button class="nc-chip${cmpFilter===x?' on':''}" data-ncf="${x}" title="${esc(CMP_TIP[x])}" style="--c:${CMP_C[x]};--bg:${CMP_BG[x]}">${CMP_NAME[x]} <b>${k[x]||0}</b></button>`).join('');
+  const note=cmp?'<div class="ed-note" style="margin:2px 0 6px">시스템 = 선번조사결과입력 전 연결, 현장 = 넣은 선번조사결과(지금 전도면). 다른 번호는 <s>시스템</s> → <b>현장</b>으로 보여요.</div>'
+    :view==='before'?'<div class="ed-note" style="margin:2px 0 6px">아직 이 함체에 선번조사결과를 넣지 않았어요. 아래 「📋 선번조사결과입력」으로 넣으면 같은 것·다른 것·없는 것을 색깔로 보여줘요.</div>'
+    :`<div class="ed-note" style="margin:2px 0 6px">${esc(v.basis||'후도면')} 지금 연결 기준 코어내역이에요. 현장조사 비교는 전도면 보기에서 나와요.</div>`;
+  const ths=v.cables.map(c=>`<th title="${esc(c.label)}">${esc(c.dir)}<span class="sub">${esc(c.label)}</span></th>`).join('');
+  const list=v.rows.map((r,i)=>[r,i]).filter(([r])=>cmpFilter==='all'||r.state===cmpFilter);
+  const cell=(r,j)=>{const a=r.system[j]||'',b=r.field[j]||'';
+    if(r.state==='diff'&&a!==b)return `<td class="no nc-chg">${a?`<s>${esc(a)}</s>`:'<s>없음</s>'} → <b>${b?esc(b):'없음'}</b></td>`;
+    const t=r.state==='system_missing'?b:a||b;return `<td class="no">${esc(t)}</td>`};
+  const rows=list.map(([r,i])=>`<tr data-nct="${i}" style="--c:${CMP_C[r.state]};--bg:${CMP_BG[r.state]}" class="nc-${r.state}" title="${esc((CMP_TIP[r.state]||'')+(r.field_text&&r.state!=='same'?' · 현장: '+r.field_text:'')+(r.system_text&&r.state!=='same'?' · 시스템: '+r.system_text:''))} · 누르면 이 코어 경로를 보라색으로">
+    ${cmp?`<td class="nc-st"><b>${esc(r.label)}</b></td>`:''}<td class="cid">${esc(r.core_id||'-')}${r.detail?`<span class="sub">${esc(r.detail)}</span>`:''}${r.state==='diff'&&r.field_text?`<span class="sub nc-ft">현장: ${esc(r.field_text)}</span>`:''}</td>${v.cables.map((c,j)=>cell(r,j)).join('')}<td class="nc-sig">${esc(r.signal||'')}</td></tr>`).join('');
+  const btns=`<div class="ed-note" style="margin:6px 0 0;display:flex;gap:6px;flex-wrap:wrap"><button class="mini" id="ncCopy" title="엑셀 A1에 붙여 넣으면 표가 돼요">📋 ${cmp?'비교표':'코어내역'} 엑셀 복사</button>${view==='before'&&LIVE&&(n.edit||{}).before?'<button class="mini primary" id="ncSurvey">📋 선번조사결과입력</button>':''}</div>`;
+  return head(`<small>${cmp?`다름 ${k.diff||0} · 없음 ${(k.field_missing||0)+(k.system_missing||0)} · 같음 ${k.same||0}`:`${v.rows.length}줄`} · ${esc(v.basis||'')} 기준</small>`)+note+
+    `<div class="nc-chips">${chips}</div><div class="nc-wrap"><table class="nc-t"><thead><tr>${cmp?'<th>상태</th>':''}<th>코어ID · 내역</th>${ths}<th>신호</th></tr></thead><tbody>${rows||`<tr><td colspan="${v.cables.length+3}" class="sub">이 함체에 코어내역이 없어요.</td></tr>`}</tbody></table></div>${btns}</details>`;
+}
+function bindCmpHtml(n){
+  const box=$('ncBox');if(!box)return;const v=cmpCache[cmpKey(n)]||{};
+  box.addEventListener('toggle',()=>{if(box.parentElement&&box.parentElement.id==='ncSlot'){cmpOpen=box.open;try{localStorage.setItem('workCmpOpen',cmpOpen?'1':'0')}catch(e){}}});
+  box.querySelectorAll('[data-ncf]').forEach(b=>b.onclick=()=>{cmpFilter=b.dataset.ncf;const s=$('ncSlot');if(s){s.innerHTML=cmpHtml(n);bindCmpHtml(n)}});
+  box.querySelectorAll('[data-nct]').forEach(tr=>tr.onclick=()=>{const r=(v.rows||[])[+tr.dataset.nct];if(!r||!r.slots.length)return;
+    document.querySelectorAll('#ncBox tr.nc-on').forEach(x=>x.classList.remove('nc-on'));tr.classList.add('nc-on');
+    const [cab,no]=r.slots[0];cmpTrace(cab,+no,tr)});
+  const cp=$('ncCopy');if(cp)cp.onclick=()=>{if(!v.rows||!v.rows.length){toast(`${n.name}: 복사할 코어가 없어요`);return}clip(v.tsv,`${n.name} ${v.compare?'비교표':'코어내역'} ${v.rows.length}줄`)};
+  const sv=$('ncSurvey');if(sv)sv.onclick=()=>surveyOpen(n);
+}
+async function bindCmp(n){
+  const slot=$('ncSlot');if(!slot)return;bindCmpHtml(n);
+  const key=cmpKey(n),seq=++cmpSeq;
+  try{const r=await api('node_compare',{view,node:n.id});if(seq!==cmpSeq)return;
+    cmpCache[key]=r.ok?r.value:{error:r.error||'코어내역을 읽지 못했어요'}}
+  catch(e){if(seq!==cmpSeq)return;cmpCache[key]={error:'프로그램과 연결이 끊겼어요'}}
+  const s=$('ncSlot');if(!s||!(sel.kind==='node'&&sel.id===n.id))return;
+  const sc=(s.querySelector('.nc-wrap')||{}).scrollTop||0;
+  s.innerHTML=cmpHtml(n);const w=s.querySelector('.nc-wrap');if(w)w.scrollTop=sc;bindCmpHtml(n);
+}
+async function cmpTrace(cab,no,tr){
+  const r=(cores[cab]||[]).find(x=>x.n===no);if(!r){toast('이 코어를 이 보기에서 찾지 못했어요');return}
+  const t=rowTraceTarget(r);if(!t.id){toast(`${no}번은 이 보기에서 코어ID가 비어 있어요`);return}
+  document.querySelectorAll('#ncBox tr.nc-on').forEach(x=>x.classList.remove('nc-on'));if(tr)tr.classList.add('nc-on');
+  const seq=++rowTraceSeq;
+  try{const res=await api('trace',{view:t.view,id:t.id});if(seq!==rowTraceSeq)return;
+    if(!res.ok){toast(res.error||'추적하지 못했어요');return}
+    traceResult=res.value;traceId=t.id;traceSet=new Set(res.value.cables||[]);draw();
+    toast(res.value.found?`「${t.id}」 경로를 보라색으로 표시했어요 · 케이블 ${traceSet.size}개`:`「${t.id}」 경로를 찾지 못했어요`)}
+  catch(e){toast('프로그램과 연결이 끊겼어요')}
+}
 /* V413 (user: 함체 클릭하면 도면상에 코어가 어디로 쭉쭉 뻗어가는지; V410 옆 칸 목록은 원한 게 아니라 뺌):
    clicking a 함체 draws, ON THE DRAWING, where the cores of every attached cable run (server node_dest, read-only;
    전도면 = 현장반영, 후도면·전+후도면 = 후도면). One colour per attached cable, glow + flowing dashes and arrows going

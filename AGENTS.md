@@ -1,5 +1,12 @@
 # Telecom Core updater project
 
+- V415 / 261224.19v (user: 함체 누르면 코어내역 + 현장조사결과 넣으면 같음·다름·없음을 색으로). work_views.py:
+  _node_link_pairs(store,node) = (current, system, surveyed) shared with work_view_node_copy (system = node_system_links
+  snapshot, else rebuilt from the survey log). work_view_node_compare(store,node,compare): rows same/diff/field_missing/
+  system_missing/none (plain when no survey or 후도면). diff row cells = the field pair holding the system pair's first slot
+  (cable order) so it reads 2 -> 3; field_text lists every touching field pair. Read-only route 'node_compare' (App
+  work_view_node_compare: 전도면 compares, during/after = 후도면 plain). Page: cmpBox(n) right under midBox in renderNode (V414 removed the side destBox; map route stays),
+  chips filter (cmpFilter), row click = cmpTrace (copy of old destTrace), copy tsv, open state localStorage workCmpOpen. Check: tools/check_node_compare.py.
 - V414 / 261224.18v (user: 함체 클릭하면 옆에 코어행선지가 아니라 도면상에 어디로 쭉쭉 뻗어가는지). V410 side box (destBox) REMOVED.
   node_core_destinations now also returns per attached cable route {crossed cable: node entered from ('' both ways)}.
   Page: renderNode -> loadNodeRoute(n) (api node_dest) -> nodeRoute {node,view,list(color NR_COLORS per attached cable),by}.
