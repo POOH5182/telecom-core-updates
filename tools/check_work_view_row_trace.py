@@ -102,7 +102,7 @@ function check(c,m){if(!c){console.log('FAIL '+m);process.exit(1)}}
   /* V412: glow does not blink; dashes flow along the path (K and S both drawn the way X1 goes) + 2 arrows each */
   check(await pg.evaluate("[...document.querySelectorAll('path.trace-glow')].every(p=>getComputedStyle(p).animationName==='none')&&document.querySelectorAll('path.trace-glow').length>0"),'glow is steady (V412)');
   const fl=await pg.evaluate("Object.fromEntries([...document.querySelectorAll('path.trace-flow')].map(p=>[p.parentNode.dataset.id,p.getAttribute('class')+'|'+getComputedStyle(p).animationName]))");
-  check([K,S].every(id=>/^trace-flow( rev)?\|traceFlow$/.test(fl[id]||'')),'dashes flow on K and S (direction: check_trace_flow): '+JSON.stringify(fl));
+  check([K,S].every(id=>/^trace-flow( rev| mid)?\|traceFlow$/.test(fl[id]||'')),'dashes flow on K and S (direction: check_trace_flow): '+JSON.stringify(fl));
   check(await pg.evaluate(([K,S])=>[K,S].every(id=>document.querySelectorAll(`g.cable[data-id="${id}"] path.trace-arrow`).length===2),[K,S]),'two arrows per path cable');
   const offs=[];for(let i=0;i<5;i++){offs.push(await pg.evaluate("getComputedStyle(document.querySelector('path.trace-flow')).strokeDashoffset"));await pg.waitForTimeout(130)}
   check(new Set(offs).size>1,'dashes move over time: '+offs.join(','));

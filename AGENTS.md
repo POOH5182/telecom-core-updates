@@ -1,5 +1,15 @@
 # Telecom Core updater project
 
+- V418 / 261224.22v (user: 코어방향은 내가 클릭한 케이블·함체를 중심으로 퍼져나가게; 코어 하나 클릭 땐 N번 배지가 있으니 연결상자
+  안 보여도 됨; 연결상자 클릭 등 다른 경로 표시도 새 방식으로). work_views.py: traceDirs origin = sel cable / rowTrace.cable /
+  traceOrigin.cable (blinkCore 3rd arg from 현황 list it.cable, fixGo) or sel node / traceOrigin.node; steps before it run back to
+  the path start, after it on to the end, the clicked cable = 'mid' -> traceFlowMid (two sampled half polylines from the middle,
+  class trace-flow mid). No origin on the path = old office rule. Shift range: rangeGroups (all traced groups) feed traceDirs
+  while rsel. coreOnly() (route && !route.all && routeCore!=null && traceSet.size): routeBoxes/routeLabels skip, route glow off,
+  fade = trace rule. Cable click route (not route.all): glow + traceFlow in route.colors from routeFrom() (BFS over
+  route.splices from route.cable, clicked = 'mid'). Box pick: routeChain out.from {cable: entry node}; pressed (#f59e0b) and
+  partner (#c026d3) and onward (#c026d3) cables = rb-cable-hi glow + traceFlow in that colour. Left: route.all solid band,
+  corePick orange selection. Checks: check_trace_flow.py (spread, route, core-only, Esc, box pick), check_work_view_row_trace.
 - V417 / 261224.21v (user: 임시 함체를 다른 이름으로 한 번 바꿔 저장하면 알아서 임시 빼기, 같은 이름일 수 있으니 버튼은 남김).
   node_info on a temp node: work_view_temp_renamed(old,name) (typed name != tempName) -> temp_rename + temp_node_confirm (merges
   into an existing real 함체 of that name, no extra prompt, same as the button); same name keeps it 임시 (V402 behaviour).

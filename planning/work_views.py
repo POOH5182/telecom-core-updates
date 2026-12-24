@@ -3723,9 +3723,23 @@ const FLOW_MS=900,flowPhase=()=>`animation-delay:-${(performance.now()%FLOW_MS)/
    value = the node the core enters the cable from; 0/absent = unknown (dashes stay still, no arrows). traceFlow compares
    that node with the drawn line's first point, because a cable's line is not always drawn from a to b. */
 const OFFICE_RE=/MDF|FDF|OFD|국사/i;
-function traceDirs(){const out={},tr=traceResult;if(!tr||!tr.groups)return out;
+/* V418: Shift range pick keeps every traced core's path steps so its cables also flow outward from the clicked cable */
+let rangeGroups=[];
+/* V418: a list row that names its cable (현황 목록, 확인 필요 바로 처리) spreads from that cable like a click on it */
+let traceOrigin=null;
+/* V418: cable click (전체 경로): which node each route cable is entered from, walking the route's splices outward from
+   the clicked cable (that cable itself = 'mid', both ways). Cached on the route object. */
+function routeFrom(){if(!route||route.all||!route.cable)return {};if(route._from)return route._from;
+  const out={[route.cable]:'mid'},q=[],list=route.splices||[];
+  [C[route.cable]].filter(Boolean).forEach(c=>{q.push([c.id,c.a]);q.push([c.id,c.b])});
+  for(let i=0;i<q.length&&i<4000;i++){const [B,m]=q[i];
+    list.forEach(x=>{if(x.node!==m||(x.frm!==B&&x.to!==B))return;const D=x.frm===B?x.to:x.frm,c=C[D];if(!c||out[D]!=null)return;
+      out[D]=m;q.push([D,c.a===m?c.b:c.a])})}
+  route._from=out;return out}
+function traceDirs(){const out={},tr=traceResult,groups=[...(tr&&tr.groups||[]),...(rsel?rangeGroups:[])];if(!groups.length)return out;
+  const to=traceOrigin||{},oc=sel.kind==='cable'&&C[sel.id]?sel.id:rowTrace&&C[rowTrace.cable]?rowTrace.cable:C[to.cable]?to.cable:null,on=sel.kind==='node'&&N[sel.id]?sel.id:N[to.node]?to.node:null;
   const bare=t=>String(t||'').replace(/\([^()]*\)$/,'').trim();
-  tr.groups.forEach(g=>(g.paths||[]).forEach(path=>{const st=(path||[]).filter(x=>C[x.cable_id]);if(!st.length)return;
+  groups.forEach(g=>(g.paths||[]).forEach(path=>{const st=(path||[]).filter(x=>C[x.cable_id]);if(!st.length)return;
     const ends=c=>[c.a,c.b];let entry=[];
     st.forEach((x,i)=>{const c=C[x.cable_id];let e=null;
       if(i>0){const pv=C[st[i-1].cable_id],sh=ends(c).filter(n=>ends(pv).includes(n));if(sh.length===1)e=sh[0]}
@@ -3734,20 +3748,37 @@ function traceDirs(){const out={},tr=traceResult;if(!tr||!tr.groups)return out;
       entry.push(e)});
     if(entry.some(e=>e==null))return;
     const last=C[st[st.length-1].cable_id],start=entry[0],end=last.a===entry[entry.length-1]?last.b:last.a;
-    const tip=n=>{const o=N[n]||{};return o.type==='rn'||o.type==='sub'},office=n=>OFFICE_RE.test(String((N[n]||{}).name||''));
-    const flip=(tip(start)&&!tip(end))||(!tip(end)&&!tip(start)&&office(end)&&!office(start));
-    st.forEach((x,i)=>{const c=C[x.cable_id],from=flip?(entry[i]===c.a?c.b:c.a):entry[i];
+    const exit=st.map((x,i)=>{const c=C[x.cable_id];return entry[i]===c.a?c.b:c.a}),walk=[...entry,end];
+    /* V418 (user: 내가 클릭한 케이블이나 함체를 중심으로 퍼져나가게): the clicked cable (cable panel / core row) or
+       the clicked 함체 is the centre; cables before it run back toward the path's start, cables after it run on to the
+       end. The clicked cable itself flows from its middle out to both ends ('mid'). Nothing clicked on this path ->
+       the old rule (toward RN/가입자, away from MDF/FDF/OFD/국사, else as listed). */
+    const k=oc!=null?st.findIndex(x=>x.cable_id===oc):-1,j=k<0&&on!=null?walk.indexOf(on):-1;
+    let pick;
+    if(k>=0)pick=i=>i<k?exit[i]:i>k?entry[i]:'mid';
+    else if(j>=0)pick=i=>i<j?exit[i]:entry[i];
+    else{const tip=n=>{const o=N[n]||{};return o.type==='rn'||o.type==='sub'},office=n=>OFFICE_RE.test(String((N[n]||{}).name||''));
+      const flip=(tip(start)&&!tip(end))||(!tip(end)&&!tip(start)&&office(end)&&!office(start));
+      pick=i=>flip?exit[i]:entry[i]}
+    st.forEach((x,i)=>{const c=C[x.cable_id],from=pick(i);
       if(out[c.id]!=null&&out[c.id]!==from)out[c.id]=0;else if(out[c.id]!==0)out[c.id]=from})}));
   return out}
+const flowArrow=(g,p,q,col)=>{const ang=Math.atan2(q.y-p.y,q.x-p.x)*180/Math.PI;
+  el('path',{d:'M -12 -11 L 8 0 L -12 11 L -6 0 Z',class:'trace-arrow',fill:col,stroke:'#fff','stroke-width':2.5,'stroke-linejoin':'round',transform:`translate(${p.x},${p.y}) rotate(${ang})`},g)};
+/* V418: the clicked cable spreads both ways: two half lines from the middle out to each end (sampled points, any shape) */
+function traceFlowMid(c,g,line,col,L){
+  const pts=[],n=Math.max(8,Math.ceil(L/8));for(let i=0;i<=n;i++){const p=line.getPointAtLength(L*i/n);pts.push([+p.x.toFixed(1),+p.y.toFixed(1)])}
+  const m=Math.floor(n/2),halves=[pts.slice(0,m+1).reverse(),pts.slice(m)];
+  halves.forEach(h=>{el('path',{d:'M '+h.map(p=>p.join(' ')).join(' L '),class:'trace-flow mid',fill:'none',stroke:col,'stroke-width':6,'stroke-dasharray':'14 12','stroke-linecap':'round',style:flowPhase()},g);
+    if(L>60){const a=Math.floor(h.length/2),b=Math.min(h.length-1,a+1);flowArrow(g,{x:h[a][0],y:h[a][1]},{x:h[b][0],y:h[b][1]},col)}})}
 function traceFlow(c,g,line,from,col){col=col||'#7c3aed';
   let dir=0,L=0;try{L=line.getTotalLength()}catch(e){}
+  if(from==='mid'&&L>0)return traceFlowMid(c,g,line,col,L);
   const f=from!=null&&from!==0&&N[from];
   if(f&&L>0){const p0=line.getPointAtLength(0),p1=line.getPointAtLength(L);dir=Math.hypot(p0.x-f.x,p0.y-f.y)<=Math.hypot(p1.x-f.x,p1.y-f.y)?1:-1}
   el('path',{d:c.d,class:'trace-flow'+(dir===-1?' rev':'')+(dir?'':' still'),fill:'none',stroke:col,'stroke-width':6,'stroke-dasharray':'14 12','stroke-linecap':'round',style:dir?flowPhase():''},g);
   if(!dir||!(L>60))return;
-  [.22,.78].forEach(f=>{const at=L*f,p=line.getPointAtLength(at),q=line.getPointAtLength(dir===1?Math.min(L,at+2):Math.max(0,at-2));
-    const ang=Math.atan2(q.y-p.y,q.x-p.x)*180/Math.PI;
-    el('path',{d:'M -12 -11 L 8 0 L -12 11 L -6 0 Z',class:'trace-arrow',fill:col,stroke:'#fff','stroke-width':2.5,'stroke-linejoin':'round',transform:`translate(${p.x},${p.y}) rotate(${ang})`},g)})}
+  [.22,.78].forEach(f=>{const at=L*f,p=line.getPointAtLength(at),q=line.getPointAtLength(dir===1?Math.min(L,at+2):Math.max(0,at-2));flowArrow(g,p,q,col)})}
 const movedCut=c=>!stage&&!!c.moved&&c.role==='신설';
 // V264 (user): the moved cut cable exists only in 전+후도면/후도면, never in 전도면.
 const shown=c=>stage?stageRole(c)!==null:VISIBLE[view].includes(c.role)&&!(view==='before'&&movedCut(c));
@@ -3972,7 +4003,7 @@ function cableBadge(c){
    many arrive at each end (program rules, read-only) */
 let route=null,routeEnd=null,routeBusy=false,routeSeq=0,routeCore=null,allWant=false;
 function routeLabels(){
-  if(!route)return;const gR=el('g',{},world);
+  if(!route||coreOnly())return;const gR=el('g',{},world);
   route.ends.forEach(e=>{const n=N[e.node];if(!n||!nodeShown(n))return;
     const t=e.arrive?`${e.arrive}코어 도착`+(e.stop?` · 미접속 ${e.stop}`:''):`미접속 ${e.stop}코어`,w=t.length*11+18,bad=e.stop&&!e.arrive,on=routeEnd===e.node;
     const g=el('g',{style:'cursor:pointer'},gR);el('rect',{x:n.x-w/2,y:n.y+72,width:w,height:24,rx:12,fill:bad?'#fff1f2':'#eef6ff',stroke:bad?'#c62828':'#1565c0','stroke-width':on?3:1.8},g);
@@ -4019,6 +4050,11 @@ function routeWrap(items,max){
 }
 /* V280 (user: 케이블 클릭 = 모든 코어 경로, 그 안에서 코어 클릭 = 그 코어 하나의 경로만): a core row
    click keeps only the splices reached from that number of the clicked cable (boxes, arrows, glow). */
+/* V418 (user: 코어 하나씩 클릭하면 케이블 규격 밑 보라색 N번이 이미 있으니 연결상자는 안 보여도 됨): with one core picked inside a
+   cable route (core row click) the connection boxes, their arrows, the red 끊김 box, end pills and the orange route glow
+   step aside; only the purple core path shows (fade = trace rule, stop = red dot). Esc back to the cable brings them back;
+   코어연결도 보기 (route.all) and a plain cable click are unchanged. An empty row (no ID, no trace) keeps its boxes. */
+const coreOnly=()=>!!(route&&!route.all&&routeCore!=null&&traceSet.size);
 function routeShow(){
   if(!route||routeCore==null)return null;
   if(route._core===routeCore&&route._show)return route._show;
@@ -4037,15 +4073,15 @@ function routeChain(){
   if(!route||!routePick)return null;
   if(route._pickK===routePick&&route._pickC===routeCore)return route._chain;
   const f=routeShow(),list=(f?f.splices:route.splices)||[],stops=(f?f.stops:route.stops)||[];
-  const [nid,cab,oth]=routePick.split('|'),keys=new Set([routePick]),cables=[],out={keys,cables,first:[cab]};
+  const [nid,cab,oth]=routePick.split('|'),keys=new Set([routePick]),cables=[],out={keys,cables,first:[cab],from:{[cab]:nid}};
   if(oth&&oth!=='끊김'){
     const sp=list.find(x=>x.node===nid&&((x.frm===cab&&x.to===oth)||(x.frm===oth&&x.to===cab)));
-    if(sp){keys.add(rbKey(nid,oth,cab));out.first.push(oth);
+    if(sp){keys.add(rbKey(nid,oth,cab));out.first.push(oth);out.from[oth]=nid;
       const nums=new Set(sp.pairs.map(([a,b])=>sp.frm===oth?a:b)),seen=new Set([cab+'@'+nid,oth+'@'+nid]),q=[[oth,nid,nums]];
       for(let g=0;q.length&&g<200;g++){const [B,from,ns]=q.shift(),c=C[B];if(!c)continue;const m=c.a===from?c.b:c.a;if(seen.has(B+'@'+m))continue;seen.add(B+'@'+m);
         list.forEach(x=>{if(x.node!==m||(x.frm!==B&&x.to!==B))return;const D=x.frm===B?x.to:x.frm;
           const pr=x.pairs.filter(([a,b])=>ns.has(x.frm===B?a:b));if(!pr.length||seen.has(D+'@'+m))return;
-          keys.add(rbKey(m,B,D));keys.add(rbKey(m,D,B));if(!cables.includes(D)&&!out.first.includes(D))cables.push(D);
+          keys.add(rbKey(m,B,D));keys.add(rbKey(m,D,B));if(!cables.includes(D)&&!out.first.includes(D)){cables.push(D);out.from[D]=m}
           seen.add(D+'@'+m);q.push([D,m,new Set(pr.map(([a,b])=>x.frm===B?b:a))])});
         stops.forEach(st=>{if(st.node===m&&st.cable===B&&st.nums.some(n=>ns.has(n)))keys.add(rbKey(m,B,'끊김'))})}}}
   route._pickK=routePick;route._pickC=routeCore;route._chain=out;return out;
@@ -4058,6 +4094,7 @@ function routeClip(items,max,rows){
   if(cur)lines.push(cur);return lines.length?lines:['-'];
 }
 function routeBoxes(){
+  if(coreOnly())return;
   const f=routeShow(),stops=(f?f.stops:route&&route.stops)||[];let list=(f?f.splices:route&&route.splices)||[];if(!list.length&&!stops.length)return;
   if(route&&route.all&&cables.some(c=>c.role==='철거'||c.role==='절단')){const ws=routeWorkSet();list=list.map(sp=>({...sp,pairs:sp.pairs.map(p=>[p[0],p[1],p[2],!routeIsWork(ws,sp.frm,p[0])&&!routeIsWork(ws,sp.to,p[1])?1:0])}))}
   const gR=el('g',{class:'route-boxes'},world);
@@ -4133,16 +4170,17 @@ function routeBoxes(){
   const PKC=b=>b===pick?'#f59e0b':'#c026d3';
   if(pick)[pick,...(pick.mate?[pick.mate]:[])].forEach(b=>{const c=C[b.cable];if(!c)return;const pc=PKC(b);
     const d=c.d||(N[c.a]&&N[c.b]?`M ${N[c.a].x} ${N[c.a].y} L ${N[c.b].x} ${N[c.b].y}`:'');
-    if(d){el('path',{class:'rb-cable-hi','data-cable':c.id,d,fill:'none',stroke:pc,'stroke-width':26,'stroke-opacity':.4,'stroke-linecap':'round','stroke-linejoin':'round'},gPick);
-      el('path',{d,fill:'none',stroke:pc,'stroke-width':6,'stroke-opacity':.9,'stroke-linecap':'round'},gPick)}
+    /* V418: pressed (orange) and partner (magenta) cables keep their colours but flow outward from the box's 함체 */
+    if(d){const hi=el('path',{class:'rb-cable-hi','data-cable':c.id,d,fill:'none',stroke:pc,'stroke-width':26,'stroke-opacity':.4,'stroke-linecap':'round','stroke-linejoin':'round'},gPick);
+      traceFlow({...c,d},gPick,hi,chain&&chain.from&&chain.from[c.id]||routePick.split('|')[0],pc)}
     const [x,y]=edge(b,b.ax,b.ay);el('line',{x1:x,y1:y,x2:b.ax,y2:b.ay,stroke:pc,'stroke-width':2.4},gPick);
     el('circle',{cx:b.ax,cy:b.ay,r:5,fill:pc,stroke:'#fff','stroke-width':1.5},gPick);
     const nm=cableName(c),tw=nm.length*7.4+14,tg=el('g',{class:'rb-cable-tag'},gPick);
     el('rect',{x:b.ax-tw/2,y:b.ay+8,width:tw,height:20,rx:10,fill:pc},tg);
     const t=el('text',{x:b.ax,y:b.ay+18,'dominant-baseline':'central','text-anchor':'middle','font-size':12,'font-weight':'bold',fill:'#fff','font-family':'var(--font)'},tg);t.textContent=nm});
   if(pick&&chain)chain.cables.forEach(id=>{const c=C[id];if(!c||!shown(c))return;const d=c.d||(N[c.a]&&N[c.b]?`M ${N[c.a].x} ${N[c.a].y} L ${N[c.b].x} ${N[c.b].y}`:'');
-    if(d){el('path',{class:'rb-cable-hi rb-cable-next','data-cable':c.id,d,fill:'none',stroke:'#c026d3','stroke-width':20,'stroke-opacity':.28,'stroke-linecap':'round','stroke-linejoin':'round'},gPick);
-      el('path',{d,fill:'none',stroke:'#c026d3','stroke-width':4,'stroke-opacity':.85,'stroke-linecap':'round','stroke-dasharray':'10 6'},gPick)}});
+    if(d){const hi=el('path',{class:'rb-cable-hi rb-cable-next','data-cable':c.id,d,fill:'none',stroke:'#c026d3','stroke-width':20,'stroke-opacity':.28,'stroke-linecap':'round','stroke-linejoin':'round'},gPick);
+      traceFlow({...c,d},gPick,hi,chain.from[c.id],'#c026d3')}});
   const gA=el('g',{'pointer-events':'none'},gR);
   if(xcap)boxes.forEach(b=>{const BL='#1d4ed8',lines=b.rows.map((row,i)=>[...(i===0&&b.head?[[b.head,BAD]]:[]),...row.map((k,j)=>{const gk=(b.gray||[])[k];
       return [b.items[k]+(j<row.length-1||i<b.rows.length-1?', ':''),gk?'#94a3b8':b.bad[k]?BAD:BL]})]);
@@ -4394,7 +4432,7 @@ function draw(){
        stand out (pick colours drawn in routeBoxes), every other cable fades */
     const pkR=routeChain(),pkC=pkR?[...pkR.first,...pkR.cables]:null;
     const nrOn=nodeRouteOn();
-    const rOn=!!(route&&route.colors[c.id]&&(!routeShow()||routeShow().cables.has(c.id))&&!pkC),rOff=!!(route&&(!route.all||pkC)&&!rOn&&!(pkC&&pkC.includes(c.id)))||
+    const cOnly=coreOnly(),rOn=!cOnly&&!!(route&&route.colors[c.id]&&(!routeShow()||routeShow().cables.has(c.id))&&!pkC),rOff=cOnly?!traceSet.has(c.id):!!(route&&(!route.all||pkC)&&!rOn&&!(pkC&&pkC.includes(c.id)))||
       /* V323 (user: 코어 클릭 때도 케이블 클릭처럼 경로만 강조, 나머지는 흐리게): a core path on screen fades the other cables */
       !!(!route&&traceSet.size&&(traceResult||rowTrace||rsel)&&!traceSet.has(c.id))||
       /* V413: 함체 경로 on screen fades the other cables */
@@ -4405,14 +4443,18 @@ function draw(){
     if(corePick&&corePick.list.includes(c.id))el('path',{d:c.d,class:'route-pick',fill:'none',stroke:'#ea580c','stroke-width':20,'stroke-opacity':.55,'stroke-linecap':'round'},g);
     if(traceSet.has(c.id))el('path',{d:c.d,class:'trace-glow',fill:'none',stroke:'#a855f7','stroke-width':26,'stroke-opacity':.22,'stroke-linecap':'round'},g);
     if(nrOn)nodeRouteCable(c,g);
+    /* V418 (user: 경로 표시는 어디서나 흐르는 점선+화살표): one clicked cable's route = soft glow + flowing dashes in the
+       route colour, outward from the clicked cable (routeFrom). 코어연결도 보기 (route.all) keeps the solid band. */
+    const rFlow=rOn&&!route.all;
     if(rOn){el('path',{d:c.d,class:'route-glow',fill:'none',stroke:route.colors[c.id],'stroke-width':34,'stroke-opacity':.22,'stroke-linecap':'round'},g);
-      el('path',{d:c.d,fill:'none',stroke:route.colors[c.id],'stroke-width':20,'stroke-opacity':.55,'stroke-linecap':'round'},g)}
+      if(!rFlow)el('path',{d:c.d,fill:'none',stroke:route.colors[c.id],'stroke-width':20,'stroke-opacity':.55,'stroke-linecap':'round'},g)}
     if(on)el('path',{d:c.d,fill:'none',stroke:'#b9f6ca','stroke-width':16},g);
     if(query&&hits.has('c:'+c.id))el('path',{d:c.d,fill:'none',stroke:'#ffd54f','stroke-width':16,'stroke-opacity':.8},g);
     const mv=movedCut(c),rr=mv?'절단':roleOf(c);
     el('path',{d:c.d,fill:'none',stroke:'#fff','stroke-width':(on?st.w+2:st.w)+4,'stroke-opacity':view==='during'&&rr==='신설'?1:.85,'stroke-linecap':'round','stroke-linejoin':'round'},g);
     const line=el('path',{d:c.d,fill:'none',stroke:on?'#00a843':st.color,'stroke-width':on?st.w+2:st.w,'stroke-dasharray':st.dash,'stroke-opacity':st.op,'stroke-linecap':st.cap||'round','stroke-linejoin':'round'},g);
     if(traceSet.has(c.id))traceFlow(c,g,line,tDirs[c.id]);
+    if(rFlow)traceFlow(c,g,line,routeFrom()[c.id],route.colors[c.id]);
     if(nrOn)nodeRouteFlow(c,g,line);
     const rmk=removalMarks(c,rr,line);
     if(xcap)xcap.cables.push({id:c.id,name:cableName(c),pts:xcapPts(c.d,line),color:st.color,w:st.w,dash:!!st.dash,label:text0(c),label_fill:ROLE_C[rr]||'#475569',lab:c.lab||c.mid||null,
@@ -4884,7 +4926,7 @@ function renderDash(){
         try{if(note)await excNote(it,note);if(await quickSignal(it.cable,it.n,sigSide(it.cable,it.side||'before'),'exception',''))toast(`${it.id} 예외로 지정했어요`+(note?' · '+note:''))}
         catch(e){toast('프로그램과 연결이 끊겼어요.')}finally{busy=false;kpiPick=null;renderAll()}};
       if(sv)sv.onclick=async()=>{if(busy)return;busy=true;try{if(await excNote(it,inp.value.trim()))toast(`${it.id} 예외 사유 저장`)}catch(e){toast('프로그램과 연결이 끊겼어요.')}finally{busy=false;renderAll()}}}
-    const t=it.trace||{id:it.id,view:view==='before'?'before':'after'};blinkCore(t.id,t.view)});
+    const t=it.trace||{id:it.id,view:view==='before'?'before':'after'};blinkCore(t.id,t.view,it.cable&&C[it.cable]?{cable:it.cable}:null)});
   const kc=$('kpiClose');if(kc)kc.onclick=()=>{kpiSel=null;renderDash()};
   const kbn=$('klByNode');if(kbn)kbn.onclick=()=>{kpiByNode=!kpiByNode;kpiPick=null;try{localStorage.setItem('workKpiByNode',kpiByNode?'1':'0')}catch(e){}renderDash()};
   $('dash').querySelectorAll('[data-stopn]').forEach(b=>b.onclick=()=>stopGo(b.dataset.stopn));
@@ -5204,8 +5246,8 @@ var kpiPick=null,wcPick=null;
 /* V311 (user: 케이블 경로가 빛나는 중에 미완료 목록 등에서 코어 하나 누르면 그 코어로 넘어가야 함): a core picked from a
    list drops the cable route (glow + boxes) and shows only that core's path */
 function dropRoute(){if(route){route=null;routeEnd=null;routeCore=null;routeSeq++;if(typeof renderAllBtn==='function')renderAllBtn();draw()}}
-async function blinkCore(id,basis){
-  if(!LIVE||!id)return;dropRoute();const seq=++rowTraceSeq;
+async function blinkCore(id,basis,origin){
+  if(!LIVE||!id)return;dropRoute();const seq=++rowTraceSeq;traceOrigin=origin||null;
   try{const res=await api('trace',{view:basis,id});if(seq!==rowTraceSeq)return;
     if(res.ok&&res.value){traceResult=res.value;traceId=id;traceSet=new Set(res.value.cables||[]);draw();toast(`「${id}」 경로를 보라색 화살표로 표시했어요`)}
     else toast(res.error||'경로를 찾지 못했어요')}catch(e){toast('프로그램과 연결이 끊겼어요.')}}
@@ -5466,7 +5508,7 @@ async function runTrace(){dropRoute();
 let rowTrace=null,rowTraceSeq=0;
 /* V307 (user: 코어 하나 클릭 + Shift+클릭 = 그 사이 코어 모두 선택, 경로 표시, 신호 한번에) */
 let rsel=null,rAnchor=null;
-function clearRowTrace(){rowTrace=null;rsel=null;rowTraceSeq++;traceSet=new Set();traceResult=null;routeCore=null}
+function clearRowTrace(){rowTrace=null;rsel=null;rowTraceSeq++;traceSet=new Set();traceResult=null;routeCore=null;rangeGroups=[];traceOrigin=null}
 function rowTraceTarget(r){
   if(view==='during'&&!stage)return r.a?{id:r.a,view:'during'}:{id:r.b||'',view:'before'};
   return {id:idOf(r)||'',view};
@@ -5589,11 +5631,11 @@ function pickRange(c,a,b){
 async function traceRange(c){
   const seq=++rowTraceSeq,want=new Map();
   rselRows(c).forEach(r=>{const t=rowTraceTarget(r);if(t.id&&!want.has(t.id))want.set(t.id,t.view)});
-  traceResult=null;traceSet=new Set([c.id]);draw();
+  traceResult=null;traceSet=new Set([c.id]);rangeGroups=[];draw();
   let k=0;
   for(const [id,v] of want){if(++k>144)break;
     try{const res=await api('trace',{view:v,id});if(seq!==rowTraceSeq)return;
-      if(res.ok&&res.value)(res.value.cables||[]).forEach(x=>traceSet.add(x))}catch(e){if(seq!==rowTraceSeq)return}
+      if(res.ok&&res.value){(res.value.cables||[]).forEach(x=>traceSet.add(x));rangeGroups.push(...(res.value.groups||[]))}}catch(e){if(seq!==rowTraceSeq)return}
     if(k%8===0)draw()}
   if(seq===rowTraceSeq){draw();if(want.size)toast(`선택한 코어 ${want.size}개 경로를 보라색으로 표시했어요 · 케이블 ${traceSet.size}개`)}}
 async function rangeSignal(c,signal){if(rsel)return setSignals(c,rselRows(c),signal)}
@@ -5797,7 +5839,7 @@ function fixPanel(){
 async function fixGo(it){
   if(!it.shown||!N[it.node]){toast('이 시설은 현장 도면에 없어요 (시스템에만 있음)');return}
   if(view!=='before'||stage){view='before';stage=null;try{localStorage.setItem('workview.mode','before')}catch(e){}renderAll()}
-  const n=N[it.node];fixHi={node:it.node,key:it.key};clearRowTrace();dropRoute();traceSet=new Set(C[it.cable]?[it.cable]:[]);focusOn(n.x,n.y);draw();renderSide();
+  const n=N[it.node];fixHi={node:it.node,key:it.key};clearRowTrace();dropRoute();traceOrigin=C[it.cable]?{cable:it.cable}:null;traceSet=new Set(C[it.cable]?[it.cable]:[]);focusOn(n.x,n.y);draw();renderSide();
   const id=it.fld.id||it.sys.id;if(!id)return;
   try{const r=await api('trace',{view:'before',id});if(!fixHi||fixHi.key!==it.key)return;
     if(r.ok&&r.value&&r.value.found){traceResult=r.value;traceSet=new Set([...(r.value.cables||[]),...traceSet]);draw();toast(`${it.cable_name} ${it.n}번 · 「${id}」 경로를 보라색으로 표시했어요`)}}
