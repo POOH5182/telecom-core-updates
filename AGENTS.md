@@ -1,9 +1,15 @@
 # Telecom Core updater project
 
-- V416 / 261224.20v (user: 임시 함체를 다른 이름으로 한 번 바꿔 저장하면 알아서 임시 빼기, 같은 이름일 수 있으니 버튼은 남김).
+- V417 / 261224.21v (user: 임시 함체를 다른 이름으로 한 번 바꿔 저장하면 알아서 임시 빼기, 같은 이름일 수 있으니 버튼은 남김).
   node_info on a temp node: work_view_temp_renamed(old,name) (typed name != tempName) -> temp_rename + temp_node_confirm (merges
   into an existing real 함체 of that name, no extra prompt, same as the button); same name keeps it 임시 (V402 behaviour).
   check_system_import test_rename_temp_confirms (replaces test_rename_temp_keeps_temp).
+- V416 / 261224.20v (user: 함체에 따로 끝단함체로 지정할 수 있는 것 추가). Uses the existing Store.set_node_terminal
+  (extra 'terminal', recorded/undoable) = terminal_marked -> cable_terminal, so completion (cable table 연결, 현황 via V405),
+  cable_route_overview (V414 함체 routes 도착) already follow it. Added: op node_terminal (view + mirror), scene node
+  term flag, node panel termBtn (⛳ 끝단함체로 지정 / 끝단함체 풀기), drawing badge 「끝단」 (.term-badge),
+  work_view_stop_points + work_view_breaks 표 rule skip terminal_marked 함체. Same-ID 2-cable breaks still show.
+  Check: check_open_end_pass test_hand_marked_end_node.
 - V415 / 261224.19v (user: 함체 누르면 코어내역 + 현장조사결과 넣으면 같음·다름·없음을 색으로). work_views.py:
   _node_link_pairs(store,node) = (current, system, surveyed) shared with work_view_node_copy (system = node_system_links
   snapshot, else rebuilt from the survey log). work_view_node_compare(store,node,compare): rows same/diff/field_missing/

@@ -947,6 +947,7 @@ def work_view_stop_points(store,slots,breaks=(),skip_removed=False):
             if not node:return False
             if str(node.get('type') or '')=='rn':return True
             if str(node.get('type') or 'hamche')!='hamche':return False
+            if terminal_marked(node):return False  # V415: 직접 지정한 끝단함체
             return degree.get(nid,0)>=2
         brk={}
         for i in breaks or ():
@@ -3010,7 +3011,7 @@ def work_view_breaks(store):
         # V268 (user: 바·사는 끝 함체라 끊김이면 안 됨): a 함체 with only one real
         # cable is a 말단; a core that arrives there simply ends, so the 표 rule
         # does not mark it 끊김
-        if len(real_cables.get(nid,()))<2:continue
+        if len(real_cables.get(nid,()))<2 or terminal_marked(nodes[nid]):continue  # V415: 끝단함체
         # V247: a 중간 통과 split gives one end a new cable row with the same
         # cable ID, so a 표 선번 also counts by (cable ID, 번호)
         named={(work_view_key(cables[c]['cable_id']),k) for c,k in table if c in cables and str(cables[c]['cable_id'] or '').strip()}
@@ -4483,6 +4484,10 @@ function draw(){
     el('rect',{x:x-lw/2,y:ny,width:lw,height:26,rx:7,fill:n.name_fill||'#fff',stroke:'#d5dde8','stroke-width':1},NG);
     el('rect',{x:x-lw/2,y:ny,width:lw,height:4,rx:2,fill:n.border||'#1565c0'},NG);
     const t=el('text',{x,y:ny+14.5,'dominant-baseline':'central','text-anchor':'middle','font-size':12.5,'font-weight':'bold',fill:n.name_ink||'#222','font-family':'var(--font)'},NG);t.textContent=name;
+    /* V415 (user: 함체를 따로 끝단함체로 지정): 직접 끝단으로 정한 함체 = 오른쪽 위 「끝단」 표시 */
+    if(n.term){const tg=el('g',{class:'term-badge'},g);el('rect',{x:x+18,y:y-40,width:38,height:18,rx:9,fill:'#0f766e',stroke:'#fff','stroke-width':2},tg);
+      const tt=el('text',{x:x+37,y:y-31,'dominant-baseline':'central','text-anchor':'middle','font-size':10.5,'font-weight':'bold',fill:'#fff','font-family':'var(--font)'},tg);tt.textContent='끝단';
+      el('title',{},tg).textContent='직접 지정한 끝단함체 · 여기서 멈춘 코어는 도착한 것으로 봐요 (함체 창에서 풀 수 있어요)'}
     /* V379 (user: 코어수 체크하는거 후도면에 나오게): 후도면 함체마다 작업 코어 수 배지 (✓ = 작업 끝 모두 체크) */
     if(view==='after'){const tn=((D.tally||{}).nodes||[]).find(q=>q.id===n.id);
       if(tn){const done=tallyNodeDone(tn,tallyChecks(),true),t=(done?'✓ ':'')+'작업 '+tn.cores+(tn.prep?' · 준비 '+tn.prep:''),bw=t.length*8.4+16,bx=x-22-bw,by=y-44;
@@ -5841,9 +5846,10 @@ function renderNode(n){
    ${fieldForm(n)}
    ${rnBox(n)}
    ${tempBtn(n)}
+   ${termBtn(n)}
    ${surveyBtn(n)}
    ${nodeCopyBox(n)}`;
-  bindInfo('node',n);bindField(n);bindTempBtn(n);bindSurveyBtn(n);bindNodeCopy(n);bindRn(n);
+  bindInfo('node',n);bindField(n);bindTempBtn(n);bindTermBtn(n);bindSurveyBtn(n);bindNodeCopy(n);bindRn(n);
   bindMid(n);bindPrio(n);bindNodeTally(n);bindCmp(n);loadNodeRoute(n);
   const tb=$('turnBtn');if(tb)tb.onclick=()=>edit('auto_new',{what:'turn',node:n.id},isTurn(n.id)?'틀기 함체를 풀었어요 · 자동 배치 다시 맞춤':'틀기 함체로 정했어요 · 자동 배치 다시 맞춤');
 }
@@ -6950,6 +6956,15 @@ function svTable(){
 function tempBtn(n){
   if(!n.temp)return'';
   return `<div class="ed-note" style="margin:6px 2px;display:flex;gap:6px;align-items:center;flex-wrap:wrap;border:1.5px dashed #94a3b8"><span style="flex:1 1 180px">시스템 엑셀의 <b>연결 접속점</b>으로 만든 임시 함체예요. 현장에서 맞으면 확정하세요. 「<b>${esc(n.temp)}</b>」 표를 넣어도 확정돼요.</span>${LIVE&&((n.edit||{}).before||(n.edit||{}).after)?`<button class="mini primary" id="tempOk" title="이름에서 「임시」를 빼요 · 같은 이름 함체가 있으면 그 함체로 합쳐요">✔ 확정 (임시 빼기)</button>`:''}</div>`}
+/* V415 (user 2026-12-24: 함체에 따로 끝단함체로 지정할 수 있는 것 추가): 케이블이 2개 이상이어도 여기서 멈춘 코어는
+   도착(끝단)으로 봐요. 케이블 1개 함체는 원래 끝단. 같은 코어ID가 두 케이블로 오면 지금처럼 이어요. Ctrl+Z로 되돌림. */
+function termBtn(n){
+  if(n.type!=='hamche')return'';
+  const can=LIVE&&((n.edit||{}).before||(n.edit||{}).after);
+  return `<div class="ed-note" style="margin:6px 2px;display:flex;gap:6px;align-items:center;flex-wrap:wrap${n.term?';border:1.5px solid #0f766e':''}"><span style="flex:1 1 180px">${n.term?'<b style="color:#0f766e">끝단함체</b>로 지정했어요. 여기서 멈춘 코어는 도착한 것으로 봐요.':'끝단함체로 지정하면 케이블이 여러 개여도 여기서 멈춘 코어를 도착한 것으로 봐요.'}</span>${can?`<button class="mini${n.term?'':' primary'}" id="termBtn" title="${n.term?'끝단 지정을 풀어요 (케이블 1개면 원래 끝단)':'이 함체를 끝단으로 정해요 · Ctrl+Z로 되돌려요'}">${n.term?'끝단함체 풀기':'⛳ 끝단함체로 지정'}</button>`:''}</div>`}
+function bindTermBtn(n){const b=$('termBtn');if(!b)return;b.onclick=async()=>{
+  const on=!n.term;const res=await edit('node_terminal',{node:n.id,on:on?1:0},on?`「${n.name}」 끝단함체로 지정했어요`:`「${n.name}」 끝단 지정을 풀었어요`,null);
+  if(res&&res.ok)renderSide()}}
 function bindTempBtn(n){const b=$('tempOk');if(!b)return;b.onclick=async()=>{
   const res=await edit('node_temp_confirm',{node:n.id},`「${n.temp}」 확정했어요`,null);
   if(res&&res.ok){const r=res.result||{};if(r.node&&r.node!==n.id)sel={kind:'node',id:r.node};bdStatus=null;renderSide()}}}
