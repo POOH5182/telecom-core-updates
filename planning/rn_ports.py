@@ -19,7 +19,9 @@ RN_PORT_KINDS=('I','M','S','U')
 RN_PORT_NAMES={'I':'입력','M':'1단 분배','S':'2단 분배','U':'가입자'}
 RN_PORT_RE=re.compile(r'^\s*([IMSU])\s*_?\s*P\s*(\d{1,3})\s*$',re.I)
 RN_SPEC_IN_TEXT=(re.compile(r'(1(?:\s*[:\-]\s*\d{1,3})+(?:\s*/\s*\d{1,3})?)\s*RN',re.I),
-                 re.compile(r'RN\s*(1(?:\s*[:\-]\s*\d{1,3})+(?:\s*/\s*\d{1,3})?)',re.I))
+                 re.compile(r'RN\s*(1(?:\s*[:\-]\s*\d{1,3})+(?:\s*/\s*\d{1,3})?)',re.I),
+                 # V431: 「…_1744X111(1:4)」 RN 글자 없이 전산화번호 바로 뒤 괄호 규격
+                 re.compile(r'\d{4}[A-Z]\d{3,4}\s*\(\s*(1(?:\s*[:\-]\s*\d{1,3})+(?:\s*/\s*\d{1,3})?)\s*\)',re.I))
 RN_KIND_LABEL={'use':'사용','idle':'대기','subonly':'가입자만','noid':'코어ID 없음','out':'규격 밖','bad':'확인 필요'}
 
 
@@ -111,6 +113,8 @@ def rn_guess_spec(rows,current=''):
     for r in rows:
         if r.get('label'):k=r['label'][0];top[k]=max(top[k],int(r['label'][3:]))
     if not any(top[k] for k in 'MSU'):return '',''
+    # V431: M 포트만 있고 U 포트가 없으면 분배 없는 RN (1:4가 M_P1~M_P4로 적힘) → 1:M
+    if top['M'] and not top['S'] and not top['U']:return rn_spec_text(0,0,top['M']),'포트 수'
     return rn_spec_text(top['M'],top['S'],top['U']),'포트 수'
 
 
@@ -348,6 +352,8 @@ def rn_spec_level(spec_text):
     """규격만 보고 차수 추정: 분배 2단(1-2-8:4, 1-3-8:4) = 1차, 1단(1-8:4) = 2차, 없음(1:4) = 3차."""
     try:spec=rn_spec_parse(spec_text)
     except ValueError:return 0
+    # V431: 가입자 포트 없이 1단만 (예: 잘못 추정된 1-4:0) = 분배 없는 RN의 가입자 포트 → 3차
+    if spec['m'] and not spec['s'] and not spec['u']:return 3
     return 1 if spec['s'] else 2 if spec['m'] else 3
 
 
@@ -391,7 +397,8 @@ def rn_port_rows(store,node_id):
 # 아래(또는 다른 칸)에 「<RN 이름>_<RN ID>」 줄 (예: T_가나다1-2_1744X031_RN 1:4_308744759) 이 있고, 그 밑에
 # 포트 줄: 포트 | 상태 | (코어명 병합 빈칸) | 코어ID | 코어내역 | 번호 | 가입자 정보….
 # 이름 줄은 코어ID 칸이든 다른 칸이든 모양으로 찾는다 (RN 글자 + 끝에 「_숫자」, 그 줄에 다른 값 거의 없음).
-RN_NAME_LINE_RE=re.compile(r'^(?P<name>.*RN.*?)[_\s]+(?P<id>\d{5,})$',re.I)
+RN_NAME_LINE_RE=re.compile(r'^(?P<name>.+?)[_\s]+(?P<id>\d{5,})$',re.I)
+RN_CODE_ANY=re.compile(r'_\d{4}[A-Z]\d{3,4}(?=[_(\s]|$)',re.I)
 
 
 def rn_name_line(cells):
@@ -399,10 +406,11 @@ def rn_name_line(cells):
     cells=[str(c if c is not None else '').strip() for c in cells]
     filled=[c for c in cells if c]
     if not filled or len(filled)>2:return None
-    for c in filled:
-        if rn_port_label(c):return None
+    if any(rn_port_label(c) for c in filled):return None
+    for c in filled[:1]:   # 이름 줄은 그 줄 첫 값 (코어 줄은 첫 값이 코어ID라 걸리지 않음)
         m=RN_NAME_LINE_RE.match(c)
-        if m and m.group('name').strip(' _'):return m.group('name').strip(' _')[:60],m.group('id')
+        # V431: RN 글자가 없어도 전산화번호(1744X111)가 있으면 RN 이름 줄 (예: 포항장성(신)_101_…_101-2-6_1744X111(1:4)_134793737)
+        if m and m.group('name').strip(' _') and (re.search('RN',m.group('name'),re.I) or RN_CODE_ANY.search(m.group('name'))):return m.group('name').strip(' _')[:60],m.group('id')
     return None
 
 
@@ -419,7 +427,7 @@ def rn_parse_name(text):
     """V427 (user): 「T_포항장성102-2-6_1744W921(1:4RN)_135311090」 / 「T_포항장성21-2-6_1744X031_RN 1:4_308744759」
     -> dict(name='포항장성102-2-6', code='1744W921', spec='1:4', ident='135311090', full=ID 앞 원래 이름). None = RN 모양 아님."""
     full=str(text or '').strip()
-    if not full or not re.search('RN',full,re.I):return None
+    if not full or not (re.search('RN',full,re.I) or RN_CODE_ANY.search(full)):return None
     ident=''
     m=re.search(r'[_\s]+(\d{5,})$',full)
     if m:ident=m.group(1);full=full[:m.start()].strip(' _')
@@ -436,6 +444,12 @@ def rn_parse_name(text):
         for pattern in RN_SPEC_IN_TEXT:name=pattern.sub('',name)
         name=re.sub(r'\(\s*\)|_RN\b','',name,flags=re.I)
     name=re.sub(r'^[A-Z]_','',name.strip(' _'))
+    # V431: 「포항장성(신)_101_103031_포항장성_101-2-6」 = 국사 정보 + 「포항장성_101-2-6」 → 포항장성101-2-6 (케이블 표 이름과 같게)
+    parts=[x for x in name.split('_') if x.strip()]
+    if len(parts)>1:
+        last=parts[-1].strip()
+        if last[:1].isdigit() and not re.search(r'\d',parts[-2]):name=parts[-2].strip()+last
+        else:name=last if re.search(r'\d',last) and not last.isdigit() else name
     name=name.strip(' _()')
     if not name:return None
     return dict(name=name[:60],code=code,spec=spec,ident=ident,full=full[:80])

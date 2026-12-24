@@ -144,6 +144,22 @@ class RnSystemImportTests(unittest.TestCase):
         self.assertEqual(list(self.s.cables()),[],'no cables in an RN-only file')
         print('PASS RN-only file: name split, 3rd-level ports, subscriber on IN core')
 
+    def test_name_without_rn_letters(self):
+        # V431: 국사 정보 + 「가나_101-2-6」 + 전산화번호 + (1:4), RN 글자 없음 -> 3차
+        p=W.rn_parse_name('가나(신)_101_100001_가나_101-2-6_9999X111(1:4)_300000003')
+        self.assertEqual((p['name'],p['code'],p['spec'],p['ident']),('가나101-2-6','9999X111','1:4','300000003'))
+        self.assertEqual(W.rn_name_line(['가나(신)_101_100001_가나_101-2-6_9999X111(1:4)_300000003']),('가나(신)_101_100001_가나_101-2-6_9999X111(1:4)','300000003'))
+        self.assertIsNone(W.rn_name_line(['7001','(OK)T_가_9999X111(1:4RN) 12345']),'core row is never a name line')
+        self.assertTrue(W._build_name_eq('T_가나101-2-6_9999X111(1:4)','가나(신)_101_100001_가나_101-2-6_9999X111(1:4)'))
+        self.assertEqual(W.rn_spec_level('1-4:0'),3,'old wrong guess (M ports only) shows 3rd level')
+        self.assertEqual(W.rn_guess_spec([dict(label='I_P1',detail=''),dict(label='M_P4',detail='')])[0],'1:4')
+        res=self.build('77',RN_NOLETTERS);self.assertTrue(res['ok'],res)
+        rn=self.node('가나101-2-6');self.assertEqual(W.rn_levels(self.s)[rn['id']]['level'],3)
+        self.assertEqual(list(self.ports(rn['id'])),['I_P1','U_P1','U_P2','U_P3','U_P4'])
+        self.assertEqual(self.ports(rn['id'])['U_P1'][0],'7202')
+        self.assertFalse([n for n in self.s.nodes() if n['name']=='77'])
+        print('PASS name line without RN letters: split, spec 1:4, 3rd level')
+
     def test_type_clash(self):
         with self.s.action('h'):self.s.add_node(RN_SHORT,40,40,'hamche')
         with self.assertRaises(ValueError) as e:self.build('x',SYS_RN)
@@ -178,6 +194,20 @@ RN_ONLY=[['T_시험동5-6_9999W002(1:4RN)_300000002','','','','',''],
          ['M_P2','대기','','','',''],
          ['M_P3','사용','','','','김시험 / 500000000001 / 시험도 시험시 시험동 1'],
          ['M_P4','대기','','','','']]
+
+RN_NOLETTERS=[['RN(설치장소) 코어연결 정보','','','','','',''],
+              ['■  연결선로','','','','','',''],
+              ['순번','선로ID','','규격','연결 접속점','긍장(m)','코어ID'],
+              ['1','800000000011','','12C','T_가나21-2-1_9999X212(1:4RN)','54',''],
+              ['■  코어연결정보','','','','','',''],
+              ['코어ID','코어명','','회선번호','회선명','가입자명','800000000011/12C'],
+              ['7201','(OK)회선 가','','','','','5'],
+              ['가나(신)_101_100001_가나_101-2-6_9999X111(1:4)_300000003','','','','','',''],
+              ['I_P1','사용','','7201','위~가나101-2-6','600000011',''],
+              ['M_P1','사용','','7202','가나101-2-6~시험','600000012',''],
+              ['M_P2','대기','','','','',''],
+              ['M_P3','대기','','','','',''],
+              ['M_P4','대기','','','','','']]
 
 NB_SYS=[['■ 연결선로','',''],['선로ID','규격','연결 접속점'],['1','12C','가'],['■ 코어연결정보','',''],['코어ID','코어명','1/12C'],['5','x','1']]
 

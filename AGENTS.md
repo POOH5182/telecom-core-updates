@@ -1,5 +1,10 @@
 # Telecom Core updater project
 
+- V431 / 261224.35v (user 2026-12-24: 1:4 RN이 2차로 표기). Name line 「국사(신)_101_103031_이름_101-2-6_1744X111(1:4)_ID」 has no "RN":
+  rn_name_line/rn_parse_name accept RN OR 전산화번호 (RN_CODE_ANY), only the FIRST cell of a row (core rows start with core ID);
+  RN_SPEC_IN_TEXT 3rd pattern = code + (1:4); name = last 「텍스트_숫자…」 joined (포항장성101-2-6). rn_guess_spec: only M ports -> 1:M;
+  rn_spec_level: m>0, s=0, u=0 (old wrong guess 1-4:0) -> 3. _build_name_eq: same 전산화번호 = same RN. JS fiRnName/fiRnShort same.
+
 - V430 / 261224.34v (user: 전도면에선 내역이 하나로 이어진 것 같은데 내역다름이라고 나옴; 코끼리/고양이처럼 양쪽이 달라야 함).
   bsame normalizes whitespace (' '.join(split())). JS detDiffLine(it) (orange .det-diff box above the bv actions; klActs bv
   branch moved into klActsBv) groups bslots by normalized detail and names cable + number. bsame still compares ALL slots

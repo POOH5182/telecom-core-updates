@@ -2523,6 +2523,7 @@ def _build_name_eq(a,b):
     if _build_key(a)==_build_key(b):return True
     pa=rn_parse_name(a);pb=rn_parse_name(b)
     if not pa and not pb:return False
+    if pa and pb and pa['code'] and pa['code']==pb['code']:return True   # V431: 같은 전산화번호 = 같은 RN
     return _build_key(pa['name'] if pa else a)==_build_key(pb['name'] if pb else b)
 
 
@@ -7269,13 +7270,15 @@ const FI_NODE=/함체|접속함|시설명|노드|node/i;
    시트를 통째로 보내고 필요한 칸은 프로그램이 뽑아요 (다른 칸·줄은 무시). */
 const fiNorm=v=>String(v||'').replace(/\s+/g,'').toLowerCase();
 /* V427 RN 파일: 「T_…_RN 1:4_308744759」 줄 (RN 글자 + 끝 「_숫자」, 그 줄에 값 1~2개) → RN 이름 = 「_숫자」 앞 */
-const FI_RN_LINE=/^(.*RN.*?)[_\s]+(\d{5,})$/i,FI_PORT=/^\s*[IMSU]\s*_?\s*P\s*\d{1,3}\s*$/i;
+const FI_RN_LINE=/^(.+?)[_\s]+(\d{5,})$/i,FI_PORT=/^\s*[IMSU]\s*_?\s*P\s*\d{1,3}\s*$/i;
 /* V427 (user): 이름 줄 = RN 이름 + 전산화번호(1744W921) + 규격 + 장비ID → 보여 줄 이름은 「T_」·번호·규격 뺀 RN 이름 (나누기는 프로그램이 다시 해요) */
 function fiRnShort(full){let t=String(full||'').trim();const c=t.match(/_(\d{4}[A-Z]\d{3,4})(?=[_(\s]|$)/i);
   if(c)t=t.slice(0,c.index);else t=t.replace(/\(?\s*1(?:\s*[:\-]\s*\d{1,3})+(?:\s*\/\s*\d{1,3})?\s*RN\s*\)?|_?RN\s*1(?:\s*[:\-]\s*\d{1,3})+/ig,'');
-  return t.replace(/^[ _]+|[ _()]+$/g,'').replace(/^[A-Z]_/,'').replace(/^[ _]+/,'').slice(0,60)||String(full).slice(0,60)}
+  t=t.replace(/^[ _]+|[ _()]+$/g,'').replace(/^[A-Z]_/,'').replace(/^[ _]+/,'');
+  const p=t.split('_').filter(x=>x.trim());if(p.length>1){const l=p[p.length-1].trim();if(/^\d/.test(l)&&!/\d/.test(p[p.length-2]))t=p[p.length-2].trim()+l;else if(/\d/.test(l)&&!/^\d+$/.test(l))t=l}
+  return t.slice(0,60)||String(full).slice(0,60)}
 function fiRnName(rows){for(const r of rows){const f=r.map(c=>String(c||'').trim()).filter(Boolean);if(!f.length||f.length>2||f.some(c=>FI_PORT.test(c)))continue;
-  for(const c of f){const m=c.match(FI_RN_LINE);if(m&&m[1].replace(/^[ _]+|[ _]+$/g,''))return fiRnShort(m[1])}}return ''}
+  for(const c of f.slice(0,1)){const m=c.match(FI_RN_LINE);if(m&&m[1].replace(/^[ _]+|[ _]+$/g,'')&&(/RN/i.test(m[1])||/_\d{4}[A-Z]\d{3,4}(?=[_(\s]|$)/i.test(m[1])))return fiRnShort(m[1])}}return ''}
 function fiSystem(rows){let h=rows.findIndex(r=>r.some(c=>fiNorm(c)==='코어id')&&r.some(c=>['코어명','코어내역','내역'].includes(fiNorm(c))));if(h<0)h=rows.findIndex(r=>r.some(c=>fiNorm(c)==='코어id'));return h>0&&rows.slice(0,h).some(r=>r.some(c=>fiNorm(c)==='선로id'||fiNorm(c)==='케이블id'))}
 function fiGroups(sheets){
   const out=[],used=sheets.filter(s=>(s.rows||[]).some(r=>r.filter(Boolean).length>=2));
