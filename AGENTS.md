@@ -1,5 +1,8 @@
 # Telecom Core updater project
 
+- V471 / 261226.20v (실시간 작업): #lvHelpBtn -> lvHelpOpen (#lvHelp .lvd-wrap, LV_HELP steps); Esc closes any open .lvd-wrap first.
+  conn rows: data-lva="fix" / #lvFixAll (liveWhy conn) -> lvAutoFix = edit auto_new {what:'redo_ids'} + recount toast.
+  #lvFit -> lvFitOn (bbox of on items). lvSetItem toasts when a started place has no work cores. Check: tools/check_live_work.py.
 - V470 / 261226.19v (실시간 작업): live_work_status rows carry via (after-path cable keys + path nodes, max 40); lvActs shows them as
   .lv-vb buttons (data-lvvia -> live_item on) for wait/unhit rows. Enter on a picked live row (livePick, not typing) toggles work
   (lvCore). Side box: lvHereBar progress + data-lvconfhere (lvReadyHere = worked & ready rows hitting the place). Log day filter

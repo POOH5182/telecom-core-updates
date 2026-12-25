@@ -156,13 +156,25 @@ function check(c,m){if(!c){console.log('FAIL '+m);process.exit(1)}}
   n0=sent.length;const vb=await pg.$('#lvAct .lv-vb:not([disabled])');check(vb,'V470 an enabled via button');await vb.click();await pg.waitForTimeout(200);
   check(sent.slice(n0).some(b=>b.includes('"op":"live_item"')&&b.includes('"state":"on"')),'V470 via button starts work');
   await pg.click('#dash [data-lv="wait"]');await pg.waitForTimeout(150);
+  // V471 연결 다름 -> 자동 배치로 고치기 (one row and the whole reason group)
+  await pg.evaluate(()=>{const r=D.livew.rows[0];r.st='check';r.whyk=['conn'];r.why=['연결이 전도면과 달라요'];D.livew.counts.check=1;liveSel=null;renderDash()});
+  await pg.click('#dash [data-lv="check"]');await pg.waitForTimeout(150);await pg.click('#dash [data-lr="0"]');await pg.waitForTimeout(150);
+  n0=sent.length;check(await pg.$('#lvAct [data-lva="fix"]'),'V471 fix button on a conn row');await pg.click('#lvAct [data-lva="fix"]');await pg.waitForTimeout(200);
+  check(sent.slice(n0).some(b=>b.includes('"op":"auto_new"')&&b.includes('redo_ids')),'V471 fix sends auto_new redo_ids');
+  await pg.click('#dash [data-lvwhy="conn"]');await pg.waitForTimeout(150);check(await pg.$('#lvFixAll'),'V471 fix-all button for conn reason');
+  await pg.click('#dash [data-lv="check"]');await pg.waitForTimeout(150);
   await pg.evaluate(()=>{D.livew=JSON.parse(window.__lv);livePick=null;renderAll()});await pg.waitForTimeout(150);
+  {const v0=await pg.evaluate(()=>vb.w);await pg.click('#lvFit');await pg.waitForTimeout(150);check(await pg.evaluate(v=>vb.w!==v,v0),'V471 fit to work places changes the view')}
   await pg.click('#lvFade');await pg.waitForTimeout(150);check((await pg.$$('.lv-fade')).length>0,'V468 fade others');await pg.click('#lvFade');await pg.waitForTimeout(150);
   check(await pg.$('#lvMemoGo'),'V468 memo box');
   check(await pg.$('#dash #lvCopy'),'V466 list copy');
   check((await pg.textContent('.lv-chip.on')).includes('0/3'),'V466 chip progress 0/3: '+(await pg.textContent('.lv-chip.on')));
   check(await pg.evaluate(()=>{const r=document.querySelector('.lv-layer .lv-ring');return getComputedStyle(r).animationName==='traceFlow'&&r.getAttribute('stroke-dasharray')}),'V466 ring flows (no blink)');
   check(!(await pg.evaluate(()=>[...document.styleSheets].some(ss=>{try{return [...ss.cssRules].some(r=>/lvBlink/.test(r.cssText))}catch(e){return false}}))),'no lvBlink');
+  // V471 help: how to use, Esc closes
+  await pg.click('#lvHelpBtn');await pg.waitForTimeout(150);check(await pg.$('#lvHelp.open'),'V471 help opens');
+  check((await pg.textContent('#lvHelp')).includes('최종확인'),'V471 help text');await pg.keyboard.press('Escape');await pg.waitForTimeout(100);
+  check(!(await pg.$('#lvHelp.open')),'V471 Esc closes help');check(await pg.evaluate(()=>liveW),'Esc kept live view');
   await pg.click('#lvLogT');await pg.waitForTimeout(200);
   check(await pg.$('#dash [data-lvdel]'),'log row with delete');
   check(await pg.$('#dash #lvLogCopy'),'V466 log copy');
