@@ -6708,8 +6708,8 @@ function renderNode(n){
   /* V453 (user: 함체나 RN 누르면 코어 경로 표시되게): the drawing routes load FIRST, and one panel part that fails can no
      longer stop the others (or the routes) — each bind runs on its own. */
   loadNodeRoute(n);
-  [()=>bindInfo('node',n),()=>bindField(n),()=>bindTempBtn(n),()=>bindTermBtn(n),()=>bindSpliceTool(n),()=>bindSurveyBtn(n),()=>bindNodeCopy(n),()=>bindRn(n),
-   ()=>bindMid(n),()=>bindPrio(n),()=>bindNodeTally(n),()=>bindCmp(n)].forEach(f=>{try{const r=f();if(r&&r.catch)r.catch(e=>console.error(e))}catch(e){console.error(e)}});
+  [()=>{bindInfo('node',n);},()=>{bindField(n);},()=>{bindTempBtn(n);},()=>{bindTermBtn(n);},()=>{bindSpliceTool(n);},()=>{bindSurveyBtn(n);},()=>{bindNodeCopy(n);},()=>{bindRn(n);},
+   ()=>{bindMid(n);},()=>{bindPrio(n);},()=>{bindNodeTally(n);},()=>bindCmp(n)].forEach(f=>{try{const r=f();if(r&&r.catch)r.catch(e=>console.error(e))}catch(e){console.error(e)}});
   const tb=$('turnBtn');if(tb)tb.onclick=()=>edit('auto_new',{what:'turn',node:n.id},isTurn(n.id)?'틀기 함체를 풀었어요 · 자동 배치 다시 맞춤':'틀기 함체로 정했어요 · 자동 배치 다시 맞춤');
 }
 

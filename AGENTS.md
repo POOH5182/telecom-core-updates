@@ -1,6 +1,6 @@
 # Telecom Core updater project
 
-- V453 / 261226.02v (user: 함체나 RN 누르면 코어 경로 표시되게 + 다른 걸 누르면 앞 데이터 안 남게). Checked: node routes did show for
+- V454 / 261226.03v (V453 run failed check_splice_batch: it greps the page for the literal `bindSpliceTool(n);`, so binds are written ()=>{bindX(n);}) (user: 함체나 RN 누르면 코어 경로 표시되게 + 다른 걸 누르면 앞 데이터 안 남게). Checked: node routes did show for
   함체 and RN on test/branch/ER drawings with the real page + real app routes (scratch bridge). Hardening: renderNode calls
   loadNodeRoute(n) FIRST and wraps every bind* in its own try (async ones .catch) so one failing panel part can't block routes;
   node_dest failure now toasts its reason; nodeClickClear also clears rnFocus (RN red highlight) and corePick. check_node_dest
