@@ -1,6 +1,6 @@
 # Telecom Core updater project
 
-- V462 / 261226.11v (user 2026-12-26: 끝미정은 기본모양은 함체로, 용도를 바꾸면 거기에 맞게 모양 변경). work_views.py draw(): the
+- V463 / 261226.12v (V462 run failed on check_work_view_design string; user 2026-12-26: 끝미정은 기본모양은 함체로, 용도를 바꾸면 거기에 맞게 모양 변경). work_views.py draw(): the
   open-end 「?」 circle (qopen) is gone (qopen=false, xcap open:false too); open-end nodes draw as their type/kind via node_visual
   (hamche ⊗ / RN / sub triangle·diamond·IJP i) with a dashed ring odash='6 5' (same as 임시 함체). Right-click kind change (V427)
   keeps extra openEnd, so the shape follows. check_node_build counts circle[stroke-dasharray="6 5"]; check_node_type_menu test_page.

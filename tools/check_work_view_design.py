@@ -30,7 +30,7 @@ class DesignTests(unittest.TestCase):
         self.assertIn("fill:n.border||'#1565c0'",t,'status colour bar on the name card')
         self.assertIn("if(v.shape==='circle_x')el('circle',{cx:x,cy:y,r:r-ring/2,fill:'url(#nodeGloss)'}",t,'gloss only on 함체, never on RN/가입자')
         self.assertNotIn("points:n.poly,fill:'url(#nodeGloss)'",t,'no shading on 가입자 shapes')
-        self.assertIn("stroke-dasharray':rem",t,'철거 facility keeps its dashed ring in 전+후도면')
+        self.assertIn("stroke-dasharray':odash",t);self.assertIn("odash=n.open||n.temp?'6 5':rem",t,'철거 facility keeps its dashed ring in 전+후도면')
         print('PASS ring badge facilities: status colours kept, name card below, no shading on RN/subscriber')
 
     def test_cable_label_and_meanings(self):
