@@ -1,5 +1,9 @@
 # Telecom Core updater project
 
+- V469 / 261226.18v (실시간 작업): 📒 작업 일지 modal #lvDiary (lvDiaryData from log of one day: items start/end/memo, net work/
+  confirm/mm per core), 📋 TSV, 🖨 print via body.lv-print + @media print. live_log_delete: deleting the item's current log restores
+  the previous state (log entry 'prev', e.g. 작업 끝 -> 작업 중) when an older item log with that state remains, else removes the item.
+  check_live_work LiveBridgeTests = real round trip (single-thread http.server + FakeApp edit/scene/trace, playwright clicks).
 - V468 / 261226.17v (실시간 작업 보완): lvActs signal ON/OFF (quickSignal, sigSide(cable,'after')); item memo (op live_memo ->
   live_item_memo, items[key].memo, log act 'memo'); rows whyk codes conn/mm/auto/again/noend + 확인필요 reason chips (liveWhy);
   ↑↓ via listStep listKeys 'lr' (livePick); 「작업하는 곳만 진하게」 liveFade (localStorage workview.liveFade) adds .lv-fade to

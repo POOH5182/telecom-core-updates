@@ -3960,6 +3960,12 @@ body.cresizing{cursor:nwse-resize;user-select:none}
 .lv-note{font:inherit;font-size:12px;padding:2px 6px;border:1px solid #cbd5e1;border-radius:6px;width:140px}
 .lv-log{max-height:46vh;overflow:auto}.lv-day{font-size:11px;font-weight:700;color:#475569;margin:6px 0 2px;border-bottom:1px solid #e2e8f0}
 .lv-lg{display:flex;align-items:center;gap:6px;padding:2px 2px;font-size:12px}.lv-lg .tm{font-variant-numeric:tabular-nums;color:#64748b;flex:0 0 auto}
+.lvd-wrap{position:fixed;inset:0;z-index:80;background:rgba(15,23,42,.45);display:none;align-items:center;justify-content:center}.lvd-wrap.open{display:flex}
+.lvd-box{background:#fff;border-radius:14px;width:min(920px,94vw);max-height:88vh;display:flex;flex-direction:column;box-shadow:0 20px 50px -10px rgba(0,0,0,.4)}
+.lvd-h{display:flex;align-items:center;gap:8px;padding:12px 16px;border-bottom:1px solid #e2e8f0}.lvd-h select{font:inherit;padding:3px 6px;border:1px solid #cbd5e1;border-radius:6px}.lvd-btns{margin-left:auto;display:flex;gap:6px}
+.lvd-b{padding:12px 16px;overflow:auto}.lvd-b table{width:100%;border-collapse:collapse;font-size:12px;margin-bottom:6px}.lvd-b th,.lvd-b td{border:1px solid #e2e8f0;padding:4px 6px;text-align:left}.lvd-b th{background:#f1f5f9}
+.lvd-b h4{margin:12px 0 4px;font-size:13px}.lvd-b h4 small{color:#64748b;font-weight:400}.lvd-sum{font-size:13px;padding:6px 8px;background:#fff7ed;border-radius:8px}.lvd-pt{margin:0 0 8px;font-size:15px}
+@media print{body.lv-print>*:not(#lvDiary){display:none!important}body.lv-print{overflow:visible}body.lv-print #lvDiary{position:static;background:none;display:block}body.lv-print .lvd-box{box-shadow:none;width:auto;max-height:none}body.lv-print .lvd-h{display:none}body.lv-print .lvd-b{overflow:visible}}
 .lv-memo{display:flex;gap:5px;margin-top:6px}.lv-fade{opacity:.18}
 .lv-today{font-size:11.5px;color:#475569;margin:6px 0 2px}.lv-today b{color:#0f172a}
 .lv-slist{margin-top:6px;max-height:220px;overflow:auto;border-top:1px dashed #fdba74;padding-top:4px}.lv-sr{display:flex;align-items:center;gap:5px;padding:1px 0}
@@ -8900,6 +8906,7 @@ function liveBody(){
   return `<div class="rate"><span class="big">${pct(d,t)}</span><span class="of">작업코어 ${t}개 중 확인완료 ${d}개 · 작업 시설에 걸린 코어 ${t-(k.wait||0)}개</span></div>
    <div class="bar">${['done','worked','check','doing'].map(x=>`<i style="width:${t?100*(k[x]||0)/t:0}%;background:${LV_C[x]}"></i>`).join('')}</div>
    <div class="kpis lv-kpis">${tiles}<div class="kpi lv-kpi${liveLogOpen?' on':''}" id="lvLogT" style="--c:#475569" title="작업 기록: 언제 무엇을 했는지 보기 · 기록 지우기"><span>🕘 기록</span><b>${(L.log||[]).length}<small>건</small></b></div></div>
+   ${(L.log||[]).length?'<div style="margin-top:6px"><button class="mini" id="lvDiaryBtn" title="날짜별 작업한 곳·시간·코어 정리 · 복사·인쇄">📒 작업 일지</button></div>':''}
    ${lvToday()}${itemsHtml}${lvImpactLine()}${w&&LIVE?`<div class="err-note" style="background:#eff6ff;color:#1e40af">작업완료 · 최종확인 대기 <b>${w}개</b> (연결이 전도면과 같음) <button class="mini primary" id="lvConfAll">✓ 작업완료 모두 최종확인</button></div>`:''}
    ${liveLogOpen?lvLogBox():lvListBox()}`}
 /* V466: 작업 시작 뒤 지난 시간, 불통 영향 한 줄, 엑셀 복사 */
@@ -8917,6 +8924,36 @@ function lvCopyRows(rows){const head=['코어ID','케이블','번호','내역','
   clip(lvTsv([head,...rows.map(r=>[r.id,r.cable&&C[r.cable]?cableName(C[r.cable]):'',r.n||'',r.detail,LV_N[r.st],r.work,r.mmark?(r.mmark+(r.note?' '+r.note:'')):'',r.st==='done'?r.conf:'',(r.why||[]).join(' / '),(r.hit||[]).map(lvKeyName).join(', ')])]),`실시간 작업 코어 ${rows.length}줄`)}
 function lvCopyLog(lg){clip(lvTsv([['날짜','시간','한 일','대상','누가'],...lg.map(x=>[String(x.at||'').slice(0,10),String(x.at||'').slice(11,19),x.text,x.act==='item'?lvKeyName(x.target):(x.name||x.target),x.who||''])]),`작업 기록 ${lg.length}줄`)}
 var liveLogDay='';
+/* V469 작업 일지: 날짜 하나 고르면 시설별 시작·끝·걸린 시간·메모·코어 수, 작업완료·최종확인·내역 다름 코어 목록. 복사·인쇄. */
+var lvDiaryDay='';
+function lvDiaryData(day){const lg=(lvData().log||[]).filter(x=>String(x.at||'').startsWith(day)).slice().reverse(),rows=lvData().rows||[];
+  const byKey={};rows.forEach(r=>byKey[r.key]=r);
+  const its={};lg.filter(x=>x.act==='item'||x.act==='memo').forEach(x=>{const o=its[x.target]||(its[x.target]={key:x.target,start:'',end:'',memo:'',who:new Set()});
+    if(x.act==='memo')o.memo=String(x.text||'').replace(/^메모: /,'');else if(x.st==='on'&&!o.start)o.start=x.at;else if(x.st==='done')o.end=x.at;if(x.who)o.who.add(x.who)});
+  (lvData().items||[]).forEach(i=>{if(its[i.key]&&!its[i.key].memo&&i.memo)its[i.key].memo=i.memo});
+  const core=(a)=>{const m=new Map();lg.filter(x=>x.act===a).forEach(x=>{if(x.on)m.set(x.target,x);else m.delete(x.target)});return [...m.values()].map(x=>Object.assign({},x,{row:byKey[x.target]||{}}))};
+  return {items:Object.values(its),work:core('work'),conf:core('confirm'),mm:core('mm'),count:lg.length}}
+function lvDur(a,b){const t1=Date.parse(String(a||'').replace(' ','T')),t2=Date.parse(String(b||'').replace(' ','T'));if(!t1||!t2||t2<t1)return '';const m=Math.round((t2-t1)/60000);return m<60?m+'분':Math.floor(m/60)+'시간 '+(m%60)+'분'}
+function lvDiaryHtml(day){const g=lvDiaryData(day),tm=x=>String(x||'').slice(11,16);
+  const rowsOf=k=>((lvData().rows)||[]).filter(r=>(r.hit||[]).includes(k));
+  const it=g.items.map(o=>{const rs=rowsOf(o.key);return `<tr><td>${esc(lvKeyName(o.key))}</td><td>${tm(o.start)||'-'}</td><td>${tm(o.end)||'<b style="color:#ea580c">작업 중</b>'}</td><td>${lvDur(o.start,o.end)}</td><td>${rs.length}</td><td>${rs.filter(r=>r.work).length}</td><td>${rs.filter(r=>r.st==='done').length}</td><td>${esc(o.memo||'')}</td></tr>`}).join('');
+  const cl=(list,extra)=>list.length?list.map(x=>{const r=x.row||{};return `<tr><td>${tm(x.at)}</td><td><b>${esc(x.name||x.target)}</b></td><td>${r.cable&&C[r.cable]?esc(cableName(C[r.cable]))+' '+(r.n||'')+'번':''}</td><td>${esc(r.detail||'')}</td>${extra?`<td>${esc(extra(x))}</td>`:''}</tr>`}).join(''):'';
+  const sec=(t,list,cols,extra)=>`<h4>${t} <small>${list.length}개</small></h4>${list.length?`<table><tr>${cols.map(c=>`<th>${c}</th>`).join('')}</tr>${cl(list,extra)}</table>`:'<div class="d">없어요</div>'}`;
+  return `<div class="lvd-sum">시설 <b>${g.items.length}</b>곳 · 작업완료 <b>${g.work.length}</b> · 최종확인 <b>${g.conf.length}</b> · 내역 다름 <b>${g.mm.length}</b> · 기록 ${g.count}건</div>
+   <h4>작업한 곳</h4>${g.items.length?`<table><tr><th>시설·케이블</th><th>시작</th><th>끝</th><th>걸린 시간</th><th>작업코어</th><th>작업완료</th><th>확인완료</th><th>메모</th></tr>${it}</table>`:'<div class="d">없어요</div>'}
+   ${sec('작업완료 체크한 코어',g.work,['시간','코어ID','케이블·번호','내역'])}${sec('최종확인한 코어',g.conf,['시간','코어ID','케이블·번호','내역'])}${sec('내역 다름 체크',g.mm,['시간','코어ID','케이블·번호','내역','메모'],x=>String(x.text||'').replace(/^내역 다름 체크( · )?/,''))}`}
+function lvDiaryTsv(day){const g=lvDiaryData(day),tm=x=>String(x||'').slice(11,16),rowsOf=k=>((lvData().rows)||[]).filter(r=>(r.hit||[]).includes(k));const out=[[`작업 일지 ${day}`],[],['작업한 곳','시작','끝','걸린 시간','작업코어','작업완료','확인완료','메모']];
+  g.items.forEach(o=>{const rs=rowsOf(o.key);out.push([lvKeyName(o.key),tm(o.start),tm(o.end)||'작업 중',lvDur(o.start,o.end),rs.length,rs.filter(r=>r.work).length,rs.filter(r=>r.st==='done').length,o.memo||''])});
+  [['작업완료 체크한 코어',g.work],['최종확인한 코어',g.conf],['내역 다름 체크',g.mm]].forEach(([t,l])=>{out.push([]);out.push([t,'시간','케이블','번호','내역']);l.forEach(x=>{const r=x.row||{};out.push([x.name||x.target,tm(x.at),r.cable&&C[r.cable]?cableName(C[r.cable]):'',r.n||'',r.detail||''])})});
+  return lvTsv(out)}
+function lvDiaryOpen(){let m=$('lvDiary');if(!m){m=document.createElement('div');m.id='lvDiary';m.className='lvd-wrap';document.body.appendChild(m)}
+  const days=lvLogDays();if(!days.length){toast('아직 작업 기록이 없어요');return}if(!days.includes(lvDiaryDay))lvDiaryDay=days[0];
+  m.innerHTML=`<div class="lvd-box"><div class="lvd-h"><b>📒 작업 일지</b><select id="lvdDay">${days.map(d=>`<option${d===lvDiaryDay?' selected':''}>${d}</option>`).join('')}</select><span class="lvd-btns"><button class="mini" id="lvdCopy">📋 엑셀 복사</button><button class="mini" id="lvdPrint">🖨 인쇄</button><button class="mini" id="lvdClose">닫기 ✕</button></span></div><div class="lvd-b"><h3 class="lvd-pt">작업 일지 · ${esc(M.name||'')} · ${lvDiaryDay}</h3>${lvDiaryHtml(lvDiaryDay)}</div></div>`;
+  m.classList.add('open');
+  $('lvdDay').onchange=e=>{lvDiaryDay=e.target.value;lvDiaryOpen()};$('lvdClose').onclick=()=>m.classList.remove('open');
+  $('lvdCopy').onclick=()=>clip(lvDiaryTsv(lvDiaryDay),`작업 일지 ${lvDiaryDay}`);
+  $('lvdPrint').onclick=()=>{document.body.classList.add('lv-print');setTimeout(()=>{window.print();document.body.classList.remove('lv-print')},50)};
+  m.onclick=e=>{if(e.target===m)m.classList.remove('open')}}
 function lvTags(it){let h=`<span class="st" style="--c:${LV_C[it.st]}">${LV_N[it.st]}</span>`;
   if(it.mmark)h+=`<span class="st" style="--c:#9a3412" title="${esc(it.note||'')}">내역 다름</span>`;
   else if(it.mm)h+='<span class="st" style="--c:#b45309" title="경로의 코어ID·내역이 서로 달라요">불일치</span>';
@@ -8968,6 +9005,7 @@ function bindLiveDash(){const box=$('dash');if(!box)return;
   const lt=$('lvLogT');if(lt)lt.onclick=()=>{liveLogOpen=!liveLogOpen;renderDash()};
   const lx=$('lvLogX');if(lx)lx.onclick=()=>{liveLogOpen=false;renderDash()};
   const lc=$('lvLogCopy');if(lc)lc.onclick=()=>lvCopyLog(lvLogNow());
+  const db=$('lvDiaryBtn');if(db)db.onclick=lvDiaryOpen;
   const ld=$('lvLogDay');if(ld)ld.onchange=()=>{liveLogDay=ld.value;renderDash()};
   const cp=$('lvCopy');if(cp)cp.onclick=()=>lvCopyRows(liveRowsNow);
   box.querySelectorAll('[data-lvwhy]').forEach(b=>b.onclick=()=>{liveWhy=liveWhy===b.dataset.lvwhy?'':b.dataset.lvwhy;livePick=null;renderDash()});

@@ -162,5 +162,112 @@ function check(c,m){if(!c){console.log('FAIL '+m);process.exit(1)}}
 """
 
 
+class LiveBridgeTests(fm.Fixture):
+    """V469: real round trip - the page talks to the real edit/scene code through a tiny local server."""
+    test_fix_and_move=test_via_reroute=test_node_priority=test_page=None
+
+    def test_bridge(self):
+        node=shutil.which('node')
+        if not node:
+            print('SKIP node not installed');return
+        if subprocess.run([node,'-e',"require('playwright')"],capture_output=True,text=True).returncode:
+            print('SKIP playwright (node) not installed');return
+        import http.server
+        self.new_cable(self.nm,self.nb)
+        app=self.app;page=app.work_view_text(live='T').encode('utf-8')
+        class H(http.server.BaseHTTPRequestHandler):
+            def log_message(self,*a):pass
+            def send(self,obj,ctype='application/json'):
+                body=obj if isinstance(obj,bytes) else json.dumps(obj,ensure_ascii=False).encode('utf-8')
+                self.send_response(200);self.send_header('Content-Type',ctype+'; charset=utf-8');self.send_header('Content-Length',str(len(body)));self.end_headers();self.wfile.write(body)
+            def do_GET(self):
+                if self.path.startswith('/api/'):return self.send(dict(ok=False,error='get'))
+                self.send(page,'text/html')
+            def do_POST(self):
+                n=int(self.headers.get('Content-Length') or 0);data=json.loads(self.rfile.read(n) or b'{}')
+                name=self.path[5:]
+                try:
+                    if name=='edit':out=app.work_view_edit(data)
+                    elif name=='scene':out=dict(ok=True,value=app.work_view_live_scene())
+                    elif name=='trace':out=app.work_view_trace(data)
+                    else:out=dict(ok=False,error='skip '+name)
+                except Exception as error:
+                    import traceback;out=dict(ok=False,error=str(error)+' '+traceback.format_exc()[-600:])
+                self.send(out)
+        # one thread only: the drawing (SQLite) is used by the thread that opened it, like the real app
+        srv=http.server.HTTPServer(('127.0.0.1',0),H);port=srv.server_address[1];srv.timeout=0.2
+        import time
+        try:
+            with tempfile.TemporaryDirectory() as d:
+                js=Path(d)/'run.js';js.write_text(BRIDGE_JS.replace('__PORT__',str(port)).replace('__NM__',json.dumps(self.nm)),encoding='utf-8')
+                proc=subprocess.Popen([node,str(js)],stdout=subprocess.PIPE,stderr=subprocess.PIPE,text=True,encoding='utf-8')
+                end=time.time()+180
+                while proc.poll() is None and time.time()<end:srv.handle_request()
+                if proc.poll() is None:proc.kill()
+                out,err=proc.communicate()
+                r=subprocess.CompletedProcess(proc.args,proc.returncode,out,err)
+        finally:srv.server_close()
+        if 'SKIPBROWSER' in r.stdout:
+            print('SKIP chromium not available');return
+        self.assertEqual(r.returncode,0,(r.stdout+r.stderr)[-2000:])
+        self.assertIn('ALLOK',r.stdout,r.stdout[-2000:])
+        a=self.after()
+        try:
+            st=W.live_work_state(a);self.assertEqual(st['items']['node:'+self.nm]['st'],'done')
+            self.assertIn('big',W.work_view_after_confirmed(a))
+        finally:a.close()
+        print('PASS bridge: start work, check, confirm, memo, end work, delete log - real saves')
+
+
+BRIDGE_JS=r"""
+const {chromium}=require('playwright');const NM=__NM__;
+function check(c,m){if(!c){console.log('FAIL '+m);process.exit(1)}}
+(async()=>{
+  let browser;try{browser=await chromium.launch()}catch(e){console.log('SKIPBROWSER');return}
+  const pg=await browser.newPage({viewport:{width:1500,height:900}});const errors=[];
+  pg.on('pageerror',e=>errors.push(String(e)));pg.on('dialog',d=>d.accept());
+  await pg.goto('http://127.0.0.1:__PORT__/');await pg.waitForTimeout(500);
+  await pg.click('#views button[data-v="live"]');await pg.waitForTimeout(300);
+  const txt=async s=>(await pg.textContent(s))||'';
+  check((await txt('#dash')).includes('미작업'),'live dash');
+  await pg.evaluate(n=>select('node',n),NM);await pg.waitForTimeout(200);
+  await pg.click('#lvSide [data-lvs="on"]');await pg.waitForTimeout(700);
+  check(await pg.$('.lv-chip.on'),'item chip after real save: '+(await pg.evaluate(()=>document.getElementById('toast').textContent+' / '+JSON.stringify((D.livew||{}).items))));
+  check((await pg.$$('#dash [data-lr]')).length===3,'3 rows doing');
+  // check BIG via side list toggle
+  await pg.click('#lvSide [data-lvsw="BIG"]');await pg.waitForTimeout(700);
+  check(await pg.evaluate(()=>((D.livew.rows||[]).find(r=>r.id==='BIG')||{}).st==='worked'),'BIG worked');
+  // open 작업완료 tile and confirm all
+  await pg.click('#dash [data-lv="worked"]');await pg.waitForTimeout(200);
+  await pg.click('#lvConfAll');await pg.waitForTimeout(800);
+  check(await pg.evaluate(()=>((D.livew.rows||[]).find(r=>r.id==='BIG')||{}).st==='done'),'BIG done');
+  // memo
+  await pg.evaluate(n=>select('node',n),NM);await pg.waitForTimeout(200);
+  await pg.fill('#lvMemo','맨홀 3번');await pg.click('#lvMemoGo');await pg.waitForTimeout(700);
+  check(await pg.evaluate(()=>((D.livew.items||[])[0]||{}).memo==='맨홀 3번'),'memo saved');
+  // end work (dialog accepted -> all remaining checked then done)
+  await pg.evaluate(n=>select('node',n),NM);await pg.waitForTimeout(200);
+  await pg.click('#lvSide [data-lvs="done"]');await pg.waitForTimeout(1200);
+  check(await pg.evaluate(()=>((D.livew.items||[])[0]||{}).st==='done'),'item done: '+(await pg.evaluate(()=>document.getElementById('toast').textContent+' / '+JSON.stringify(D.livew.items))));
+  check(await pg.evaluate(()=>(D.livew.rows||[]).filter(r=>r.work).length===3),'all checked on end');
+  // log: delete newest (end) -> item back to on
+  await pg.click('#lvLogT');await pg.waitForTimeout(200);
+  const n0=await pg.evaluate(()=>(D.livew.log||[]).length);check(n0>=5,'log entries '+n0);
+  await pg.click('#dash [data-lvdel]');await pg.waitForTimeout(800);
+  check(await pg.evaluate(()=>((D.livew.items||[])[0]||{}).st==='on'),'deleting the end log reverts to on');
+  // V469 작업 일지
+  await pg.click('#lvLogT');await pg.waitForTimeout(150);await pg.click('#lvDiaryBtn');await pg.waitForTimeout(200);
+  const dtx=await txt('#lvDiary');check(dtx.includes('작업한 곳')&&dtx.includes('맨홀 3번')&&dtx.includes('BIG'),'diary content: '+dtx.slice(0,300));
+  if(process.env.DIARY_SHOT)await pg.screenshot({path:process.env.DIARY_SHOT});
+  await pg.click('#lvdClose');await pg.waitForTimeout(100);
+  // end again for the final state
+  await pg.evaluate(n=>select('node',n),NM);await pg.waitForTimeout(200);
+  await pg.click('#lvSide [data-lvs="done"]');await pg.waitForTimeout(900);
+  check(!errors.length,'page errors: '+errors.join(' | '));
+  console.log('ALLOK');await browser.close();
+})().catch(e=>{console.log('FAIL '+e);process.exit(1)});
+"""
+
+
 if __name__=='__main__':
     unittest.main()

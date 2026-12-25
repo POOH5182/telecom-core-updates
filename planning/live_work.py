@@ -172,8 +172,14 @@ def live_log_delete(store,log_ids):
         except (TypeError,ValueError):pass
     if not ids:raise ValueError('지울 기록을 고르세요.')
     data=live_work_state(store);undone=[]
+    byid={x.get('id'):x for x in data['log']}
     for key,it in list(data['items'].items()):
-        if it.get('log') in ids:data['items'].pop(key,None);undone.append(key)
+        if it.get('log') not in ids:continue
+        undone.append(key);prev=(byid.get(it.get('log')) or {}).get('prev','')
+        # V469: 작업 끝 기록을 지우면 그 전 상태(작업 중)로 돌아가요. 처음 작업 시작 기록이면 해제.
+        last=[x for x in data['log'] if x.get('act')=='item' and x.get('target')==key and x.get('id') not in ids and x.get('st')==prev and x.get('id')<it.get('log')]
+        if prev and last:data['items'][key]=dict(st=prev,at=last[-1].get('at',''),log=last[-1].get('id'),start=it.get('start') or last[-1].get('at',''),**({'memo':it['memo']} if it.get('memo') else {}))
+        else:data['items'].pop(key,None)
     unconf=[]
     for key,cur in list(data['cores'].items()):
         for what in ('work','mm','conf'):
