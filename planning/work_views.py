@@ -8699,7 +8699,7 @@ async function checkUpdate(quiet){
   try{r=await api('update',{action:'check'})}catch(e){if(!quiet)toast('프로그램과 연결이 끊겼어요');return}
   if(!r.ok){if(!quiet)toast(r.error||'확인하지 못했어요');return}
   updInfo=r.value||{};
-  if(updInfo.new){b.classList.add('upd-new');b.textContent='🔔 새 버전 있음 · 지금 업데이트';b.title=`지금 ${updInfo.label} (V${updInfo.current}) → 새 ${updInfo.latest_label||'V'+updInfo.latest}`+(updInfo.notes?'\n\n'+updInfo.notes:'')}
+  if(updInfo.new){b.classList.add('upd-new');b.textContent='🔔 새 버전 있음 · 지금 업데이트';b.title=`지금 ${updInfo.label} → 새 ${updInfo.latest_label||'버전'}`+(updInfo.notes?'\n\n'+updInfo.notes:'')}
   else{b.classList.remove('upd-new');b.textContent='⟳ 업데이트 확인';if(!quiet)toast(updInfo.error||`최신 버전이에요 · ${updInfo.label}`)}
 }
 async function updateNow(){
@@ -8717,7 +8717,7 @@ async function openUpdateDialog(){
   const row=(k,val)=>`<div style="display:flex;gap:10px;padding:3px 0"><span style="width:70px;color:#64748b">${k}</span><b>${esc(val)}</b></div>`;
   let h=row('지금 버전',i.label||M.version||'');
   if(i.error&&!i.new){h+=`<div class="upd-state bad">확인하지 못했어요</div><div style="color:#b45309;font-size:13px">${esc(i.error)}</div>`}
-  else if(i.new){h+=row('새 버전',i.latest_label||('V'+i.latest))+`<div class="upd-state new">🔔 새 버전이 있어요</div>`+(i.notes?`<div style="font-size:12.5px;color:#64748b;margin-top:6px">바뀌는 내용</div><div class="upd-notes" style="margin-top:4px">${esc(i.notes)}</div>`:'')+`<div style="font-size:12.5px;color:#64748b;margin-top:8px">「지금 업데이트」를 누르면 도면을 저장하고 프로그램을 껐다가 새 버전으로 다시 켜요 (10~30초). 새 탭에 작업도면이 열리면 이 탭은 닫아도 돼요.</div>`}
+  else if(i.new){h+=row('새 버전',i.latest_label||'있음')+`<div class="upd-state new">🔔 새 버전이 있어요</div>`+(i.notes?`<div style="font-size:12.5px;color:#64748b;margin-top:6px">바뀌는 내용</div><div class="upd-notes" style="margin-top:4px">${esc(i.notes)}</div>`:'')+`<div style="font-size:12.5px;color:#64748b;margin-top:8px">「지금 업데이트」를 누르면 도면을 저장하고 프로그램을 껐다가 새 버전으로 다시 켜요 (10~30초). 새 탭에 작업도면이 열리면 이 탭은 닫아도 돼요.</div>`}
   else if(i.label!==undefined){h+=`<div class="upd-state ok">✅ 최신 버전이에요</div>`}
   else{h+=`<div class="upd-state bad">프로그램과 연결이 끊겼어요</div>`}
   body.innerHTML=h;

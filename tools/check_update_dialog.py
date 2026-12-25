@@ -67,6 +67,7 @@ function check(c,m){if(!c){console.log('FAIL '+m);process.exit(1)}}
     if(name==='update'){
       const base={current:244,label:'261212.07v',latest:246,latest_label:'261213.02v',error:'',notes:''};
       if(mode==='new')res={ok:true,value:Object.assign(base,{new:true,notes:'- 업데이트 확인 창이 생겼어요'}),started:b&&b.action==='now'};
+      else if(mode==='nolabel')res={ok:true,value:Object.assign(base,{new:true,latest_label:''})};
       else if(mode==='same')res={ok:true,value:Object.assign(base,{latest:244,new:false})};
       else res={ok:true,value:Object.assign(base,{latest:null,new:false,error:'자동 업데이트 주소가 없어요.'})};
     }else if(name==='prefs')res={ok:true,value:{}};
@@ -81,11 +82,20 @@ function check(c,m){if(!c){console.log('FAIL '+m);process.exit(1)}}
   let t=await pg.innerText('#updDlg');
   check(t.includes('261212.07v')&&t.includes('261213.02v')&&t.includes('새 버전이 있어요')&&t.includes('업데이트 확인 창이 생겼어요'),'new window: '+t);
   check(dialogs===0,'no browser confirm');
+  // V451 (user 2026-12-25): old V number is not shown, only the YYMMDD.NNv label
+  check(!/V2\d\d|\(V/.test(t),'no old V number in window: '+t);
+  const tip=await pg.getAttribute('#tabUpd','title');
+  check(tip.includes('261212.07v')&&tip.includes('261213.02v')&&!/V2\d\d|\(V/.test(tip),'tab title: '+tip);
   await pg.screenshot({path:path.join(dir,'upd1.png')});
   await pg.click('#updGo');
   await pg.waitForFunction("!document.getElementById('updDlg')&&document.body.innerText.includes('업데이트 중이에요')",null,{timeout:5000});
   check(calls.some(c=>c[0]==='update'&&c[1]&&c[1].action==='now'),'update now called');
   check(calls.some(c=>c[0]==='prefs'&&c[1]&&c[1].set&&c[1].set.update_notes),'notes kept for after update');
+  await pg.evaluate(()=>document.querySelectorAll('.upd-veil').forEach(v=>v.remove()));
+  // no label from the release text -> still no V number
+  mode='nolabel';await pg.click('#tabUpd');
+  await pg.waitForSelector('#updDlg #updGo',{timeout:5000});
+  t=await pg.innerText('#updDlg');check(t.includes('새 버전이 있어요')&&!/V2\d\d/.test(t),'no-label window: '+t);
   await pg.evaluate(()=>document.querySelectorAll('.upd-veil').forEach(v=>v.remove()));
   // already latest
   mode='same';await pg.click('#tabUpd');

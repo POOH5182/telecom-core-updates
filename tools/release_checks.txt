@@ -100,7 +100,7 @@ tools/check_cut_takeover.py | 한 함체에 기설·절단·신설 3개 케이�
 tools/check_new_drawing_field.py | 새 도면이 바로 HTML 작업도면(작업전)으로 열림, 임시도면은 HTML 버튼으로 바로 현장반영 전환 검증 | 2
 tools/check_update_button.py | HTML 업데이트 확인·지금 업데이트, 새 버전 실행 시 남아 있던 예전 버전 닫고 새 버전으로 열기 검증 | 2
 tools/check_breaks_colors.py | 끊긴 코어 표시·케이블 규격별 색·업데이트 바뀐 내용/완료 알림·화면 설정 저장 검증 | 2
-tools/check_update_dialog.py | 「업데이트 확인」 한 번 누르면 업데이트 확인 창(지금 버전·새 버전·바뀐 내용·지금 업데이트) 검증 | 2
+tools/check_update_dialog.py | 「업데이트 확인」 한 번 누르면 업데이트 확인 창(지금 버전·새 버전·바뀐 내용·지금 업데이트, 옛 V 번호 안 보임) 검증 | 2
 tools/check_page_close_exit.py | HTML 화면 닫으면 프로그램 종료, 바로 다시 켜도 화면 다시 열기·꺼질 때까지 기다리기("이미 실행 중" 없음) 검증 | 10
 tools/check_drawing_picker.py | HTML 도면 고르기(시작할 때 기존 창 안 뜸, 도면 목록·열기·새 도면) 검증 | 4
 tools/check_html_only.py | 기존 프로그램 삭제(HTML만 · 기존 프로그램 탭·버튼·창 없음) 검증 | 1
