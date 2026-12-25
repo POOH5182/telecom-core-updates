@@ -11,8 +11,8 @@ Saved in the 후도면 drawing (workflow_state 'work_view_live'), one undo step 
 """
 
 LIVE_KEY='work_view_live'
-LIVE_ITEM_STATES=('on','done')
-LIVE_STATE_NAMES={'on':'작업 중','done':'작업 끝','':'해제'}
+LIVE_ITEM_STATES=('on','done','plan')
+LIVE_STATE_NAMES={'on':'작업 중','done':'작업 끝','plan':'작업 예정','':'해제'}
 
 
 def _live_now():
@@ -72,7 +72,10 @@ def live_item_set(store,kind,item_id,state,name=''):
     if (old or {}).get('st','')==state:return f'이미 {LIVE_STATE_NAMES[state]}'
     what=LIVE_STATE_NAMES[state]
     e=_live_log(data,'item',key,name,f'{"케이블" if kind=="cable" else "시설"} {what}',st=state,prev=(old or {}).get('st',''))
-    if state:data['items'][key]=dict(st=state,at=e['at'],log=e['id'],start=(old or {}).get('start') or e['at'])
+    # V472: 작업 예정(plan)은 시작 시각이 없어요. 예정 → 작업 시작이면 그때가 시작.
+    if state:
+        start='' if state=='plan' else ((old or {}).get('start') if (old or {}).get('st') in ('on','done') else '') or e['at']
+        data['items'][key]=dict(st=state,at=e['at'],log=e['id'],start=start,**({'memo':old['memo']} if (old or {}).get('memo') else {}))
     else:data['items'].pop(key,None)
     _live_save(store,data)
     return f'{name or item_id} {what}'
@@ -94,11 +97,13 @@ def live_item_memo(store,kind,item_id,memo):
 def live_items_set(store,kind,ids,state,names=None):
     """V467: 여러 시설을 한 번에 작업 시작·끝·해제 (Ctrl+클릭으로 고른 함체들). 한 번의 Ctrl+Z."""
     names=names if isinstance(names,dict) else {}
-    ids=[str(x or '').strip()[:120] for x in (ids or ()) if str(x or '').strip()][:500]
+    ids=[str(x or '').strip()[:200] for x in (ids or ()) if str(x or '').strip()][:500]
     if not ids:raise ValueError('시설을 다시 고르세요.')
     done=0
     for i in ids:
-        res=live_item_set(store,kind,i,state,names.get(i,''))
+        # V472: kind 'key' = ids are 'node:ID' / 'cable:ID' (예정 모두 작업 시작: 함체·케이블 섞여도 한 번의 Ctrl+Z)
+        k,iid=(i.partition(':')[0],i.partition(':')[2]) if kind=='key' else (kind,i)
+        res=live_item_set(store,k,iid,state,names.get(i,''))
         if not res.startswith('이미'):done+=1
     return f'{done}곳 {LIVE_STATE_NAMES.get(str(state or ""),"")}'
 
@@ -218,8 +223,10 @@ def live_work_status(before,after,afterst):
     """Rows of the 실시간 작업 현황 from the 후도면 현황 rows (afterst)."""
     data=live_work_state(after) if after is not None else dict(items={},cores={},log=[],seq=0)
     items=data['items']
-    on_nodes={k[5:] for k,v in items.items() if k.startswith('node:')}
-    on_cables={k[6:] for k,v in items.items() if k.startswith('cable:')}
+    # V472: 작업 예정(plan)인 곳은 아직 작업코어로 안 올려요 (예정 표시만)
+    on_nodes={k[5:] for k,v in items.items() if k.startswith('node:') and v.get('st')!='plan'}
+    on_cables={k[6:] for k,v in items.items() if k.startswith('cable:') and v.get('st')!='plan'}
+    plan_keys={k for k,v in items.items() if v.get('st')=='plan'}
     ends={};ends.update(_live_ends(before));ends.update(_live_ends(after))
     cnt={t[0]:0 for t in LIVE_TILES};rows=[]
     item_cores={}
@@ -233,6 +240,8 @@ def live_work_status(before,after,afterst):
         hit=[('cable:'+c) for c in sorted(cabs&on_cables)]+[('node:'+n) for n in sorted(nodes&on_nodes)]
         via=([('cable:'+c) for c in sorted(set(r.get('acab') or ()) or cabs)]+[('node:'+n) for n in sorted(nodes)])[:40]
         for h in hit:item_cores.setdefault(h,[]).append(key)
+        if plan_keys:
+            for h in plan_keys.intersection({'cable:'+c for c in cabs}|{'node:'+n for n in nodes}):item_cores.setdefault(h,[]).append(key)
         mark=data['cores'].get(key) or {}
         conf=r.get('state')=='done'
         active=any(items[h].get('st')=='on' for h in hit)
@@ -263,7 +272,7 @@ def live_work_status(before,after,afterst):
         kind,_,iid=k.partition(':')
         ks=item_cores.get(k,[])
         its.append(dict(key=k,kind=kind,id=iid,st=v.get('st'),at=v.get('at',''),start=v.get('start',''),cores=len(ks),memo=v.get('memo','')))
-    its.sort(key=lambda x:(x['st']!='on',x['at']),reverse=False)
+    its.sort(key=lambda x:({'on':0,'plan':1}.get(x['st'],2),x['at']),reverse=False)
     total=len(rows)
     return dict(total=total,counts=cnt,rows=rows,items=its,log=list(reversed(data['log'][-1500:])),
                 tiles=[list(t) for t in LIVE_TILES],has_after=after is not None)

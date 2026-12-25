@@ -1,5 +1,9 @@
 # Telecom Core updater project
 
+- V472 / 261226.21v (실시간 작업): item state 'plan' (작업 예정) = shown (gray dashed lvDrawPlan, chip .plan with cores) but NOT a hit
+  (on_nodes/on_cables skip plan, live_work_marks only on); start stays '' until on. live_items_set kind 'key' takes 'node:ID'/'cable:ID'
+  ids (#lvPlanGo = all plan -> on, one undo). data-lva="go" -> kpiGoRow (✎ 코어 고치기). Live row click calls listPickClear first (V446).
+  lvElapsed >= 1 day -> 'N일째 ⚠'. Diary skips plan-only items. Check: tools/check_live_work.py.
 - V471 / 261226.20v (실시간 작업): #lvHelpBtn -> lvHelpOpen (#lvHelp .lvd-wrap, LV_HELP steps); Esc closes any open .lvd-wrap first.
   conn rows: data-lva="fix" / #lvFixAll (liveWhy conn) -> lvAutoFix = edit auto_new {what:'redo_ids'} + recount toast.
   #lvFit -> lvFitOn (bbox of on items). lvSetItem toasts when a started place has no work cores. Check: tools/check_live_work.py.

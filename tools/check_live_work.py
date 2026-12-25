@@ -87,6 +87,16 @@ class LiveWorkTests(fm.Fixture):
         its={x['key']:x['st'] for x in self.live()['items']};self.assertEqual((its['node:'+self.nm],its['node:'+self.nb]),('on','on'))
         self.app.work_view_history({'view':'after'});its={x['key']:x['st'] for x in self.live()['items']}
         self.assertNotIn('node:'+self.nb,its,'one Ctrl+Z undoes the multi start')
+        # V472 작업 예정: not a work core yet, counts its cores; 예정 -> 작업 시작 sets the start; kind 'key' mixes kinds
+        self.e(op='live_item',view='after',kind='node',id=self.nb,state='plan',name='B')
+        lv=self.live();it=[x for x in lv['items'] if x['key']=='node:'+self.nb][0]
+        self.assertEqual((it['st'],it['start']),('plan',''));self.assertEqual(it['cores'],3)
+        self.assertTrue(all('node:'+self.nb not in r['hit'] for r in lv['rows']),'plan does not hit')
+        self.e(op='live_item',view='after',kind='key',ids=['node:'+self.nb,'cable:'+self.xs],state='on',names={})
+        its={x['key']:x for x in self.live()['items']};self.assertEqual(its['node:'+self.nb]['st'],'on');self.assertTrue(its['node:'+self.nb]['start'])
+        self.assertEqual(its['cable:'+self.xs]['st'],'on')
+        self.app.work_view_history({'view':'after'});its={x['key']:x['st'] for x in self.live()['items']}
+        self.assertEqual(its.get('node:'+self.nb),'plan','one Ctrl+Z puts both back');self.assertNotIn('cable:'+self.xs,its)
         with self.assertRaises(ValueError):self.e(op='live_item',view='after',kind='x',id=self.nm,state='on')
         with self.assertRaises(ValueError):self.e(op='live_core',view='after',keys=['BIG'],what='zz',on=True)
         print('PASS live work: gated by work items, states, confirm = after confirm, log delete reverts, end -> check')
@@ -134,6 +144,8 @@ function check(c,m){if(!c){console.log('FAIL '+m);process.exit(1)}}
   check(await pg.$('.lv-layer .lv-ring'),'blinking ring on the work node');
   check((await pg.$$('#dash [data-lr]')).length===3,'3 doing rows');
   await pg.click('#dash [data-lr="0"]');await pg.waitForTimeout(200);
+  check(await pg.$('#lvAct [data-lva="go"]'),'V472 core edit button');
+  await pg.evaluate(n=>select('node',n),NM);await pg.click('#dash [data-lr="0"]');await pg.waitForTimeout(150);check(await pg.evaluate(()=>!sel.kind),'V472 row click clears the picked place');check(await pg.$('#lvAct [data-lva="work1"]'),'V472 row stays picked');
   check(await pg.$('#lvAct [data-lva="work1"]'),'work button');check(await pg.$('#lvAct [data-lva="mm1"]'),'mm button');
   await pg.click('#lvAct [data-lva="work1"]');await pg.waitForTimeout(200);
   check(sent.some(b=>b.includes('"op":"live_core"')&&b.includes('"what":"work"')),'work sent');
@@ -166,6 +178,7 @@ function check(c,m){if(!c){console.log('FAIL '+m);process.exit(1)}}
   await pg.evaluate(()=>{D.livew=JSON.parse(window.__lv);livePick=null;renderAll()});await pg.waitForTimeout(150);
   {const v0=await pg.evaluate(()=>vb.w);await pg.click('#lvFit');await pg.waitForTimeout(150);check(await pg.evaluate(v=>vb.w!==v,v0),'V471 fit to work places changes the view')}
   await pg.click('#lvFade');await pg.waitForTimeout(150);check((await pg.$$('.lv-fade')).length>0,'V468 fade others');await pg.click('#lvFade');await pg.waitForTimeout(150);
+  await pg.evaluate(n=>select('node',n),NM);await pg.waitForTimeout(150);
   check(await pg.$('#lvMemoGo'),'V468 memo box');
   check(await pg.$('#dash #lvCopy'),'V466 list copy');
   check((await pg.textContent('.lv-chip.on')).includes('0/3'),'V466 chip progress 0/3: '+(await pg.textContent('.lv-chip.on')));
@@ -257,9 +270,17 @@ function check(c,m){if(!c){console.log('FAIL '+m);process.exit(1)}}
   const txt=async s=>(await pg.textContent(s))||'';
   check((await txt('#dash')).includes('미작업'),'live dash');
   await pg.evaluate(n=>select('node',n),NM);await pg.waitForTimeout(200);
-  await pg.click('#lvSide [data-lvs="on"]');await pg.waitForTimeout(700);
+  // V472 작업 예정 first: shown, but cores stay 미작업; then 예정 모두 작업 시작
+  await pg.click('#lvSide [data-lvs="plan"]');await pg.waitForTimeout(700);
+  check(await pg.$('.lv-chip.plan'),'V472 plan chip');check(await pg.evaluate(()=>D.livew.counts.wait===3),'V472 plan keeps cores waiting');
+  check(await pg.$('.lv-layer .lv-plan'),'V472 plan ring on map');check((await txt('.lv-chip.plan')).includes('3'),'V472 plan chip core count');
+  await pg.click('#lvPlanGo');await pg.waitForTimeout(700);
   check(await pg.$('.lv-chip.on'),'item chip after real save: '+(await pg.evaluate(()=>document.getElementById('toast').textContent+' / '+JSON.stringify((D.livew||{}).items))));
   check((await pg.$$('#dash [data-lr]')).length===3,'3 rows doing');
+  // V472 ✎ 코어 고치기 opens the cable row in the right panel; the live list stays
+  await pg.click('#dash [data-lr="0"]');await pg.waitForTimeout(300);await pg.click('#lvAct [data-lva="go"]');await pg.waitForTimeout(400);
+  check(await pg.$('#side tr.editing'),'V472 core row opened for editing');check((await pg.$$('#dash [data-lr]')).length===3,'V472 list kept');
+  await pg.evaluate(n=>select('node',n),NM);await pg.waitForTimeout(200);
   // check BIG via side list toggle
   await pg.click('#lvSide [data-lvsw="BIG"]');await pg.waitForTimeout(700);
   check(await pg.evaluate(()=>((D.livew.rows||[]).find(r=>r.id==='BIG')||{}).st==='worked'),'BIG worked');
@@ -292,6 +313,7 @@ function check(c,m){if(!c){console.log('FAIL '+m);process.exit(1)}}
   // end again for the final state
   await pg.evaluate(n=>select('node',n),NM);await pg.waitForTimeout(200);
   await pg.click('#lvSide [data-lvs="done"]');await pg.waitForTimeout(900);
+  if(process.env.LIVE_SHOT){await pg.click('#dash [data-lv="done"]');await pg.waitForTimeout(200);await pg.click('#dash [data-lr="0"]');await pg.waitForTimeout(300);await pg.screenshot({path:process.env.LIVE_SHOT})}
   check(!errors.length,'page errors: '+errors.join(' | '));
   console.log('ALLOK');await browser.close();
 })().catch(e=>{console.log('FAIL '+e);process.exit(1)});
