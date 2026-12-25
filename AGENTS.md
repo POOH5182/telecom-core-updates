@@ -1,5 +1,10 @@
 # Telecom Core updater project
 
+- V458 / 261226.07v (user: RN 창 정리 — 포트 코어는 위 코어내역 표에서 빼기, 「RN 내부 포트·가입자」 옆 설명 없애기,
+  「포트·가입자 보기」 없애기, 시설 정보 고치기 = 오른쪽 위 톱니바퀴 하나; 현황에서 RN 내부 안 이어진 코어 누르면 그 RN 선택 + 코어 선택 → 바로 배분).
+  work_view_node_compare drops rows touching 'PORT:<rn>' or with a port core ID (RN only). infoBtn('node') = .info-gear ⚙ absolute
+  top-right of .side-h (cable keeps text). rnListBtn removed (rnListShow modal still opens from RN chips). rnPickFromList(it,i):
+  select RN, keep kpiPick, load rn_ports, rnFix=<rn>|<port> when the port has a core ID but no link, rnFixShow. Check: check_rn_system_import.py.
 - V457 / 261226.06v (user: P1 코어가 임시 1744X112 끝함체에서 멈췄는데 「끝까지 안 이어짐」 — 끝함체면 적을 필요 없음).
   rn_port_path_end no longer treats openEnd (임시) as a stop: a single-cable far node = end (임시 or not), only middle nodes stop.
   Same function feeds RN panel warn, map ⚠ (rnbad), before-status 'rnport'. Check: check_rn_system_import.py.

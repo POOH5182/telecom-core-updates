@@ -2369,7 +2369,12 @@ def work_view_node_compare(store,node_id,compare=True):
         rows.append(dict(state=state,label=NODE_COMPARE_LABEL[state],core_id=next((v for v in ids if v),''),detail=next((v for v in dets if v),''),
                          system=sys_cells,field=field_cells,changed=changed,signal=signal_of(field_slots or slots),
                          system_text=pair_text(sys_pair) if sys_pair else '',field_text=' · '.join(pair_text(p) for p in sorted(field_pairs)),
-                         slots=[[s[0],s[1]] for s in own+[x for x in slots if x not in own] if s[0] in col]))
+                         slots=[[s[0],s[1]] for s in own+[x for x in slots if x not in own] if s[0] in col],
+                         _port=any(str(x[0])==port_owner for x in list(own)+list(slots)+field_slots)))
+    # V458 (user: RN 내부 포트 코어는 아래 「RN 내부 포트·가입자」에만, 위 코어내역 표엔 없어도 됨)
+    port_owner='PORT:'+node_id
+    port_keys={work_view_key(str(r['core_id'] or '').strip()) for r in store.conn.execute('SELECT core_id FROM ports WHERE node_id=?',(node_id,))
+               if str(r['core_id'] or '').strip()} if node['type']=='rn' else set()
     for p in sorted(system):
         if p in current:add('same' if compare else 'plain',p,[p],p);continue
         touch=sorted(q for q in current-system if q[0] in p or q[1] in p)
@@ -2385,6 +2390,7 @@ def work_view_node_compare(store,node_id,compare=True):
     for slot in sorted(cores):
         if slot in sys_slots or slot in cur_slots:continue
         if get(slot,'core_id') or get(slot,'detail'):add('none',None,[],[slot])
+    rows=[r for r in rows if not r.pop('_port') and not (port_keys and r['core_id'] and work_view_key(r['core_id']) in port_keys)]
     order={k:i for i,k in enumerate(NODE_COMPARE_STATES+('plain',))}
     first=lambda r:min((int(v.split(',')[0]) for v in (r['system']+r['field']) if v),default=10**9)
     rows.sort(key=lambda r:(first(r),order.get(r['state'],9)))
@@ -3963,7 +3969,7 @@ body.cresizing{cursor:nwse-resize;user-select:none}
 .side:has(>.side-h:not(.cable-h)){overflow-y:auto}tr.rn-fix-on td{background:#fde047!important}.side>.side-h:not(.cable-h){flex:none}
 .crumb{font-size:11px;color:var(--ink-3)}
 .title-row{display:flex;align-items:center;gap:8px;margin-top:6px;flex-wrap:wrap}
-.title-row .rn-btns{margin-left:auto;display:inline-flex;gap:6px;white-space:nowrap}.title-row .rn-btns .info-btn{margin-left:0}.title-row .info-btn{white-space:nowrap}.title-row .term-btn{margin-left:auto;white-space:nowrap}.title-row .term-btn+.info-btn{margin-left:6px}.title-row .info-btn{margin-left:auto;font-weight:600}.title-row .info-btn.on{background:var(--accent,#2f5fc4);color:#fff;border-color:transparent}
+.title-row .rn-btns{margin-left:auto;display:inline-flex;gap:6px;white-space:nowrap}.title-row .rn-btns .info-btn{margin-left:0}.title-row .info-btn{white-space:nowrap}.title-row .term-btn{margin-left:auto;white-space:nowrap}.title-row .term-btn+.info-btn{margin-left:6px}.title-row .info-btn{margin-left:auto;font-weight:600}.title-row .info-btn.on{background:var(--accent,#2f5fc4);color:#fff;border-color:transparent}.side-h:has(.info-gear){position:relative}.side-h:has(.info-gear) .title-row{padding-right:42px}.title-row .info-btn.info-gear{position:absolute;top:10px;right:12px;margin:0;width:34px;height:34px;padding:0;font-size:20px;line-height:1;border-radius:10px;display:inline-flex;align-items:center;justify-content:center}
 .infoform.if-open .if-hd{display:flex;align-items:center;gap:6px;margin-bottom:8px}.infoform.if-open .if-hd small{color:var(--ink-3)}.infoform.if-open .if-hd button{margin-left:auto}
 .title-row h2{margin:0;font-size:19px;letter-spacing:-.5px;word-break:break-all;color:var(--navy)}
 .pill{font-size:11px;font-weight:700;border-radius:999px;padding:2px 10px;color:#fff;background:var(--c);box-shadow:0 1px 2px rgba(0,0,0,.12),inset 0 1px 0 rgba(255,255,255,.2)}
@@ -5621,7 +5627,7 @@ function renderDash(){
   $('dash').querySelectorAll('[data-kl]').forEach(b=>b.onclick=()=>{const i=+b.dataset.kl,it=kpiItems[i];if(!it)return;
     $('dash').querySelectorAll('[data-kl].on,[data-wc].on').forEach(x=>x.classList.remove('on'));b.classList.add('on');kpiPick=i;wcPick=null;listKeys='kl';listAt=i;
     listPickClear();
-    if(it.rn&&!it.n){rnFocusSet(it);const ka=$('klAct');if(ka){ka.innerHTML=klActs(it);ka.querySelectorAll('[data-rngo]').forEach(x=>x.onclick=()=>rnGoPort(x.dataset.rngo))}return}/* V442: RN 내부 안 이어짐 = 그 RN 강조 (목록 유지) */
+    if(it.rn&&!it.n){rnPickFromList(it,i);const ka=$('klAct');if(ka){ka.innerHTML=klActs(it);ka.querySelectorAll('[data-rngo]').forEach(x=>x.onclick=()=>rnGoPort(x.dataset.rngo))}return}/* V442: RN 내부 안 이어짐 = 그 RN 강조 (목록 유지) */
     if(it.aoff){const ka=$('klAct');if(ka)ka.innerHTML=offActs(it);return}/* V362: 신호없음/해지 = 전도면 케이블·번호·내역만 */
     if(!it.n){const c=C[it.cable];if(c){traceSet=new Set([c.id]);traceResult=null;draw()}return}
     if(it.mm){const ka=$('klAct');if(ka){ka.innerHTML=mmActs(it);bindMmActs(it)}traceResult=null;traceSet=new Set(it.cables.filter(x=>C[x]));draw();return}
@@ -6713,7 +6719,7 @@ function hamcheLine(n){
 }
 function renderNode(n){
   $('side').innerHTML=`<div class="side-h"><div class="crumb">${esc(n.type_label||'시설')}</div>
-   <div class="title-row"><h2>${esc(n.name)}</h2><span class="pill" style="--c:${ROLE_C[n.role]||'#1565c0'}">${esc(n.role)}</span>${autoMarksOn()&&isTurn(n.id)?`<span class="pill" style="--c:${AUTO_TURN_C}">↻ 틀기 함체</span>`:''}${autoMarksOn()&&isMid(n.id)?`<span class="pill" style="--c:${MID_C}">↔ 중접함체</span>`:''}${rnHeadChips(n)}${termBtn(n)}${n.type==='rn'?`<span class="rn-btns">${rnListBtn(n)}${infoBtn('node')}</span>`:infoBtn('node')}</div>${hamcheLine(n)}</div>
+   <div class="title-row"><h2>${esc(n.name)}</h2><span class="pill" style="--c:${ROLE_C[n.role]||'#1565c0'}">${esc(n.role)}</span>${autoMarksOn()&&isTurn(n.id)?`<span class="pill" style="--c:${AUTO_TURN_C}">↻ 틀기 함체</span>`:''}${autoMarksOn()&&isMid(n.id)?`<span class="pill" style="--c:${MID_C}">↔ 중접함체</span>`:''}${rnHeadChips(n)}${termBtn(n)}${infoBtn('node')}</div>${hamcheLine(n)}</div>
    ${midBox(n)}
    ${cmpBox(n)}
    ${nodeTallyBox(n)}
@@ -7063,7 +7069,10 @@ var infoOpen=false;
 var infoKey='';
 function infoFoldOnSwitch(){const k=(sel.kind==='cable'||sel.kind==='node')&&sel.id!=null?sel.kind+':'+sel.id:'';if(k!==infoKey){infoKey=k;infoOpen=false}}
 /* V256 (사용자 요청): 시설·케이블 정보 고치기는 오른쪽 위 「✎ 정보 고치기」 버튼으로 열고 닫아요. */
-function infoBtn(kind){infoFoldOnSwitch();return LIVE?`<button class="mini info-btn${infoOpen?' on':''}" id="infoBtn" title="${kind==='cable'?'케이블':'시설'} 정보 고치기 (${targetName()}에 저장)">✎ ${kind==='cable'?'케이블':'시설'} 정보 고치기</button>`:''}
+/* V458 (user): 시설 정보 고치기 = 글자 없이 톱니바퀴 하나, 창 오른쪽 맨 위 (케이블은 그대로 글자 버튼) */
+function infoBtn(kind){infoFoldOnSwitch();if(!LIVE)return '';const t=`${kind==='cable'?'케이블':'시설'} 정보 고치기 (${targetName()}에 저장)`;
+  return kind==='cable'?`<button class="mini info-btn${infoOpen?' on':''}" id="infoBtn" title="${t}">✎ 케이블 정보 고치기</button>`
+    :`<button class="mini info-btn info-gear${infoOpen?' on':''}" id="infoBtn" title="${t}" aria-label="시설 정보 고치기">⚙</button>`}
 function bindInfoBtn(){const b=$('infoBtn');if(b)b.onclick=()=>{infoOpen=!infoOpen;renderSide();if(infoOpen){const f=$('infoBox');if(f)f.scrollIntoView({block:'start'})}};
   const c=$('side').querySelector('[data-infoclose]');if(c)c.onclick=()=>{infoOpen=false;renderSide()}}
 function bindInfo(kind,x){
@@ -7822,6 +7831,18 @@ function rnHasS(id){if(!id)return false;const i=rnInfoNode===id?rnInfo:null;if(i
   const n=N[id];return !!(n&&(((n.rnlv||{}).level===1)||(n.pids||[]).some(q=>/^S_?P\d/i.test(String(q[0])))))}
 function rnPortName(p,id){p=String(p||'');if(/^I_?P1$/i.test(p))return 'IN';const m=/^U_?P(\d+)$/i.exec(p);return m?'P'+m[1]:p}
 function rnPortText(t,id){return String(t||'').replace(/\b(I_?P1|U_?P\d+)\b/gi,x=>rnPortName(x,id))}
+/* V458 (user: 현황에서 RN 내부 안 이어진 코어를 누르면 그 RN이 눌러지면서 그 코어가 선택된 상태로 — 바로 코어 배분):
+   RN 선택 + 오른쪽 RN 창 「RN 내부 포트·가입자」 그 포트 줄 + 케이블과 잇기(① 케이블 고르기) 펼침. 현황 목록은 그대로. */
+async function rnPickFromList(it,i){const n=N[it.rn];if(!n)return;if(!nodeShown(n))setView('before');
+  if(!(sel.kind==='node'&&sel.id===n.id))select('node',n.id);kpiPick=i;rnFocusSet(it);
+  if(!cmpOpen){cmpOpen=true;try{localStorage.setItem('workCmpOpen','1')}catch(e){}}
+  if(rnInfoNode!==n.id||!rnInfo){try{const r=await api('rn_ports',{view,node:n.id});if(r.ok&&r.value){rnInfo=r.value;rnInfoNode=n.id}}catch(e){}}
+  if(!(sel.kind==='node'&&sel.id===n.id))return;
+  const row=((rnInfo&&rnInfo.rows)||[]).find(x=>x.port===it.rnport);
+  rnFix=row&&row.core_id&&!row.link?n.id+'|'+row.port:'';renderSide();
+  if(rnFix)rnFixShow(n,row.port,row.core_id);
+  const t=document.querySelector(rnFix?'#rnCmp .rn-fix':`#rnCmp tr[data-rnp="${CSS.escape(it.rnport||'')}"]`)||$('rnCmp');
+  if(t){t.scrollIntoView({block:'nearest'});const tr=document.querySelector(`#rnCmp tr[data-rnp="${CSS.escape(it.rnport||'')}"]`);if(tr)tr.classList.add('nc-on')}}
 function rnFocusSet(it){const n=N[it.rn];if(!n)return;rnFocus={id:n.id,port:it.rnport||'',cid:it.id||''};
   if(!nodeShown(n))setView('before');
   const r=svg.getBoundingClientRect(),px=(n.x-vb.x)/vb.w*r.width,py=(n.y-vb.y)/vb.h*r.height;
@@ -7829,9 +7850,7 @@ function rnFocusSet(it){const n=N[it.rn];if(!n)return;rnFocus={id:n.id,port:it.r
   draw()}
 async function rnGoPort(id){const n=N[id];if(!n)return;if(!nodeShown(n))setView('before');select('node',id);focusOn(n.x,n.y);
   try{const r=await api('rn_ports',{view,node:id});if(r.ok&&r.value){rnInfo=r.value;rnInfoNode=id;rnListShow(n)}}catch(e){}}
-/* V431 (user): 「👥 포트·가입자 보기」는 제목 줄 「시설 정보 고치기」 왼쪽에 */
-function rnListBtn(n){if(n.type!=='rn')return '';const i=rnInfoNode===n.id?rnInfo:null;
-  return `<button class="mini rn-list-btn" id="rnList"${i&&(i.rows.length||i.out.length)?'':' disabled'} title="포트마다 코어ID·내역·연결·가입자를 봐요">👥 포트·가입자 보기</button>`}
+/* V458 (user): 「👥 포트·가입자 보기」 버튼 없앰 — 같은 표가 코어내역 상자 아래 「RN 내부 포트·가입자」에 있음 */
 function bindRn(n){
   if(n.type!=='rn')return;
   bindRnSwap(n);
@@ -7937,8 +7956,8 @@ function rnCmpHtml(n){
   const rows=i.rows.filter(r=>r.kind!=='idle').concat(i.out.map(r=>Object.assign({kind:'out',kind_label:'규격 밖'},r)));
   if(!rows.length)return h('<div class="ed-note">아직 RN 내부를 넣지 않았어요.</div></div>');
   const who=r=>[r.name,r.no,r.addr].filter(Boolean).join(' · ');
-  return h(`<small>${rows.length}줄 · ${esc(i.where)} · 줄을 누르면 그 코어 경로</small>`)+`<div class="nc-wrap" style="margin-top:4px${rnFix.startsWith(n.id+'|')?';max-height:none':''}"><table class="nc-t rn-cmp-t"><thead><tr><th>포트</th><th>코어ID</th><th>코어내역 · 가입자</th><th>케이블 연결</th></tr></thead><tbody>${rows.map(r=>
-    `<tr data-rnp="${esc(r.port)}" style="--c:${RN_KIND_C[r.kind]||'#64748b'};--bg:#fff" title="${esc([rnPortText(r.note,n.id),(r.peers||[]).length?'같은 코어 다른 RN: '+[].concat(r.peers).join(', '):''].filter(Boolean).join(' · '))}"><td style="white-space:nowrap"><b>${esc(r.disp||rnPortName(r.port,n.id))}</b><br><span class="bk-chip" style="--c:${RN_KIND_C[r.kind]||'#64748b'}">${esc(r.kind_label||'')}</span></td><td class="nc-id">${esc(r.core_id||'-')}</td><td class="nc-det">${esc(r.detail||'')}${who(r)?`<div style="color:#6d28d9">👤 ${esc(who(r))}</div>`:''}</td><td>${esc(r.link||'')}${r.warn?(LIVE&&r.core_id&&!r.link&&(i.cables||[]).length?`<button class="mini rn-fix-b${rnFix===n.id+'|'+r.port?' on':''}" data-rnfix="${esc(r.port)}" style="color:#c62828;font-weight:600;border-color:#fca5a5;white-space:normal;text-align:left" title="눌러서 케이블과 코어 번호를 골라 배정해요">⚠ ${esc(r.warn)} ›</button>`:`<div style="color:#c62828;font-weight:600">⚠ ${esc(r.warn)}</div>`):''}</td></tr>${rnFix===n.id+'|'+r.port&&r.core_id&&!r.link?`<tr class="rn-fix-row"><td colspan="4" style="background:#fff7ed">${rnFixHtml(n,i,r)}</td></tr>`:''}`).join('')}</tbody></table></div>${rnLinkHint(n,i)}<span class="ed-msg" id="rnCmpMsg"></span></div>`}
+  return h('')+`<div class="nc-wrap" style="margin-top:4px${rnFix.startsWith(n.id+'|')?';max-height:none':''}"><table class="nc-t rn-cmp-t"><thead><tr><th>포트</th><th>코어ID</th><th>코어내역 · 가입자</th><th>케이블 연결</th></tr></thead><tbody>${rows.map(r=>
+    `<tr data-rnp="${esc(r.port)}"${rnFocus&&rnFocus.id===n.id&&rnFocus.port===r.port?' class="nc-on"':''} style="--c:${RN_KIND_C[r.kind]||'#64748b'};--bg:#fff" title="${esc([rnPortText(r.note,n.id),(r.peers||[]).length?'같은 코어 다른 RN: '+[].concat(r.peers).join(', '):''].filter(Boolean).join(' · '))}"><td style="white-space:nowrap"><b>${esc(r.disp||rnPortName(r.port,n.id))}</b><br><span class="bk-chip" style="--c:${RN_KIND_C[r.kind]||'#64748b'}">${esc(r.kind_label||'')}</span></td><td class="nc-id">${esc(r.core_id||'-')}</td><td class="nc-det">${esc(r.detail||'')}${who(r)?`<div style="color:#6d28d9">👤 ${esc(who(r))}</div>`:''}</td><td>${esc(r.link||'')}${r.warn?(LIVE&&r.core_id&&!r.link&&(i.cables||[]).length?`<button class="mini rn-fix-b${rnFix===n.id+'|'+r.port?' on':''}" data-rnfix="${esc(r.port)}" style="color:#c62828;font-weight:600;border-color:#fca5a5;white-space:normal;text-align:left" title="눌러서 케이블과 코어 번호를 골라 배정해요">⚠ ${esc(r.warn)} ›</button>`:`<div style="color:#c62828;font-weight:600">⚠ ${esc(r.warn)}</div>`):''}</td></tr>${rnFix===n.id+'|'+r.port&&r.core_id&&!r.link?`<tr class="rn-fix-row"><td colspan="4" style="background:#fff7ed">${rnFixHtml(n,i,r)}</td></tr>`:''}`).join('')}</tbody></table></div>${rnLinkHint(n,i)}<span class="ed-msg" id="rnCmpMsg"></span></div>`}
 /* V448 (user: 「케이블 코어와 연결 안 됨」을 누르면 케이블(방향·규격 등)을 고르고 코어 몇 번 배정을 쉽게):
    그 줄 바로 밑에 ① 케이블 카드 (방향 함체 · 규격 · 케이블ID · 상태 · 빈 번호 수) ② 코어 번호 ③ 배정. 같은 코어ID 있는 케이블을 먼저 골라 둠. */
 let rnFix='',rnFixCable={},rnFixNum={};

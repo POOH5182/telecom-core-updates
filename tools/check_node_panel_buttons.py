@@ -41,7 +41,7 @@ class NodePanelButtonTests(unittest.TestCase):
         html=W.WORK_VIEW_TEMPLATE
         i=html.index('function renderNode(n)');body=html[i:html.index('\n}\n',i)]
         self.assertNotIn('${surveyBtn(n)}',body);self.assertNotIn('   ${termBtn(n)}',body)
-        self.assertIn("${termBtn(n)}${n.type==='rn'?`<span class=\"rn-btns\">${rnListBtn(n)}${infoBtn('node')}</span>`:infoBtn('node')}",body)
+        self.assertIn("${termBtn(n)}${infoBtn('node')}</div>",body)  # V458: 포트·가입자 보기 gone, gear top right
         self.assertIn('function cmpActions(n,v)',html)
         print('PASS source: lower survey button gone, terminal button in title row, action row in the box')
 
@@ -90,7 +90,9 @@ function check(c,m){if(!c){console.log('FAIL '+m);process.exit(1)}}
   check(!(await pg.innerText('#side')).includes('끝단함체로 지정하면 케이블이'),'old terminal sentence gone from body');
   check(!(await pg.innerText('#side')).includes('현장에서 조사한 선번을 방향 함체별로 넣어요'),'old survey sentence gone');
   const tb=await pg.$eval('#termBtn',e=>e.getBoundingClientRect()),ib=await pg.$eval('#infoBtn',e=>e.getBoundingClientRect());
-  check(Math.abs(tb.top-ib.top)<20&&tb.right<=ib.left+1,'same row, left of info');
+  const hb=await pg.$eval('.side-h',e=>e.getBoundingClientRect());
+  check(tb.right<=ib.left+1&&ib.right>hb.right-60&&ib.top<hb.top+30,'gear top right, terminal left of it '+JSON.stringify([tb,ib,hb]));
+  check((await pg.innerText('#infoBtn')).trim()==='⚙','info button = gear only (V458)');
   if(process.argv[3])await (await pg.$('#side')).screenshot({path:process.argv[3]});
   await pg.click('#spOpen');check(await pg.$('#spBox'),'splice tool opens');
   await pg.click('#spOpen');check(!(await pg.$('#spBox')),'splice tool closes');

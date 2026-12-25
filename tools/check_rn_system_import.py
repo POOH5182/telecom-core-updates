@@ -243,6 +243,17 @@ class RnSystemImportTests(unittest.TestCase):
         pr=W.rn_port_problems(self.s).get(rn['id'],{});self.assertEqual(pr.get('nolink'),[])
         print('PASS temp end = end, middle temp stops; unconnected RN cores: map badge data, panel counts, listed once in before-status undone')
 
+    def test_compare_hides_port_cores(self):
+        # V458 (user: RN 내부 포트 코어는 아래 「RN 내부 포트·가입자」에만, 위 코어내역 표엔 없어도 됨)
+        self.assertTrue(self.build('x',RN_NOLETTERS)['ok'])
+        rn=self.node('가나101-2-6');c=self.cable('800000000011')
+        self.assertTrue(self.linked(rn['id'],'I_P1'))
+        with self.s.action('x'):self.s._write_core(c['id'],9,['7202','가나101-2-6~시험','','',''])
+        with self.s.action('x'):self.s._write_core(c['id'],10,['5555','지나가는 코어','','',''])
+        ids=[r['core_id'] for r in W.work_view_node_compare(self.s,rn['id'],False)['rows']]
+        self.assertNotIn('7201',ids);self.assertNotIn('7202',ids);self.assertIn('5555',ids)
+        print('PASS RN 코어내역 table leaves out port cores (joined or same ID), keeps other cores')
+
     def test_splice_tool_rn_inside_side(self):
         # V442 (user: RN = 함체 + 내부): 「코어 접속 (두 케이블)」 한쪽 = RN 내부 (번호 = 포트 순서)
         self.assertTrue(self.build('x',RN_NOLETTERS)['ok'])
@@ -338,7 +349,7 @@ class RnSystemImportTests(unittest.TestCase):
 
     def test_page_marks(self):
         html=W.WORK_VIEW_TEMPLATE
-        for mark in ('function fiRnName','FI_RN_LINE','rn-id','RN 파일이에요','v.rn.line','function rnListBtn','${rnListBtn(n)}${infoBtn(\'node\')}</span>','${rnHeadChips(n)}${termBtn(n)}','function rnHeadChips','function rnLinkBox','rn_port_link','function rnHitExplain','rnNolink','function rnNumOptions','replace:other?1:0','rn-bad','rnStop','function rnGoPort','rnport:[','function spIsPort','RN 내부 (포트)','spLoadPorts(n)','function rnFocusSet','rn-focus','rn-where','RN 내부 (포트 이름','function rnSubPorts','rn-subs','function rnFixHtml','function rnFixNums','function rnFixShow','function rnPickCable','rn-pick-lab','rn-fix-on','rn-pick-off','function rnPickNumText','rn-just','ncCopyTop','rnCmpCopy','function rnHasS'):self.assertIn(mark,html)
+        for mark in ('function fiRnName','FI_RN_LINE','rn-id','RN 파일이에요','v.rn.line','function rnPickFromList','info-gear','${rnHeadChips(n)}${termBtn(n)}','function rnHeadChips','function rnLinkBox','rn_port_link','function rnHitExplain','rnNolink','function rnNumOptions','replace:other?1:0','rn-bad','rnStop','function rnGoPort','rnport:[','function spIsPort','RN 내부 (포트)','spLoadPorts(n)','function rnFocusSet','rn-focus','rn-where','RN 내부 (포트 이름','function rnSubPorts','rn-subs','function rnFixHtml','function rnFixNums','function rnFixShow','function rnPickCable','rn-pick-lab','rn-fix-on','rn-pick-off','function rnPickNumText','rn-just','ncCopyTop','rnCmpCopy','function rnHasS'):self.assertIn(mark,html)
 
     def test_browser_names_rn(self):
         import check_file_import as FI
@@ -416,7 +427,8 @@ function check(c,m){if(!c){console.log('FAIL '+m);process.exit(1)}}
 (async()=>{
   let browser;try{browser=await chromium.launch()}catch(e){console.log('SKIPBROWSER');return}
   const pg=await browser.newPage({viewport:{width:1500,height:900}});const errors=[];pg.on('pageerror',e=>errors.push(String(e)));
-  await pg.route('**/api/**',r=>r.fulfill({status:200,contentType:'application/json',body:JSON.stringify({ok:true,value:{rows:[],out:[],counts:{},cables:[]}})}));
+  const PI=JSON.parse(fs.readFileSync(path.join(dir,'ports.json'),'utf8'));
+  await pg.route('**/api/**',r=>r.fulfill({status:200,contentType:'application/json',body:JSON.stringify({ok:true,value:r.request().url().includes('rn_ports')?PI:{rows:[],out:[],counts:{},cables:[]}})}));
   await pg.route('http://local.test/',r=>r.fulfill({status:200,contentType:'text/html; charset=utf-8',body:html}));
   await pg.goto('http://local.test/');await pg.evaluate(()=>setView('before'));
   // V443: subscriber badge = U_P ports with a core ID (U_P1 7202 -> 1); IN not counted
@@ -443,8 +455,9 @@ function check(c,m){if(!c){console.log('FAIL '+m);process.exit(1)}}
   await pg.evaluate(()=>{const c=cables[0];select('cable',c.id);editN=(cores[c.id]||[])[0].n;traceSet=new Set([c.id]);traceResult={cables:[c.id]};durBlink=true;draw()});
   await pg.evaluate(()=>{const f=window.api0=api;api=(p,b)=>p==='trace'?new Promise(r=>setTimeout(()=>r({ok:true,value:{cables:[cables[0].id]}}),400)):f(p,b);blinkCore('7201','before',null)});
   await (await pg.$('#dash [data-kl]:has-text("7202")')).click();await pg.waitForTimeout(700);
-  const cl=await pg.evaluate(()=>{api=window.api0;return {t:traceSet.size,r:!!traceResult,b:durBlink,e:editN,s:sel.kind,f:!!document.querySelector('g.rn-focus'),row:!!document.querySelector('#dash [data-kl].on')}});
-  check(!cl.t&&!cl.r&&!cl.b&&cl.e==null&&!cl.s&&cl.f&&cl.row,'old path cleared, RN only '+JSON.stringify(cl));
+  const cl=await pg.evaluate(()=>{api=window.api0;return {t:traceSet.size,r:!!traceResult,b:durBlink,e:editN,s:sel.kind,sid:sel.id,rn:(nodes.find(x=>x.type==='rn')||{}).id,f:!!document.querySelector('g.rn-focus'),row:!!document.querySelector('#dash [data-kl].on'),fix:rnFix,pick:!!document.querySelector('#rnCmp .rn-fix [data-rfc]'),on:!!document.querySelector('#rnCmp tr.nc-on[data-rnp="U_P1"]')}});
+  // V458 (user: 현황에서 누르면 그 RN이 눌러지고 그 코어가 선택된 상태 -> 바로 배분): RN selected, U_P1 row on, cable picker open
+  check(!cl.r&&!cl.b&&cl.e==null&&cl.s==='node'&&cl.sid===cl.rn&&cl.f&&cl.row&&cl.fix===cl.rn+'|U_P1'&&cl.pick&&cl.on,'list press = RN selected, port picker open '+JSON.stringify(cl));
   // V446: every list row starts clean: from the RN row to a normal core row, and to a 신호없음 row, nothing of the row before stays
   const nx=await pg.evaluate(()=>{const c=cables[0],n=(cores[c.id]||[])[0].n,K=document.querySelector('#dash [data-kl]');const i=+K.dataset.kl,old=kpiItems[i];
     const dirty=()=>{traceSet=new Set(['old']);traceResult={cables:['old']};durBlink=true};const S=()=>({t:[...traceSet],r:traceResult&&traceResult.cables,rn:!!rnFocus,g:!!document.querySelector('g.rn-focus'),s:sel.kind,e:editN});
@@ -463,11 +476,11 @@ function check(c,m){if(!c){console.log('FAIL '+m);process.exit(1)}}
   // V446: 코어내역 box of an RN also lists its ports, with its own join buttons (separate from the window)
   const pi=JSON.parse(fs.readFileSync(path.join(dir,'ports.json'),'utf8'));
   await pg.evaluate(async([pi])=>{const f=window.api0;window.portCalls=[];api=(p,b)=>{if(p==='rn_ports'){portCalls.push(b.view);return Promise.resolve({ok:true,value:pi})}return f(p,b)};
-    const n=nodes.find(x=>x.type==='rn'&&x.name==='가나101-2-6');cmpOpen=true;rnFocus=null;select('node',n.id)},[pi]);
+    const n=nodes.find(x=>x.type==='rn'&&x.name==='가나101-2-6');cmpOpen=true;select(null,null);rnFocus=null;rnFix='';select('node',n.id)},[pi]);
   await pg.waitForSelector('#ncBox #rnCmp table',{timeout:4000}).catch(()=>null);
   // V448: the join picker opens from the red 「케이블 코어와 연결 안 됨」 of that port
   await pg.evaluate(()=>{const b=document.querySelector('#rnCmp [data-rnfix]');if(b)b.click()});
-  const pc=await pg.evaluate(()=>{const b=document.querySelector('#ncBox #rnCmp');return b?{t:b.innerText,links:b.querySelectorAll('[data-rfn]').length,opts:[2],top:!!document.querySelector('#rnList')}:null});
+  const pc=await pg.evaluate(()=>{const b=document.querySelector('#ncBox #rnCmp');return b?{t:b.innerText,links:b.querySelectorAll('[data-rfn]').length,opts:[2],top:!document.querySelector('#rnList')&&!/줄을 누르면 그 코어 경로/.test(b.innerText)}:null});
   check(pc&&pc.t.includes('P1')&&pc.t.includes('7202')&&pc.t.includes('IN\n')&&!pc.t.includes('U_P1')&&pc.t.includes('케이블 코어와 연결 안 됨')&&pc.top,'ports inside the 코어내역 box '+JSON.stringify(pc));
   check(await pg.evaluate(()=>{const b=document.querySelector('#ncBox').getBoundingClientRect();return [...document.querySelectorAll('#rnCmp select')].every(x=>x.getBoundingClientRect().right<=b.right)}),'cable choice stays inside the box');
   check(pc.links>=1&&pc.opts.every(x=>x>1),'join boxes filled '+JSON.stringify(pc));
