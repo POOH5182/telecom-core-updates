@@ -569,8 +569,10 @@ def rn_port_cables(store,node_id):
     out=[]
     for c in rn_node_cables(store,node_id):
         title=str(c['cable_id'] or '').strip() or store.opposite_name(c,node_id)+' 방향'
-        ids={int(r['core_index']):str(r['core_id'] or '').strip() for r in store.conn.execute('SELECT core_index,core_id FROM cores WHERE cable_id=?',(c['id'],))}
-        nums=[[n,ids.get(n,''),bool(store.splice_for(node_id,c['id'],n))] for n in range(1,int(c['size'] or 0)+1)]
+        rows={int(r['core_index']):r for r in store.conn.execute('SELECT core_index,core_id,detail FROM cores WHERE cable_id=?',(c['id'],))}
+        ids={k:str(r['core_id'] or '').strip() for k,r in rows.items()}
+        # V452: [번호, 코어ID, 이 RN에서 이미 이어짐, 코어내역] (코어 번호 고를 때 그 케이블 코어내역을 보여 줘요)
+        nums=[[n,ids.get(n,''),bool(store.splice_for(node_id,c['id'],n)),str((rows.get(n) or {'detail':''})['detail'] or '').strip()] for n in range(1,int(c['size'] or 0)+1)]
         out.append(dict(id=str(c['id']),cid=str(c['cable_id'] or '').strip(),name=f"{title} ({c['spec'] or ''}) · {store.opposite_name(c,node_id)} 방향",size=int(c['size'] or 0),nums=nums,
                         dir=store.opposite_name(c,node_id),spec=str(c['spec'] or ''),status=str(c['status'] or '')))  # V448: 방향·규격·상태 따로
     return out

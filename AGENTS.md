@@ -1,5 +1,10 @@
 # Telecom Core updater project
 
+- V452 / 261226.01v (user: RN 안 이어진 포트에서 케이블 고르면 도면에 표시, 코어 번호 고를 때 그 케이블 코어내역 보고 빈 번호 고르기).
+  rn_port_cables nums = [n, core_id, joined_here, detail]. JS rnFixNums = core list table (rows data-rfn, joined rows not pickable),
+  rnFixNum[key]={c,n}, 배정 data-rfgo -> edit rn_port_link (confirm when another core ID). rnFixShow: traceSet = chosen cable +
+  rnFocus on the RN (on opening the picker and on choosing a cable). Outer box loses max-height while a picker is open.
+  Check: check_rn_system_import.py.
 - V451 / 261225.08v (user 2026-12-25: 버전표시할 때 V450 부분 필요없음, 이전 양식). User-visible version = APP_VERSION_LABEL only.
   work_views.py checkUpdate tab title `지금 <label> → 새 <latest_label|'버전'>` and update window 새 버전 row latest_label||'있음'
   (no 'V'+number). Integer V<N> stays internal (version.json, file names, updater). Also .github/scripts/kakao_notify.py strips

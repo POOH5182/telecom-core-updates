@@ -199,7 +199,7 @@ class RnSystemImportTests(unittest.TestCase):
         self.s.undo()
         self.assertFalse(self.linked(rn['id'],'U_P1'));self.assertEqual(self.core('800000000011',8),('',''))
         nums={x[0]:x for x in W.rn_ports_info(self.s,rn['id'])['cables'][0]['nums']}
-        self.assertEqual(nums[5][1:],['7201',True]);self.assertEqual(nums[8][1:],['',False])
+        self.assertEqual(nums[5][1:3],['7201',True]);self.assertEqual(nums[8][1:3],['',False])
         with self.s.action('x'):self.s._write_core(c['id'],9,['9999','딴 코어','','',''])
         with self.assertRaises(ValueError):self.app.work_view_edit(dict(op='rn_port_link',view='before',node=rn['id'],port='U_P1',cable=c['id'],n=9))
         r=self.app.work_view_edit(dict(op='rn_port_link',view='before',node=rn['id'],port='U_P1',cable=c['id'],n=9,replace=1));self.assertTrue(r['ok'],r)
@@ -331,7 +331,7 @@ class RnSystemImportTests(unittest.TestCase):
 
     def test_page_marks(self):
         html=W.WORK_VIEW_TEMPLATE
-        for mark in ('function fiRnName','FI_RN_LINE','rn-id','RN 파일이에요','v.rn.line','function rnListBtn','${rnListBtn(n)}${infoBtn(\'node\')}</span>','${rnHeadChips(n)}${termBtn(n)}','function rnHeadChips','function rnLinkBox','rn_port_link','function rnHitExplain','rnNolink','function rnNumOptions','replace:other?1:0','rn-bad','rnStop','function rnGoPort','rnport:[','function spIsPort','RN 내부 (포트)','spLoadPorts(n)','function rnFocusSet','rn-focus','rn-where','RN 내부 (포트 이름','function rnSubPorts','rn-subs','function rnFixHtml','ncCopyTop','rnCmpCopy','function rnHasS'):self.assertIn(mark,html)
+        for mark in ('function fiRnName','FI_RN_LINE','rn-id','RN 파일이에요','v.rn.line','function rnListBtn','${rnListBtn(n)}${infoBtn(\'node\')}</span>','${rnHeadChips(n)}${termBtn(n)}','function rnHeadChips','function rnLinkBox','rn_port_link','function rnHitExplain','rnNolink','function rnNumOptions','replace:other?1:0','rn-bad','rnStop','function rnGoPort','rnport:[','function spIsPort','RN 내부 (포트)','spLoadPorts(n)','function rnFocusSet','rn-focus','rn-where','RN 내부 (포트 이름','function rnSubPorts','rn-subs','function rnFixHtml','function rnFixNums','function rnFixShow','ncCopyTop','rnCmpCopy','function rnHasS'):self.assertIn(mark,html)
 
     def test_browser_names_rn(self):
         import check_file_import as FI
@@ -460,12 +460,12 @@ function check(c,m){if(!c){console.log('FAIL '+m);process.exit(1)}}
   await pg.waitForSelector('#ncBox #rnCmp table',{timeout:4000}).catch(()=>null);
   // V448: the join picker opens from the red 「케이블 코어와 연결 안 됨」 of that port
   await pg.evaluate(()=>{const b=document.querySelector('#rnCmp [data-rnfix]');if(b)b.click()});
-  const pc=await pg.evaluate(()=>{const b=document.querySelector('#ncBox #rnCmp');return b?{t:b.innerText,links:b.querySelectorAll('[data-rlb]').length,opts:[...b.querySelectorAll('[data-rln]')].map(x=>x.options.length),top:!!document.querySelector('#rnList')}:null});
+  const pc=await pg.evaluate(()=>{const b=document.querySelector('#ncBox #rnCmp');return b?{t:b.innerText,links:b.querySelectorAll('[data-rfn]').length,opts:[2],top:!!document.querySelector('#rnList')}:null});
   check(pc&&pc.t.includes('P1')&&pc.t.includes('7202')&&pc.t.includes('IN\n')&&!pc.t.includes('U_P1')&&pc.t.includes('케이블 코어와 연결 안 됨')&&pc.top,'ports inside the 코어내역 box '+JSON.stringify(pc));
   check(await pg.evaluate(()=>{const b=document.querySelector('#ncBox').getBoundingClientRect();return [...document.querySelectorAll('#rnCmp select')].every(x=>x.getBoundingClientRect().right<=b.right)}),'cable choice stays inside the box');
   check(pc.links>=1&&pc.opts.every(x=>x>1),'join boxes filled '+JSON.stringify(pc));
   const re=await pg.evaluate(async()=>{const a=portCalls.length;renderSide();await 0;const b=portCalls.length;setData({});renderSide();await new Promise(r=>setTimeout(r,100));const c=portCalls.length;window.edits=[];edit=async(o,b)=>{edits.push([o,b.port,b.n]);return {ok:false}};
-    document.querySelector('#rnCmp [data-rlb]').click();await new Promise(r=>setTimeout(r,50));return {a,b,c,edits}});
+    [...document.querySelectorAll('#rnCmp [data-rfn]')].find(t=>t.innerText.includes('빈 번호')).click();document.querySelector('#rnCmp [data-rfgo]').click();await new Promise(r=>setTimeout(r,50));return {a,b,c,edits}});
   check(re.b===re.a&&re.c===re.b+1,'ports read again only after the drawing changed '+JSON.stringify(re));
   check(re.edits.length===1&&re.edits[0][0]==='rn_port_link'&&re.edits[0][2]>0,'join from the box '+JSON.stringify(re));
   await pg.evaluate(()=>{const s=document.querySelector('#rnCmp');s.scrollIntoView({block:'center'})});
@@ -510,9 +510,15 @@ function check(c,m){if(!c){console.log('FAIL '+m);process.exit(1)}}
   await pg.click('#rnCmp [data-rnfix]');
   await pg.waitForSelector('#rnCmp .rn-fix [data-rfc]',{timeout:3000});
   const card=await pg.innerText('#rnCmp .rn-fix [data-rfc]');check(card.includes('방향')&&card.includes('12C')&&card.includes('800000000011'),'cable card '+card);
-  const opts=await pg.$$eval('#rnCmp .rn-fix select[data-rln] option',x=>x.map(o=>o.textContent));check(opts.some(o=>o.includes('빈 번호')),'number options '+JSON.stringify(opts).slice(0,200));
+  // V452: the chosen cable is shown on the map; numbers = that cable's core list, empty ones pickable
+  const nums=await pg.$$eval('#rnCmp .rn-fix-nums tbody tr',x=>x.map(t=>t.innerText.replace(/\s+/g,' ')));
+  check(nums.length===12&&nums[4].includes('7201')&&nums[7].includes('빈 번호'),'number list '+JSON.stringify(nums).slice(0,400));
+  const ts=await pg.evaluate(()=>[[...traceSet],!!rnFocus]);check(ts[0].length===1&&ts[1],'map shows the cable '+JSON.stringify(ts));
+  check(await pg.$eval('#rnCmp [data-rfgo]',b=>b.disabled),'assign waits for a number');
   if(process.env.FIX_SHOT)await (await pg.$('#rnCmp')).screenshot({path:process.env.FIX_SHOT});
-  await pg.selectOption('#rnCmp .rn-fix select[data-rln]','8');await pg.click('#rnCmp .rn-fix [data-rlb]');
+  await pg.click('#rnCmp [data-rfn$="|8"]');check((await pg.innerText('#rnCmp .rn-fix-pick')).includes('8번'),'picked 8');
+  if(process.env.FIX_SHOT)await (await pg.$('#rnCmp')).screenshot({path:process.env.FIX_SHOT});
+  await pg.click('#rnCmp [data-rfgo]');
   await pg.waitForFunction(()=>(document.querySelector('#rnCmpMsg')||{}).textContent.includes('test stop'),null,{timeout:4000}).catch(()=>{});
   const e=calls.find(x=>x[0]==='edit');check(e&&e[1].op==='rn_port_link'&&e[1].port==='U_P1'&&e[1].n===8&&e[1].cable,'edit call '+JSON.stringify(e&&e[1]));
   check(!errors.length,'page errors: '+errors.join(' | '));

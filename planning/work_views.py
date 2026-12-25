@@ -6778,10 +6778,19 @@ function bindCmpHtml(n){
   if(n.type==='rn'&&rnInfoNode===n.id){const rc=$('rnCmp');
     const cc=$('rnCmpCopy');if(cc)cc.onclick=e=>{e.stopPropagation();if(rnInfo)clip(rnInfo.tsv,`${n.name} RN 내부 포트·가입자 ${rnInfo.rows.length+rnInfo.out.length}줄`)};
     const redo=()=>{const s=$('ncSlot');if(s){s.innerHTML=cmpHtml(n);bindCmpHtml(n)}};
-    if(rc){rc.querySelectorAll('[data-rnfix]').forEach(b=>b.onclick=e=>{e.stopPropagation();const k=n.id+'|'+b.dataset.rnfix;rnFix=rnFix===k?'':k;redo()});
+    if(rc){rc.querySelectorAll('[data-rnfix]').forEach(b=>b.onclick=e=>{e.stopPropagation();const k=n.id+'|'+b.dataset.rnfix;rnFix=rnFix===k?'':k;redo();
+        if(rnFix){const row=(rnInfo.rows||[]).find(x=>x.port===b.dataset.rnfix);rnFixShow(n,b.dataset.rnfix,row&&row.core_id)}});
       rc.querySelectorAll('[data-rnfixx]').forEach(b=>b.onclick=e=>{e.stopPropagation();rnFix='';redo()});
       rc.querySelectorAll('.rn-fix-row').forEach(t=>t.addEventListener('click',e=>e.stopPropagation()));
-      rc.querySelectorAll('[data-rfc]').forEach(b=>b.onclick=e=>{e.stopPropagation();const [port,cid]=b.dataset.rfc.split('|');rnFixCable[n.id+'|'+port]=cid;redo()})}
+      rc.querySelectorAll('[data-rfc]').forEach(b=>b.onclick=e=>{e.stopPropagation();const [port,cid]=b.dataset.rfc.split('|');rnFixCable[n.id+'|'+port]=cid;
+        const row=(rnInfo.rows||[]).find(x=>x.port===port);rnFixShow(n,port,row&&row.core_id);redo()});
+      rc.querySelectorAll('[data-rfn]').forEach(t=>t.onclick=e=>{e.stopPropagation();const [port,num]=t.dataset.rfn.split('|'),key=n.id+'|'+port;rnFixNum[key]={c:rnFixCable[key],n:+num};redo()});
+      rc.querySelectorAll('[data-rfgo]').forEach(b=>b.onclick=async e=>{e.stopPropagation();const port=b.dataset.rfgo,key=n.id+'|'+port,p=rnFixNum[key],cable=rnFixCable[key];if(!p||p.c!==cable)return;
+        const c=(rnInfo.cables||[]).find(x=>x.id===cable),x=c&&(c.nums||[]).find(y=>y[0]===p.n),row=(rnInfo.rows||[]).find(y=>y.port===port);
+        const other=x&&x[1]&&row&&x[1].toLowerCase()!==String(row.core_id||'').toLowerCase()?x[1]:'';
+        if(other&&!window.confirm(`${p.n}번에 이미 코어ID ${other}가 있어요. ${rnPortName(port,n.id)} 코어로 바꿀까요? (Ctrl+Z로 되돌릴 수 있어요)`))return;
+        const res=await edit('rn_port_link',{node:n.id,port,cable,n:p.n,replace:other?1:0},`${n.name} ${rnPortName(port,n.id)} 포트 이음`,$('rnCmpMsg'));
+        if(res&&res.ok){delete rnFixNum[key];rnFix='';try{const q=await api('rn_ports',{view,node:n.id});if(q.ok&&q.value){rnInfo=q.value;rnInfoNode=n.id}}catch(err){}renderSide()}})}
     bindRnLinks(n,rc,()=>$('rnCmpMsg'),()=>{rnFix='';renderSide()});box.querySelectorAll('[data-rnp]').forEach(tr=>tr.onclick=()=>rnPortTrace(n,tr.dataset.rnp,tr))}
   ['ncCopy','ncCopyTop'].forEach(id=>{const cp=$(id);if(cp)cp.onclick=()=>{if(!v.rows||!v.rows.length){toast(`${n.name}: 복사할 코어가 없어요`);return}clip(v.tsv,`${n.name} ${v.compare?'비교표':'코어내역'} ${v.rows.length}줄`)};});
   bindSurveyBtn(n);bindSpOpen(n);
@@ -7904,11 +7913,11 @@ function rnCmpHtml(n){
   const rows=i.rows.filter(r=>r.kind!=='idle').concat(i.out.map(r=>Object.assign({kind:'out',kind_label:'규격 밖'},r)));
   if(!rows.length)return h('<div class="ed-note">아직 RN 내부를 넣지 않았어요.</div></div>');
   const who=r=>[r.name,r.no,r.addr].filter(Boolean).join(' · ');
-  return h(`<small>${rows.length}줄 · ${esc(i.where)} · 줄을 누르면 그 코어 경로</small>`)+`<div class="nc-wrap" style="margin-top:4px"><table class="nc-t rn-cmp-t"><thead><tr><th>포트</th><th>코어ID</th><th>코어내역 · 가입자</th><th>케이블 연결</th></tr></thead><tbody>${rows.map(r=>
+  return h(`<small>${rows.length}줄 · ${esc(i.where)} · 줄을 누르면 그 코어 경로</small>`)+`<div class="nc-wrap" style="margin-top:4px${rnFix.startsWith(n.id+'|')?';max-height:none':''}"><table class="nc-t rn-cmp-t"><thead><tr><th>포트</th><th>코어ID</th><th>코어내역 · 가입자</th><th>케이블 연결</th></tr></thead><tbody>${rows.map(r=>
     `<tr data-rnp="${esc(r.port)}" style="--c:${RN_KIND_C[r.kind]||'#64748b'};--bg:#fff" title="${esc([rnPortText(r.note,n.id),(r.peers||[]).length?'같은 코어 다른 RN: '+[].concat(r.peers).join(', '):''].filter(Boolean).join(' · '))}"><td style="white-space:nowrap"><b>${esc(r.disp||rnPortName(r.port,n.id))}</b><br><span class="bk-chip" style="--c:${RN_KIND_C[r.kind]||'#64748b'}">${esc(r.kind_label||'')}</span></td><td class="nc-id">${esc(r.core_id||'-')}</td><td class="nc-det">${esc(r.detail||'')}${who(r)?`<div style="color:#6d28d9">👤 ${esc(who(r))}</div>`:''}</td><td>${esc(r.link||'')}${r.warn?(LIVE&&r.core_id&&!r.link&&(i.cables||[]).length?`<button class="mini rn-fix-b${rnFix===n.id+'|'+r.port?' on':''}" data-rnfix="${esc(r.port)}" style="color:#c62828;font-weight:600;border-color:#fca5a5;white-space:normal;text-align:left" title="눌러서 케이블과 코어 번호를 골라 배정해요">⚠ ${esc(r.warn)} ›</button>`:`<div style="color:#c62828;font-weight:600">⚠ ${esc(r.warn)}</div>`):''}</td></tr>${rnFix===n.id+'|'+r.port&&r.core_id&&!r.link?`<tr class="rn-fix-row"><td colspan="4" style="background:#fff7ed">${rnFixHtml(n,i,r)}</td></tr>`:''}`).join('')}</tbody></table></div>${rnLinkHint(n,i)}<span class="ed-msg" id="rnCmpMsg"></span></div>`}
 /* V448 (user: 「케이블 코어와 연결 안 됨」을 누르면 케이블(방향·규격 등)을 고르고 코어 몇 번 배정을 쉽게):
    그 줄 바로 밑에 ① 케이블 카드 (방향 함체 · 규격 · 케이블ID · 상태 · 빈 번호 수) ② 코어 번호 ③ 배정. 같은 코어ID 있는 케이블을 먼저 골라 둠. */
-let rnFix='',rnFixCable={};
+let rnFix='',rnFixCable={},rnFixNum={};
 function rnFixHtml(n,i,r){
   const key=n.id+'|'+r.port,k=String(r.core_id||'').trim().toLowerCase();
   const same=c=>(c.nums||[]).find(x=>x[1]&&x[1].toLowerCase()===k&&!x[2]);
@@ -7919,10 +7928,24 @@ function rnFixHtml(n,i,r){
       <b>${esc(c.dir||'끝 미정')} 방향</b> · <b style="color:#1d4ed8">${esc(c.spec||(c.size+'C'))}</b>${c.status?` · ${esc(c.status)}`:''}<br><span style="color:#64748b">케이블ID ${esc(c.cid||'없음')} · 빈 번호 ${free}개${sm?` · <b style="color:#15803d">같은 코어ID ${sm[0]}번</b>`:''}</span></button>`};
   return `<div class="rn-fix" data-rnfixbox="${esc(r.port)}"><b>${esc(r.disp||rnPortName(r.port,n.id))} · ${esc(r.core_id)}</b> 케이블과 잇기
     <div style="margin:4px 0 2px;font-size:11.5px;color:#9a3412">① 케이블 고르기</div>${(i.cables||[]).map(card).join('')}
-    <div style="margin:6px 0 2px;font-size:11.5px;color:#9a3412">② 코어 번호</div>
-    <div style="display:flex;gap:6px;align-items:center;flex-wrap:wrap"><input type="hidden" data-rlc="${esc(r.port)}" value="${esc(cur)}"><select data-rln="${esc(r.port)}" style="min-width:170px"></select>
-    <button class="mini primary" data-rlb="${esc(r.port)}">배정</button><button class="mini" data-rnfixx="1">닫기</button></div>
-    <small style="display:block;margin-top:3px;color:#64748b">빈 번호면 이 포트 코어ID·내역이 그 번호에 들어가요 · 다른 코어ID가 있으면 바꿀지 물어봐요 · Ctrl+Z로 되돌려요</small></div>`}
+    <div style="margin:6px 0 2px;font-size:11.5px;color:#9a3412">② 코어 번호 · 이 케이블 코어내역 (빈 번호를 눌러 고르세요 · 도면에 보라색으로 표시)</div>
+    ${rnFixNums(n,i,r,cur)}
+    <div style="display:flex;gap:6px;align-items:center;flex-wrap:wrap;margin-top:6px"><span class="rn-fix-pick" style="flex:1">${rnFixNum[key]&&rnFixNum[key].c===cur?`고른 번호: <b>${rnFixNum[key].n}번</b>`:'<span style="color:#64748b">아직 번호를 안 골랐어요</span>'}</span>
+    <button class="mini primary" data-rfgo="${esc(r.port)}"${rnFixNum[key]&&rnFixNum[key].c===cur?'':' disabled'}>배정</button><button class="mini" data-rnfixx="1">닫기</button></div>
+    <small style="display:block;margin-top:3px;color:#64748b">빈 번호면 이 포트 코어ID·내역이 그 번호에 들어가요 · 다른 코어ID가 있는 번호는 바꿀지 물어봐요 · Ctrl+Z로 되돌려요</small></div>`}
+/* V452 (user: 케이블을 고르면 도면에 어느 케이블인지 표시, 코어 번호 고를 때 그 케이블 코어내역을 보고 빈 번호를 고르기):
+   번호 순서 그대로 번호 · 코어ID · 코어내역 · 상태. 빈 번호(초록)·같은 코어ID(진초록)·다른 코어ID(주황, 물어봄)는 누를 수 있고, 이 RN에서 이미 이어진 번호(회색)는 못 고름. */
+function rnFixNums(n,i,r,cur){
+  const c=(i.cables||[]).find(x=>x.id===cur);if(!c)return '<div class="ed-note">케이블을 고르세요.</div>';
+  const key=n.id+'|'+r.port,k=String(r.core_id||'').trim().toLowerCase(),pick=rnFixNum[key]&&rnFixNum[key].c===cur?rnFixNum[key].n:0;
+  const st=x=>x[2]?['이미 이어짐','#94a3b8','#f8fafc']:(x[1]&&x[1].toLowerCase()===k)?['같은 코어ID','#15803d','#dcfce7']:!x[1]?['빈 번호','#047857','#f0fdf4']:['다른 코어ID','#b45309','#fff7ed'];
+  const free=(c.nums||[]).filter(x=>!x[1]&&!x[2]).length;
+  return `<div class="nc-wrap rn-fix-nums" style="max-height:240px;overflow:auto;border:1px solid #e2e8f0;border-radius:8px;background:#fff"><table class="nc-t" style="font-size:11.5px"><thead><tr><th>번호</th><th>코어ID</th><th>코어내역</th><th>상태</th></tr></thead><tbody>${(c.nums||[]).map(x=>{const s=st(x),on=pick===x[0];
+    return `<tr${x[2]?'':` data-rfn="${esc(r.port)}|${x[0]}"`} title="${x[2]?'이 RN에서 이미 다른 코어와 이어져 있어 못 골라요':'눌러서 이 번호로 고르기'}" style="cursor:${x[2]?'default':'pointer'};background:${on?'#dbeafe':s[2]};${on?'box-shadow:inset 3px 0 0 #2563eb;':''}color:${x[2]?'#94a3b8':'inherit'}"><td class="no"><b>${x[0]}</b></td><td class="nc-id">${esc(x[1]||'')}</td><td class="nc-det">${esc(x[3]||'')}</td><td><span class="bk-chip" style="--c:${s[1]}">${on?'✔ 고름':s[0]}</span></td></tr>`}).join('')}</tbody></table></div>
+    <small style="color:#64748b">빈 번호 ${free}개 · ${esc(c.dir||'')} 방향 ${esc(c.spec||'')}</small>`}
+/* 고른 케이블(+고른 번호)을 도면에 표시: 그 케이블 보라색 + RN 강조 */
+function rnFixShow(n,port,coreId){const key=n.id+'|'+port,cid=rnFixCable[key];if(!cid||!C[cid])return;
+  traceResult=null;traceSet=new Set([cid]);rnFocus={id:n.id,port,cid:coreId||''};draw()}
 function rnLinkHint(n,i){const c=(i.rows||[]).filter(r=>r.core_id&&!r.link).length;if(!c)return '';
   if(!LIVE)return `<div class="ed-note" style="margin-top:6px">케이블과 이어지지 않은 포트 ${c}개 (프로그램에서 열면 이을 수 있어요)</div>`;
   if(!(i.cables||[]).length)return `<div class="ed-note" style="margin-top:6px">케이블과 이어지지 않은 포트 ${c}개 · 이 RN에 닿는 케이블이 아직 없어요. 케이블을 먼저 그리세요.</div>`;
