@@ -224,6 +224,10 @@ function check(c,m){if(!c){console.log('FAIL '+m);process.exit(1)}}
   check((await pg.textContent('.lv-chip.on')).includes('0/3'),'V466 chip progress 0/3: '+(await pg.textContent('.lv-chip.on')));
   check(await pg.evaluate(()=>{const r=document.querySelector('.lv-layer .lv-ring');return getComputedStyle(r).animationName==='traceFlow'&&r.getAttribute('stroke-dasharray')}),'V466 ring flows (no blink)');
   check(!(await pg.evaluate(()=>[...document.styleSheets].some(ss=>{try{return [...ss.cssRules].some(r=>/lvBlink/.test(r.cssText))}catch(e){return false}}))),'no lvBlink');
+  // V474 diary lists planned places
+  await pg.evaluate(()=>{window.__lv2=JSON.stringify(D.livew);const L=JSON.parse(window.__lv2);L.items.push({key:'node:'+L.items[0].id+'x',kind:'node',id:L.items[0].id+'x',st:'plan',at:'2026-12-26 08:00:00',start:'',cores:2,memo:'내일'});D.livew=L;lvDiaryOpen()});
+  await pg.waitForTimeout(150);check((await pg.textContent('#lvDiary')).includes('작업 예정'),'V474 diary plan section');
+  await pg.evaluate(()=>{document.getElementById('lvDiary').classList.remove('open');D.livew=JSON.parse(window.__lv2);renderAll()});await pg.waitForTimeout(100);
   // V471 help: how to use, Esc closes
   await pg.click('#lvHelpBtn');await pg.waitForTimeout(150);check(await pg.$('#lvHelp.open'),'V471 help opens');
   check((await pg.textContent('#lvHelp')).includes('최종확인'),'V471 help text');await pg.keyboard.press('Escape');await pg.waitForTimeout(100);
@@ -318,6 +322,8 @@ function check(c,m){if(!c){console.log('FAIL '+m);process.exit(1)}}
   await pg.click('#lvSide [data-lvs="plan"]');await pg.waitForTimeout(700);
   check(await pg.$('.lv-chip.plan'),'V472 plan chip');check(await pg.evaluate(()=>D.livew.counts.wait===3),'V472 plan keeps cores waiting');
   check(await pg.$('.lv-layer .lv-plan'),'V472 plan ring on map');check((await txt('.lv-chip.plan')).includes('3'),'V472 plan chip core count');
+  await pg.click('.lv-chip.plan');await pg.waitForTimeout(200);check(await pg.evaluate(()=>liveSel==='wait'),'V474 plan chip opens 미작업');check((await pg.$$('#dash [data-lr]')).length===3,'V474 plan chip lists the cores passing it');
+  await pg.click('.lv-chip.plan');await pg.evaluate(()=>{liveSel=null;renderDash()});await pg.waitForTimeout(150);
   await pg.click('#lvPlanGo');await pg.waitForTimeout(700);
   check(await pg.$('.lv-chip.on'),'item chip after real save: '+(await pg.evaluate(()=>document.getElementById('toast').textContent+' / '+JSON.stringify((D.livew||{}).items))));
   check((await pg.$$('#dash [data-lr]')).length===3,'3 rows doing');

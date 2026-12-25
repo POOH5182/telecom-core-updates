@@ -1,5 +1,7 @@
 # Telecom Core updater project
 
+- V474 / 261226.23v (실시간 작업): lvRows with a plan item filter uses row.via (not hit); clicking a plan chip opens 미작업 (liveSel wait).
+  Diary ends with lvPlanHtml / TSV 작업 예정 section (items st plan). Check: tools/check_live_work.py.
 - V473 / 261226.22v (실시간 작업): lvLogNow also filters by liveItemF (that place + rows hitting/passing it); chip click keeps the log
   open; side data-lvlog. Reason groups: #lvNoendAll (live_core work), #lvAgainAll (lvConfirm ready again rows). lvListBox resets liveWhy
   when no row has it and shows whyBar on empty lists; liveBody drops a stale liveItemF. lvProg memo per D.livew object (do not mutate

@@ -8896,7 +8896,7 @@ function lvKeyName(key){const i=key.indexOf(':');return lvItemName(key.slice(0,i
 function lvItem(kind,id){return (lvData().items||[]).find(x=>x.kind===kind&&x.id===id)||null}
 var liveQ='',liveWhy='';
 const LV_WHY=[['conn','연결 다름','#b91c1c'],['mm','내역 다름 체크','#9a3412'],['auto','경로 불일치','#b45309'],['again','다시 확인','#a16207'],['noend','체크 안 하고 작업 끝','#7c3aed']];
-function lvRows(){const L=lvData();let r=L.rows||[];if(liveItemF)r=r.filter(x=>(x.hit||[]).includes(liveItemF));
+function lvRows(){const L=lvData();let r=L.rows||[];if(liveItemF){const pl=((L.items||[]).find(x=>x.key===liveItemF)||{}).st==='plan';r=r.filter(x=>(pl?(x.via||[]):(x.hit||[])).includes(liveItemF))}  /* V474: 예정 시설은 지나는 코어로 걸러요 */
   if(liveWhy&&liveSel==='check')r=r.filter(x=>(x.whyk||[]).includes(liveWhy));
   if(liveQ){const q=liveQ.toLowerCase();r=r.filter(x=>[x.id,x.detail,x.cable&&C[x.cable]?cableName(C[x.cable]):''].some(v=>String(v||'').toLowerCase().includes(q)))}
   if(liveSel)r=r.filter(x=>x.st===liveSel);else r=r.filter(x=>x.st!=='wait'&&x.st!=='done');return r}
@@ -8953,10 +8953,14 @@ function lvDiaryHtml(day){const g=lvDiaryData(day),tm=x=>String(x||'').slice(11,
   const sec=(t,list,cols,extra)=>`<h4>${t} <small>${list.length}개</small></h4>${list.length?`<table><tr>${cols.map(c=>`<th>${c}</th>`).join('')}</tr>${cl(list,extra)}</table>`:'<div class="d">없어요</div>'}`;
   return `<div class="lvd-sum">시설 <b>${g.items.length}</b>곳 · 작업완료 <b>${g.work.length}</b> · 최종확인 <b>${g.conf.length}</b> · 내역 다름 <b>${g.mm.length}</b> · 기록 ${g.count}건</div>
    <h4>작업한 곳</h4>${g.items.length?`<table><tr><th>시설·케이블</th><th>시작</th><th>끝</th><th>걸린 시간</th><th>작업코어</th><th>작업완료</th><th>확인완료</th><th>메모</th></tr>${it}</table>`:'<div class="d">없어요</div>'}
-   ${sec('작업완료 체크한 코어',g.work,['시간','코어ID','케이블·번호','내역'])}${sec('최종확인한 코어',g.conf,['시간','코어ID','케이블·번호','내역'])}${sec('내역 다름 체크',g.mm,['시간','코어ID','케이블·번호','내역','메모'],x=>String(x.text||'').replace(/^내역 다름 체크( · )?/,''))}`}
+   ${sec('작업완료 체크한 코어',g.work,['시간','코어ID','케이블·번호','내역'])}${sec('최종확인한 코어',g.conf,['시간','코어ID','케이블·번호','내역'])}${sec('내역 다름 체크',g.mm,['시간','코어ID','케이블·번호','내역','메모'],x=>String(x.text||'').replace(/^내역 다름 체크( · )?/,''))}${lvPlanHtml()}`}
+/* V474: 일지 끝에 「📅 작업 예정」 (아직 시작 안 한 곳) - 다음 작업 보고용 */
+function lvPlanList(){return (lvData().items||[]).filter(x=>x.st==='plan')}
+function lvPlanHtml(){const pl=lvPlanList();if(!pl.length)return '';return `<h4>📅 작업 예정 <small>${pl.length}곳 · 아직 시작 안 함</small></h4><table><tr><th>시설·케이블</th><th>예정 표시</th><th>지나는 작업코어</th><th>메모</th></tr>${pl.map(x=>`<tr><td>${esc(lvKeyName(x.key))}</td><td>${esc(String(x.at||'').slice(0,16))}</td><td>${x.cores||0}</td><td>${esc(x.memo||'')}</td></tr>`).join('')}</table>`}
 function lvDiaryTsv(day){const g=lvDiaryData(day),tm=x=>String(x||'').slice(11,16),rowsOf=k=>((lvData().rows)||[]).filter(r=>(r.hit||[]).includes(k));const out=[[`작업 일지 ${day}`],[],['작업한 곳','시작','끝','걸린 시간','작업코어','작업완료','확인완료','메모']];
   g.items.forEach(o=>{const rs=rowsOf(o.key);out.push([lvKeyName(o.key),tm(o.start),tm(o.end)||'작업 중',lvDur(o.start,o.end),rs.length,rs.filter(r=>r.work).length,rs.filter(r=>r.st==='done').length,o.memo||''])});
   [['작업완료 체크한 코어',g.work],['최종확인한 코어',g.conf],['내역 다름 체크',g.mm]].forEach(([t,l])=>{out.push([]);out.push([t,'시간','케이블','번호','내역']);l.forEach(x=>{const r=x.row||{};out.push([x.name||x.target,tm(x.at),r.cable&&C[r.cable]?cableName(C[r.cable]):'',r.n||'',r.detail||''])})});
+  const pl=lvPlanList();if(pl.length){out.push([]);out.push(['작업 예정','예정 표시','지나는 작업코어','메모']);pl.forEach(x=>out.push([lvKeyName(x.key),String(x.at||'').slice(0,16),x.cores||0,x.memo||'']))}
   return lvTsv(out)}
 const LV_HELP=[['🔧 작업 시작','도면에서 오늘 작업할 함체·RN·케이블을 누르고 「🔧 작업 시작」 (마우스 오른쪽 클릭, Ctrl+클릭으로 여러 곳 고른 뒤 오른쪽 클릭도 돼요). 작업 시작한 곳에 걸린 코어만 작업코어로 올라와요. 미작업 코어 줄을 누르면 나오는 「이 코어가 지나는 곳」 단추로도 시작해요. 내일 할 곳은 「📅 작업 예정」으로 미리 표시해 두고 (작업코어로는 안 올라와요) 당일 「예정 모두 작업 시작」을 눌러요.'],
  ['✓ 작업완료','작업한 코어는 「✓ 작업완료」. 목록에서 줄을 고르고 Enter (↑↓로 다음 줄), 시설 창의 체크 칸, 「이곳 코어 모두 작업완료」로도 돼요. 신호 ON·OFF도 같은 줄에서 적어요.'],
@@ -9056,7 +9060,7 @@ function bindLiveDash(){const box=$('dash');if(!box)return;
   const im=$('lvImp');if(im)im.onclick=()=>{sel={kind:null,id:null};sideTab='impact';renderSide()};
   const sx=$('lvSelX');if(sx)sx.onclick=()=>{liveSel=null;livePick=null;renderDash()};
   const ia=$('lvItemAll');if(ia)ia.onclick=()=>{liveItemF='';livePick=null;renderDash()};
-  box.querySelectorAll('[data-lvi]').forEach(b=>{b.onclick=()=>{const k=b.dataset.lvi;liveItemF=liveItemF===k?'':k;livePick=null;renderDash()};b.ondblclick=()=>lvFind(b.dataset.lvi)});
+  box.querySelectorAll('[data-lvi]').forEach(b=>{b.onclick=()=>{const k=b.dataset.lvi;liveItemF=liveItemF===k?'':k;livePick=null;if(liveItemF&&b.classList.contains('plan'))liveSel='wait';renderDash()};b.ondblclick=()=>lvFind(b.dataset.lvi)});
   const ca=$('lvConfAll');if(ca)ca.onclick=()=>{const rows=((lvData().rows)||[]).filter(r=>r.st==='worked');if(rows.length>20&&!window.confirm(`작업완료 코어 ${rows.length}개를 모두 최종확인할까요?`))return;lvConfirm(rows,true)};
   box.querySelectorAll('[data-lvdel]').forEach(b=>b.onclick=()=>{if(!window.confirm('이 작업 기록을 지울까요?\n지금 상태가 이 기록에서 온 것이면 그 상태(작업 중·작업완료·내역 다름·최종확인)도 같이 풀려요.'))return;edit('live_log_del',{ids:[+b.dataset.lvdel]},'작업 기록 지움')});
   box.querySelectorAll('[data-lr]').forEach(b=>b.onclick=()=>{const i=+b.dataset.lr,it=liveRowsNow[i];if(!it)return;
