@@ -3971,7 +3971,9 @@ body.cresizing{cursor:nwse-resize;user-select:none}
 .lv-slist{margin-top:6px;max-height:220px;overflow:auto;border-top:1px dashed #fdba74;padding-top:4px}.lv-sr{display:flex;align-items:center;gap:5px;padding:1px 0}
 .lv-sid{border:0;background:none;font:inherit;font-weight:700;color:#6d28d9;cursor:pointer;padding:0;text-decoration:underline;text-align:left;flex:1;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
 .lv-sw.on{border-color:#2563eb;color:#2563eb}
-.lv-who{color:#94a3b8;font-size:10.5px}.lv-el{color:#c2410c;font-size:10.5px}.lv-lg .nm{flex:1;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}.lv-x{border:0;background:transparent;color:#b91c1c;cursor:pointer;font-size:12px;padding:0 4px}.lv-x:hover{background:#fee2e2;border-radius:4px}
+.lv-who{color:#94a3b8;font-size:10.5px}.lv-el{color:#c2410c;font-size:10.5px}.lv-lg .nm{flex:1;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}.lv-here{display:flex;height:7px;border-radius:4px;overflow:hidden;background:#e2e8f0;margin:5px 0 2px}.lv-here i{display:block;height:100%}.lv-hered{font-size:11px;font-weight:bold}
+.lv-via{display:flex;flex-wrap:wrap;gap:3px;align-items:center;padding:2px 4px}.lv-vb{font-size:11px}.lv-vb.on{border-color:#ea580c;color:#c2410c;font-weight:bold}.lv-vb.end{border-color:#16a34a;color:#15803d}
+.lv-x{border:0;background:transparent;color:#b91c1c;cursor:pointer;font-size:12px;padding:0 4px}.lv-x:hover{background:#fee2e2;border-radius:4px}
 .lv-cflow,.lv-rflow{animation:traceFlow .9s linear infinite}
 /* V466 (깜빡임 싫어함 - telecom-row-trace): 작업 중 = 깜빡이지 않는 굵은 주황 띠 + 흐르는 흰 점선 */
 .kpi b small{font-size:11px;font-weight:500;color:var(--ink-3);margin-left:2px}
@@ -4626,6 +4628,7 @@ document.addEventListener('keydown',e=>{
   if(k==='F1'){e.preventDefault();toggleHelp();return}
   if((k==='ArrowDown'||k==='ArrowUp')&&!ctrl&&!e.altKey&&!e.shiftKey&&listStep(k==='ArrowDown'?1:-1,typing?e.target:null)){e.preventDefault();return}
   if(typing){if(k==='Escape')e.target.blur();return}
+  if(k==='Enter'&&!ctrl&&!e.altKey&&!e.shiftKey&&LIVE&&lvOn()&&livePick!=null){const it=liveRowsNow[livePick];if(it&&(it.st!=='wait'||it.work)&&!busy){e.preventDefault();const p0=livePick;Promise.resolve(lvCore(it,'work',!it.work)).then(()=>{if(lvOn()&&livePick==null&&liveRowsNow[p0]){livePick=p0;renderDash()}});return}}
   if(k==='?'){toggleHelp();return}
   if(ctrl&&!e.altKey&&(low==='z'||low==='y')){if(!LIVE)return;e.preventDefault();undoRedo(low==='y'||e.shiftKey);return}
   if(e.altKey&&!ctrl){const m={Digit1:'hamche',Digit2:'rn',Digit3:'sub',Backquote:'cable',Numpad1:'hamche',Numpad2:'rn',Numpad3:'sub'}[e.code]||{'1':'hamche','2':'rn','3':'sub','`':'cable'}[k];
@@ -8973,14 +8976,16 @@ function lvListBox(){
 function lvActs(it){if(!it)return '';
   let b='';
   if(LIVE&&it.st!=='wait'||LIVE&&it.work){
-    b+=it.work?'<button class="mini" data-lva="work0" title="작업완료 체크를 풀어요">작업완료 풀기</button>':'<button class="mini primary" data-lva="work1" title="이 코어 작업을 했어요 (시간이 기록돼요)">✓ 작업완료</button>';
+    b+=it.work?'<button class="mini" data-lva="work0" title="작업완료 체크를 풀어요 (Enter)">작업완료 풀기</button>':'<button class="mini primary" data-lva="work1" title="이 코어 작업을 했어요 (시간이 기록돼요) · 줄을 고른 뒤 Enter 키로도 돼요">✓ 작업완료</button>';
     b+=it.st==='done'?'<button class="mini" data-lva="conf0" title="다시 확인 전으로 돌려요">확정 풀기</button>':it.ready?`<button class="mini${it.work?' primary':''}" data-lva="conf1" title="연결이 전도면과 같아요 · 확인완료로 넘기고 지금 경로로 잠가요 (후도면 현황 최종확인과 같아요)">최종확인</button>`:'<button class="mini" disabled title="후도면 연결이 전도면과 아직 달라서 최종확인할 수 없어요">최종확인</button>';
     if(it.cable&&it.n&&C[it.cable])b+=`<span class="d" style="margin-left:4px">신호</span><button class="mini" data-lva="sigon" style="color:#1565c0" title="${esc(cableName(C[it.cable]))} ${it.n}번 신호 있음">ON</button><button class="mini" data-lva="sigoff" style="color:#64748b" title="신호 없음">OFF</button>`;
     b+=it.mmark?'<button class="mini" data-lva="mm0">내역 다름 풀기</button>':`<input id="lvMmNote" class="lv-note" placeholder="내역 다름 메모 (선택)"><button class="mini" data-lva="mm1" style="color:#9a3412" title="코어내역이 현장과 안 맞아요 · 확인필요에 남아요">⚠ 내역 다름 체크</button>`}
   const why=(it.why||[]).length?`<div class="d" style="padding:2px 4px;color:#b91c1c">${esc(it.why.join(' / '))}</div>`:'';
   const hit=(it.hit||[]).length?`<div class="d" style="padding:2px 4px">걸린 작업 시설: ${it.hit.map(h=>esc(lvKeyName(h))).join(', ')}</div>`:'<div class="d" style="padding:2px 4px">아직 작업 중인 시설에 안 걸렸어요</div>';
+  const via=(it.via||[]).length&&(it.st==='wait'||!(it.hit||[]).length)?`<div class="lv-via"><span class="d">이 코어가 지나는 곳${LIVE?' · 눌러서 작업 시작':''}:</span>${it.via.map(k=>{const i=k.indexOf(':'),kd=k.slice(0,i),id=k.slice(i+1),x=lvItem(kd,id),st=x?x.st:'';
+    return `<button class="mini lv-vb${st==='on'?' on':st==='done'?' end':''}" data-lvvia="${esc(k)}"${LIVE&&!st?'':' disabled'} title="${st==='on'?'작업 중':st==='done'?'작업 끝':'작업 시작'}">${kd==='cable'?'〰':'⬢'} ${esc(lvKeyName(k))}${st==='on'?' 🔧':st==='done'?' ✓':''}</button>`}).join('')}</div>`:'';
   const tm=[it.work?'작업완료 '+it.work:'',it.mmark?'내역 다름 '+it.mmark:'',it.conf&&it.st==='done'?'확인완료 '+it.conf:''].filter(Boolean);
-  return `<div class="kl-act af-act"><b>${esc(it.id)}</b>${lvTags(it)}${b}</div>${why}${hit}${tm.length?`<div class="d" style="padding:2px 4px">🕘 ${esc(tm.join(' · '))}</div>`:''}`}
+  return `<div class="kl-act af-act"><b>${esc(it.id)}</b>${lvTags(it)}${b}</div>${why}${hit}${via}${tm.length?`<div class="d" style="padding:2px 4px">🕘 ${esc(tm.join(' · '))}</div>`:''}`}
 function lvLogDays(){const s=[];(lvData().log||[]).forEach(x=>{const d=String(x.at||'').slice(0,10);if(d&&!s.includes(d))s.push(d)});return s}
 function lvLogNow(){const lg=lvData().log||[];return liveLogDay?lg.filter(x=>String(x.at||'').startsWith(liveLogDay)):lg}
 function lvLogBox(){const lg=lvLogNow(),days=lvLogDays();if(liveLogDay&&!days.includes(liveLogDay))liveLogDay='';let day='',h='';
@@ -8988,7 +8993,7 @@ function lvLogBox(){const lg=lvLogNow(),days=lvLogDays();if(liveLogDay&&!days.in
   lg.slice(0,800).forEach(x=>{const d=String(x.at||'').slice(0,10);if(d!==day){day=d;h+=`<div class="lv-day">${esc(d)}</div>`}
     const nm=x.act==='item'||x.act==='memo'?lvKeyName(x.target):(x.name||x.target);
     h+=`<div class="lv-lg"><span class="tm">${esc(String(x.at||'').slice(11,19))}</span><span class="st" style="--c:${C2[x.act]||'#64748b'}">${esc(x.text||'')}</span><span class="nm" title="${esc(nm)}${x.who?' · '+esc(x.who):''}">${esc(nm)}${x.who?` <small class="lv-who">${esc(x.who)}</small>`:''}</span>${LIVE?`<button class="lv-x" data-lvdel="${x.id}" title="이 기록 지우기 (지금 상태가 이 기록에서 온 것이면 상태도 같이 풀려요)">✕</button>`:''}</div>`});
-  return `<div class="kpi-list"><div class="kl-h"><b>🕘 작업 기록</b> <span class="d">${lg.length}건 · 최근 것이 위</span>${days.length>1?`<select id="lvLogDay" class="lv-note" style="width:auto"><option value="">모든 날짜</option>${days.map(d=>`<option value="${d}"${d===liveLogDay?' selected':''}>${d}</option>`).join('')}</select>`:''}<button class="mini" id="lvLogCopy" title="기록을 엑셀에 붙여 넣을 수 있게 복사">📋 복사</button><button class="mini" id="lvLogX">닫기 ✕</button></div>${lg.length?`<div class="lv-log">${h}</div>${lg.length>800?'<div class="d">최근 800건만 보여요</div>':''}`:'<div class="d" style="padding:6px 2px">아직 기록이 없어요.</div>'}</div>`}
+  return `<div class="kpi-list"><div class="kl-h"><b>🕘 작업 기록</b> <span class="d">${lg.length}건 · 최근 것이 위</span>${days.length>1?`<select id="lvLogDay" class="lv-note" style="width:auto"><option value="">모든 날짜</option>${days.map(d=>`<option value="${d}"${d===liveLogDay?' selected':''}>${d}</option>`).join('')}</select>`:''}<button class="mini" id="lvLogCopy" title="기록을 엑셀에 붙여 넣을 수 있게 복사">📋 복사</button>${LIVE&&liveLogDay&&lg.length?`<button class="mini" id="lvLogDayDel" style="color:#b91c1c" title="고른 날짜의 기록을 모두 지워요 (그 기록이 만든 상태도 풀려요 · Ctrl+Z로 되돌려요)">🗑 이 날 기록 모두 지우기</button>`:''}<button class="mini" id="lvLogX">닫기 ✕</button></div>${lg.length?`<div class="lv-log">${h}</div>${lg.length>800?'<div class="d">최근 800건만 보여요</div>':''}`:'<div class="d" style="padding:6px 2px">아직 기록이 없어요.</div>'}</div>`}
 async function lvCore(it,what,on,extra){const nm={[it.id]:it.id};livePick=null;
   return edit('live_core',Object.assign({keys:[it.id],names:nm,what,on},extra||{}),`${it.id} ${what==='work'?(on?'작업완료 체크':'작업완료 풀기'):(on?'내역 다름 체크':'내역 다름 풀기')}`)}
 async function lvConfirm(rows,on){if(!rows.length)return;const names={},paths={};rows.forEach(r=>{names[r.id]=r.id;paths[r.key]=r.apath||[]});livePick=null;
@@ -9007,6 +9012,7 @@ function bindLiveDash(){const box=$('dash');if(!box)return;
   const lc=$('lvLogCopy');if(lc)lc.onclick=()=>lvCopyLog(lvLogNow());
   const db=$('lvDiaryBtn');if(db)db.onclick=lvDiaryOpen;
   const ld=$('lvLogDay');if(ld)ld.onchange=()=>{liveLogDay=ld.value;renderDash()};
+  const lx2=$('lvLogDayDel');if(lx2)lx2.onclick=()=>{const lg=lvLogNow();if(!lg.length)return;if(!window.confirm(`${liveLogDay} 기록 ${lg.length}건을 모두 지울까요?\n그 기록이 만든 상태(작업 중·작업완료·내역 다름·최종확인)도 같이 풀려요. 잘못 지웠으면 Ctrl+Z로 되돌려요.`))return;edit('live_log_del',{ids:lg.map(x=>x.id)},`${liveLogDay} 작업 기록 ${lg.length}건 지움`)};
   const cp=$('lvCopy');if(cp)cp.onclick=()=>lvCopyRows(liveRowsNow);
   box.querySelectorAll('[data-lvwhy]').forEach(b=>b.onclick=()=>{liveWhy=liveWhy===b.dataset.lvwhy?'':b.dataset.lvwhy;livePick=null;renderDash()});
   const fd=$('lvFade');if(fd)fd.onclick=()=>{liveFade=!liveFade;try{localStorage.setItem('workview.liveFade',liveFade?'1':'0')}catch(e){}renderDash();draw()};
@@ -9031,11 +9037,12 @@ function bindLvActs(it){const a=$('lvAct');if(!a)return;
     else if(k==='conf1')lvConfirm([it],true);
     else if(k==='conf0')lvConfirm([it],false);
     else if(k==='sigon'||k==='sigoff'){if(busy)return;busy=true;quickSignal(it.cable,it.n,sigSide(it.cable,'after'),k==='sigon'?'on':'off',`${it.id} 신호 ${k==='sigon'?'ON':'OFF'}`).catch(()=>toast('프로그램과 연결이 끊겼어요.')).finally(()=>{busy=false;renderAll()})}});
+  a.querySelectorAll('[data-lvvia]').forEach(b=>b.onclick=()=>{if(!LIVE||b.disabled)return;const k=b.dataset.lvvia,i=k.indexOf(':');livePick=null;lvSetItem(k.slice(0,i),{id:k.slice(i+1)},'on')});
   const n=$('lvMmNote');if(n)n.addEventListener('keydown',e=>{if(e.key==='Enter'){e.preventDefault();lvCore(it,'mm',true,{note:n.value.trim()})}})}
 /* 보기 단추 「실시간 작업」 = 후도면 + liveW (다른 보기를 고르면 꺼져요) */
 const setViewLiveBase=setView;setView=function(v){if(v==='live'){liveW=true;v='after'}else liveW=false;setViewLiveBase(v)};
 const renderDashLiveBase=renderDash;renderDash=function(){renderDashLiveBase();if(lvOn())bindLiveDash()};
-/* 도면: 작업 중 = 주황 굵은 띠 깜빡임 + 흐르는 점선 + 「🔧 작업 중」, 작업 끝 = 초록 */
+/* 도면: 작업 중 = 주황 굵은 띠(깜빡임 없음) + 흐르는 점선 + 「🔧 작업 중」, 작업 끝 = 초록 */
 function lvBadge(g,x,y,t,col,k){const w=(t.length*13+22)*k,h=26*k;el('rect',{x:x-w/2,y:y-h/2,width:w,height:h,rx:h/2,fill:col,stroke:'#fff','stroke-width':2*k},g);
   const tx=el('text',{x,y,'dominant-baseline':'central','text-anchor':'middle','font-size':14*k,'font-weight':'bold',fill:'#fff','font-family':'var(--font)'},g);tx.textContent=t}
 function lvFadeApply(){const its=lvData().items||[];if(!liveFade||!its.length)return;
@@ -9060,9 +9067,12 @@ const drawLiveBase=draw;draw=function(){drawLiveBase();if(lvOn())try{drawLive()}
 function lvSideBox(kind,x){const it=lvItem(kind,x.id),st=it?it.st:'',key=kind+':'+x.id;
   const n=((lvData().rows)||[]).filter(r=>(r.hit||[]).includes(key)).length;
   return `<div class="lv-side ${st}" id="lvSide"><div><b>${st==='on'?'🔧 작업 중':st==='done'?'✓ 작업 끝':'실시간 작업'}</b> ${it?`<span class="d">시작 ${esc(it.start||it.at)}${st==='done'?' · 끝 '+esc(it.at):''} · 작업코어 ${n}개</span>`:'<span class="d">작업 상태로 바꿔야 이곳 코어가 작업코어로 올라와요</span>'}</div>
-   ${LIVE?`<div class="lv-btns">${st!=='on'?'<button class="mini primary" data-lvs="on">🔧 작업 시작</button>':''}${st==='on'?'<button class="mini primary" data-lvs="done" style="background:#16a34a;border-color:#16a34a">✓ 작업 끝</button>':''}${st?'<button class="mini" data-lvs="">해제</button>':''}${it&&n?'<button class="mini" data-lvcores="1">이곳 코어 보기</button>':''}${it&&lvTodo(key).length?`<button class="mini" data-lvallwork="1" title="이곳에 걸린 코어 중 아직 체크 안 한 코어를 모두 작업완료로">✓ 이곳 코어 모두 작업완료 (${lvTodo(key).length})</button>`:''}</div>`:''}${it?`<div class="lv-memo">${LIVE?`<input id="lvMemo" class="lv-note" style="flex:1;width:auto" placeholder="메모 (예: 맨홀 3번, 내일 마무리)" value="${esc(it.memo||'')}"><button class="mini" id="lvMemoGo">메모 저장</button>`:esc(it.memo||'')}</div>`:''}${it?lvSideList(key):''}</div>`}
+   ${LIVE?`<div class="lv-btns">${st!=='on'?'<button class="mini primary" data-lvs="on">🔧 작업 시작</button>':''}${st==='on'?'<button class="mini primary" data-lvs="done" style="background:#16a34a;border-color:#16a34a">✓ 작업 끝</button>':''}${st?'<button class="mini" data-lvs="">해제</button>':''}${it&&n?'<button class="mini" data-lvcores="1">이곳 코어 보기</button>':''}${it&&lvTodo(key).length?`<button class="mini" data-lvallwork="1" title="이곳에 걸린 코어 중 아직 체크 안 한 코어를 모두 작업완료로">✓ 이곳 코어 모두 작업완료 (${lvTodo(key).length})</button>`:''}${it&&lvReadyHere(key).length?`<button class="mini" data-lvconfhere="1" style="color:#15803d;border-color:#16a34a" title="이곳 코어 중 작업완료이고 연결이 전도면과 같은 코어를 모두 최종확인 → 확인완료">✔ 이곳 작업완료 모두 최종확인 (${lvReadyHere(key).length})</button>`:''}</div>`:''}${it&&n?lvHereBar(key):''}${it?`<div class="lv-memo">${LIVE?`<input id="lvMemo" class="lv-note" style="flex:1;width:auto" placeholder="메모 (예: 맨홀 3번, 내일 마무리)" value="${esc(it.memo||'')}"><button class="mini" id="lvMemoGo">메모 저장</button>`:esc(it.memo||'')}</div>`:''}${it?lvSideList(key):''}</div>`}
 function lvSideList(key){const rows=((lvData().rows)||[]).filter(r=>(r.hit||[]).includes(key));if(!rows.length)return '';
   return `<div class="lv-slist">${rows.slice(0,80).map(r=>`<div class="lv-sr"><button class="lv-sid" data-lvtr="${esc(r.id)}" title="${esc(r.detail||'')} · 누르면 도면에 경로">${esc(r.id)}</button><span class="st" style="--c:${LV_C[r.st]}">${LV_N[r.st]}</span>${r.mmark?'<span class="st" style="--c:#9a3412">내역 다름</span>':''}${LIVE&&r.st!=='done'?`<button class="mini lv-sw${r.work?' on':''}" data-lvsw="${esc(r.id)}" title="${r.work?'작업완료 풀기':'작업완료 체크'}">${r.work?'✓ 작업완료':'□ 작업완료'}</button>`:''}</div>`).join('')}${rows.length>80?`<div class="d">외 ${rows.length-80}개 · 현황 목록에서 보세요</div>`:''}</div>`}
+function lvReadyHere(key){return ((lvData().rows)||[]).filter(r=>(r.hit||[]).includes(key)&&r.st==='worked'&&r.ready)}
+function lvHereBar(key){const rows=((lvData().rows)||[]).filter(r=>(r.hit||[]).includes(key));const c={};rows.forEach(r=>c[r.st]=(c[r.st]||0)+1);const t=rows.length||1;
+  return `<div class="lv-here" title="이곳에 걸린 작업코어 ${rows.length}개의 현황">${['done','worked','check','doing'].map(s=>`<i style="width:${100*(c[s]||0)/t}%;background:${LV_C[s]}"></i>`).join('')}</div><div class="d lv-hered">${['doing','worked','check','done'].filter(s=>c[s]).map(s=>`<span style="color:${LV_C[s]}">${LV_N[s]} ${c[s]}</span>`).join(' · ')}</div>`}
 function lvTodo(key){return ((lvData().rows)||[]).filter(r=>(r.hit||[]).includes(key)&&!r.work&&r.st!=='done')}
 async function lvAllWork(key){const rows=lvTodo(key);if(!rows.length)return null;const names={};rows.forEach(r=>names[r.id]=r.id);livePick=null;
   return edit('live_core',{keys:rows.map(r=>r.id),names,what:'work',on:true},`${lvKeyName(key)} 코어 ${rows.length}개 작업완료 체크`)}
@@ -9075,6 +9085,7 @@ const renderSideLiveBase=renderSide;renderSide=function(){renderSideLiveBase();i
   h.insertAdjacentHTML('afterend',lvSideBox(kind,x));
   side.querySelectorAll('[data-lvs]').forEach(b=>b.onclick=()=>b.dataset.lvs==='done'?lvEndItem(kind,x):lvSetItem(kind,x,b.dataset.lvs));
   const aw=side.querySelector('[data-lvallwork]');if(aw)aw.onclick=()=>lvAllWork(kind+':'+x.id);
+  const ch=side.querySelector('[data-lvconfhere]');if(ch)ch.onclick=()=>lvConfirm(lvReadyHere(kind+':'+x.id),true);
   side.querySelectorAll('[data-lvtr]').forEach(b=>b.onclick=()=>blinkCore(b.dataset.lvtr,'after'));
   const mg=$('lvMemoGo'),mi=$('lvMemo');const saveMemo=()=>edit('live_memo',{kind,id:x.id,memo:mi.value.trim()},`${lvItemName(kind,x.id)} 메모`);
   if(mg)mg.onclick=saveMemo;if(mi)mi.addEventListener('keydown',e=>{if(e.key==='Enter'&&!e.isComposing){e.preventDefault();saveMemo()}});

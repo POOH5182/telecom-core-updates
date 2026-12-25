@@ -231,6 +231,7 @@ def live_work_status(before,after,afterst):
         nodes=set(ports)
         for c in cabs:nodes.update(x for x in ends.get(c,()) if x)
         hit=[('cable:'+c) for c in sorted(cabs&on_cables)]+[('node:'+n) for n in sorted(nodes&on_nodes)]
+        via=([('cable:'+c) for c in sorted(set(r.get('acab') or ()) or cabs)]+[('node:'+n) for n in sorted(nodes)])[:40]
         for h in hit:item_cores.setdefault(h,[]).append(key)
         mark=data['cores'].get(key) or {}
         conf=r.get('state')=='done'
@@ -254,7 +255,7 @@ def live_work_status(before,after,afterst):
         rows.append(dict(key=key,id=r.get('id'),detail=r.get('detail') or '',cable=r.get('acable') or r.get('cable'),n=r.get('an') or r.get('n'),
                          st=st,why=why,whyk=whyk,hit=hit,active=active,ready=bool(r.get('ready')),mm=bool(r.get('mm')),again=bool(r.get('again')),
                          work=(mark.get('work') or {}).get('at',''),mmark=(mark.get('mm') or {}).get('at',''),note=(mark.get('mm') or {}).get('note',''),
-                         conf=r.get('conf') or '',reasons=list(r.get('reasons') or ()),apath=list(r.get('apath') or ())))
+                         conf=r.get('conf') or '',reasons=list(r.get('reasons') or ()),apath=list(r.get('apath') or ()),via=via))
     order={'check':0,'doing':1,'worked':2,'done':3,'wait':4}
     rows.sort(key=lambda x:(order.get(x['st'],9),str(x['id'])))
     its=[]

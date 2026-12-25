@@ -1,5 +1,9 @@
 # Telecom Core updater project
 
+- V470 / 261226.19v (실시간 작업): live_work_status rows carry via (after-path cable keys + path nodes, max 40); lvActs shows them as
+  .lv-vb buttons (data-lvvia -> live_item on) for wait/unhit rows. Enter on a picked live row (livePick, not typing) toggles work
+  (lvCore). Side box: lvHereBar progress + data-lvconfhere (lvReadyHere = worked & ready rows hitting the place). Log day filter
+  + #lvLogDayDel deletes that day's shown log ids via live_log_del. Check: tools/check_live_work.py.
 - V469 / 261226.18v (실시간 작업): 📒 작업 일지 modal #lvDiary (lvDiaryData from log of one day: items start/end/memo, net work/
   confirm/mm per core), 📋 TSV, 🖨 print via body.lv-print + @media print. live_log_delete: deleting the item's current log restores
   the previous state (log entry 'prev', e.g. 작업 끝 -> 작업 중) when an older item log with that state remains, else removes the item.

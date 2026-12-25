@@ -80,6 +80,7 @@ class LiveWorkTests(fm.Fixture):
         self.e(op='live_memo',view='after',kind='node',id=self.nm,memo='맨홀 3번')
         lv=self.live();self.assertEqual([x['memo'] for x in lv['items'] if x['key']=='node:'+self.nm],['맨홀 3번']);self.assertEqual(lv['log'][0]['act'],'memo')
         self.assertIn('mm',self.by(lv)['SMALL']['whyk'])
+        self.assertTrue(any('node:'+self.nm in x.get('via',[]) for x in lv['rows']),'V470 rows list the places they pass')
         with self.assertRaises(ValueError):self.e(op='live_memo',view='after',kind='node',id=self.na,memo='x')
         # V467 여러 곳 한 번에
         self.e(op='live_item',view='after',kind='node',ids=[self.nm,self.nb],state='on',names={})
@@ -140,9 +141,22 @@ function check(c,m){if(!c){console.log('FAIL '+m);process.exit(1)}}
   check(await pg.$('#lvSide [data-lvs="done"]'),'side 작업 끝 button');
   check(await pg.$('#lvSide [data-lvallwork]'),'V466 side: all cores work button');
   check((await pg.$$('#lvSide [data-lvsw]')).length===3,'V467 side core list with work toggles');
+  check(await pg.$('#lvSide .lv-here'),'V470 side progress bar');check((await pg.textContent('#lvSide .lv-hered')).includes('3'),'V470 side counts');
   check((await pg.textContent('.lv-layer')).includes('0/3'),'V467 map badge progress');
   await pg.fill('#lvQ','BIG');await pg.waitForTimeout(150);check((await pg.$$('#dash [data-lr]')).length===1,'V467 search filters list');
   await pg.fill('#lvQ','');await pg.waitForTimeout(150);
+  // V470 Enter = 작업완료 on the picked row; 미작업 row shows the places it passes (작업 시작 buttons)
+  let n0=sent.length;await pg.click('#dash [data-lr="0"]');await pg.waitForTimeout(150);await pg.keyboard.press('Enter');await pg.waitForTimeout(200);
+  check(sent.slice(n0).some(b=>b.includes('"op":"live_core"')),'V470 Enter sends live_core');
+  await pg.evaluate(()=>{window.__lv=JSON.stringify(D.livew);const r=D.livew.rows.find(x=>(x.via||[]).length);r.st='wait';r.hit=[];renderDash()});
+  await pg.click('#dash [data-lv="wait"]');await pg.waitForTimeout(200);
+  check((await pg.$$('#dash [data-lr]')).length>0,'V470 wait rows');
+  await pg.click('#dash [data-lr="0"]');await pg.waitForTimeout(150);
+  check((await pg.$$('#lvAct .lv-vb')).length>0,'V470 via buttons on a wait row');
+  n0=sent.length;const vb=await pg.$('#lvAct .lv-vb:not([disabled])');check(vb,'V470 an enabled via button');await vb.click();await pg.waitForTimeout(200);
+  check(sent.slice(n0).some(b=>b.includes('"op":"live_item"')&&b.includes('"state":"on"')),'V470 via button starts work');
+  await pg.click('#dash [data-lv="wait"]');await pg.waitForTimeout(150);
+  await pg.evaluate(()=>{D.livew=JSON.parse(window.__lv);livePick=null;renderAll()});await pg.waitForTimeout(150);
   await pg.click('#lvFade');await pg.waitForTimeout(150);check((await pg.$$('.lv-fade')).length>0,'V468 fade others');await pg.click('#lvFade');await pg.waitForTimeout(150);
   check(await pg.$('#lvMemoGo'),'V468 memo box');
   check(await pg.$('#dash #lvCopy'),'V466 list copy');
@@ -239,7 +253,10 @@ function check(c,m){if(!c){console.log('FAIL '+m);process.exit(1)}}
   check(await pg.evaluate(()=>((D.livew.rows||[]).find(r=>r.id==='BIG')||{}).st==='worked'),'BIG worked');
   // open 작업완료 tile and confirm all
   await pg.click('#dash [data-lv="worked"]');await pg.waitForTimeout(200);
-  await pg.click('#lvConfAll');await pg.waitForTimeout(800);
+  check(await pg.$('#lvConfAll'),'confirm-all button in the worked tile');
+  // V470: the place window confirms its own worked cores (real save)
+  check(await pg.$('#lvSide [data-lvconfhere]'),'V470 confirm-here button');
+  await pg.click('#lvSide [data-lvconfhere]');await pg.waitForTimeout(800);
   check(await pg.evaluate(()=>((D.livew.rows||[]).find(r=>r.id==='BIG')||{}).st==='done'),'BIG done');
   // memo
   await pg.evaluate(n=>select('node',n),NM);await pg.waitForTimeout(200);
