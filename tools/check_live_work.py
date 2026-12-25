@@ -60,6 +60,7 @@ class LiveWorkTests(fm.Fixture):
         finally:a.close()
         self.assertEqual(self.app.work_view_scene()['afterst']['done'],1)
         log=lv['log'];self.assertGreaterEqual(len(log),6);self.assertTrue(all(x.get('at') for x in log))
+        self.assertTrue(all(x.get('who') for x in log),'V466: who is logged')
         self.assertEqual(log[0]['act'],'confirm','newest first')
         # 기록 지우기 -> 최종확인도 풀림
         self.e(op='live_log_del',view='after',ids=[log[0]['id']])
@@ -127,8 +128,14 @@ function check(c,m){if(!c){console.log('FAIL '+m);process.exit(1)}}
   check(sent.some(b=>b.includes('"op":"live_core"')&&b.includes('"what":"work"')),'work sent');
   await pg.evaluate(n=>{select('node',n)},NM);await pg.waitForTimeout(200);
   check(await pg.$('#lvSide [data-lvs="done"]'),'side 작업 끝 button');
+  check(await pg.$('#lvSide [data-lvallwork]'),'V466 side: all cores work button');
+  check(await pg.$('#dash #lvCopy'),'V466 list copy');
+  check((await pg.textContent('.lv-chip.on')).includes('0/3'),'V466 chip progress 0/3: '+(await pg.textContent('.lv-chip.on')));
+  check(await pg.evaluate(()=>{const r=document.querySelector('.lv-layer .lv-ring');return getComputedStyle(r).animationName==='traceFlow'&&r.getAttribute('stroke-dasharray')}),'V466 ring flows (no blink)');
+  check(!(await pg.evaluate(()=>[...document.styleSheets].some(ss=>{try{return [...ss.cssRules].some(r=>/lvBlink/.test(r.cssText))}catch(e){return false}}))),'no lvBlink');
   await pg.click('#lvLogT');await pg.waitForTimeout(200);
   check(await pg.$('#dash [data-lvdel]'),'log row with delete');
+  check(await pg.$('#dash #lvLogCopy'),'V466 log copy');
   if(process.env.LIVE_SHOT){await pg.screenshot({path:process.env.LIVE_SHOT})}
   await pg.keyboard.press('2');await pg.waitForTimeout(200);
   check(!(await pg.$('.lv-layer')),'후도면 has no live layer');check(await pg.evaluate(()=>!liveW),'liveW off');

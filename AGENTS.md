@@ -1,5 +1,10 @@
 # Telecom Core updater project
 
+- V466 / 261226.15v (실시간 작업 보완, user asked to keep patching until 09:30): no blinking (coordinator: user dislikes blink,
+  telecom-row-trace) - work cable = steady orange band + flowing white dash (traceFlow), node ring dashed + traceFlow; no lvBlink.
+  Chip = 작업완료/전체 + 지난 시간; side 「이곳 코어 모두 작업완료」 (live_core many keys); 작업 끝 asks when unchecked cores remain;
+  📋 copy (rows, log TSV), log date filter, who (workflow.LIVE_WHO set by App per live op = work_view_who); 불통 영향 line (D.rnimp.hit)
+  opens sideTab impact. Ctrl+drag cut copy now also in 전도면 (JS sends view 'during'; after success switches to 후도면).
 - V465 / 261226.14v (user 2026-12-26: 실시간작업 보기 하나 — 후도면 기준, 함체·케이블·RN을 작업 상태로 돌리기 전엔 작업코어로 안 올라오게,
   작업한 코어 체크 → 최종확인, 내역 안 맞는 코어 체크, 작업 중 확실히 보이게, 언제 작업했는지 기록·삭제; 「작업 전+작업후는 필요없어」;
   현황표 미작업·작업중·작업완료·확인필요·확인완료). planning/live_work.py (bundled >=465 after rn_impact): workflow_state

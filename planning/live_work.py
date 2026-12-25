@@ -34,9 +34,13 @@ def _live_save(store,state):
     _wv_state_put(store,LIVE_KEY,state)
 
 
+LIVE_WHO={'who':''}  # V466: 누가 (로그인 계정, 없으면 이 PC) - App이 op마다 넣어요
+
+
 def _live_log(state,act,target,name,text,**extra):
     state['seq']=int(state.get('seq') or 0)+1
     entry=dict(id=state['seq'],at=_live_now(),act=act,target=str(target)[:200],name=str(name or '')[:120],text=str(text or '')[:300])
+    if LIVE_WHO.get('who'):entry['who']=str(LIVE_WHO['who'])[:120]
     entry.update(extra)
     state['log'].append(entry)
     return entry
