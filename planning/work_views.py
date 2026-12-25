@@ -5158,19 +5158,22 @@ function draw(){flowArrowBudget=FLOW_ARROW_MAX;
     /* 2026-12-03 「굵은 링 배지형」: same status fill/outline colours, only the finish changes
        (thick status ring on a white halo, soft shadow, name as a white card under the symbol). */
     const rem=view==='during'&&(n.role==='철거'||n.role==='신설'&&(D.rnswap||[]).some(w=>w.new===n.id))?'7 5':null;
-    const qopen=n.open&&!n.temp;  /* V387: 「임시 X」 함체 = 보통 함체 모양 + 점선 테두리 */
+    /* V387: 「임시 X」 함체 = 보통 함체 모양 + 점선 테두리.
+       V461 (user 2026-12-26: 끝미정은 기본모양은 함체로, 용도를 바꾸면 거기에 맞게 모양 변경): 「끝 미정」도 「?」 동그라미 대신
+       그 시설 종류 모양(함체 ⊗ · RN · 가입자 ▲ · 중계기 ◆ · IJP i) + 점선 테두리. */
+    const qopen=false,odash=n.open||n.temp?'6 5':rem;
     if(qopen){
       el('circle',{cx:x,cy:y,r:20,fill:'#fff',stroke:'#94a3b8','stroke-width':3,'stroke-dasharray':'5 4'},g);
       const q=el('text',{x,y,'dominant-baseline':'central','text-anchor':'middle','font-size':18,'font-weight':'bold',fill:'#64748b','font-family':'var(--font)'},g);q.textContent='?';
     }else if(n.type==='sub'&&n.poly){
       el('polygon',{points:n.poly,fill:'#0e1a2f','fill-opacity':.16,transform:'translate(0 4)'},g);
       el('polygon',{points:n.poly,fill:'#fff',stroke:'#fff','stroke-width':14,'stroke-linejoin':'round'},g);
-      el('polygon',{points:n.poly,fill:v.fill,stroke:v.outline,'stroke-width':4.5,'stroke-linejoin':'round','stroke-dasharray':rem},g);
+      el('polygon',{points:n.poly,fill:v.fill,stroke:v.outline,'stroke-width':4.5,'stroke-linejoin':'round','stroke-dasharray':odash},g);
     }else{
       const r=n.type==='sub'?27:28,ring=v.shape==='circle_x'?7:5;
       el('circle',{cx:x,cy:y+3,r:r+7,fill:'#0e1a2f','fill-opacity':.14},g);
       el('circle',{cx:x,cy:y,r:r+7,fill:'#fff'},g);
-      el('circle',{cx:x,cy:y,r,fill:v.fill,stroke:v.outline,'stroke-width':ring,'stroke-dasharray':n.temp?'6 5':rem},g);
+      el('circle',{cx:x,cy:y,r,fill:v.fill,stroke:v.outline,'stroke-width':ring,'stroke-dasharray':odash},g);
       if(v.shape==='circle_x')el('circle',{cx:x,cy:y,r:r-ring/2,fill:'url(#nodeGloss)'},g)}
     if(qopen){}
     else if(v.shape==='circle_x')el('path',{d:`M ${x-11} ${y-11} L ${x+11} ${y+11} M ${x-11} ${y+11} L ${x+11} ${y-11}`,fill:'none',stroke:v.outline,'stroke-width':4.5,'stroke-linecap':'round'},g);

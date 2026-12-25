@@ -218,7 +218,8 @@ function check(c,m){if(!c){console.log('FAIL '+m);process.exit(1)}}
   const e=calls.find(c=>c[0]==='edit');check(e&&e[1].op==='node_build'&&e[1].view==='before'&&e[1].name==='함체A'&&e[1].table.length===8&&e[1].table[0][2]==='100000232939/72C'&&e[1].table[3][1]==='다다다','save call: '+JSON.stringify(e));
   await pg.screenshot({path:path.join(dir,'shot1.png')});
   const done=await pg.$eval('#buildBox',e=>e.textContent);check(done.includes('끝 미정 케이블')&&done.includes('100000232939')&&done.includes('되돌리기'),'after save: '+done);
-  check((await pg.$$('#map circle[stroke-dasharray="5 4"]')).length===4,'4 open-end spots drawn');
+  check((await pg.$$('#map circle[stroke-dasharray="6 5"]')).length===4,'4 open-end spots drawn as dashed 함체 (V461)');
+  check(!(await pg.$$eval('#map text',t=>t.some(x=>x.textContent==='?'))),'no ? mark on open ends (V461)');
   await pg.screenshot({path:path.join(dir,'shot3.png')});
   // V241: drag the right panel's left edge to widen it
   const w0=(await pg.$eval('#side',e=>e.getBoundingClientRect().width));

@@ -1,5 +1,9 @@
 # Telecom Core updater project
 
+- V462 / 261226.11v (user 2026-12-26: 끝미정은 기본모양은 함체로, 용도를 바꾸면 거기에 맞게 모양 변경). work_views.py draw(): the
+  open-end 「?」 circle (qopen) is gone (qopen=false, xcap open:false too); open-end nodes draw as their type/kind via node_visual
+  (hamche ⊗ / RN / sub triangle·diamond·IJP i) with a dashed ring odash='6 5' (same as 임시 함체). Right-click kind change (V427)
+  keeps extra openEnd, so the shape follows. check_node_build counts circle[stroke-dasharray="6 5"]; check_node_type_menu test_page.
 - V461 / 261226.10v (user: RN 배정용 케이블 클릭 시 어떤 건 주황, 어떤 건 회색 -> 주황 통일). Chosen cable (rnPickCable) line:
   stroke-opacity 1, no dasharray (철거 st.op/dash used to wash it out), node-route glow/flow not drawn on it. Check: check_rn_system_import.py.
 - V460 / 261226.09v (user: 추천 2·3 — 배정 끝난 포트 누르면 「IN → 2번」 도면에 다시, 케이블 정보 고치기도 ⚙; 시설정보고치기는 제일 위로).
