@@ -30,8 +30,11 @@ class ViewNames(unittest.TestCase):
         self.assertLess(v.index("'before'"),v.index("'after'"))
         self.assertLess(v.index("'after'"),v.index("'during'"))
         self.assertIn("'전+후도면'",v)
-        self.assertIn("setView(VIEWS[i][0])",t,'number keys follow the tab order')
-        for old in ('작업전','작업중','작업후'):
+        # V464 (user): 보기 단추 = 전도면 · 후도면 · 실시간 작업 (전+후도면 단추 뺌); 숫자 키도 단추 순서
+        self.assertIn("setView(TABS[i][0])",t,'number keys follow the tab order')
+        self.assertIn("const TABS=[VIEWS[0],VIEWS[1],['live','실시간 작업'",t)
+        # V464: 「작업중」 is now a 실시간 작업 현황 tile name (user's word), the old view names stay gone
+        for old in ('작업전','작업후','작업중 보기','작업전 보기','작업후 보기'):
             self.assertNotIn(old,t,old)
 
     def test_python_labels(self):

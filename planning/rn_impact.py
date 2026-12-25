@@ -260,10 +260,11 @@ def rn_work_mark_set(store,kind,item_id,on):
     return f"{name} 작업 중 표시"+(' 켬' if on else ' 끔')
 
 
-def rn_impact_scene(store):
-    """지도·요약용: 작업 중 표시 + 그 영향 (RN id별 kind·가입자 수)."""
+def rn_impact_scene(store,marks=None):
+    """지도·요약용: 작업 중 표시 + 그 영향 (RN id별 kind·가입자 수).
+    V465: marks = 실시간 작업의 「작업 중」 시설 (live_work_marks, 후도면에 저장) - 작업 중 상태는 하나만."""
     if store is None:return {}
-    marks=rn_work_marks(store)
+    if marks is None:marks=rn_work_marks(store)
     has_rn=bool(store.conn.execute("SELECT 1 FROM nodes WHERE type='rn' LIMIT 1").fetchone())
     if not has_rn:return dict(marks=marks,has_rn=False,hit={},subs=0)
     value=rn_impact(store,marks['cables'],marks['nodes']) if (marks['cables'] or marks['nodes']) else dict(rns=[],subs=0)

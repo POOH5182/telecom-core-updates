@@ -125,7 +125,9 @@ class ImpactApi(Fixture):
         self.assertEqual(sc['marks']['cables'],[self.k3]);self.assertEqual(sc['hit'][self.r3]['kind'],'all');self.assertEqual(sc['subs'],2)
         v=self.app.work_view_rn_impact({'marks':True})['value'];self.assertEqual(v['marks'][0]['name'],'K3');self.assertEqual(v['subs'],2)
         with self.assertRaises(ValueError):self.e(op='rn_work',view='before',what='cable',id=self.k3,on=True)
-        self.app.work_view_history({'view':'before'})
+        # V465: 작업 중 표시 = 실시간 작업 상태 (후도면에 저장) -> Ctrl+Z도 후도면
+        self.assertEqual(self.app.work_view_live_scene()['livew']['items'][0]['key'],'cable:'+self.k3)
+        self.app.work_view_history({'view':'after'})
         self.assertEqual(self.app.work_view_live_scene()['rnimp']['marks']['cables'],[])
         self.e(op='rn_work',view='before',what='node',id=self.na,on=True);self.e(op='rn_work',view='before',what='clear',id='',on=False)
         self.assertEqual(self.app.work_view_live_scene()['rnimp']['marks'],dict(cables=[],nodes=[]))

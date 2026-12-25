@@ -1,5 +1,17 @@
 # Telecom Core updater project
 
+- V465 / 261226.14v (user 2026-12-26: 실시간작업 보기 하나 — 후도면 기준, 함체·케이블·RN을 작업 상태로 돌리기 전엔 작업코어로 안 올라오게,
+  작업한 코어 체크 → 최종확인, 내역 안 맞는 코어 체크, 작업 중 확실히 보이게, 언제 작업했는지 기록·삭제; 「작업 전+작업후는 필요없어」;
+  현황표 미작업·작업중·작업완료·확인필요·확인완료). planning/live_work.py (bundled >=465 after rn_impact): workflow_state
+  'work_view_live' in the 후도면 {items:{'node:ID'|'cable:ID':{st on|done,at,start,log}}, cores:{key:{work,mm,conf:{at,log}}}, log:[...], seq}.
+  live_work_status(before,after,afterst) = afterst rows (work_view_after_status now adds bcab/bport/acab/aport) gated by items
+  (path cables ∩ items, or cable end nodes/RN ports ∩ items); st wait/doing/worked/check/done. Ops live_item/live_core/live_confirm
+  (= work_view_after_confirm_set + log; confirm also sets work)/live_log_del (deleting a log id clears any state whose log is that id,
+  conf -> removes after confirm too). All on 'after', light+scene. Page: TABS = 전도면·후도면·실시간 작업 (VIEWS keeps 'during' for
+  stage mode); liveW flag with view 'after'; setView/renderDash/renderSide/draw/openCtx are wrapped (keep the literal
+  'function setView(v){view=v;stage=null;corePick=null;' — check_esc_step_back greps it). One 작업 중 state: V464 rn_work op and
+  rn_impact marks now read/write live items st 'on' (live_work_marks); old 전도면 'rn_impact_work' marks are ignored.
+  Checks: check_live_work.py (logic + playwright), check_rn_impact.py (Ctrl+Z view after), check_view_names.py (TABS, 「작업중」 tile ok).
 - V464 / 261226.13v (user 2026-12-26: 3차 RN 상위 2차 RN IN이 불통되면 3차도 불통 — 3차에서 2차 연동하거나 2차 IN 코어를 연결해서,
   실시간으로 작업하는 곳을 체크해 영향 가는 곳 확인). New planning/rn_impact.py (bundled >=464): node extra rnUpper={node,core,at}
   (직접 연동 RN / 상위 IN 코어ID), rn_parents (manual beats auto same-core-ID), rn_levels honours manual node (why 「직접 지정」).
