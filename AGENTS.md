@@ -1,5 +1,11 @@
 # Telecom Core updater project
 
+- V448 / 261225.05v (user: RN 창 표마다 내역복사; 「케이블 코어와 연결 안 됨」 누르면 케이블(방향·규격) 고르고 코어 번호 배정; 포트 표기
+  I_P1=IN, U_P=P (user corrected SP -> P); data still I_P1·U_P1). rn_ports.rn_port_display + rows 'disp' + tsv uses it; JS rnPortName(p,id)
+  everywhere ports are shown (M_P/S_P unchanged until the user gives 1차·2차 data: 1차 = IN·MP·SP, 2차 = IN·SP, 3차 = IN·P).
+  rn_port_cables adds dir/spec/status. 코어내역 box: #ncCopyTop, #rnCmpCopy; red warn = button data-rnfix -> rnFixHtml row (cable cards
+  data-rfc, hidden data-rlc, select data-rln, data-rlb -> existing bindRnLinks/rn_port_link). The always-open join list in the box was
+  replaced by this (the 포트·가입자 window keeps rnLinkBox). Checks: check_rn_system_import.py, check_system_import.py.
 - V447 / 261225.04v (user: 목록 ↑↓ 키, RN 내부와 케이블에 같은 코어ID면 버튼 없이 바로 연결, 코어내역 상자의 RN 포트 줄 누르면 경로, 도면 고르기 → 도면 목록·마지막 수정시간 한국시간).
   JS listStep/listKeys/listAt: arrows click the next [data-kl]/[data-wc] row; mousedown on #map gives arrows back to keyMove; a changed input keeps its arrows.
   rn_ports.py rn_port_autojoin_edit runs inside work_view_apply (non-light edits, both files, same undo group); skips SAME_ID_AUTO_SKIP / 되돌리기 / 작업정책 labels

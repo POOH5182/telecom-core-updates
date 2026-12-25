@@ -298,6 +298,32 @@ class RnSystemImportTests(unittest.TestCase):
         ids=W.rn_port_ids(self.s).get(rn['id'],[]);self.assertEqual([p[0] for p in ids],['I_P1'],'only IN has a core ID -> 0 subscribers')
         print('PASS subscriber port without core ID is "not used", details kept, not counted')
 
+    def test_port_display_names(self):
+        # V448 (user): I_P1 = IN, U_P1 = P1 (data stays I_P1·U_P1)
+        self.assertEqual([W.rn_port_display(x,False) for x in ('I_P1','U_P1','U_P4','M_P1','S_P2')],['IN','P1','P4','M_P1','S_P2'])
+        self.assertTrue(self.build('x',RN_NOLETTERS)['ok'])
+        rn=self.node('가나101-2-6');info=W.rn_ports_info(self.s,rn['id'])
+        self.assertEqual([r['disp'] for r in info['rows']][:2],['IN','P1']);self.assertEqual(info['rows'][1]['port'],'U_P1')
+        tsv=W.rn_ports_tsv(info).split('\r\n');self.assertTrue(tsv[1].startswith('IN\t'));self.assertTrue(tsv[2].startswith('P1\t'))
+        c=info['cables'][0];self.assertEqual((c['spec'],c['status']),('12C','기설'));self.assertTrue(c['dir'])
+        print('PASS port names shown as IN / SP, copy uses them, cable info has direction, spec, status')
+
+    def test_browser_rn_box_copy_and_fix(self):
+        # V448: 「내역복사」 on both tables, press 「케이블 코어와 연결 안 됨」 -> cable cards + number -> 배정 calls rn_port_link
+        node=shutil.which('node')
+        if not node or subprocess.run([node,'-e',"require('playwright')"],capture_output=True,text=True).returncode:
+            print('SKIP node/playwright not installed');return
+        self.assertTrue(self.build('x',RN_NOLETTERS)['ok'])
+        rn=self.node('가나101-2-6');info=W.rn_ports_info(self.s,rn['id']);info['tsv']=W.rn_ports_tsv(info);info['where']='전도면'
+        with tempfile.TemporaryDirectory() as d:
+            d=Path(d);(d/'page.html').write_text(self.app.work_view_text(live='T'),encoding='utf-8')
+            (d/'info.json').write_text(json.dumps(dict(info=info,rn=rn['id']),ensure_ascii=False),encoding='utf-8')
+            (d/'run.js').write_text(FIX_JS,encoding='utf-8')
+            r=subprocess.run([node,str(d/'run.js'),str(d)],capture_output=True,text=True,timeout=120,encoding='utf-8')
+        if 'SKIPBROWSER' in r.stdout:print('SKIP chromium not available');return
+        self.assertEqual(r.returncode,0,(r.stdout+r.stderr)[-1500:]);self.assertIn('ALLOK',r.stdout,r.stdout[-1500:])
+        print('PASS browser: copy buttons on both tables, unconnected port -> cable cards -> number -> rn_port_link')
+
     def test_type_clash(self):
         with self.s.action('h'):self.s.add_node(RN_SHORT,40,40,'hamche')
         with self.assertRaises(ValueError) as e:self.build('x',SYS_RN)
@@ -305,7 +331,7 @@ class RnSystemImportTests(unittest.TestCase):
 
     def test_page_marks(self):
         html=W.WORK_VIEW_TEMPLATE
-        for mark in ('function fiRnName','FI_RN_LINE','rn-id','RN 파일이에요','v.rn.line','function rnListBtn','${rnListBtn(n)}${infoBtn(\'node\')}</span>','${rnHeadChips(n)}${termBtn(n)}','function rnHeadChips','function rnLinkBox','rn_port_link','function rnHitExplain','rnNolink','function rnNumOptions','replace:other?1:0','rn-bad','rnStop','function rnGoPort','rnport:[','function spIsPort','RN 내부 (포트)','spLoadPorts(n)','function rnFocusSet','rn-focus','rn-where','RN 내부 (포트 이름','function rnSubPorts','rn-subs'):self.assertIn(mark,html)
+        for mark in ('function fiRnName','FI_RN_LINE','rn-id','RN 파일이에요','v.rn.line','function rnListBtn','${rnListBtn(n)}${infoBtn(\'node\')}</span>','${rnHeadChips(n)}${termBtn(n)}','function rnHeadChips','function rnLinkBox','rn_port_link','function rnHitExplain','rnNolink','function rnNumOptions','replace:other?1:0','rn-bad','rnStop','function rnGoPort','rnport:[','function spIsPort','RN 내부 (포트)','spLoadPorts(n)','function rnFocusSet','rn-focus','rn-where','RN 내부 (포트 이름','function rnSubPorts','rn-subs','function rnFixHtml','ncCopyTop','rnCmpCopy','function rnHasS'):self.assertIn(mark,html)
 
     def test_browser_names_rn(self):
         import check_file_import as FI
@@ -388,7 +414,7 @@ function check(c,m){if(!c){console.log('FAIL '+m);process.exit(1)}}
   await pg.goto('http://local.test/');await pg.evaluate(()=>setView('before'));
   // V443: subscriber badge = U_P ports with a core ID (U_P1 7202 -> 1); IN not counted
   const sb=await pg.evaluate(()=>[...document.querySelectorAll('g.rn-subs')].map(g=>g.querySelector('text').textContent+'|'+g.querySelector('title').textContent));
-  check(sb.length===1&&sb[0].startsWith('1|')&&sb[0].includes('U_P1')&&!sb[0].includes('I_P1'),'subscriber badge '+JSON.stringify(sb));
+  check(sb.length===1&&sb[0].startsWith('1|')&&sb[0].includes('P1')&&!sb[0].includes('U_P1')&&!sb[0].includes('IN'),'subscriber badge '+JSON.stringify(sb));
   // V445: lined up with the other badges: left edge = the red badge, top right; right above the name card, same height, clear of it
   const al=await pg.evaluate(()=>{const g=document.querySelector('g.rn-subs'),n=g.closest('g.node'),R=e=>{const r=e.querySelector('rect');return ['x','y','width','height'].map(k=>+r.getAttribute(k))};
     const b=n.querySelector('g.rn-bad'),l=n.querySelector('g.rn-level');
@@ -400,11 +426,11 @@ function check(c,m){if(!c){console.log('FAIL '+m);process.exit(1)}}
   check(tile&&tile.asElement(),'no undone tile; errors '+errors.join(' | '));await tile.asElement().click();
   const row=await pg.waitForSelector('#dash [data-kl]:has-text("7202")',{timeout:5000}).catch(()=>null);
   check(row,'no 7202 row: '+(await pg.innerText('#dash')).slice(0,600));
-  const rt=await row.innerText();check(rt.includes('가나101-2-6')&&rt.includes('U_P1'),'row text '+rt);
+  const rt=await row.innerText();check(rt.includes('가나101-2-6')&&rt.includes('P1')&&!rt.includes('U_P1'),'row text '+rt);
   await row.click();
   await pg.waitForSelector('g.rn-focus',{timeout:3000}).catch(()=>null);
   const f=await pg.evaluate(()=>{const g=document.querySelector('g.rn-focus');return g?g.textContent:''});
-  check(f.includes('U_P1')&&f.includes('7202'),'focus label '+f);
+  check(f.includes('P1')&&f.includes('7202'),'focus label '+f);
   check(await pg.$('#dash [data-kl]:has-text("7202")'),'list stays open');
   // V446: a path / cable picked by the row before must be gone, also one whose answer arrives late; only the RN is marked
   await pg.evaluate(()=>{const c=cables[0];select('cable',c.id);editN=(cores[c.id]||[])[0].n;traceSet=new Set([c.id]);traceResult={cables:[c.id]};durBlink=true;draw()});
@@ -432,8 +458,10 @@ function check(c,m){if(!c){console.log('FAIL '+m);process.exit(1)}}
   await pg.evaluate(async([pi])=>{const f=window.api0;window.portCalls=[];api=(p,b)=>{if(p==='rn_ports'){portCalls.push(b.view);return Promise.resolve({ok:true,value:pi})}return f(p,b)};
     const n=nodes.find(x=>x.type==='rn'&&x.name==='가나101-2-6');cmpOpen=true;rnFocus=null;select('node',n.id)},[pi]);
   await pg.waitForSelector('#ncBox #rnCmp table',{timeout:4000}).catch(()=>null);
+  // V448: the join picker opens from the red 「케이블 코어와 연결 안 됨」 of that port
+  await pg.evaluate(()=>{const b=document.querySelector('#rnCmp [data-rnfix]');if(b)b.click()});
   const pc=await pg.evaluate(()=>{const b=document.querySelector('#ncBox #rnCmp');return b?{t:b.innerText,links:b.querySelectorAll('[data-rlb]').length,opts:[...b.querySelectorAll('[data-rln]')].map(x=>x.options.length),top:!!document.querySelector('#rnList')}:null});
-  check(pc&&pc.t.includes('U_P1')&&pc.t.includes('7202')&&pc.t.includes('I_P1 (IN)')&&pc.t.includes('케이블 코어와 연결 안 됨')&&pc.top,'ports inside the 코어내역 box '+JSON.stringify(pc));
+  check(pc&&pc.t.includes('P1')&&pc.t.includes('7202')&&pc.t.includes('IN\n')&&!pc.t.includes('U_P1')&&pc.t.includes('케이블 코어와 연결 안 됨')&&pc.top,'ports inside the 코어내역 box '+JSON.stringify(pc));
   check(await pg.evaluate(()=>{const b=document.querySelector('#ncBox').getBoundingClientRect();return [...document.querySelectorAll('#rnCmp select')].every(x=>x.getBoundingClientRect().right<=b.right)}),'cable choice stays inside the box');
   check(pc.links>=1&&pc.opts.every(x=>x>1),'join boxes filled '+JSON.stringify(pc));
   const re=await pg.evaluate(async()=>{const a=portCalls.length;renderSide();await 0;const b=portCalls.length;setData({});renderSide();await new Promise(r=>setTimeout(r,100));const c=portCalls.length;window.edits=[];edit=async(o,b)=>{edits.push([o,b.port,b.n]);return {ok:false}};
@@ -450,6 +478,43 @@ function check(c,m){if(!c){console.log('FAIL '+m);process.exit(1)}}
   check(pt.c.t.length===1&&!pt.c.f&&pt.asked.length===2,'back to a path '+JSON.stringify(pt));
   if(process.env.RNF_SHOT)await pg.screenshot({path:process.env.RNF_SHOT});
   await pg.evaluate(()=>{rnFocus={id:nodes[0].id,port:'U_P1',cid:'7202'};draw()});await pg.keyboard.press('Escape');check(!(await pg.$('g.rn-focus')),'Esc clears the ring');
+  check(!errors.length,'page errors: '+errors.join(' | '));
+  console.log('ALLOK');await browser.close();
+})();
+"""
+
+
+FIX_JS=r"""
+const {chromium}=require('playwright');const fs=require('fs'),path=require('path');
+const dir=process.argv[2];const html=fs.readFileSync(path.join(dir,'page.html'),'utf8');const A=JSON.parse(fs.readFileSync(path.join(dir,'info.json'),'utf8'));
+function check(c,m){if(!c){console.log('FAIL '+m);process.exit(1)}}
+(async()=>{
+  let browser;try{browser=await chromium.launch()}catch(e){console.log('SKIPBROWSER');return}
+  const pg=await browser.newPage({viewport:{width:1500,height:950}});const errors=[],calls=[];pg.on('pageerror',e=>errors.push(String(e)));
+  await pg.route('**/api/**',async route=>{const req=route.request(),name=req.url().split('/api/')[1].split('?')[0];const b=req.postData()?JSON.parse(req.postData()):null;calls.push([name,b]);
+    let res={ok:true,value:{}};
+    if(name==='rn_ports')res={ok:true,value:A.info};
+    if(name==='node_compare')res={ok:true,value:{cables:[{id:'c',dir:'위',label:'800000000011/12C'}],rows:[{core_id:'7201',detail:'x',system:['5'],field:['5'],state:'plain',slots:[]}],counts:{},compare:false,basis:'전도면',tsv:'코어ID\\tX\\r\\n'}};
+    if(name==='edit')res={ok:false,error:'test stop'};
+    await route.fulfill({status:200,contentType:'application/json',body:JSON.stringify(res)})});
+  await pg.route('http://local.test/',r=>r.fulfill({status:200,contentType:'text/html; charset=utf-8',body:html}));
+  await pg.goto('http://local.test/');await pg.evaluate(()=>{localStorage.setItem('workCmpOpen','1');setView('before')});
+  await pg.evaluate(()=>{window.__clip=[];window.clip=(t,m)=>window.__clip.push(t)});
+  await pg.evaluate(id=>select('node',id),A.rn);
+  await pg.waitForSelector('#rnCmp [data-rnfix]',{timeout:6000}).catch(async()=>{console.log('FAIL no fix button; side: '+(await pg.innerText('#side')).slice(0,1200)+' errors '+errors.join(' | '));process.exit(1)});
+  const ports=await pg.$$eval('#rnCmp tr[data-rnp] td:first-child b',x=>x.map(b=>b.textContent));
+  check(ports.includes('IN')&&ports.includes('P1')&&!ports.includes('U_P1'),'port names '+JSON.stringify(ports));
+  check(await pg.$('#ncCopyTop'),'top copy button');check(await pg.$('#rnCmpCopy'),'RN copy button');
+  await pg.click('#rnCmpCopy');await pg.click('#ncCopyTop');
+  const cl=await pg.evaluate(()=>window.__clip);check(cl.length===2&&cl[0].includes('P1\t')&&cl[1].startsWith('코어ID'),'copied '+JSON.stringify(cl).slice(0,300));
+  await pg.click('#rnCmp [data-rnfix]');
+  await pg.waitForSelector('#rnCmp .rn-fix [data-rfc]',{timeout:3000});
+  const card=await pg.innerText('#rnCmp .rn-fix [data-rfc]');check(card.includes('방향')&&card.includes('12C')&&card.includes('800000000011'),'cable card '+card);
+  const opts=await pg.$$eval('#rnCmp .rn-fix select[data-rln] option',x=>x.map(o=>o.textContent));check(opts.some(o=>o.includes('빈 번호')),'number options '+JSON.stringify(opts).slice(0,200));
+  if(process.env.FIX_SHOT)await (await pg.$('#rnCmp')).screenshot({path:process.env.FIX_SHOT});
+  await pg.selectOption('#rnCmp .rn-fix select[data-rln]','8');await pg.click('#rnCmp .rn-fix [data-rlb]');
+  await pg.waitForFunction(()=>(document.querySelector('#rnCmpMsg')||{}).textContent.includes('test stop'),null,{timeout:4000}).catch(()=>{});
+  const e=calls.find(x=>x[0]==='edit');check(e&&e[1].op==='rn_port_link'&&e[1].port==='U_P1'&&e[1].n===8&&e[1].cable,'edit call '+JSON.stringify(e&&e[1]));
   check(!errors.length,'page errors: '+errors.join(' | '));
   console.log('ALLOK');await browser.close();
 })();

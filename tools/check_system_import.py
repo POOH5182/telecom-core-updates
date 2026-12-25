@@ -232,7 +232,7 @@ const dir=process.argv[2];const html=fs.readFileSync(path.join(dir,'page.html'),
   const bad=[];if(!(v.order[0]>0&&v.order[0]<v.order[1]))bad.push('order '+v.order);if(v.clear)bad.push('clear button');
   if(v.acts.join('|')!=='도면에 넣기')bad.push('actions '+v.acts.join('|'));if(v.red!=='rgb(253, 236, 236)')bad.push('red '+v.red);
   if(v.first!=='bk-conflict')bad.push('red rows first '+v.first);if(v.grid)bad.push('grid open');if(v.name!=='시험함체')bad.push('name '+v.name);
-  ['빨간 줄 1개','임시 가함체','나함체','RN 안 연결','I_P1','900000000001 1번','안 이어짐','홍길동'].forEach(w=>{if(!v.txt.includes(w))bad.push('missing '+w)});
+  ['빨간 줄 1개','임시 가함체','나함체','RN 안 연결','IN','900000000001 1번','안 이어짐','홍길동'].forEach(w=>{if(!v.txt.includes(w))bad.push('missing '+w)});
   if(!calls.some(c=>c[0]==='node_build'&&c[1].table&&c[1].name==='시험함체'))bad.push('no auto check');
   if(bad.length){console.log('FAIL check screen '+bad.join(' / '));process.exit(1)}
   // V434: no 「표로 만들기」 tab; 「📂 파일 넣기」 opens the same screen (and unfolds the right side)

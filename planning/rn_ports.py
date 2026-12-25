@@ -306,6 +306,15 @@ def rn_ports_apply(store,node_id,text,spec_text=''):
     return dict(text=text_out,joined=joined,failed=failed,dropped=dropped)
 
 
+def rn_port_display(label,has_s):
+    """V448 (user: 1:4 3차 RN에서 I_P1은 IN, U_P1은 P1로 표시 · 자료는 I_P1·U_P1 그대로 받음): 화면·복사용 이름."""
+    label=str(label or '').strip()
+    if re.fullmatch(r'I_?P1',label,re.I):return 'IN'
+    m=re.fullmatch(r'U_?P(\d+)',label,re.I)
+    if m:return 'P'+m.group(1)  # user 2026-12-25: SP 아니고 P
+    return label
+
+
 def rn_ports_info(store,node_id):
     """RN 창에 보여 줄 지금 상태: 규격, 포트별 (코어ID·내역·연결·가입자), 규격 밖, 개수."""
     node=store.node(node_id)
@@ -336,6 +345,8 @@ def rn_ports_info(store,node_id):
                          name=sub.get('name',''),no=sub.get('no',''),addr=sub.get('addr',''),ref=sub.get('ref',''),note=note,peers=rn_peers(store,node_id,core_id) if core_id else [],
                          warn=warn))
     out=[dict(x) for x in (extra.get('rnOut') or []) if isinstance(x,dict)]
+    has_s=any(re.fullmatch(r'S_?P\d+',str(r['port']),re.I) for r in rows+out)
+    for r in rows+out:r['disp']=rn_port_display(r.get('port'),has_s)
     counts={}
     for r in rows:counts[r['kind']]=counts.get(r['kind'],0)+1
     counts['out']=len(out);counts['nolink']=sum(1 for r in rows if r['warn']=='케이블 코어와 연결 안 됨');counts['stop']=sum(1 for r in rows if r['warn'].startswith('끝까지'))
@@ -347,8 +358,8 @@ def rn_ports_tsv(info):
     head=['포트','구분','코어ID','코어내역','연결','가입자명','가입자번호','주소','번호','메모']
     clean=lambda v:str(v or '').replace('\t',' ').replace('\r',' ').replace('\n',' ')
     lines=['\t'.join(head)]
-    for r in info['rows']:lines.append('\t'.join(clean(r.get(k)) for k in ('port','kind_label','core_id','detail','link','name','no','addr','ref','note')))
-    for r in info['out']:lines.append('\t'.join(clean(v) for v in (r.get('port'),'규격 밖 · 시스템 기록 부정확',r.get('core_id'),r.get('detail'),'',r.get('name'),r.get('no'),r.get('addr'),'','')))
+    for r in info['rows']:lines.append('\t'.join(clean(r.get('disp') or r.get('port') if k=='port' else r.get(k)) for k in ('port','kind_label','core_id','detail','link','name','no','addr','ref','note')))
+    for r in info['out']:lines.append('\t'.join(clean(v) for v in (r.get('disp') or r.get('port'),'규격 밖 · 시스템 기록 부정확',r.get('core_id'),r.get('detail'),'',r.get('name'),r.get('no'),r.get('addr'),'','')))
     return '\r\n'.join(lines)+'\r\n'
 
 
@@ -560,7 +571,8 @@ def rn_port_cables(store,node_id):
         title=str(c['cable_id'] or '').strip() or store.opposite_name(c,node_id)+' 방향'
         ids={int(r['core_index']):str(r['core_id'] or '').strip() for r in store.conn.execute('SELECT core_index,core_id FROM cores WHERE cable_id=?',(c['id'],))}
         nums=[[n,ids.get(n,''),bool(store.splice_for(node_id,c['id'],n))] for n in range(1,int(c['size'] or 0)+1)]
-        out.append(dict(id=str(c['id']),cid=str(c['cable_id'] or '').strip(),name=f"{title} ({c['spec'] or ''}) · {store.opposite_name(c,node_id)} 방향",size=int(c['size'] or 0),nums=nums))
+        out.append(dict(id=str(c['id']),cid=str(c['cable_id'] or '').strip(),name=f"{title} ({c['spec'] or ''}) · {store.opposite_name(c,node_id)} 방향",size=int(c['size'] or 0),nums=nums,
+                        dir=store.opposite_name(c,node_id),spec=str(c['spec'] or ''),status=str(c['status'] or '')))  # V448: 방향·규격·상태 따로
     return out
 
 
