@@ -47,6 +47,7 @@ jobs:
           KAKAO_FRIEND_UUID: ${{ secrets.KAKAO_FRIEND_UUID }}
           KAKAO_LAST_TAG: ${{ secrets.KAKAO_LAST_TAG }}
           GH_TOKEN: ${{ secrets.SECRETS_WRITE_TOKEN }}
+          GITHUB_API_TOKEN: ${{ github.token }}
           CODE1: ${{ github.event.inputs.code1 }}
           CODE2: ${{ github.event.inputs.code2 }}
           MODE: ${{ github.event.inputs.mode || (github.event_name == 'schedule' && 'refresh') || 'notify' }}
@@ -76,6 +77,7 @@ jobs:
           KAKAO_FRIEND_UUID: ${{ secrets.KAKAO_FRIEND_UUID }}
           KAKAO_LAST_TAG: ${{ secrets.KAKAO_LAST_TAG }}
           GH_TOKEN: ${{ secrets.SECRETS_WRITE_TOKEN }}
+          GITHUB_API_TOKEN: ${{ github.token }}
           CODE1: ${{ github.event.inputs.code1 }}
           CODE2: ${{ github.event.inputs.code2 }}
           MODE: ${{ github.event.inputs.mode || (github.event_name == 'schedule' && 'refresh') || 'notify' }}

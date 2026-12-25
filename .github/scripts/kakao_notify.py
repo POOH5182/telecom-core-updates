@@ -153,10 +153,23 @@ def connect():
 
 
 def latest_release():
+    # 로그인 없이 부르면 GitHub 러너끼리 나눠 쓰는 한도(시간당 60회)에 걸려 403이 난다.
+    # 작업 전용 GITHUB_TOKEN으로 불러 한도를 따로 쓴다.
     req = urllib.request.Request(f"https://api.github.com/repos/{REPO}/releases/latest")
     req.add_header("Accept", "application/vnd.github+json")
-    with urllib.request.urlopen(req, timeout=30) as resp:
-        return json.loads(resp.read().decode())
+    token = os.environ.get("GITHUB_API_TOKEN", "").strip()
+    if token:
+        req.add_header("Authorization", f"Bearer {token}")
+    last = None
+    for attempt in range(4):
+        try:
+            with urllib.request.urlopen(req, timeout=30) as resp:
+                return json.loads(resp.read().decode())
+        except (urllib.error.URLError, TimeoutError, OSError) as err:
+            last = err
+            print(f"GitHub 최신 버전 읽기 재시도 {attempt + 1}/4: {err}", flush=True)
+            time.sleep(15)
+    fail(f"GitHub 최신 버전을 못 읽었어요: {last}")
 
 
 def summarize(body, limit=200):
