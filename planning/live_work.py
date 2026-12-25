@@ -78,6 +78,19 @@ def live_item_set(store,kind,item_id,state,name=''):
     return f'{name or item_id} {what}'
 
 
+def live_item_memo(store,kind,item_id,memo):
+    """V468: 시설 메모 (작업 중·끝인 곳만). 기록에도 남아요."""
+    key=live_item_key(kind,item_id);memo=str(memo or '').strip()[:300]
+    data=live_work_state(store);it=data['items'].get(key)
+    if not it:raise ValueError('작업 상태인 곳에만 메모를 남길 수 있어요.')
+    if it.get('memo','')==memo:return '메모 그대로'
+    _live_log(data,'memo',key,_live_name(store,kind,str(item_id).strip()),'메모: '+(memo or '(지움)'))
+    if memo:it['memo']=memo
+    else:it.pop('memo',None)
+    _live_save(store,data)
+    return '메모 저장' if memo else '메모 지움'
+
+
 def live_items_set(store,kind,ids,state,names=None):
     """V467: 여러 시설을 한 번에 작업 시작·끝·해제 (Ctrl+클릭으로 고른 함체들). 한 번의 Ctrl+Z."""
     names=names if isinstance(names,dict) else {}
@@ -217,23 +230,23 @@ def live_work_status(before,after,afterst):
         conf=r.get('state')=='done'
         active=any(items[h].get('st')=='on' for h in hit)
         ended=bool(hit) and not active
-        why=[]
+        why=[];whyk=[]
         if conf:st='done'
         elif hit or mark:
-            if 'mm' in mark:why.append('내역 다름 체크'+(f' · {mark["mm"].get("note")}' if mark['mm'].get('note') else ''))
-            if r.get('mm'):why.append('경로 코어ID·내역 불일치')
-            if r.get('again'):why.append('확정 뒤 경로 바뀜 (다시 확인)')
+            if 'mm' in mark:why.append('내역 다름 체크'+(f' · {mark["mm"].get("note")}' if mark['mm'].get('note') else ''));whyk.append('mm')
+            if r.get('mm'):why.append('경로 코어ID·내역 불일치');whyk.append('auto')
+            if r.get('again'):why.append('확정 뒤 경로 바뀜 (다시 확인)');whyk.append('again')
             if 'work' in mark:
-                if not r.get('ready'):why.append('연결이 전도면과 달라요'+(f' · {r["why"][0]}' if r.get('why') else ''))
+                if not r.get('ready'):why.append('연결이 전도면과 달라요'+(f' · {r["why"][0]}' if r.get('why') else ''));whyk.append('conn')
                 st='check' if why else 'worked'
             elif why:st='check'
-            elif ended:st='check';why.append('시설은 작업 끝인데 작업완료 체크를 안 했어요')
+            elif ended:st='check';why.append('시설은 작업 끝인데 작업완료 체크를 안 했어요');whyk.append('noend')
             elif hit:st='doing'
             else:st='wait'
         else:st='wait'
         cnt[st]+=1
         rows.append(dict(key=key,id=r.get('id'),detail=r.get('detail') or '',cable=r.get('acable') or r.get('cable'),n=r.get('an') or r.get('n'),
-                         st=st,why=why,hit=hit,active=active,ready=bool(r.get('ready')),mm=bool(r.get('mm')),again=bool(r.get('again')),
+                         st=st,why=why,whyk=whyk,hit=hit,active=active,ready=bool(r.get('ready')),mm=bool(r.get('mm')),again=bool(r.get('again')),
                          work=(mark.get('work') or {}).get('at',''),mmark=(mark.get('mm') or {}).get('at',''),note=(mark.get('mm') or {}).get('note',''),
                          conf=r.get('conf') or '',reasons=list(r.get('reasons') or ()),apath=list(r.get('apath') or ())))
     order={'check':0,'doing':1,'worked':2,'done':3,'wait':4}
@@ -242,7 +255,7 @@ def live_work_status(before,after,afterst):
     for k,v in items.items():
         kind,_,iid=k.partition(':')
         ks=item_cores.get(k,[])
-        its.append(dict(key=k,kind=kind,id=iid,st=v.get('st'),at=v.get('at',''),start=v.get('start',''),cores=len(ks)))
+        its.append(dict(key=k,kind=kind,id=iid,st=v.get('st'),at=v.get('at',''),start=v.get('start',''),cores=len(ks),memo=v.get('memo','')))
     its.sort(key=lambda x:(x['st']!='on',x['at']),reverse=False)
     total=len(rows)
     return dict(total=total,counts=cnt,rows=rows,items=its,log=list(reversed(data['log'][-1500:])),

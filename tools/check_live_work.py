@@ -76,6 +76,11 @@ class LiveWorkTests(fm.Fixture):
         # undo (Ctrl+Z) works on live edits too
         self.app.work_view_history({'view':'after'})
         r=self.by(self.live());self.assertEqual(r['S2']['st'],'doing','Ctrl+Z took 작업 끝 back')
+        # V468 시설 메모 + 확인필요 이유 코드
+        self.e(op='live_memo',view='after',kind='node',id=self.nm,memo='맨홀 3번')
+        lv=self.live();self.assertEqual([x['memo'] for x in lv['items'] if x['key']=='node:'+self.nm],['맨홀 3번']);self.assertEqual(lv['log'][0]['act'],'memo')
+        self.assertIn('mm',self.by(lv)['SMALL']['whyk'])
+        with self.assertRaises(ValueError):self.e(op='live_memo',view='after',kind='node',id=self.na,memo='x')
         # V467 여러 곳 한 번에
         self.e(op='live_item',view='after',kind='node',ids=[self.nm,self.nb],state='on',names={})
         its={x['key']:x['st'] for x in self.live()['items']};self.assertEqual((its['node:'+self.nm],its['node:'+self.nb]),('on','on'))
@@ -138,6 +143,8 @@ function check(c,m){if(!c){console.log('FAIL '+m);process.exit(1)}}
   check((await pg.textContent('.lv-layer')).includes('0/3'),'V467 map badge progress');
   await pg.fill('#lvQ','BIG');await pg.waitForTimeout(150);check((await pg.$$('#dash [data-lr]')).length===1,'V467 search filters list');
   await pg.fill('#lvQ','');await pg.waitForTimeout(150);
+  await pg.click('#lvFade');await pg.waitForTimeout(150);check((await pg.$$('.lv-fade')).length>0,'V468 fade others');await pg.click('#lvFade');await pg.waitForTimeout(150);
+  check(await pg.$('#lvMemoGo'),'V468 memo box');
   check(await pg.$('#dash #lvCopy'),'V466 list copy');
   check((await pg.textContent('.lv-chip.on')).includes('0/3'),'V466 chip progress 0/3: '+(await pg.textContent('.lv-chip.on')));
   check(await pg.evaluate(()=>{const r=document.querySelector('.lv-layer .lv-ring');return getComputedStyle(r).animationName==='traceFlow'&&r.getAttribute('stroke-dasharray')}),'V466 ring flows (no blink)');

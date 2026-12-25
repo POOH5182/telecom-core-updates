@@ -1,5 +1,9 @@
 # Telecom Core updater project
 
+- V468 / 261226.17v (실시간 작업 보완): lvActs signal ON/OFF (quickSignal, sigSide(cable,'after')); item memo (op live_memo ->
+  live_item_memo, items[key].memo, log act 'memo'); rows whyk codes conn/mm/auto/again/noend + 확인필요 reason chips (liveWhy);
+  ↑↓ via listStep listKeys 'lr' (livePick); 「작업하는 곳만 진하게」 liveFade (localStorage workview.liveFade) adds .lv-fade to
+  cables/nodes not on work items or their cores' apath (nodes matched by data-x/data-y, node <g> has no data-id).
 - V467 / 261226.16v (실시간 작업 보완): side box lists the item's cores (lvSideList, □ 작업완료 toggle, id -> blinkCore); map badge
   bigger + 작업완료/전체 (lvProg); live_item op takes ids[] (live_items_set, one undo) via context menu when msel>1 includes the node;
   list search #lvQ (re-render skipped while Hangul is composing); 오늘 summary line (lvToday from log).
