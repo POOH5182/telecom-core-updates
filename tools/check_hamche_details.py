@@ -73,6 +73,7 @@ function check(c,m){if(!c){console.log('FAIL '+m);process.exit(1)}}
   const line=await pg.$eval('#hamcheLine',e=>e.textContent);
   check(line.includes('288C')&&line.includes('HC-0001'),'title line '+line);
   await pg.click('#infoBtn');
+  check(await pg.evaluate(()=>{const f=document.getElementById('infoBox'),h=document.querySelector('#side .side-h');return !!(f&&h&&h.nextElementSibling===f)}),'facility form right under the header (V460)');
   check(await pg.$eval('[data-k="hspec"]',e=>e.value)==='288C','spec field');
   check(await pg.$eval('[data-k="hid"]',e=>e.value)==='HC-0001','id field');
   check(await pg.$eval('[data-hidrow]',e=>e.style.display!=='none'),'id row visible for 기설');

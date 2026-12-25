@@ -325,10 +325,10 @@ def rn_ports_info(store,node_id):
         label=str(p['label']);core_id=str(p['core_id'] or '').strip();detail=str(p['detail'] or '').strip()
         s=store.conn.execute('SELECT * FROM splices WHERE node_id=? AND ((cable1_id=? AND core1_index=?) OR (cable2_id=? AND core2_index=?)) LIMIT 1',
                              (node_id,owner,p['port_index'],owner,p['port_index'])).fetchone()
-        link=''
+        link='';link_at=None
         if s:
             other=(s['cable2_id'],s['core2_index']) if s['cable1_id']==owner and s['core1_index']==p['port_index'] else (s['cable1_id'],s['core1_index'])
-            cable=store.cable(other[0])
+            cable=store.cable(other[0]);link_at=[str(other[0]),int(other[1])] if cable else None
             link=(f"{str(cable['cable_id'] or '').strip() or store.opposite_name(cable,node_id)+' 방향'} {other[1]}번" if cable else '')
         sub=subs.get(label) or {}
         kind='use' if core_id else 'noid' if detail else 'subonly' if sub.get('only') else 'idle'
@@ -343,7 +343,7 @@ def rn_ports_info(store,node_id):
             if state=='stop':warn=f"끝까지 안 이어짐 · {where or '어딘가'}에서 멈춤"
         rows.append(dict(port=label,core_id=core_id,detail=detail,link=link,kind=kind,kind_label=RN_KIND_LABEL[kind],
                          name=sub.get('name',''),no=sub.get('no',''),addr=sub.get('addr',''),ref=sub.get('ref',''),note=note,peers=rn_peers(store,node_id,core_id) if core_id else [],
-                         warn=warn))
+                         warn=warn,link_at=link_at))
     out=[dict(x) for x in (extra.get('rnOut') or []) if isinstance(x,dict)]
     has_s=any(re.fullmatch(r'S_?P\d+',str(r['port']),re.I) for r in rows+out)
     for r in rows+out:r['disp']=rn_port_display(r.get('port'),has_s)

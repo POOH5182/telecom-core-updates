@@ -1,5 +1,9 @@
 # Telecom Core updater project
 
+- V460 / 261226.09v (user: 추천 2·3 — 배정 끝난 포트 누르면 「IN → 2번」 도면에 다시, 케이블 정보 고치기도 ⚙; 시설정보고치기는 제일 위로).
+  rn_ports_info rows get link_at=[cable id, n]; rnPortTrace sets rnJust for joined rows (green label wins over the picker label;
+  picking a cable/number or opening a picker clears rnJust). infoBtn = .info-gear for cable too. renderNode: infoForm right after .side-h.
+  Checks: check_rn_system_import.py, check_info_button.py, check_hamche_details.py.
 - V459 / 261226.08v (V458 run failed on a Korean PASS line; same content) (user: RN 창 정리 — 포트 코어는 위 코어내역 표에서 빼기, 「RN 내부 포트·가입자」 옆 설명 없애기,
   「포트·가입자 보기」 없애기, 시설 정보 고치기 = 오른쪽 위 톱니바퀴 하나; 현황에서 RN 내부 안 이어진 코어 누르면 그 RN 선택 + 코어 선택 → 바로 배분).
   work_view_node_compare drops rows touching 'PORT:<rn>' or with a port core ID (RN only). infoBtn('node') = .info-gear ⚙ absolute

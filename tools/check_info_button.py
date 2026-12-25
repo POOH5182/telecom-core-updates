@@ -62,6 +62,7 @@ function check(c,m){if(!c){console.log('FAIL '+m);process.exit(1)}}
   const btn=await pg.$('.side-h .title-row #infoBtn');check(btn,'button in the header');
   const bb=await btn.boundingBox(),hb=await (await pg.$('.side-h')).boundingBox();
   check(bb.x+bb.width>hb.x+hb.width-60,'button at the right: '+JSON.stringify([bb,hb]));
+  check((await btn.innerText()).trim()==='⚙','cable info button = gear only (V460)');
   await btn.click();check(await pg.$('#infoBox [data-save]'),'form opens');
   const v=await pg.inputValue('#infoBox [data-k="cable_id"]');check(v==='K1','cable id in form: '+v);
   /* V319 (user): 케이블 정보 고치기 누르면 제일 위 (코어 표보다 위) */

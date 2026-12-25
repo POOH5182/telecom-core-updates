@@ -5243,7 +5243,7 @@ function draw(){flowArrowBudget=FLOW_ARROW_MAX;
   {const rb=world.querySelector('g.route-boxes');if(rb)world.insertBefore(rb,gN)}
   /* V456 (user: 「선택한 케이블」 글씨가 제일 위로): 이름표는 모든 층(함체·상자·이름표) 위에 */
   /* V456 (user: 빈 코어를 누르면 IN에서 2번으로 간 것을 도면에서 알 수 있게): 고른 번호 = 「선택한 케이블 · IN → 2번」, 배정 뒤 = 초록 「✔ IN → 2번 이음」 */
-  {const jc=rnJust&&C[rnJust.cable],pc=C[rnPickCable()]||jc,m=pc&&shown(pc)&&(pc.lab||pc.mid);if(m){const pk=rnPickNumText(),done=!C[rnPickCable()]&&jc;
+  {const jc=rnJust&&C[rnJust.cable],pc=jc||C[rnPickCable()],m=pc&&shown(pc)&&(pc.lab||pc.mid);if(m){const pk=rnPickNumText(),done=!!jc;
     const pg=el('g',{class:'rn-pick-lab'+(done?' rn-just':'')},world),t=done?`✔ ${rnJust.text} 이음`:'📍 선택한 케이블'+(pk?' · '+pk:''),w=t.length*11+22;
     el('rect',{x:m[0]-w/2,y:m[1]-46,width:w,height:24,rx:12,fill:done?'#15803d':'#ea580c',stroke:'#fff','stroke-width':2},pg);
     const tt=el('text',{x:m[0],y:m[1]-34,'dominant-baseline':'central','text-anchor':'middle','font-size':12.5,'font-weight':'bold',fill:'#fff','font-family':'var(--font)'},pg);tt.textContent=t}}
@@ -6720,12 +6720,12 @@ function hamcheLine(n){
 function renderNode(n){
   $('side').innerHTML=`<div class="side-h"><div class="crumb">${esc(n.type_label||'시설')}</div>
    <div class="title-row"><h2>${esc(n.name)}</h2><span class="pill" style="--c:${ROLE_C[n.role]||'#1565c0'}">${esc(n.role)}</span>${autoMarksOn()&&isTurn(n.id)?`<span class="pill" style="--c:${AUTO_TURN_C}">↻ 틀기 함체</span>`:''}${autoMarksOn()&&isMid(n.id)?`<span class="pill" style="--c:${MID_C}">↔ 중접함체</span>`:''}${rnHeadChips(n)}${termBtn(n)}${infoBtn('node')}</div>${hamcheLine(n)}</div>
+   ${infoForm('node',n)}
    ${midBox(n)}
    ${cmpBox(n)}
    ${nodeTallyBox(n)}
    ${autoMarksOn()&&n.type==='hamche'?`<div class="ed-note" style="margin:6px 2px;display:flex;gap:6px;align-items:center;flex-wrap:wrap"><button class="mini${isTurn(n.id)?' primary':''}" id="turnBtn">${isTurn(n.id)?'↻ 틀기 함체 풀기':'↻ 여기서 틀기'}</button><span>양쪽 번호가 다를 때 이 함체에서만 선번을 틀고, 나머지는 직결해요.</span></div>`:''}
    ${prioBox(n)}
-   ${infoForm('node',n)}
    ${fieldForm(n)}
    ${rnBox(n)}
    ${tempBtn(n)}
@@ -6807,13 +6807,13 @@ function bindCmpHtml(n){
   if(n.type==='rn'&&rnInfoNode===n.id){const rc=$('rnCmp');
     const cc=$('rnCmpCopy');if(cc)cc.onclick=e=>{e.stopPropagation();if(rnInfo)clip(rnInfo.tsv,`${n.name} RN 내부 포트·가입자 ${rnInfo.rows.length+rnInfo.out.length}줄`)};
     const redo=()=>{const s=$('ncSlot');if(s){s.innerHTML=cmpHtml(n);bindCmpHtml(n)}};
-    if(rc){rc.querySelectorAll('[data-rnfix]').forEach(b=>b.onclick=e=>{e.stopPropagation();const k=n.id+'|'+b.dataset.rnfix;rnFix=rnFix===k?'':k;redo();if(!rnFix){rnFocus=null;draw()}
+    if(rc){rc.querySelectorAll('[data-rnfix]').forEach(b=>b.onclick=e=>{e.stopPropagation();rnJust=null;const k=n.id+'|'+b.dataset.rnfix;rnFix=rnFix===k?'':k;redo();if(!rnFix){rnFocus=null;draw()}
         if(rnFix){const row=(rnInfo.rows||[]).find(x=>x.port===b.dataset.rnfix);rnFixShow(n,b.dataset.rnfix,row&&row.core_id);const fb=document.querySelector('#rnCmp .rn-fix');if(fb)fb.scrollIntoView({block:'nearest'})}});
       rc.querySelectorAll('[data-rnfixx]').forEach(b=>b.onclick=e=>{e.stopPropagation();rnFix='';rnFocus=null;redo();draw()});
       rc.querySelectorAll('.rn-fix-row').forEach(t=>t.addEventListener('click',e=>e.stopPropagation()));
-      rc.querySelectorAll('[data-rfc]').forEach(b=>b.onclick=e=>{e.stopPropagation();const [port,cid]=b.dataset.rfc.split('|');rnFixCable[n.id+'|'+port]=cid;
+      rc.querySelectorAll('[data-rfc]').forEach(b=>b.onclick=e=>{e.stopPropagation();rnJust=null;const [port,cid]=b.dataset.rfc.split('|');rnFixCable[n.id+'|'+port]=cid;
         const row=(rnInfo.rows||[]).find(x=>x.port===port);rnFixShow(n,port,row&&row.core_id);redo()});
-      rc.querySelectorAll('[data-rfn]').forEach(t=>t.onclick=e=>{e.stopPropagation();const [port,num]=t.dataset.rfn.split('|'),key=n.id+'|'+port,box=document.querySelector('#rnCmp .rn-fix-nums'),top=box?box.scrollTop:0;rnFixNum[key]={c:rnFixCable[key],n:+num};redo();draw();
+      rc.querySelectorAll('[data-rfn]').forEach(t=>t.onclick=e=>{e.stopPropagation();rnJust=null;const [port,num]=t.dataset.rfn.split('|'),key=n.id+'|'+port,box=document.querySelector('#rnCmp .rn-fix-nums'),top=box?box.scrollTop:0;rnFixNum[key]={c:rnFixCable[key],n:+num};redo();draw();
         const nb=document.querySelector('#rnCmp .rn-fix-nums');if(nb)nb.scrollTop=top;const go=document.querySelector('#rnCmp [data-rfgo]');if(go)go.scrollIntoView({block:'nearest'})});
       rc.querySelectorAll('[data-rfgo]').forEach(b=>b.onclick=async e=>{e.stopPropagation();const port=b.dataset.rfgo,key=n.id+'|'+port,p=rnFixNum[key],cable=rnFixCable[key];if(!p||p.c!==cable)return;
         const c=(rnInfo.cables||[]).find(x=>x.id===cable),x=c&&(c.nums||[]).find(y=>y[0]===p.n),row=(rnInfo.rows||[]).find(y=>y.port===port);
@@ -7069,10 +7069,10 @@ var infoOpen=false;
 var infoKey='';
 function infoFoldOnSwitch(){const k=(sel.kind==='cable'||sel.kind==='node')&&sel.id!=null?sel.kind+':'+sel.id:'';if(k!==infoKey){infoKey=k;infoOpen=false}}
 /* V256 (사용자 요청): 시설·케이블 정보 고치기는 오른쪽 위 「✎ 정보 고치기」 버튼으로 열고 닫아요. */
-/* V458 (user): 시설 정보 고치기 = 글자 없이 톱니바퀴 하나, 창 오른쪽 맨 위 (케이블은 그대로 글자 버튼) */
+/* V458 (user): 시설 정보 고치기 = 글자 없이 톱니바퀴 하나, 창 오른쪽 맨 위 */
 function infoBtn(kind){infoFoldOnSwitch();if(!LIVE)return '';const t=`${kind==='cable'?'케이블':'시설'} 정보 고치기 (${targetName()}에 저장)`;
-  return kind==='cable'?`<button class="mini info-btn${infoOpen?' on':''}" id="infoBtn" title="${t}">✎ 케이블 정보 고치기</button>`
-    :`<button class="mini info-btn info-gear${infoOpen?' on':''}" id="infoBtn" title="${t}" aria-label="시설 정보 고치기">⚙</button>`}
+  /* V460 (user): 케이블 창도 ⚙ 하나 */
+  return `<button class="mini info-btn info-gear${infoOpen?' on':''}" id="infoBtn" title="${t}" aria-label="${kind==='cable'?'케이블':'시설'} 정보 고치기">⚙</button>`}
 function bindInfoBtn(){const b=$('infoBtn');if(b)b.onclick=()=>{infoOpen=!infoOpen;renderSide();if(infoOpen){const f=$('infoBox');if(f)f.scrollIntoView({block:'start'})}};
   const c=$('side').querySelector('[data-infoclose]');if(c)c.onclick=()=>{infoOpen=false;renderSide()}}
 function bindInfo(kind,x){
@@ -7939,8 +7939,10 @@ async function rnPortTrace(n,port,tr){
   const i=rnInfoNode===n.id?rnInfo:null,r=i&&i.rows.concat(i.out).find(x=>x.port===port);if(!r)return;
   if(!r.core_id){toast(`${rnPortName(port,n.id)} 포트는 코어ID가 없어서 경로를 볼 수 없어요`);return}
   document.querySelectorAll('#ncBox tr.nc-on').forEach(x=>x.classList.remove('nc-on'));if(tr)tr.classList.add('nc-on');
-  clearRowTrace();durBlink=false;rnFocus=null;
+  clearRowTrace();durBlink=false;rnFocus=null;rnJust=null;
   if(!r.link){rnFocusSet({rn:n.id,rnport:port,id:r.core_id});toast(`${rnPortName(port,n.id)} · 케이블과 안 이어져서 이 RN에서 멈춰요`);return}
+  /* V460 (user: 배정이 끝난 포트를 누르면 「IN → 2번」을 도면에 다시): 이어진 케이블 위에 초록 「✔ IN → 2번 이음」 */
+  rnJust=r.link_at&&C[r.link_at[0]]?{cable:r.link_at[0],text:`${rnPortName(port,n.id)} → ${r.link_at[1]}번`}:null;
   draw();const seq=++rowTraceSeq;
   try{const res=await api('trace',{view:view==='before'?'before':'after',id:r.core_id});if(seq!==rowTraceSeq)return;
     if(!res.ok){toast(res.error||'추적하지 못했어요');return}

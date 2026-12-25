@@ -349,7 +349,7 @@ class RnSystemImportTests(unittest.TestCase):
 
     def test_page_marks(self):
         html=W.WORK_VIEW_TEMPLATE
-        for mark in ('function fiRnName','FI_RN_LINE','rn-id','RN 파일이에요','v.rn.line','function rnPickFromList','info-gear','${rnHeadChips(n)}${termBtn(n)}','function rnHeadChips','function rnLinkBox','rn_port_link','function rnHitExplain','rnNolink','function rnNumOptions','replace:other?1:0','rn-bad','rnStop','function rnGoPort','rnport:[','function spIsPort','RN 내부 (포트)','spLoadPorts(n)','function rnFocusSet','rn-focus','rn-where','RN 내부 (포트 이름','function rnSubPorts','rn-subs','function rnFixHtml','function rnFixNums','function rnFixShow','function rnPickCable','rn-pick-lab','rn-fix-on','rn-pick-off','function rnPickNumText','rn-just','ncCopyTop','rnCmpCopy','function rnHasS'):self.assertIn(mark,html)
+        for mark in ('function fiRnName','FI_RN_LINE','rn-id','RN 파일이에요','v.rn.line','function rnPickFromList','info-gear','link_at','${rnHeadChips(n)}${termBtn(n)}','function rnHeadChips','function rnLinkBox','rn_port_link','function rnHitExplain','rnNolink','function rnNumOptions','replace:other?1:0','rn-bad','rnStop','function rnGoPort','rnport:[','function spIsPort','RN 내부 (포트)','spLoadPorts(n)','function rnFocusSet','rn-focus','rn-where','RN 내부 (포트 이름','function rnSubPorts','rn-subs','function rnFixHtml','function rnFixNums','function rnFixShow','function rnPickCable','rn-pick-lab','rn-fix-on','rn-pick-off','function rnPickNumText','rn-just','ncCopyTop','rnCmpCopy','function rnHasS'):self.assertIn(mark,html)
 
     def test_browser_names_rn(self):
         import check_file_import as FI
@@ -491,10 +491,12 @@ function check(c,m){if(!c){console.log('FAIL '+m);process.exit(1)}}
   await pg.evaluate(()=>{const s=document.querySelector('#rnCmp');s.scrollIntoView({block:'center'})});
   // V447: a port row shows where its core goes: joined = path, not joined = only this RN; the path before is gone
   const pt=await pg.evaluate(async()=>{const f=api,asked=[];api=(p,b)=>{if(p==='trace'){asked.push([b.view,b.id]);return Promise.resolve({ok:true,value:{found:true,cables:[cables[0].id]}})}return f(p,b)};
-    const row=p=>document.querySelector(`#rnCmp tr[data-rnp="${p}"]`),W=()=>new Promise(r=>setTimeout(r,60)),S=()=>({t:[...traceSet],f:!!rnFocus,on:[...document.querySelectorAll('#ncBox tr.nc-on')].map(x=>x.dataset.rnp)});
+    const row=p=>document.querySelector(`#rnCmp tr[data-rnp="${p}"]`),W=()=>new Promise(r=>setTimeout(r,60)),S=()=>({t:[...traceSet],f:!!rnFocus,on:[...document.querySelectorAll('#ncBox tr.nc-on')].map(x=>x.dataset.rnp),lab:(document.querySelector('.rn-pick-lab.rn-just')||{}).textContent||''});
     row('I_P1').click();await W();const a=S();row('U_P1').click();await W();const b=S();row('I_P1').click();await W();const c=S();api=f;return {a,b,c,asked,cab:cables[0].id}});
   check(pt.a.t[0]===pt.cab&&!pt.a.f&&pt.a.on[0]==='I_P1'&&pt.asked[0].join()==='before,7201','joined port shows its path '+JSON.stringify(pt));
   check(!pt.b.t.length&&pt.b.f&&pt.b.on.join()==='U_P1','unjoined port: only the RN '+JSON.stringify(pt));
+  // V460 (user: 배정이 끝난 포트를 누르면 「IN → 2번」을 도면에 다시): joined row = green label on its cable, unjoined row = none
+  check(pt.a.lab.includes('IN → 5번')&&!pt.b.lab&&pt.c.lab.includes('IN → 5번'),'joined port shows IN -> N on the map '+JSON.stringify([pt.a,pt.c]));
   check(pt.c.t.length===1&&!pt.c.f&&pt.asked.length===2,'back to a path '+JSON.stringify(pt));
   if(process.env.RNF_SHOT)await pg.screenshot({path:process.env.RNF_SHOT});
   await pg.evaluate(()=>{rnFocus={id:nodes[0].id,port:'U_P1',cid:'7202'};draw()});await pg.keyboard.press('Escape');check(!(await pg.$('g.rn-focus')),'Esc clears the ring');
