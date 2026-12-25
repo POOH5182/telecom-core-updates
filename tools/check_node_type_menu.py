@@ -106,6 +106,13 @@ class NodeTypeMenu(Base):
         print('PASS cable status from the menu saves like the info form (both drawings)')
 
     def test_page(self):
+        # V461: an open end (끝 미정) is drawn as its kind (함체 here; IJP after a change), never a 「?」 circle
+        a=self.after()
+        try:
+            for st in (self.before,a):st.conn.execute("UPDATE nodes SET extra_json=json_set(COALESCE(extra_json,'{}'),'$.openEnd',json('true')) WHERE id=?",(self.na,));st.conn.commit()
+        finally:a.close()
+        self.app.work_view_scene_forget()
+        self.assertTrue(next(n for n in self.app.work_view_live_scene()['nodes'] if n['id']==self.na)['open'],'A is an open end')
         page=self.app.work_view_text(live='T')
         for name in ('function openCtx','ctxMenu','CTX_KINDS',"openCtx('node'","openCtx('cable'",'node_type'):self.assertIn(name,page)
         node=shutil.which('node')
@@ -136,6 +143,8 @@ function check(c,m){if(!c){console.log('FAIL '+m);process.exit(1)}}
   await pg.goto('http://local.test/');
   const X=__X__,K=__K__;
   await pg.evaluate(()=>setView('before'));await pg.waitForTimeout(200);
+  check(!(await pg.$$eval('#map text',t=>t.some(x=>x.textContent==='?'))),'open end has no ? mark (V461)');
+  check((await pg.$$('#map circle[stroke-dasharray="6 5"]')).length===1,'open end = dashed 함체 ring (V461)');
   // right-click the 함체
   const nb=await pg.evaluate(x=>{const n=N[x];const r=svg.getScreenCTM();const p=svg.createSVGPoint();p.x=n.x;p.y=n.y;const q=p.matrixTransform(world.getScreenCTM());return [q.x,q.y]},X);
   await pg.mouse.click(nb[0],nb[1],{button:'right'});await pg.waitForTimeout(150);

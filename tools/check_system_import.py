@@ -189,7 +189,7 @@ class SystemImportTests(unittest.TestCase):
 
     def test_page_marks(self):
         html=W.WORK_VIEW_TEMPLATE
-        for mark in ('function fiSystem','function fiSysName','function tempBtn','node_temp_confirm','n.open&&!n.temp','function joinOpenPairs','open_pairs_join','function jcBox','join_clash_pick','코어ID 다름','window.fiOverlayOff','다른 이름으로 바꿔 저장하면 저절로 확정'):
+        for mark in ('function fiSystem','function fiSysName','function tempBtn','node_temp_confirm','n.open||n.temp','function joinOpenPairs','open_pairs_join','function jcBox','join_clash_pick','코어ID 다름','window.fiOverlayOff','다른 이름으로 바꿔 저장하면 저절로 확정'):
             self.assertIn(mark,html)
 
 
