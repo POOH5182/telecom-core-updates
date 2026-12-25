@@ -120,7 +120,37 @@ class LiveWorkTests(fm.Fixture):
             print('SKIP chromium not available');return
         self.assertEqual(r.returncode,0,(r.stdout+r.stderr)[-1500:])
         self.assertIn('ALLOK',r.stdout,r.stdout[-1500:])
+        # V473: read-only page (보기 전용): live view opens, no edit buttons, no page errors
+        with tempfile.TemporaryDirectory() as d:
+            d=Path(d);(d/'page.html').write_text(self.app.work_view_text(live=None),encoding='utf-8')
+            js=d/'run.js';js.write_text(RO_JS.replace('__NM__',json.dumps(self.nm)),encoding='utf-8')
+            r=subprocess.run([node,str(js),str(d)],capture_output=True,text=True,timeout=120,encoding='utf-8')
+        self.assertEqual(r.returncode,0,(r.stdout+r.stderr)[-1500:]);self.assertIn('ALLOK',r.stdout,r.stdout[-1500:])
         print('PASS browser: 3 view buttons, live tiles, item chip, blinking ring, side buttons, log list')
+
+
+RO_JS=r"""
+const {chromium}=require('playwright');const fs=require('fs'),path=require('path');
+const dir=process.argv[2];const html=fs.readFileSync(path.join(dir,'page.html'),'utf8');const NM=__NM__;
+function check(c,m){if(!c){console.log('FAIL '+m);process.exit(1)}}
+(async()=>{
+  let browser;try{browser=await chromium.launch()}catch(e){console.log('ALLOK');return}
+  const pg=await browser.newPage({viewport:{width:1400,height:850}});const errors=[];pg.on('pageerror',e=>errors.push(String(e)));
+  await pg.route('**/api/**',r=>r.fulfill({status:200,contentType:'application/json',body:'{"ok":false}'}));
+  await pg.route('http://local.test/',r=>r.fulfill({status:200,contentType:'text/html; charset=utf-8',body:html}));
+  await pg.goto('http://local.test/');await pg.waitForTimeout(400);
+  await pg.click('#views button[data-v="live"]');await pg.waitForTimeout(300);
+  check((await pg.textContent('#dash')).includes('미작업'),'ro live dash');
+  await pg.click('#dash [data-lv="doing"]');await pg.waitForTimeout(150);
+  const rows=await pg.$$('#dash [data-lr]');if(rows.length){await rows[0].click();await pg.waitForTimeout(150)}
+  check(!(await pg.$('#lvAct [data-lva="work1"]')),'ro: no work button');
+  await pg.evaluate(n=>select('node',n),NM);await pg.waitForTimeout(200);
+  check(!(await pg.$('#lvSide [data-lvs]')),'ro: no state buttons');
+  await pg.click('#lvHelpBtn');await pg.waitForTimeout(100);await pg.keyboard.press('Escape');
+  await pg.keyboard.press('Enter');await pg.waitForTimeout(100);
+  check(!errors.length,'ro page errors: '+errors.join(' | '));console.log('ALLOK');await browser.close();
+})().catch(e=>{console.log('FAIL '+e);process.exit(1)});
+"""
 
 
 BROWSER_JS=r"""
@@ -153,6 +183,7 @@ function check(c,m){if(!c){console.log('FAIL '+m);process.exit(1)}}
   check(await pg.$('#lvSide [data-lvs="done"]'),'side 작업 끝 button');
   check(await pg.$('#lvSide [data-lvallwork]'),'V466 side: all cores work button');
   check((await pg.$$('#lvSide [data-lvsw]')).length===3,'V467 side core list with work toggles');
+  await pg.click('#lvSide [data-lvlog]');await pg.waitForTimeout(150);check(await pg.evaluate(()=>liveLogOpen&&liveItemF.startsWith('node:')),'V473 place log button');await pg.evaluate(()=>{liveLogOpen=false;liveItemF='';renderDash()});
   check(await pg.$('#lvSide .lv-here'),'V470 side progress bar');check((await pg.textContent('#lvSide .lv-hered')).includes('3'),'V470 side counts');
   check((await pg.textContent('.lv-layer')).includes('0/3'),'V467 map badge progress');
   await pg.fill('#lvQ','BIG');await pg.waitForTimeout(150);check((await pg.$$('#dash [data-lr]')).length===1,'V467 search filters list');
@@ -174,8 +205,17 @@ function check(c,m){if(!c){console.log('FAIL '+m);process.exit(1)}}
   n0=sent.length;check(await pg.$('#lvAct [data-lva="fix"]'),'V471 fix button on a conn row');await pg.click('#lvAct [data-lva="fix"]');await pg.waitForTimeout(200);
   check(sent.slice(n0).some(b=>b.includes('"op":"auto_new"')&&b.includes('redo_ids')),'V471 fix sends auto_new redo_ids');
   await pg.click('#dash [data-lvwhy="conn"]');await pg.waitForTimeout(150);check(await pg.$('#lvFixAll'),'V471 fix-all button for conn reason');
+  await pg.evaluate(()=>{const r=D.livew.rows[0];r.whyk=['noend','again'];r.ready=true;renderDash()});
+  await pg.click('#dash [data-lvwhy="noend"]');await pg.waitForTimeout(150);n0=sent.length;check(await pg.$('#lvNoendAll'),'V473 noend group button');
+  await pg.click('#lvNoendAll');await pg.waitForTimeout(150);check(sent.slice(n0).some(b=>b.includes('"op":"live_core"')),'V473 noend all sends work');
+  await pg.click('#dash [data-lvwhy="again"]');await pg.waitForTimeout(150);n0=sent.length;check(await pg.$('#lvAgainAll'),'V473 again group button');
+  await pg.click('#lvAgainAll');await pg.waitForTimeout(150);check(sent.slice(n0).some(b=>b.includes('"op":"live_confirm"')),'V473 again all confirms');
   await pg.click('#dash [data-lv="check"]');await pg.waitForTimeout(150);
   await pg.evaluate(()=>{D.livew=JSON.parse(window.__lv);livePick=null;renderAll()});await pg.waitForTimeout(150);
+  // V473 all cores of a working place confirmed -> hint to end it
+  await pg.evaluate(n=>{const L=JSON.parse(window.__lv);L.rows.forEach(r=>{if((r.hit||[]).includes('node:'+n))r.st='done'});D.livew=L;select('node',n)},NM);await pg.waitForTimeout(200);
+  check(await pg.$('#lvSide .lv-alldone'),'V473 all-done hint');
+  await pg.evaluate(()=>{D.livew=JSON.parse(window.__lv);select(null,null);renderAll()});await pg.waitForTimeout(150);
   {const v0=await pg.evaluate(()=>vb.w);await pg.click('#lvFit');await pg.waitForTimeout(150);check(await pg.evaluate(v=>vb.w!==v,v0),'V471 fit to work places changes the view')}
   await pg.click('#lvFade');await pg.waitForTimeout(150);check((await pg.$$('.lv-fade')).length>0,'V468 fade others');await pg.click('#lvFade');await pg.waitForTimeout(150);
   await pg.evaluate(n=>select('node',n),NM);await pg.waitForTimeout(150);
@@ -188,6 +228,10 @@ function check(c,m){if(!c){console.log('FAIL '+m);process.exit(1)}}
   await pg.click('#lvHelpBtn');await pg.waitForTimeout(150);check(await pg.$('#lvHelp.open'),'V471 help opens');
   check((await pg.textContent('#lvHelp')).includes('최종확인'),'V471 help text');await pg.keyboard.press('Escape');await pg.waitForTimeout(100);
   check(!(await pg.$('#lvHelp.open')),'V471 Esc closes help');check(await pg.evaluate(()=>liveW),'Esc kept live view');
+  // V473 chip filter also filters the log (that place + its cores)
+  await pg.click('#lvLogT');await pg.waitForTimeout(150);await pg.click('.lv-chip.on');await pg.waitForTimeout(150);
+  check(await pg.evaluate(()=>liveLogOpen&&!!liveItemF),'V473 log stays open with place filter');check((await pg.textContent('#dash')).includes('M만'),'V473 log filter tag');
+  await pg.click('.lv-chip.on');await pg.waitForTimeout(150);await pg.click('#lvLogT');await pg.waitForTimeout(150);
   await pg.click('#lvLogT');await pg.waitForTimeout(200);
   check(await pg.$('#dash [data-lvdel]'),'log row with delete');
   check(await pg.$('#dash #lvLogCopy'),'V466 log copy');
@@ -291,7 +335,6 @@ function check(c,m){if(!c){console.log('FAIL '+m);process.exit(1)}}
   check(await pg.$('#lvSide [data-lvconfhere]'),'V470 confirm-here button');
   await pg.click('#lvSide [data-lvconfhere]');await pg.waitForTimeout(800);
   check(await pg.evaluate(()=>((D.livew.rows||[]).find(r=>r.id==='BIG')||{}).st==='done'),'BIG done');
-  // memo
   await pg.evaluate(n=>select('node',n),NM);await pg.waitForTimeout(200);
   await pg.fill('#lvMemo','맨홀 3번');await pg.click('#lvMemoGo');await pg.waitForTimeout(700);
   check(await pg.evaluate(()=>((D.livew.items||[])[0]||{}).memo==='맨홀 3번'),'memo saved');

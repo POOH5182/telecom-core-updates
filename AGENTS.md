@@ -1,5 +1,9 @@
 # Telecom Core updater project
 
+- V473 / 261226.22v (실시간 작업): lvLogNow also filters by liveItemF (that place + rows hitting/passing it); chip click keeps the log
+  open; side data-lvlog. Reason groups: #lvNoendAll (live_core work), #lvAgainAll (lvConfirm ready again rows). lvListBox resets liveWhy
+  when no row has it and shows whyBar on empty lists; liveBody drops a stale liveItemF. lvProg memo per D.livew object (do not mutate
+  D.livew rows in place and expect chip counts to change - assign a new object). .lv-alldone hint. RO_JS read-only page test.
 - V472 / 261226.21v (실시간 작업): item state 'plan' (작업 예정) = shown (gray dashed lvDrawPlan, chip .plan with cores) but NOT a hit
   (on_nodes/on_cables skip plan, live_work_marks only on); start stays '' until on. live_items_set kind 'key' takes 'node:ID'/'cable:ID'
   ids (#lvPlanGo = all plan -> on, one undo). data-lva="go" -> kpiGoRow (✎ 코어 고치기). Live row click calls listPickClear first (V446).
