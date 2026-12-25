@@ -608,7 +608,7 @@ def rn_port_link(store,node_id,label,cable_id,number,replace=False):
 
 def rn_port_path_end(store,node_id,index):
     """V439: 포트에서 코어를 따라가 끝을 찾아요 -> ('nolink'|'ok'|'stop', 멈춘 곳 이름).
-    끝 = 다른 RN·가입자 포트, 가입자, 케이블 1개뿐인 끝단 함체, 끝단함체 지정. 그 밖에서 끊기면 stop."""
+    끝 = 다른 RN·가입자 포트, 가입자, 케이블 1개뿐인 끝단 함체(임시 포함), 끝단함체 지정. 그 밖에서 끊기면 stop."""
     owner='PORT:'+node_id
     sp=store.conn.execute('SELECT * FROM splices WHERE node_id=? AND ((cable1_id=? AND core1_index=?) OR (cable2_id=? AND core2_index=?)) LIMIT 1',
                           (node_id,owner,index,owner,index)).fetchone()
@@ -628,9 +628,7 @@ def rn_port_path_end(store,node_id,index):
         if not nxt:
             if not node:return ('stop','')
             name=str(node['name'] or '')
-            try:extra=json.loads(node['extra_json'] or '{}')
-            except (TypeError,ValueError):extra={}
-            if extra.get('openEnd'):return ('stop',name or '끝 미정')
+            # V457 (user): 임시 함체(openEnd)도 케이블 1개뿐인 끝 위치면 끝단 = 도착. 가운데(케이블 2개+) 임시 함체만 멈춤.
             if node['type']=='sub':return ('ok','')
             if len(store.node_cables(far))<=1:return ('ok','')
             try:

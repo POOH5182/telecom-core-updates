@@ -1,5 +1,8 @@
 # Telecom Core updater project
 
+- V457 / 261226.06v (user: P1 코어가 임시 1744X112 끝함체에서 멈췄는데 「끝까지 안 이어짐」 — 끝함체면 적을 필요 없음).
+  rn_port_path_end no longer treats openEnd (임시) as a stop: a single-cable far node = end (임시 or not), only middle nodes stop.
+  Same function feeds RN panel warn, map ⚠ (rnbad), before-status 'rnport'. Check: check_rn_system_import.py.
 - V456 / 261226.05v (user: 선택케이블 글씨 제일 위, 고르는 동안 다른 케이블 회색, 선택 케이블 주황; 빈 코어 누르면 IN→2번 간 것을 도면에서).
   draw(): .rn-pick-lab drawn LAST in world (above nodes/boxes); chosen line stroke #ea580c (+4 width), other cables + their labels
   get route-off + .rn-pick-off (grayscale). Label text = 「📍 선택한 케이블 · <port> → N번」 (rnPickNumText) while a number is picked;

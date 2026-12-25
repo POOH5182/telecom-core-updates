@@ -220,9 +220,16 @@ class RnSystemImportTests(unittest.TestCase):
         print('PASS typed core ID joins the RN port at once, one undo, not after a manual disconnect')
 
     def test_unconnected_marks_and_undone(self):
-        # V439: U_P1 7202 = not joined; I_P1 7201 joined but 800000000011 goes on to an open end (stops there)
+        # V439: U_P1 7202 = not joined; I_P1 7201 joined to 800000000011.
+        # V457 (user: 임시 끝함체에서 멈춘 건 안 이어짐 아님): far 임시 함체 with ONE cable = end -> ok
         self.assertTrue(self.build('x',RN_NOLETTERS)['ok'])
         rn=self.node('가나101-2-6');pr=W.rn_port_problems(self.s)[rn['id']]
+        self.assertEqual(pr['stop'],[],'single-cable temp end is an end');self.assertEqual(W.rn_ports_info(self.s,rn['id'])['counts']['stop'],0)
+        c0=self.cable('800000000011');far=c0['n2id'] if str(c0['n1id'])==str(rn['id']) else c0['n1id']
+        self.assertIn('임시',str(self.s.node(far)['name']))
+        # a second cable at that 임시 함체 makes it a middle 함체 -> the core stops there
+        with self.s.action('x'):self.s.add_cable(far,self.s.add_node('먼곳',2000,2000),'C-MORE','12C','기설')
+        pr=W.rn_port_problems(self.s)[rn['id']]
         self.assertEqual(pr['nolink'],[['U_P1','7202']]);self.assertEqual([p[:2] for p in pr['stop']],[['I_P1','7201']])
         info=W.rn_ports_info(self.s,rn['id']);self.assertEqual((info['counts']['nolink'],info['counts']['stop']),(1,1))
         scene=self.app.work_view_live_scene()
@@ -234,7 +241,7 @@ class RnSystemImportTests(unittest.TestCase):
         c=self.cable('800000000011')
         self.assertTrue(self.app.work_view_edit(dict(op='rn_port_link',view='before',node=rn['id'],port='U_P1',cable=c['id'],n=8))['ok'])
         pr=W.rn_port_problems(self.s).get(rn['id'],{});self.assertEqual(pr.get('nolink'),[])
-        print('PASS unconnected RN cores: map badge data, panel counts, listed once in before-status undone')
+        print('PASS temp end = end, middle temp stops; unconnected RN cores: map badge data, panel counts, listed once in before-status undone')
 
     def test_splice_tool_rn_inside_side(self):
         # V442 (user: RN = 함체 + 내부): 「코어 접속 (두 케이블)」 한쪽 = RN 내부 (번호 = 포트 순서)
