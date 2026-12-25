@@ -5090,7 +5090,7 @@ function draw(){flowArrowBudget=FLOW_ARROW_MAX;
       !!(!route&&traceSet.size&&(traceResult||rowTrace||rsel)&&!traceSet.has(c.id))||
       /* V413: 함체 경로 on screen fades the other cables */
       !!(nrOn&&!nodeRoute.by[c.id]);
-    const pickMe=rnPickCable()===c.id,pickOff=!!rnPickCable()&&!pickMe;  // V455/V456: 「선택한 케이블」은 흐려지지 않고, 고르는 동안 다른 케이블은 회색
+    const pickMe=rnPickCable()===c.id,pickOff=!!rnPickCable()&&!pickMe;  // V461 (user: 철거·점선 케이블도 같은 주황 — 진하게, 점선 없이) V455/V456: 「선택한 케이블」은 흐려지지 않고, 고르는 동안 다른 케이블은 회색
     const g=el('g',{class:'cable'+(dim&&!pickMe?' dim':'')+((rOff||pickOff)&&!dim&&!pickMe?' route-off':'')+(pickOff?' rn-pick-off':''),'data-id':c.id},gC);
     const hasBad=(cores[c.id]||[]).some(r=>bad.has(c.id+'#'+r.n));
     if(hasBad)el('path',{d:c.d,fill:'none',stroke:'#ff1744','stroke-width':16,'stroke-opacity':.28},g);
@@ -5099,7 +5099,7 @@ function draw(){flowArrowBudget=FLOW_ARROW_MAX;
     /* V455 (user: RN 포트에 이을 케이블이 도면에서 잘 안 보임 → 「선택한 케이블」 표시): 굵은 주황 띠 + 이름표 */
     if(rnPickCable()===c.id){el('path',{d:c.d,class:'rn-pick-glow',fill:'none',stroke:'#f59e0b','stroke-width':30,'stroke-opacity':.55,'stroke-linecap':'round'},g);
 }
-    if(nrOn)nodeRouteCable(c,g);
+    if(nrOn&&!pickMe)nodeRouteCable(c,g);
     /* V418 (user: 경로 표시는 어디서나 흐르는 점선+화살표): one clicked cable's route = soft glow + flowing dashes in the
        route colour, outward from the clicked cable (routeFrom). 코어연결도 보기 (route.all) keeps the solid band. */
     const rFlow=rOn&&!route.all;
@@ -5109,10 +5109,10 @@ function draw(){flowArrowBudget=FLOW_ARROW_MAX;
     if(query&&hits.has('c:'+c.id))el('path',{d:c.d,fill:'none',stroke:'#ffd54f','stroke-width':16,'stroke-opacity':.8},g);
     const mv=movedCut(c),rr=mv?'절단':roleOf(c);
     el('path',{d:c.d,fill:'none',stroke:'#fff','stroke-width':(on?st.w+2:st.w)+4,'stroke-opacity':view==='during'&&rr==='신설'?1:.85,'stroke-linecap':'round','stroke-linejoin':'round'},g);
-    const line=el('path',{d:c.d,fill:'none',stroke:pickMe?'#ea580c':on?'#00a843':st.color,'stroke-width':pickMe?st.w+4:on?st.w+2:st.w,'stroke-dasharray':st.dash,'stroke-opacity':st.op,'stroke-linecap':st.cap||'round','stroke-linejoin':'round'},g);
+    const line=el('path',{d:c.d,fill:'none',stroke:pickMe?'#ea580c':on?'#00a843':st.color,'stroke-width':pickMe?st.w+4:on?st.w+2:st.w,'stroke-dasharray':pickMe?null:st.dash,'stroke-opacity':pickMe?1:st.op,'stroke-linecap':st.cap||'round','stroke-linejoin':'round'},g);
     if(traceSet.has(c.id))traceFlow(c,g,line,tDirs[c.id]);
     if(rFlow)traceFlow(c,g,line,routeFrom()[c.id],route.colors[c.id]);
-    if(nrOn)nodeRouteFlow(c,g,line);
+    if(nrOn&&!pickMe)nodeRouteFlow(c,g,line);
     const rmk=removalMarks(c,rr,line);
     if(xcap)xcap.cables.push({id:c.id,name:cableName(c),pts:xcapPts(c.d,line),color:st.color,w:st.w,dash:!!st.dash,label:text0(c),label_fill:ROLE_C[rr]||'#475569',lab:c.lab||c.mid||null,
       mark:rr==='철거'||rr==='철거대기'?'x':rr==='절단'?'star':'',mark_fill:rr==='철거대기'?'#64748b':rr==='절단'?(mv?'#facc15':'#ff1744'):'#111111',marks:rmk.map(m=>[m[0],m[1]])});

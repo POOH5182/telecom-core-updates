@@ -1,5 +1,7 @@
 # Telecom Core updater project
 
+- V461 / 261226.10v (user: RN 배정용 케이블 클릭 시 어떤 건 주황, 어떤 건 회색 -> 주황 통일). Chosen cable (rnPickCable) line:
+  stroke-opacity 1, no dasharray (철거 st.op/dash used to wash it out), node-route glow/flow not drawn on it. Check: check_rn_system_import.py.
 - V460 / 261226.09v (user: 추천 2·3 — 배정 끝난 포트 누르면 「IN → 2번」 도면에 다시, 케이블 정보 고치기도 ⚙; 시설정보고치기는 제일 위로).
   rn_ports_info rows get link_at=[cable id, n]; rnPortTrace sets rnJust for joined rows (green label wins over the picker label;
   picking a cable/number or opening a picker clears rnJust). infoBtn = .info-gear for cable too. renderNode: infoForm right after .side-h.
