@@ -12,7 +12,7 @@ new_drawing {name}, delete_drawing {id} (V311), test_drawing, switch {kind:'befo
 
 DRAWING_PICKER_HTML = r'''<!doctype html>
 <html lang="ko"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
-<title>도면 고르기 · 통신 코어 도면</title>
+<title>도면 목록 · 통신 코어 도면</title>
 <style>
 :root{--navy:#0f1b2e;--navy-2:#16243d;--line:#dbe3ee;--ink:#0f172a;--ink-2:#334155;--ink-3:#64748b;--accent:#2563eb;--bg:#f3f6fa;--font:"Malgun Gothic","Apple SD Gothic Neo",system-ui,sans-serif}
 *{box-sizing:border-box}html,body{margin:0;min-height:100%}
@@ -59,9 +59,9 @@ li.sel{background:#e8f0ff;box-shadow:inset 3px 0 0 var(--accent)}li.sel:hover{ba
 .hsep{width:1px;background:var(--line);margin:2px 4px}
 __SHARE_CSS__
 </style></head><body>
-<nav class="tabs"><button class="tab on">📂 도면 고르기</button><button class="tab quit" id="tabQuit">⏻ 프로그램 종료</button></nav>
+<nav class="tabs"><button class="tab on">📂 도면 목록</button><button class="tab quit" id="tabQuit">⏻ 프로그램 종료</button></nav>
 <header><svg width="30" height="30" viewBox="0 0 30 30" fill="none" stroke="#9cc0ff" stroke-width="1.8"><circle cx="7" cy="7" r="4"/><circle cx="23" cy="7" r="4"/><circle cx="7" cy="23" r="4"/><circle cx="23" cy="23" r="4"/><path d="M11 7h8M7 11v8M23 11v8M11 23h8"/></svg>
-<div><b>도면 고르기</b><small id="sub"></small></div></header>
+<div><b>도면 목록</b><small id="sub"></small></div></header>
 <main>
 <div class="note" id="note"></div>
 <div class="sh-nick" id="nickBox" style="display:none"><b>내 별칭</b><input id="nick" maxlength="30" placeholder="예: 오렌지 · 김대리"><button class="btn" id="nickSave">저장</button><small id="nickNote">도면을 공유할 때 다른 사람에게 이 이름으로 보여요.</small></div>
@@ -119,7 +119,7 @@ function render(){
   const q=$('q').value.trim().toLowerCase();const list=rows.filter(r=>!q||String(r.name).toLowerCase().includes(q));
   $('count').textContent=rows.length?`${rows.length}개`+(state.loading?' · 서버 목록 확인 중…':''):(state.loading?'서버 목록 확인 중…':'');
   if(!list.length){$('list').innerHTML=`<li class="empty">${rows.length?'찾는 도면이 없어요':(state.loading?'목록 불러오는 중…':'도면이 없어요. 아래에서 새 도면을 만들거나 🧪 테스트 도면을 눌러 보세요.')}</li>`;return}
-  $('list').innerHTML=list.map(r=>`<li data-id="${esc(r.id)}"${r.id===selId?' class="sel"':''}><div class="nm">${esc(r.name)}${r.id===state.current?'<span class="badge open">지금 열림</span>':''}${r.id===state.last&&r.id!==state.current?'<span class="badge last">마지막으로 쓴 도면</span>':''}${r.local?'<span class="badge local">PC 저장 · 동기화 대기</span>':''}${r.owner?`<span class="badge owner">「${esc(r.owner)}」님 도면</span>`:(r.shared?'<span class="badge share">👥 공유 중</span>':'')}${r.lock?`<span class="badge lock">✏ 「${esc(r.lock)}」님 사용 중 · 열면 보기만</span>`:''}</div><div class="meta">${[r.updated?esc(r.updated):'',r.revision!=null&&r.revision!==''?'버전 '+esc(r.revision):''].filter(Boolean).join(' · ')}</div>${openBtn(r)}</li>`).join('');
+  $('list').innerHTML=list.map(r=>`<li data-id="${esc(r.id)}"${r.id===selId?' class="sel"':''}><div class="nm">${esc(r.name)}${r.id===state.current?'<span class="badge open">지금 열림</span>':''}${r.id===state.last&&r.id!==state.current?'<span class="badge last">마지막으로 쓴 도면</span>':''}${r.local?'<span class="badge local">PC 저장 · 동기화 대기</span>':''}${r.owner?`<span class="badge owner">「${esc(r.owner)}」님 도면</span>`:(r.shared?'<span class="badge share">👥 공유 중</span>':'')}${r.lock?`<span class="badge lock">✏ 「${esc(r.lock)}」님 사용 중 · 열면 보기만</span>`:''}</div><div class="meta">${[r.updated?'마지막 수정 '+esc(r.updated):'',r.revision!=null&&r.revision!==''?'버전 '+esc(r.revision):''].filter(Boolean).join(' · ')}</div>${openBtn(r)}</li>`).join('');
   syncSel();
 }
 async function load(){

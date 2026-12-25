@@ -521,18 +521,36 @@ def rn_port_ids(store):
 
 
 def rn_port_autojoin(store):
-    """V437: 케이블 코어ID가 나중에 들어와도 (이웃 함체 파일 등) RN 포트와 같은 코어ID면 저절로 잇기. Returns joined count."""
+    """V437: 케이블 코어ID가 나중에 들어와도 (이웃 함체 파일 등) RN 포트와 같은 코어ID면 저절로 잇기. Returns joined count.
+    V447: 사용자가 직접 끊은 번호(autoSameNumberExcluded)는 다시 안 이음. 이을 게 없는 RN은 바로 넘어감."""
     import sqlite3
+    linked=set()
+    for r in store.conn.execute("SELECT node_id,cable1_id,core1_index,cable2_id,core2_index FROM splices WHERE cable1_id LIKE 'PORT:%' OR cable2_id LIKE 'PORT:%'"):
+        linked.add((str(r[0]),str(r[1]),int(r[2])));linked.add((str(r[0]),str(r[3]),int(r[4])))
+    open_ports={}
+    for p in store.conn.execute("SELECT p.node_id,p.port_index,p.core_id FROM ports p JOIN nodes n ON n.id=p.node_id WHERE n.type='rn' AND TRIM(COALESCE(p.core_id,''))<>''"):
+        nid=str(p['node_id']);idx=int(p['port_index'])
+        if (nid,'PORT:'+nid,idx) not in linked:open_ports.setdefault(nid,[]).append((idx,p['core_id']))
     joined=0
-    for nid in [str(r['id']) for r in store.conn.execute("SELECT id FROM nodes WHERE type='rn'")]:
-        for p in list(store.conn.execute("SELECT port_index,label,core_id FROM ports WHERE node_id=? AND TRIM(COALESCE(core_id,''))<>''",(nid,))):
-            idx=int(p['port_index'])
-            if _rn_port_linked(store,nid,idx):continue
-            state,slot,_=rn_join_plan(store,nid,idx,p['core_id'])
-            if state!='join':continue
+    for nid,ports in open_ports.items():
+        have={work_view_key(r['core_id']) for c in rn_node_cables(store,nid) for r in store.conn.execute("SELECT core_id FROM cores WHERE cable_id=? AND COALESCE(core_id,'')<>''",(c['id'],))}
+        extra=rn_node_extra(store.node(nid))
+        cut=set(extra.get('autoSameNumberExcluded') or ())-set(extra.get('autoSameNumberDeleted') or ())
+        for idx,core_id in ports:
+            if work_view_key(core_id) not in have:continue
+            state,slot,_=rn_join_plan(store,nid,idx,core_id)
+            if state!='join' or {f'PORT:{nid}::{idx}',f'{slot[0]}::{int(slot[1])}'}&cut:continue
             try:store.connect(nid,('PORT:'+nid,idx),slot);joined+=1
             except (ValueError,sqlite3.Error):pass
     return joined
+
+
+def rn_port_autojoin_edit(store):
+    """V447 (user: RN 내부와 케이블에 같은 코어ID가 있으면 버튼 없이 알아서 바로 연결): HTML에서 고칠 때마다 끝에 한 번
+    (같은 저장·같은 Ctrl+Z). 연결 해제·삭제·되돌리기·작업정책 뒤에는 잇지 않음."""
+    label=str(getattr(store,'_history_label','') or '')
+    if label in SAME_ID_AUTO_SKIP or label.endswith('되돌리기') or label.startswith('작업정책:'):return 0
+    return rn_port_autojoin(store)
 
 
 def rn_port_cables(store,node_id):

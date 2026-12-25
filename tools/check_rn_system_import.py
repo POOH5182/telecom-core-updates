@@ -206,6 +206,19 @@ class RnSystemImportTests(unittest.TestCase):
         self.assertEqual(self.core('800000000011',9)[0],'7202');self.assertTrue(self.linked(rn['id'],'U_P1'))
         print('PASS manual port link writes the core and is undone in one step')
 
+    def test_typed_core_id_joins_by_itself(self):
+        # V447: 케이블에 같은 코어ID를 입력하면 버튼 없이 바로 이어짐 (Ctrl+Z 한 번), 직접 끊으면 다시 안 이음
+        self.assertTrue(self.build('x',RN_NOLETTERS)['ok'])
+        rn=self.node('가나101-2-6');c=self.cable('800000000011');self.assertFalse(self.linked(rn['id'],'U_P1'))
+        put=lambda n,v:self.app.work_view_edit_core(dict(view='before',cable=c['id'],n=n,id=v,detail=''))
+        put(8,'9999');self.assertFalse(self.linked(rn['id'],'U_P1'))
+        put(8,'7202');self.assertTrue(self.linked(rn['id'],'U_P1'));self.assertTrue(self.linked(rn['id'],'I_P1'))
+        self.s.undo();self.assertFalse(self.linked(rn['id'],'U_P1'));self.assertEqual(self.core('800000000011',8)[0],'9999')
+        put(8,'7202');self.assertTrue(self.linked(rn['id'],'U_P1'))
+        with self.s.action('코어 연결 해제'):self.s.disconnect(rn['id'],c['id'],8);self.assertEqual(W.rn_port_autojoin_edit(self.s),0)
+        put(9,'8888');self.assertFalse(self.linked(rn['id'],'U_P1'))
+        print('PASS typed core ID joins the RN port at once, one undo, not after a manual disconnect')
+
     def test_unconnected_marks_and_undone(self):
         # V439: U_P1 7202 = not joined; I_P1 7201 joined but 800000000011 goes on to an open end (stops there)
         self.assertTrue(self.build('x',RN_NOLETTERS)['ok'])
@@ -407,6 +420,13 @@ function check(c,m){if(!c){console.log('FAIL '+m);process.exit(1)}}
   check(!nx.a.t.includes('old')&&!(nx.a.r||[]).includes('old')&&!nx.a.rn&&!nx.a.g&&nx.a.s==='cable','next core only '+JSON.stringify(nx));
   check(!nx.b.t.length&&!nx.b.r&&!nx.b.s&&nx.b.e==null,'신호없음 row clears the row before '+JSON.stringify(nx));
   await (await pg.$('#dash [data-kl]:has-text("7202")')).click();
+  // V447: arrow keys step through the list like a click; the ends stay; clicking the drawing gives the keys back to 시설 옮기기
+  const ks=await pg.evaluate(()=>{const o=kpiCollect,b=kpiItems[0],three=[0,1,2].map(i=>({...b,id:'K'+i}));kpiCollect=k=>k===kpiSel?three:o(k);window.oldCollect=o;renderDash();document.querySelector('#dash [data-kl="0"]').click();return kpiPick});
+  const at=()=>pg.evaluate(()=>[kpiPick,(document.querySelector('#dash [data-kl].on .t')||{}).textContent]);const seq=[ks];
+  for(const k of ['ArrowDown','ArrowDown','ArrowDown','ArrowUp']){await pg.keyboard.press(k);seq.push((await at()).join())}
+  check(JSON.stringify(seq)==='[0,"1,K1","2,K2","2,K2","1,K1"]','arrow keys walk the list '+JSON.stringify(seq));
+  const mv=await pg.evaluate(()=>{document.querySelector('#map').dispatchEvent(new MouseEvent('mousedown',{bubbles:true}));const r=listStep(1,null);kpiCollect=window.oldCollect;renderDash();document.querySelector('#dash [data-kl]').click();return [r,kpiPick]});
+  check(mv[0]===false&&mv[1]===0,'drawing click gives the keys back '+JSON.stringify(mv));
   // V446: 코어내역 box of an RN also lists its ports, with its own join buttons (separate from the window)
   const pi=JSON.parse(fs.readFileSync(path.join(dir,'ports.json'),'utf8'));
   await pg.evaluate(async([pi])=>{const f=window.api0;window.portCalls=[];api=(p,b)=>{if(p==='rn_ports'){portCalls.push(b.view);return Promise.resolve({ok:true,value:pi})}return f(p,b)};
@@ -421,6 +441,13 @@ function check(c,m){if(!c){console.log('FAIL '+m);process.exit(1)}}
   check(re.b===re.a&&re.c===re.b+1,'ports read again only after the drawing changed '+JSON.stringify(re));
   check(re.edits.length===1&&re.edits[0][0]==='rn_port_link'&&re.edits[0][2]>0,'join from the box '+JSON.stringify(re));
   await pg.evaluate(()=>{const s=document.querySelector('#rnCmp');s.scrollIntoView({block:'center'})});
+  // V447: a port row shows where its core goes: joined = path, not joined = only this RN; the path before is gone
+  const pt=await pg.evaluate(async()=>{const f=api,asked=[];api=(p,b)=>{if(p==='trace'){asked.push([b.view,b.id]);return Promise.resolve({ok:true,value:{found:true,cables:[cables[0].id]}})}return f(p,b)};
+    const row=p=>document.querySelector(`#rnCmp tr[data-rnp="${p}"]`),W=()=>new Promise(r=>setTimeout(r,60)),S=()=>({t:[...traceSet],f:!!rnFocus,on:[...document.querySelectorAll('#ncBox tr.nc-on')].map(x=>x.dataset.rnp)});
+    row('I_P1').click();await W();const a=S();row('U_P1').click();await W();const b=S();row('I_P1').click();await W();const c=S();api=f;return {a,b,c,asked,cab:cables[0].id}});
+  check(pt.a.t[0]===pt.cab&&!pt.a.f&&pt.a.on[0]==='I_P1'&&pt.asked[0].join()==='before,7201','joined port shows its path '+JSON.stringify(pt));
+  check(!pt.b.t.length&&pt.b.f&&pt.b.on.join()==='U_P1','unjoined port: only the RN '+JSON.stringify(pt));
+  check(pt.c.t.length===1&&!pt.c.f&&pt.asked.length===2,'back to a path '+JSON.stringify(pt));
   if(process.env.RNF_SHOT)await pg.screenshot({path:process.env.RNF_SHOT});
   await pg.evaluate(()=>{rnFocus={id:nodes[0].id,port:'U_P1',cid:'7202'};draw()});await pg.keyboard.press('Escape');check(!(await pg.$('g.rn-focus')),'Esc clears the ring');
   check(!errors.length,'page errors: '+errors.join(' | '));

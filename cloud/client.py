@@ -105,6 +105,17 @@ def cloud_http(path, body=None, token=None):
         raise CloudError('서버에 연결할 수 없습니다. PC의 작업 내용은 보존됩니다.', 'network') from None
 
 
+def korea_time_text(value):
+    """V447: 서버 시간(세계표준시) -> 한국시간 'YYYY-MM-DD HH:MM'. 시간이 아닌 글은 그대로."""
+    from datetime import datetime, timedelta
+    text=str(value or '').strip()
+    found=re.match(r'(\d{4}-\d\d-\d\d)[T ](\d\d:\d\d)(?::\d\d(?:\.\d+)?)?\s*(?:Z|([+-])(\d\d):?(\d\d)?)?$',text)
+    if not found:return text
+    day,clock,sign,hours,minutes=found.groups()
+    shift=timedelta(hours=int(hours or 0),minutes=int(minutes or 0))*(-1 if sign=='-' else 1)
+    return (datetime.strptime(day+' '+clock,'%Y-%m-%d %H:%M')-shift+timedelta(hours=9)).strftime('%Y-%m-%d %H:%M')
+
+
 def cloud_error_text(error):
     if getattr(error,'code','')=='57014' or 'canceling statement' in str(error).lower():
         return '서버 처리 시간 초과 · 클라우드 저장 확인 대기 · 자동 재시도합니다.'
@@ -1355,7 +1366,7 @@ class CloudController:
             mine = row.get('mine', True) is not False
             lock = row.get('lock_email') if row.get('lock_email') and not row.get('lock_mine') else ''
             rows[row['id']] = {'id':row['id'],'name':row.get('name',''),'revision':row.get('revision',''),
-                               'updated':str(row.get('updated_at') or '')[:16].replace('T',' '),'local':False,
+                               'updated':korea_time_text(row.get('updated_at')),'local':False,
                                'mine':mine,'owner':'' if mine else str(row.get('owner_email') or ''),
                                'shared':bool(row.get('shared')) or not mine,'lock':str(lock or '')}
         for key,entry in self.index['docs'].items():
@@ -1526,7 +1537,7 @@ class CloudController:
         window.protocol('WM_DELETE_WINDOW',lambda:window.destroy() if self.current else self.close())
         ttk.Label(window,text='같은 Google 계정으로 다른 PC에서도 이 목록의 도면을 열 수 있습니다.',padding=12).pack(fill='x')
         tree=ttk.Treeview(window,columns=('name','version','updated'),show='headings',selectmode='browse')
-        for key,title,width in [('name','도면 이름',420),('version','서버 버전',80),('updated','수정 시각',250)]:
+        for key,title,width in [('name','도면 이름',420),('version','서버 버전',80),('updated','마지막 수정 (한국시간)',250)]:
             tree.heading(key,text=title)
             tree.column(key,width=width)
         tree.pack(fill='both',expand=True,padx=10)
@@ -1544,7 +1555,7 @@ class CloudController:
                     rows[key]={'id':key,'name':entry['name'],'revision':entry.get('base_revision',0),'updated_at':'PC 저장 · 동기화 대기'}
             tree.delete(*tree.get_children())
             for key,row in rows.items():
-                tree.insert('','end',iid=key,values=(row['name'],row['revision'],row['updated_at']))
+                tree.insert('','end',iid=key,values=(row['name'],row['revision'],korea_time_text(row['updated_at'])))
             if selected_id in rows:
                 tree.selection_set(selected_id)
             label.configure(text='도면을 선택하고 열기·도면 복사·이름 변경·도면 삭제를 누르세요.' if rows else '새 도면을 만들거나 기존 PC 도면을 가져오세요.')

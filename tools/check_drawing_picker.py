@@ -66,6 +66,11 @@ def pure_checks():
     names = [r['name'] for r in value['rows']]
     assert names[0] == 'Server A' and 'Local B' in names and value['last'] == '11111111-1111-1111-1111-111111111111', value
     assert [r for r in value['rows'] if r['name'] == 'Local B'][0]['local'] is True
+    # V447: the server time is UTC; the list shows Korea time (+9), also over midnight
+    assert value['rows'][0]['updated'] == '2026-12-03 19:00', value['rows'][0]
+    for raw, want in (('2026-12-31T15:30:11.12345+00:00', '2027-01-01 00:30'), ('2026-12-03T19:00:00+09:00', '2026-12-03 19:00'), ('2026-12-03T10:00:00Z', '2026-12-03 19:00'), ('', ''), ('PC 저장', 'PC 저장')):
+        assert wf.korea_time_text(raw) == want, (raw, wf.korea_time_text(raw))
+    assert '도면 목록' in page and '도면 고르기' not in page and '마지막 수정 ' in page
     opened = []
     ctl.open_drawing = lambda row: opened.append(row['id'])
     assert ctl.web_open('11111111-1111-1111-1111-111111111111') == '11111111-1111-1111-1111-111111111111' and opened
