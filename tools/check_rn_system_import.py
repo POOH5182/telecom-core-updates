@@ -252,7 +252,7 @@ class RnSystemImportTests(unittest.TestCase):
         with self.s.action('x'):self.s._write_core(c['id'],10,['5555','지나가는 코어','','',''])
         ids=[r['core_id'] for r in W.work_view_node_compare(self.s,rn['id'],False)['rows']]
         self.assertNotIn('7201',ids);self.assertNotIn('7202',ids);self.assertIn('5555',ids)
-        print('PASS RN 코어내역 table leaves out port cores (joined or same ID), keeps other cores')
+        print('PASS RN core table leaves out port cores (joined or same ID), keeps other cores')
 
     def test_splice_tool_rn_inside_side(self):
         # V442 (user: RN = 함체 + 내부): 「코어 접속 (두 케이블)」 한쪽 = RN 내부 (번호 = 포트 순서)
