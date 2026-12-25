@@ -6705,8 +6705,11 @@ function renderNode(n){
    ${tempBtn(n)}
    ${spliceTool(n)}
    ${nodeCopyBox(n)}`;
-  bindInfo('node',n);bindField(n);bindTempBtn(n);bindTermBtn(n);bindSpliceTool(n);bindSurveyBtn(n);bindNodeCopy(n);bindRn(n);
-  bindMid(n);bindPrio(n);bindNodeTally(n);bindCmp(n);loadNodeRoute(n);
+  /* V453 (user: 함체나 RN 누르면 코어 경로 표시되게): the drawing routes load FIRST, and one panel part that fails can no
+     longer stop the others (or the routes) — each bind runs on its own. */
+  loadNodeRoute(n);
+  [()=>bindInfo('node',n),()=>bindField(n),()=>bindTempBtn(n),()=>bindTermBtn(n),()=>bindSpliceTool(n),()=>bindSurveyBtn(n),()=>bindNodeCopy(n),()=>bindRn(n),
+   ()=>bindMid(n),()=>bindPrio(n),()=>bindNodeTally(n),()=>bindCmp(n)].forEach(f=>{try{const r=f();if(r&&r.catch)r.catch(e=>console.error(e))}catch(e){console.error(e)}});
   const tb=$('turnBtn');if(tb)tb.onclick=()=>edit('auto_new',{what:'turn',node:n.id},isTurn(n.id)?'틀기 함체를 풀었어요 · 자동 배치 다시 맞춤':'틀기 함체로 정했어요 · 자동 배치 다시 맞춤');
 }
 
@@ -6830,7 +6833,7 @@ const NR_COLORS=['#0284c7','#ea580c','#16a34a','#db2777','#ca8a04','#0d9488','#4
 function nodeClickClear(){
   if(rowTrace||rsel||traceResult||traceSet.size||routeCore!=null){clearRowTrace();durBlink=false;kpiPick=null}
   if(routePick||boxSel.size){routePick=null;boxSel.clear();boxRows=new Set()}
-  editN=null;
+  rnFocus=null;corePick=null;editN=null;
 }
 function nodeRouteOn(){return !!(LIVE&&nodeRoute&&sel.kind==='node'&&sel.id===nodeRoute.node&&nodeRoute.view===view&&nodeRouteOff!==nodeRoute.node&&
   msel.size<=1&&!prioPick&&!(route&&!route.all)&&!routePick&&!traceSet.size&&!corePick&&tool==='select')}
@@ -6839,11 +6842,11 @@ async function loadNodeRoute(n){
   if(nodeRouteOff&&nodeRouteOff!==n.id)nodeRouteOff=null;
   const seq=++nodeRouteSeq,v0=view;
   try{const r=await api('node_dest',{view:v0,node:n.id});if(seq!==nodeRouteSeq||view!==v0)return;
-    if(!r.ok){nodeRoute=null;draw();return}
+    if(!r.ok){nodeRoute=null;draw();toast((r.error||'코어 경로를 찾지 못했어요')+' · 함체 경로');return}
     const list=(r.value.cables||[]).filter(c=>c.used).map((c,i)=>({...c,color:NR_COLORS[i%NR_COLORS.length]}));
     const by={};list.forEach((it,i)=>Object.keys(it.route||{}).forEach(cid=>{(by[cid]=by[cid]||[]).push(i)}));
     nodeRoute={node:n.id,view:v0,list,by,basis:r.value.basis||''};draw();
-  }catch(e){}
+  }catch(e){if(seq===nodeRouteSeq)toast('함체 코어 경로를 불러오지 못했어요');console.error(e)}
 }
 function nodeRouteCable(c,g){
   const L=nodeRoute.by[c.id];if(!L)return;

@@ -1,5 +1,10 @@
 # Telecom Core updater project
 
+- V453 / 261226.02v (user: 함체나 RN 누르면 코어 경로 표시되게 + 다른 걸 누르면 앞 데이터 안 남게). Checked: node routes did show for
+  함체 and RN on test/branch/ER drawings with the real page + real app routes (scratch bridge). Hardening: renderNode calls
+  loadNodeRoute(n) FIRST and wraps every bind* in its own try (async ones .catch) so one failing panel part can't block routes;
+  node_dest failure now toasts its reason; nodeClickClear also clears rnFocus (RN red highlight) and corePick. check_node_dest
+  fixture got RN1 (cable S, P-6 MDF->B->RN1) and an RN click case.
 - V452 / 261226.01v (user: RN 안 이어진 포트에서 케이블 고르면 도면에 표시, 코어 번호 고를 때 그 케이블 코어내역 보고 빈 번호 고르기).
   rn_port_cables nums = [n, core_id, joined_here, detail]. JS rnFixNums = core list table (rows data-rfn, joined rows not pickable),
   rnFixNum[key]={c,n}, 배정 data-rfgo -> edit rn_port_link (confirm when another core ID). rnFixShow: traceSet = chosen cable +

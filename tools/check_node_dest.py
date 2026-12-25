@@ -36,6 +36,8 @@ class NodeDest(unittest.TestCase):
         b.connect(self.nb,(self.k,4),(self.r,4));b.connect(self.nc,(self.r,4),(self.q,4))
         for c in (self.r,self.q):put(b,c,5,'P-5')
         b.connect(self.nc,(self.r,5),(self.q,5))           # P-5 starts unspliced at B, goes to D
+        self.nr=b.add_node('RN1',0,400,node_type='rn');self.s=b.add_cable(self.nb,self.nr,'S','12C','기설')
+        put(b,self.k,6,'P-6');put(b,self.s,6,'P-6');b.connect(self.nb,(self.k,6),(self.s,6))   # P-6 MDF -> B -> RN1
         self.nf=b.add_node('F',1200,400);self.e=b.add_cable(self.nc,self.nf,'E','12C','기설')  # no cores -> fades
         b.conn.commit()
         self.app=DestApp(self.before,'before',self.folder)
@@ -46,9 +48,9 @@ class NodeDest(unittest.TestCase):
     def test_destinations(self):
         v=wf.node_core_destinations(self.before,self.nb)
         by={c['cable']:c for c in v['cables']}
-        self.assertEqual(set(by),{self.k,self.r,self.t},by.keys())
-        k=by[self.k];self.assertEqual(k['far'],self.na);self.assertEqual(k['used'],4)
-        self.assertEqual([(g['node'],g['state'],g['text']) for g in k['groups']],[(self.na,'도착','1~4')])
+        self.assertEqual(set(by),{self.k,self.r,self.t,self.s},by.keys())
+        k=by[self.k];self.assertEqual(k['far'],self.na);self.assertEqual(k['used'],5)
+        self.assertEqual([(g['node'],g['state'],g['text']) for g in k['groups']],[(self.na,'도착','1~4, 6')])
         r=by[self.r];g={(x['node'],x['state']):x for x in r['groups']}
         self.assertEqual(g[(self.nd,'도착')]['text'],'4~5',r['groups'])
         self.assertEqual(g[(self.nc,'미접속')]['nums'],[1],r['groups'])
@@ -60,7 +62,10 @@ class NodeDest(unittest.TestCase):
         self.assertEqual(cores[1]['id'],'P-1')
         rc={x['n']:x for x in r['cores']}
         self.assertEqual(rc[4]['hops'],2);self.assertEqual(rc[5]['here'],[])
-        self.assertEqual(v['total'],4+3+1)
+        self.assertEqual(v['total'],5+3+1+1)
+        rv=wf.node_core_destinations(self.before,self.nr)
+        self.assertEqual([(g['node'],g['state'],g['text']) for g in rv['cables'][0]['groups']],[(self.na,'도착','6')],rv)
+        self.assertEqual(rv['cables'][0]['route'],{self.s:self.nr,self.k:self.nb},rv)
         self.assertEqual(r['route'],{self.r:self.nb,self.q:self.nc});self.assertEqual(k['route'],{self.k:self.nb})
         self.assertEqual(t['route'],{self.t:self.nb})
         print('PASS per cable: cores grouped by where they end going away from the enclosure')
@@ -76,12 +81,12 @@ class NodeDest(unittest.TestCase):
         if not node:print('SKIP node not installed');return
         if subprocess.run([node,'-e',"require('playwright')"],capture_output=True,text=True).returncode:print('SKIP playwright (node) not installed');return
         page=self.app.work_view_text(live='T')
-        dest=self.app.work_view_node_dest({'view':'before','node':self.nb})['value']
+        dest={n:self.app.work_view_node_dest({'view':'before','node':n})['value'] for n in (self.nb,self.nd,self.na,self.nc,self.nr)}
         trace=self.app.work_view_trace({'view':'before','id':'P-1'})['value']
         rt=self.app.work_view_route({'view':'before','cable':self.r})['value']
         with tempfile.TemporaryDirectory() as d:
             d=Path(d);(d/'page.html').write_text(page,encoding='utf-8')
-            js=d/'run.js';js.write_text(BROWSER_JS.replace('__NB__',json.dumps(str(self.nb))).replace('__ND__',json.dumps(str(self.nd))).replace('__K__',json.dumps(str(self.k))).replace('__NC__',json.dumps(str(self.nc))).replace('__NA__',json.dumps(str(self.na))).replace('__E__',json.dumps(str(self.e))).replace('__R__',json.dumps(str(self.r))).replace('__Q__',json.dumps(str(self.q)))
+            js=d/'run.js';js.write_text(BROWSER_JS.replace('__NB__',json.dumps(str(self.nb))).replace('__NR__',json.dumps(str(self.nr))).replace('__ND__',json.dumps(str(self.nd))).replace('__K__',json.dumps(str(self.k))).replace('__NC__',json.dumps(str(self.nc))).replace('__NA__',json.dumps(str(self.na))).replace('__E__',json.dumps(str(self.e))).replace('__R__',json.dumps(str(self.r))).replace('__Q__',json.dumps(str(self.q)))
                                         .replace('__DEST__',json.dumps(dest,ensure_ascii=False)).replace('__TR__',json.dumps(trace,ensure_ascii=False)).replace('__RT__',json.dumps(rt,ensure_ascii=False)),encoding='utf-8')
             r=subprocess.run([node,str(js),str(d)],capture_output=True,text=True,timeout=120,encoding='utf-8')
         if 'SKIPBROWSER' in r.stdout:print('SKIP chromium not available');return
@@ -98,12 +103,13 @@ function check(c,m){if(!c){console.log('FAIL '+m);process.exit(1)}}
   let browser;try{browser=await chromium.launch()}catch(e){console.log('SKIPBROWSER');return}
   const pg=await browser.newPage({viewport:{width:1500,height:900}});const errors=[];
   pg.on('pageerror',e=>errors.push(String(e)));
-  const DEST=__DEST__,TR=__TR__,RT=__RT__;let calls=0;
+  const DEST=__DEST__,TR=__TR__,RT=__RT__,NB0=__NB__;let calls=0;
   await pg.route('**/api/**',r=>{const u=r.request().url();if(u.includes('node_dest'))calls++;
-    r.fulfill({status:200,contentType:'application/json',body:JSON.stringify(u.includes('node_dest')?{ok:true,value:DEST}:u.includes('trace')?{ok:true,value:TR}:u.includes('/route')?{ok:true,value:RT}:{ok:true})})});
+    const pd=(()=>{try{return JSON.parse(r.request().postData()||'{}')}catch(e){return {}}})();
+    r.fulfill({status:200,contentType:'application/json',body:JSON.stringify(u.includes('node_dest')?{ok:true,value:DEST[pd.node]||DEST[NB0]}:u.includes('trace')?{ok:true,value:TR}:u.includes('/route')?{ok:true,value:RT}:{ok:true})})});
   await pg.route('http://local.test/',r=>r.fulfill({status:200,contentType:'text/html; charset=utf-8',body:html}));
   await pg.goto('http://local.test/');
-  const NB=__NB__,ND=__ND__,K=__K__,NC=__NC__,NA=__NA__,E=__E__,R=__R__,Q=__Q__;
+  const NR=__NR__,NB=__NB__,ND=__ND__,K=__K__,NC=__NC__,NA=__NA__,E=__E__,R=__R__,Q=__Q__;
   await pg.evaluate(()=>setView('before'));
   await pg.evaluate(NB=>select('node',NB),NB);
   await pg.waitForFunction(()=>nodeRoute&&document.querySelectorAll('#world .nr-pill').length>0,null,{timeout:5000});
@@ -121,7 +127,7 @@ function check(c,m){if(!c){console.log('FAIL '+m);process.exit(1)}}
   check(st.off.includes(E)&&!st.off.includes(R)&&!st.off.includes(Q),'unrelated cable fades: '+JSON.stringify(st.off));
   check(st.pills.some(p=>p.startsWith(ND+':도착:')&&p.includes('4~5')&&p.includes('2코어')),'D pill: '+JSON.stringify(st.pills));
   check(st.pills.some(p=>p.startsWith(NC+':미접속:')&&p.includes('멈춤')),'C stop pill: '+JSON.stringify(st.pills));
-  check(st.pills.some(p=>p.startsWith(NA+':도착:')&&p.includes('4코어')),'MDF pill: '+JSON.stringify(st.pills));
+  check(st.pills.some(p=>p.startsWith(NA+':도착:')&&p.includes('5코어')),'MDF pill: '+JSON.stringify(st.pills));
   check(st.legendShown&&st.legend.includes('멈춤 1'),'legend: '+st.legend);
   const fc=await pg.evaluate(()=>{const f=[...document.querySelectorAll('#world .trace-flow')].map(p=>p.getAttribute('stroke'));return [...new Set(f)].length});
   check(fc>=3,'flow lines use the cable colours: '+fc);
@@ -157,6 +163,10 @@ function check(c,m){if(!c){console.log('FAIL '+m);process.exit(1)}}
   await pg.evaluate(()=>{routePick='x|y|z';boxSel.add('x');draw()});
   await clickNode(NA);await shownFor(NA,'picked box then node');
   await clickNode(NB);await shownFor(NB,'node then another node');
+  // V453: RN too
+  await clickNode(NR);await shownFor(NR,'RN click shows its routes');
+  st=await pg.evaluate(NA=>[...document.querySelectorAll('#world .nr-pill')].map(g=>g.dataset.node+':'+g.textContent),NA);
+  check(st.some(p=>p.startsWith(NA+':')&&p.includes('1코어 도착')),'RN route ends at MDF: '+JSON.stringify(st));
   // 끄기
   await pg.click('#nrOff');
   st=await pg.evaluate(()=>document.querySelectorAll('#world .nr-pill').length+document.querySelectorAll('#world .nr-glow').length);check(st===0,'off button: '+st);
