@@ -76,6 +76,11 @@ class LiveWorkTests(fm.Fixture):
         # undo (Ctrl+Z) works on live edits too
         self.app.work_view_history({'view':'after'})
         r=self.by(self.live());self.assertEqual(r['S2']['st'],'doing','Ctrl+Z took 작업 끝 back')
+        # V467 여러 곳 한 번에
+        self.e(op='live_item',view='after',kind='node',ids=[self.nm,self.nb],state='on',names={})
+        its={x['key']:x['st'] for x in self.live()['items']};self.assertEqual((its['node:'+self.nm],its['node:'+self.nb]),('on','on'))
+        self.app.work_view_history({'view':'after'});its={x['key']:x['st'] for x in self.live()['items']}
+        self.assertNotIn('node:'+self.nb,its,'one Ctrl+Z undoes the multi start')
         with self.assertRaises(ValueError):self.e(op='live_item',view='after',kind='x',id=self.nm,state='on')
         with self.assertRaises(ValueError):self.e(op='live_core',view='after',keys=['BIG'],what='zz',on=True)
         print('PASS live work: gated by work items, states, confirm = after confirm, log delete reverts, end -> check')
@@ -129,6 +134,10 @@ function check(c,m){if(!c){console.log('FAIL '+m);process.exit(1)}}
   await pg.evaluate(n=>{select('node',n)},NM);await pg.waitForTimeout(200);
   check(await pg.$('#lvSide [data-lvs="done"]'),'side 작업 끝 button');
   check(await pg.$('#lvSide [data-lvallwork]'),'V466 side: all cores work button');
+  check((await pg.$$('#lvSide [data-lvsw]')).length===3,'V467 side core list with work toggles');
+  check((await pg.textContent('.lv-layer')).includes('0/3'),'V467 map badge progress');
+  await pg.fill('#lvQ','BIG');await pg.waitForTimeout(150);check((await pg.$$('#dash [data-lr]')).length===1,'V467 search filters list');
+  await pg.fill('#lvQ','');await pg.waitForTimeout(150);
   check(await pg.$('#dash #lvCopy'),'V466 list copy');
   check((await pg.textContent('.lv-chip.on')).includes('0/3'),'V466 chip progress 0/3: '+(await pg.textContent('.lv-chip.on')));
   check(await pg.evaluate(()=>{const r=document.querySelector('.lv-layer .lv-ring');return getComputedStyle(r).animationName==='traceFlow'&&r.getAttribute('stroke-dasharray')}),'V466 ring flows (no blink)');

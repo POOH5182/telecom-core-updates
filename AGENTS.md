@@ -1,5 +1,8 @@
 # Telecom Core updater project
 
+- V467 / 261226.16v (실시간 작업 보완): side box lists the item's cores (lvSideList, □ 작업완료 toggle, id -> blinkCore); map badge
+  bigger + 작업완료/전체 (lvProg); live_item op takes ids[] (live_items_set, one undo) via context menu when msel>1 includes the node;
+  list search #lvQ (re-render skipped while Hangul is composing); 오늘 summary line (lvToday from log).
 - V466 / 261226.15v (실시간 작업 보완, user asked to keep patching until 09:30): no blinking (coordinator: user dislikes blink,
   telecom-row-trace) - work cable = steady orange band + flowing white dash (traceFlow), node ring dashed + traceFlow; no lvBlink.
   Chip = 작업완료/전체 + 지난 시간; side 「이곳 코어 모두 작업완료」 (live_core many keys); 작업 끝 asks when unchecked cores remain;

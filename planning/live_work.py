@@ -78,6 +78,18 @@ def live_item_set(store,kind,item_id,state,name=''):
     return f'{name or item_id} {what}'
 
 
+def live_items_set(store,kind,ids,state,names=None):
+    """V467: 여러 시설을 한 번에 작업 시작·끝·해제 (Ctrl+클릭으로 고른 함체들). 한 번의 Ctrl+Z."""
+    names=names if isinstance(names,dict) else {}
+    ids=[str(x or '').strip()[:120] for x in (ids or ()) if str(x or '').strip()][:500]
+    if not ids:raise ValueError('시설을 다시 고르세요.')
+    done=0
+    for i in ids:
+        res=live_item_set(store,kind,i,state,names.get(i,''))
+        if not res.startswith('이미'):done+=1
+    return f'{done}곳 {LIVE_STATE_NAMES.get(str(state or ""),"")}'
+
+
 def live_work_marks(store):
     """V465: 불통 영향(상위 RN) 탭이 쓰는 「작업 중」 = 실시간 작업에서 작업 중(on)인 케이블·시설 (작업 끝은 뺌)."""
     items=live_work_state(store)['items'] if store is not None else {}
