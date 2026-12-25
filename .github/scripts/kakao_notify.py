@@ -175,6 +175,8 @@ def latest_release():
 def summarize(body, limit=200):
     lines = body.splitlines()
     title = lines[0].lstrip("# ").strip() if lines else ""
+    # 사용자 지시(2026-12-25): 옛 번호 (V450) 는 빼고 261225.07v 형식만 보여 준다.
+    title = re.sub(r"\s*\(V\d+\)", "", title).strip()
     points = []
     for line in lines[1:]:
         if line.startswith("## "):
@@ -193,7 +195,7 @@ def notify():
         print(f"{tag}은(는) 이미 알렸어요. 건너뜀.")
         return
     title, points = summarize(rel.get("body") or "")
-    text = f"✅ 업데이트 완료 {title or rel.get('name', tag)}"
+    text = f"✅ 업데이트 완료 {title or re.sub(r'\s*V\d+$', '', rel.get('name', tag))}"
     for p in points:
         if len(text) + 1 + len(p) > 195:
             text += "\n…"

@@ -71,6 +71,12 @@ def matching_assets(release, expected):
                for name, data in expected.items())
 
 
+def release_title(version, notes):
+    """User (2026-12-25): show only the YYMMDD.NNv label, not the old V number."""
+    match = re.search(r'^## ([0-9]{6}\.[0-9]{2}v) \(V' + str(version) + r'\)', notes or '', re.M)
+    return f'통신 코어 도면 {match[1]}' if match else f'통신 코어 도면 V{version}'
+
+
 def publish(api, manifest, expected, commit, notes):
     if not re.fullmatch(r'[0-9a-f]{40}', commit):
         raise ValueError('A full source commit SHA is required.')
@@ -86,7 +92,7 @@ def publish(api, manifest, expected, commit, notes):
             raise RuntimeError(f'{tag} already exists with different files. Increase the version; do not overwrite it.')
         print(f'{tag} is already published with the same verified assets.')
         return release
-    metadata = {'tag_name': tag, 'target_commitish': commit, 'name': f'통신 코어 도면 V{version}',
+    metadata = {'tag_name': tag, 'target_commitish': commit, 'name': release_title(version, notes),
                 'body': notes, 'draft': True, 'prerelease': False, 'make_latest': 'false'}
     if release:
         release = api.request('PATCH', '/releases/' + str(release['id']), metadata)
