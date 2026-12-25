@@ -5,7 +5,7 @@ RN을 통하는 코어들은 다 작업대상에 들어가고 자동으로 그�
 - RN 상태 철거 (우클릭·정보 고치기 = op node_info) -> 붙은 기설 케이블만 철거 (신설·절단 그대로), 전도면·후도면 함께
 - RN을 지나는 코어, RN 포트 코어(케이블과 안 이어진 것 포함) = 작업코어 (전도면 현황 대상)
 - Ctrl+Z 한 번에 RN·케이블 함께 되돌림, RN을 다시 기설로 하면 같이 바꾼 케이블만 기설로
-- 함체 철거는 그대로 (케이블 안 바뀜)
+- V444 (user 2026-12-25): 함체도 같음 (RN이나 함체 철거 -> 연결된 케이블 전부 철거, 이미 절단인 건 그대로)
 (테스트 데이터는 모두 지어낸 값) Prints stay ASCII (Windows console)."""
 import unittest
 
@@ -91,11 +91,23 @@ class RnRemoveCascade(Base):
         self.assertEqual(self.status('before',self.k5),'기설','restored with the second RN')
         print('PASS cable between two removed RNs stays removed until both are back')
 
-    def test_hamche_removed_does_not_cascade(self):
+    def test_hamche_removed_cascades_too(self):
+        # V444 (user 2026-12-25): 함체도 철거로 하면 붙은 케이블 전부 철거, 이미 절단인 건 그대로
         r=self.set_node(self.na,'A','철거');self.assertTrue(r['ok'],r)
-        self.assertEqual(r['result'],self.na)
-        self.assertEqual(self.status('before',self.k1),'기설');self.assertEqual(self.status('before',self.k6),'기설')
-        print('PASS hamche removed keeps its cables (RN only)')
+        self.assertIsInstance(r['result'],dict,r['result']);self.assertIn('A',r['result']['rnrm']);self.assertIn('K6',r['result']['rnrm'])
+        for side in ('before','after'):
+            self.assertEqual(self.cables(side),['철거','기설','신설','절단','기설','철거'],side)
+        r=self.set_node(self.nd,'D','철거');self.assertTrue(r['ok'],r)
+        self.assertEqual(self.status('before',self.k4),'절단','cut cable kept')
+        # RN R also removed -> K1 shared by two removed nodes (함체 A, RN R)
+        self.set_node(self.nr,'R','철거')
+        self.set_node(self.na,'A','기설')
+        self.assertEqual(self.status('before',self.k6),'기설');self.assertEqual(self.status('before',self.k1),'철거','R still removed')
+        self.set_node(self.nr,'R','기설')
+        self.assertEqual(self.cables('before'),['기설','기설','신설','절단','기설','기설'])
+        self.app.work_view_history({'view':'before'})
+        self.assertEqual(self.cables('before'),['철거','철거','신설','절단','철거','기설'],'undo one step')
+        print('PASS hamche removed: its existing cables removed too, cut kept, shared cable waits for both, undo one step')
 
     def test_page_toast(self):
         page=self.app.work_view_text(live='T')

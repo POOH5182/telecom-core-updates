@@ -1,5 +1,9 @@
 # Telecom Core updater project
 
+- V444 / 261225.01v (user 2026-12-25: RN이나 함체를 철거로 지정하면 연결된 케이블 전부 철거, 이미 절단인 건 그대로). V441
+  rn_remove_cascade now for RN_REMOVE_TYPES=('rn','hamche') (op node_info; 'sub' not). Same rules: only 기설 -> 철거 (절단·신설 kept),
+  record in 'rn_remove_cables', restore skips cables whose far end is a 철거 rn/hamche (record moves there). Toast names the node.
+  Check: check_rn_remove_cascade.py test_hamche_removed_cascades_too.
 - V443 / 261224.47v (user: RN 오른쪽 아래 가입자 수 사람 모양 + 숫자; 1:4의 :4 = 가입자 포트 수; 코어ID 있는 것만; 코어ID 없이 가입자만 = 「사용안함」).
   JS rnSubPorts(n) = n.pids rows whose label is U_P<n> (old P<n>) with a core ID; map badge g.rn-subs at (x+16,y+14) teal with person icon,
   hidden at 0, title lists ports. RN_KIND_LABEL subonly = '사용안함' (was 가입자만) + panel/chip/tsv texts; subscriber details kept; 3차 rule

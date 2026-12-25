@@ -628,6 +628,8 @@ def rn_port_problems(store):
 # 그 케이블만 기설로 되돌려요 (그사이 손으로 바꾼 케이블, 반대쪽도 철거 RN인 케이블은 그대로). 철거 케이블의 코어ID는
 # 원래 규칙대로 작업코어가 되고, 케이블과 안 이어진 RN 포트 코어는 V439 미완료 줄(작업코어)로 들어가요.
 RN_REMOVE_KEY='rn_remove_cables'
+# V444 (user 2026-12-25: RN이나 함체를 철거로 지정하면 연결된 케이블 전부 철거, 이미 절단인 건 그대로): 함체도 같은 규칙.
+RN_REMOVE_TYPES=('rn','hamche')
 
 
 def _rn_cable_name(row):
@@ -638,7 +640,7 @@ def rn_remove_cascade(store,node_id,old_status,new_status):
     """Returns dict(removed=[이름], restored=[이름]) — 상태를 바꾼 RN에 붙은 케이블을 같이 바꾼 결과."""
     out=dict(removed=[],restored=[])
     nid=str(node_id);node=store.node(nid)
-    if not node or str(node['type'] or '')!='rn':return out
+    if not node or str(node['type'] or '')not in RN_REMOVE_TYPES:return out
     old=str(old_status or '기설').strip() or '기설';new=str(new_status or '기설').strip() or '기설'
     if old==new:return out
     rec=_wv_state_dict(store,RN_REMOVE_KEY)
@@ -656,8 +658,8 @@ def rn_remove_cascade(store,node_id,old_status,new_status):
         if not c or (str(c['status'] or '').strip() or '기설')!='철거':continue
         far=str(c['n2id'] if str(c['n1id'])==nid else c['n1id'])
         fn=store.node(far)
-        if fn is not None and str(fn['type'] or '')=='rn' and (str(fn['status'] or '').strip())=='철거':
-            # 반대쪽 RN도 철거 -> 케이블은 철거로 두고, 그 RN을 되돌릴 때 같이 되돌아가게 넘겨요
+        if fn is not None and str(fn['type'] or '') in RN_REMOVE_TYPES and (str(fn['status'] or '').strip())=='철거':
+            # 반대쪽 RN·함체도 철거 -> 케이블은 철거로 두고, 그 RN을 되돌릴 때 같이 되돌아가게 넘겨요
             lst=[str(x) for x in (rec.get(far) or [])]
             if cid not in lst:lst.append(cid)
             rec[far]=lst;continue
@@ -669,6 +671,6 @@ def rn_remove_cascade(store,node_id,old_status,new_status):
 def rn_remove_text(res,name=''):
     """Toast text for rn_remove_cascade (empty when nothing changed)."""
     def names(xs):return ', '.join(xs[:4])+(f' 외 {len(xs)-4}개' if len(xs)>4 else '')
-    if res.get('removed'):return f"RN에 붙은 기설 케이블 {len(res['removed'])}개도 철거 ({names(res['removed'])}) · RN 안·지나는 코어는 작업코어"
+    if res.get('removed'):return f"{'「'+name+'」' if name else '여기'}에 붙은 기설 케이블 {len(res['removed'])}개도 철거 ({names(res['removed'])}) · 지나는 코어는 작업코어"
     if res.get('restored'):return f"같이 철거했던 케이블 {len(res['restored'])}개 기설로 되돌림 ({names(res['restored'])})"
     return ''
