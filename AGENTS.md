@@ -1,5 +1,12 @@
 # Telecom Core updater project
 
+- V446 / 261225.03v (user: 미완료 목록에서 신호확인필요 코어 경로가 보이는 채로 「RN 내부 안 이어짐」을 누르면 앞 경로가 남음; RN만 표시).
+  Same day: 하나하나 넘길 때마다 그전 건 안 남게 -> every 현황 list row (data-kl, data-wc) starts with JS listPickClear(): rnFocus, route
+  (not the user's 전체 연결 상자 = route.all&&allWant), clearRowTrace, durBlink/corePick/editN off, select(null,null); clearRowTrace bumps
+  rowTraceSeq so a late trace answer is dropped. List, filter, scroll and picked row stay. Check: check_rn_system_import.py (UNDONE_JS).
+  Also (user: 포트·가입자 보기 내용이 코어내역·현장조사 비교 안에도 같이): rnCmpHtml(n) in cmpHtml tail (every branch, only when the box is open)
+  = port table + rnLinkBox; join buttons shared through bindRnLinks(n,root,msg,after) scoped to the window or #rnCmp. The window button stays.
+  bindRn re-reads rn_ports when D or view changed (rnInfoAt), so undo / joins / view switch refresh it.
 - V445 / 261225.02v (user: 함체 가입자 표시 위치가 다른 표시와 안 맞음). JS only: g.rn-subs at (x+22,y+20), width t.length*8+32, font 11 =
   same column/height as g.rn-bad (x+22,y-44) and mirrored to g.rn-level; bottom = 1 above the name card (y+41). V443 position (x+16,y+14)
   is replaced. Check: check_rn_system_import.py (badge column + name card).

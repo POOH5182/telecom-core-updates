@@ -268,6 +268,7 @@ class RnSystemImportTests(unittest.TestCase):
         self.assertTrue(self.build('x',RN_NOLETTERS)['ok'])
         with tempfile.TemporaryDirectory() as d:
             d=Path(d);(d/'page.html').write_text(self.app.work_view_text(live='T'),encoding='utf-8')
+            (d/'ports.json').write_text(json.dumps(W.rn_ports_info(self.s,self.node('가나101-2-6')['id']) | {'where':'전도면','tsv':''},ensure_ascii=False,default=str),encoding='utf-8')
             (d/'run.js').write_text(UNDONE_JS,encoding='utf-8')
             r=subprocess.run([node,str(d/'run.js'),str(d)],capture_output=True,text=True,timeout=120,encoding='utf-8')
         if 'SKIPBROWSER' in r.stdout:print('SKIP chromium not available');return
@@ -392,8 +393,36 @@ function check(c,m){if(!c){console.log('FAIL '+m);process.exit(1)}}
   const f=await pg.evaluate(()=>{const g=document.querySelector('g.rn-focus');return g?g.textContent:''});
   check(f.includes('U_P1')&&f.includes('7202'),'focus label '+f);
   check(await pg.$('#dash [data-kl]:has-text("7202")'),'list stays open');
+  // V446: a path / cable picked by the row before must be gone, also one whose answer arrives late; only the RN is marked
+  await pg.evaluate(()=>{const c=cables[0];select('cable',c.id);editN=(cores[c.id]||[])[0].n;traceSet=new Set([c.id]);traceResult={cables:[c.id]};durBlink=true;draw()});
+  await pg.evaluate(()=>{const f=window.api0=api;api=(p,b)=>p==='trace'?new Promise(r=>setTimeout(()=>r({ok:true,value:{cables:[cables[0].id]}}),400)):f(p,b);blinkCore('7201','before',null)});
+  await (await pg.$('#dash [data-kl]:has-text("7202")')).click();await pg.waitForTimeout(700);
+  const cl=await pg.evaluate(()=>{api=window.api0;return {t:traceSet.size,r:!!traceResult,b:durBlink,e:editN,s:sel.kind,f:!!document.querySelector('g.rn-focus'),row:!!document.querySelector('#dash [data-kl].on')}});
+  check(!cl.t&&!cl.r&&!cl.b&&cl.e==null&&!cl.s&&cl.f&&cl.row,'old path cleared, RN only '+JSON.stringify(cl));
+  // V446: every list row starts clean: from the RN row to a normal core row, and to a 신호없음 row, nothing of the row before stays
+  const nx=await pg.evaluate(()=>{const c=cables[0],n=(cores[c.id]||[])[0].n,K=document.querySelector('#dash [data-kl]');const i=+K.dataset.kl,old=kpiItems[i];
+    const dirty=()=>{traceSet=new Set(['old']);traceResult={cables:['old']};durBlink=true};const S=()=>({t:[...traceSet],r:traceResult&&traceResult.cables,rn:!!rnFocus,g:!!document.querySelector('g.rn-focus'),s:sel.kind,e:editN});
+    dirty();kpiItems[i]={...old,rn:'',rnport:'',cable:c.id,n,cables:[c.id]};K.click();const a=S();
+    dirty();kpiItems[i]={...old,rn:'',rnport:'',aoff:true,cable:c.id,n,cables:[c.id]};document.querySelector('#dash [data-kl]').click();const b=S();kpiItems[i]=old;return {a,b}});
+  check(!nx.a.t.includes('old')&&!(nx.a.r||[]).includes('old')&&!nx.a.rn&&!nx.a.g&&nx.a.s==='cable','next core only '+JSON.stringify(nx));
+  check(!nx.b.t.length&&!nx.b.r&&!nx.b.s&&nx.b.e==null,'신호없음 row clears the row before '+JSON.stringify(nx));
+  await (await pg.$('#dash [data-kl]:has-text("7202")')).click();
+  // V446: 코어내역 box of an RN also lists its ports, with its own join buttons (separate from the window)
+  const pi=JSON.parse(fs.readFileSync(path.join(dir,'ports.json'),'utf8'));
+  await pg.evaluate(async([pi])=>{const f=window.api0;window.portCalls=[];api=(p,b)=>{if(p==='rn_ports'){portCalls.push(b.view);return Promise.resolve({ok:true,value:pi})}return f(p,b)};
+    const n=nodes.find(x=>x.type==='rn'&&x.name==='가나101-2-6');cmpOpen=true;rnFocus=null;select('node',n.id)},[pi]);
+  await pg.waitForSelector('#ncBox #rnCmp table',{timeout:4000}).catch(()=>null);
+  const pc=await pg.evaluate(()=>{const b=document.querySelector('#ncBox #rnCmp');return b?{t:b.innerText,links:b.querySelectorAll('[data-rlb]').length,opts:[...b.querySelectorAll('[data-rln]')].map(x=>x.options.length),top:!!document.querySelector('#rnList')}:null});
+  check(pc&&pc.t.includes('U_P1')&&pc.t.includes('7202')&&pc.t.includes('I_P1 (IN)')&&pc.t.includes('케이블 코어와 연결 안 됨')&&pc.top,'ports inside the 코어내역 box '+JSON.stringify(pc));
+  check(await pg.evaluate(()=>{const b=document.querySelector('#ncBox').getBoundingClientRect();return [...document.querySelectorAll('#rnCmp select')].every(x=>x.getBoundingClientRect().right<=b.right)}),'cable choice stays inside the box');
+  check(pc.links>=1&&pc.opts.every(x=>x>1),'join boxes filled '+JSON.stringify(pc));
+  const re=await pg.evaluate(async()=>{const a=portCalls.length;renderSide();await 0;const b=portCalls.length;setData({});renderSide();await new Promise(r=>setTimeout(r,100));const c=portCalls.length;window.edits=[];edit=async(o,b)=>{edits.push([o,b.port,b.n]);return {ok:false}};
+    document.querySelector('#rnCmp [data-rlb]').click();await new Promise(r=>setTimeout(r,50));return {a,b,c,edits}});
+  check(re.b===re.a&&re.c===re.b+1,'ports read again only after the drawing changed '+JSON.stringify(re));
+  check(re.edits.length===1&&re.edits[0][0]==='rn_port_link'&&re.edits[0][2]>0,'join from the box '+JSON.stringify(re));
+  await pg.evaluate(()=>{const s=document.querySelector('#rnCmp');s.scrollIntoView({block:'center'})});
   if(process.env.RNF_SHOT)await pg.screenshot({path:process.env.RNF_SHOT});
-  await pg.keyboard.press('Escape');check(!(await pg.$('g.rn-focus')),'Esc clears the ring');
+  await pg.evaluate(()=>{rnFocus={id:nodes[0].id,port:'U_P1',cid:'7202'};draw()});await pg.keyboard.press('Escape');check(!(await pg.$('g.rn-focus')),'Esc clears the ring');
   check(!errors.length,'page errors: '+errors.join(' | '));
   console.log('ALLOK');await browser.close();
 })();

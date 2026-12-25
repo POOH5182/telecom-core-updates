@@ -5584,9 +5584,8 @@ function renderDash(){
   $('dash').querySelectorAll('[data-kpi]').forEach(t=>{t.classList.toggle('on',kpiSel===t.dataset.kpi);t.onclick=()=>{kpiSel=kpiSel===t.dataset.kpi?null:t.dataset.kpi;kpiPick=null;renderDash();/* V316 (user): 칸을 눌러도 깜빡이지 않고, 목록에서 코어 하나를 눌렀을 때만 그 코어 경로 */if(durBlink)duringBlink(null)}});
   $('dash').querySelectorAll('[data-kl]').forEach(b=>b.onclick=()=>{const i=+b.dataset.kl,it=kpiItems[i];if(!it)return;
     $('dash').querySelectorAll('[data-kl].on,[data-wc].on').forEach(x=>x.classList.remove('on'));b.classList.add('on');kpiPick=i;wcPick=null;
-    const hadRn=!!rnFocus;rnFocus=null;
+    listPickClear();
     if(it.rn&&!it.n){rnFocusSet(it);const ka=$('klAct');if(ka){ka.innerHTML=klActs(it);ka.querySelectorAll('[data-rngo]').forEach(x=>x.onclick=()=>rnGoPort(x.dataset.rngo))}return}/* V442: RN 내부 안 이어짐 = 그 RN 강조 (목록 유지) */
-    if(hadRn)draw();
     if(it.aoff){const ka=$('klAct');if(ka)ka.innerHTML=offActs(it);return}/* V362: 신호없음/해지 = 전도면 케이블·번호·내역만 */
     if(!it.n){const c=C[it.cable];if(c){traceSet=new Set([c.id]);traceResult=null;draw()}return}
     if(it.mm){const ka=$('klAct');if(ka){ka.innerHTML=mmActs(it);bindMmActs(it)}traceResult=null;traceSet=new Set(it.cables.filter(x=>C[x]));draw();return}
@@ -5612,7 +5611,7 @@ function renderDash(){
   bindMmBulk();
   const wb=$('wcBox');if(wb){wb.addEventListener('toggle',()=>{wcOpen=wb.open});
     wb.querySelectorAll('[data-wc]').forEach(b=>b.onclick=()=>{const i=+b.dataset.wc,it=wcList[i];if(!it)return;
-      $('dash').querySelectorAll('[data-kl].on,[data-wc].on').forEach(x=>x.classList.remove('on'));b.classList.add('on');wcPick=i;kpiPick=null;
+      $('dash').querySelectorAll('[data-kl].on,[data-wc].on').forEach(x=>x.classList.remove('on'));b.classList.add('on');wcPick=i;kpiPick=null;listPickClear();
       const wv=view==='before'||!it.after?'before':(view==='after'?'after':'during'),at=view!=='before'&&it.after&&C[it.after.cable]&&shown(C[it.after.cable])?it.after:it.from;
       if(kpiGoRow(at.cable,at.n,{id:it.id,view:wv}))return;blinkCore(it.id,wv)})}
 }
@@ -5621,6 +5620,15 @@ function renderDash(){
    core path drawn, exactly like clicking the row in the cable panel. The 현황 list, its tile, filter and scroll stay as
    they were (the list keeps the core marked), so the next core is one click away. Buttons inside the list
    (최종확인·예외로 지정·신호) are bound separately and never jump. Returns false when the cable is not in this view. */
+/* V446 (user: 미완료 코어를 하나하나 넘길 때마다 그전 건 안 남게): 현황 목록에서 코어를 누르면 어떤 줄이든 먼저 앞 코어의
+   경로·깜빡임·고른 케이블(코어 고치기 칸)·RN 강조를 지우고, 그다음 지금 누른 코어 것만 보여요. 늦게 오는 앞 경로도 버림
+   (clearRowTrace가 rowTraceSeq를 올림). 사용자가 켠 「전체 연결 상자」(allWant)와 목록·고른 줄·스크롤은 그대로. */
+function listPickClear(){
+  const kp=kpiPick,wp=wcPick,ds=$('dash').querySelector('.dash-b'),top=ds?ds.scrollTop:0;
+  rnFocus=null;if(route&&!(route.all&&allWant))dropRoute();
+  clearRowTrace();durBlink=false;corePick=null;editN=null;
+  if(sel.kind)select(null,null);else draw();
+  kpiPick=kp;wcPick=wp;if(ds)ds.scrollTop=top}
 function kpiGoRow(cid,n,t){
   const c=cid&&C[cid];n=+n;if(!LIVE||!c||!n||!shown(c)||!(cores[c.id]||[]).some(r=>r.n===n))return false;
   const kp=kpiPick,wp=wcPick,ds=$('dash').querySelector('.dash-b'),dTop=ds?ds.scrollTop:0;
@@ -6697,7 +6705,7 @@ function cmpHtml(n){
   const v=cmpCache[cmpKey(n)];
   const title=view==='before'?'코어내역 · 현장조사 비교':'코어내역';
   const head=s=>`<details class="infoform nc-box" id="ncBox"${cmpOpen?' open':''}><summary>${title} ${s}</summary>`;
-  const tail=cmpOpen?cmpActions(n,v)+'</details>':'</details>'+cmpActions(n,v);
+  const tail=cmpOpen?rnCmpHtml(n)+cmpActions(n,v)+'</details>':'</details>'+cmpActions(n,v);
   if(!v)return head('<small>불러오는 중…</small>')+'<div class="ed-note">이 함체 코어내역을 읽고 있어요.</div>'+tail;
   if(v.error)return head('')+`<div class="ed-note badtxt">${esc(v.error)}</div>`+tail;
   if(!v.cables.length)return head('<small>케이블 없음</small>')+'<div class="ed-note">이 함체에 붙은 케이블이 없어요.</div>'+tail;
@@ -6738,6 +6746,7 @@ function bindCmpHtml(n){
   box.querySelectorAll('[data-nct]').forEach(tr=>tr.onclick=()=>{const r=(v.rows||[])[+tr.dataset.nct];if(!r||!r.slots.length)return;
     document.querySelectorAll('#ncBox tr.nc-on').forEach(x=>x.classList.remove('nc-on'));tr.classList.add('nc-on');
     const [cab,no]=r.slots[0];cmpTrace(cab,+no,tr)});
+  if(n.type==='rn'&&rnInfoNode===n.id)bindRnLinks(n,$('rnCmp'),()=>$('rnCmpMsg'),()=>renderSide());
   const cp=$('ncCopy');if(cp)cp.onclick=()=>{if(!v.rows||!v.rows.length){toast(`${n.name}: 복사할 코어가 없어요`);return}clip(v.tsv,`${n.name} ${v.compare?'비교표':'코어내역'} ${v.rows.length}줄`)};
   bindSurveyBtn(n);bindSpOpen(n);
 }
@@ -7716,6 +7725,7 @@ function bindBuild(){
    규격(1:4, 1-8:4, 1-2-8:4, 1-3-8:4 …)대로 I_P·M_P·S_P·U_P 포트를 만들고, 사용+코어ID = 그 코어의 끝(같은 코어ID 케이블 코어와 자동 연결),
    대기 = 무시, 사용인데 코어ID·내역 없음 = 사용안함 (V443, 옛 가입자만), 규격보다 큰 번호 = 규격 밖(시스템 기록 부정확). 케이블끼리 잇는 것은 선번조사결과입력. */
 const RN_KIND_C={use:'#15803d',idle:'#94a3b8',subonly:'#7c3aed',noid:'#b45309',out:'#c62828',bad:'#c62828'};
+let rnInfoAt=null;  // V446: 읽은 때의 도면 자료·보기 (고치거나 되돌리거나 보기를 바꾸면 다시 읽음)
 let rnInfo=null,rnInfoNode='',rnText='',rnSpec='',rnPrev=null,rnSeq=0;
 function rnBox(n){
   if(n.type!=='rn')return'';
@@ -7726,7 +7736,7 @@ function rnBox(n){
   return `<div class="ed-note rnbox" style="margin:6px 2px">${head}${sum}
    <div style="display:flex;gap:6px;flex-wrap:wrap;margin-top:6px">${LIVE?'<button class="mini primary" id="rnOpen" title="시스템 RN 표를 붙여 넣어 포트·코어ID·가입자를 넣어요 (전도면에 저장)">🔌 RN 내부 입력</button>':''}<button class="mini" id="rnCopy"${i&&(i.rows.length||i.out.length)?'':' disabled'} title="포트 · 구분 · 코어ID · 코어내역 · 연결 · 가입자명 · 가입자번호 · 주소">📋 엑셀 복사</button></div>
    <small>케이블끼리 잇는 코어는 아래 「선번조사결과입력」으로 넣어요.</small></div>${rnSwapBox(n)}`}
-async function rnLoad(n){const seq=++rnSeq;
+async function rnLoad(n){const seq=++rnSeq;rnInfoAt={d:D,view};
   try{const r=await api('rn_ports',{view,node:n.id});if(seq!==rnSeq)return;
     if(r.ok&&r.value){rnInfo=r.value;rnInfoNode=n.id;if(sel.kind==='node'&&sel.id===n.id)renderSide()}}catch(e){}}
 /* V433 (user): RN 차수·규격·전산화번호·장비ID는 제목 줄 이름·기설 오른쪽에 (사용·빈 포트 개수는 아래 RN 칸에) */
@@ -7752,6 +7762,7 @@ function bindRn(n){
   if(n.type!=='rn')return;
   bindRnSwap(n);
   if(rnInfoNode!==n.id||!rnInfo){rnInfo=null;rnInfoNode=n.id;rnLoad(n)}
+  else if(!rnInfoAt||rnInfoAt.d!==D||rnInfoAt.view!==view)rnLoad(n);
   const o=$('rnOpen');if(o)o.onclick=()=>rnShow(n);
   const l=$('rnList');if(l)l.onclick=()=>rnListShow(n);
   const nl=$('rnNolink');if(nl)nl.onclick=()=>rnListShow(n);
@@ -7813,15 +7824,30 @@ function rnListShow(n){
    ${rnLinkBox(n,i)}
    <div class="ed-b" style="margin-top:10px"><span class="ed-msg" id="rnLinkMsg"></span><button class="mini" id="bkClose">닫기 (Esc)</button><button class="mini primary" id="rnCopy2">📋 엑셀 복사</button></div></div>`;
   m.classList.add('open');$('bkClose').onclick=()=>m.classList.remove('open');$('rnCopy2').onclick=()=>clip(i.tsv,`${n.name} 포트·가입자`);
+  bindRnLinks(n,m,()=>$('rnLinkMsg'),()=>{rnListShow(n);renderSide()})}
+/* 「케이블과 잇기」 단추들: 포트·가입자 창과 코어내역 상자가 같이 씀 (m = 그 안의 칸만) */
+function bindRnLinks(n,m,msg,after){
+  const i=rnInfo;if(!m||!i)return;
   const fill=port=>{const cs=m.querySelector(`[data-rlc="${port}"]`),ns=m.querySelector(`[data-rln="${port}"]`),row=(i.rows||[]).find(r=>r.port===port);if(cs&&ns)ns.innerHTML=rnNumOptions(i,cs.value,row&&row.core_id)};
   m.querySelectorAll('[data-rlc]').forEach(cs=>{fill(cs.dataset.rlc);cs.onchange=()=>fill(cs.dataset.rlc)});
   m.querySelectorAll('[data-rlb]').forEach(b=>b.onclick=async()=>{const port=b.dataset.rlb,cable=(m.querySelector(`[data-rlc="${port}"]`)||{}).value,ns=m.querySelector(`[data-rln="${port}"]`),num=ns&&ns.value;
-    if(!cable||!num){const g=$('rnLinkMsg');if(g)g.textContent='케이블과 번호를 고르세요';return}
+    if(!cable||!num){const g=msg();if(g)g.textContent='케이블과 번호를 고르세요';return}
     const other=ns.selectedOptions[0]&&ns.selectedOptions[0].dataset.other;
     if(other&&!window.confirm(`${num}번에 이미 코어ID ${other}가 있어요. ${port} 코어로 바꿀까요? (Ctrl+Z로 되돌릴 수 있어요)`))return;
-    const res=await edit('rn_port_link',{node:n.id,port,cable,n:+num,replace:other?1:0},`${n.name} ${port} 포트 이음`,$('rnLinkMsg'));
-    if(res&&res.ok){try{const r=await api('rn_ports',{view,node:n.id});if(r.ok&&r.value){rnInfo=r.value;rnInfoNode=n.id}}catch(e){}rnListShow(n);renderSide()}});
+    const res=await edit('rn_port_link',{node:n.id,port,cable,n:+num,replace:other?1:0},`${n.name} ${port} 포트 이음`,msg());
+    if(res&&res.ok){try{const r=await api('rn_ports',{view,node:n.id});if(r.ok&&r.value){rnInfo=r.value;rnInfoNode=n.id}}catch(e){}after()}});
   m.querySelectorAll('[data-rln]').forEach(x=>x.addEventListener('keydown',e=>e.stopPropagation()))}
+/* V446 (user: 포트·가입자 보기 내용이 코어내역·현장조사 비교 안에도 같이 있게): 코어내역 표 바로 아래 「RN 내부 포트·가입자」.
+   빈 포트는 뺌 (창과 같음). 넓게 보기 = 위 「👥 포트·가입자 보기」 창 그대로. */
+function rnCmpHtml(n){
+  if(n.type!=='rn')return '';
+  const i=rnInfoNode===n.id?rnInfo:null,h=s=>`<div class="rn-cmp" id="rnCmp" style="margin-top:10px"><b>🔌 RN 내부 포트·가입자</b> ${s}`;
+  if(!i)return h('<small>불러오는 중…</small></div>');
+  const rows=i.rows.filter(r=>r.kind!=='idle').concat(i.out.map(r=>Object.assign({kind:'out',kind_label:'규격 밖'},r)));
+  if(!rows.length)return h('<div class="ed-note">아직 RN 내부를 넣지 않았어요.</div></div>');
+  const who=r=>[r.name,r.no,r.addr].filter(Boolean).join(' · ');
+  return h(`<small>${rows.length}줄 · ${esc(i.where)}</small>`)+`<div class="nc-wrap" style="margin-top:4px"><table class="nc-t rn-cmp-t"><thead><tr><th>포트</th><th>코어ID</th><th>코어내역 · 가입자</th><th>케이블 연결</th></tr></thead><tbody>${rows.map(r=>
+    `<tr style="--c:${RN_KIND_C[r.kind]||'#64748b'};--bg:#fff;cursor:default" title="${esc([r.note,(r.peers||[]).length?'같은 코어 다른 RN: '+[].concat(r.peers).join(', '):''].filter(Boolean).join(' · '))}"><td style="white-space:nowrap"><b>${esc(rnPortName(r.port))}</b><br><span class="bk-chip" style="--c:${RN_KIND_C[r.kind]||'#64748b'}">${esc(r.kind_label||'')}</span></td><td class="nc-id">${esc(r.core_id||'-')}</td><td class="nc-det">${esc(r.detail||'')}${who(r)?`<div style="color:#6d28d9">👤 ${esc(who(r))}</div>`:''}</td><td>${esc(r.link||'')}${r.warn?`<div style="color:#c62828;font-weight:600">⚠ ${esc(r.warn)}</div>`:''}</td></tr>`).join('')}</tbody></table></div>${rnLinkBox(n,i)}<span class="ed-msg" id="rnCmpMsg"></span></div>`}
 /* V437 (user): 파일에 케이블 번호가 없는 포트 코어 → 케이블·번호를 골라 잇기 (빈 번호면 코어ID·내역도 그 번호에 넣어요, Ctrl+Z 한 번) */
 function rnLinkBox(n,i){
   const rows=(i.rows||[]).filter(r=>r.core_id&&!r.link);if(!rows.length)return '';
@@ -7829,7 +7855,7 @@ function rnLinkBox(n,i){
   if(!(i.cables||[]).length)return `<div class="ed-note" style="margin-top:8px">케이블과 이어지지 않은 포트 ${rows.length}개 · 이 RN에 닿는 케이블이 아직 없어요. 케이블을 먼저 그리세요.</div>`;
   return `<div class="ed-note rn-link-box" style="margin-top:8px"><b>🔗 케이블과 잇기</b> · 포트마다 케이블과 번호를 고르고 「잇기」 (포트의 코어ID·내역이 그 번호에 들어가요 · Ctrl+Z로 되돌려요).
     <small style="display:block;margin:2px 0 4px">번호 목록: <b>빈 번호</b> · <b style="color:#15803d">같은 코어ID</b> · <b style="color:#b45309">다른 코어ID 있음 (바꿀지 물어봐요)</b> · <span style="color:#94a3b8">이 RN에서 이미 이어짐 (못 고름)</span></small>
-    ${rows.map(r=>`<div style="display:flex;gap:6px;align-items:center;flex-wrap:wrap;margin-top:4px"><b style="min-width:44px">${esc(r.port)}</b><span style="min-width:90px">${esc(r.core_id)}</span><select data-rlc="${esc(r.port)}">${i.cables.map(c=>`<option value="${esc(c.id)}">${esc(c.name)}</option>`).join('')}</select><select data-rln="${esc(r.port)}" style="min-width:150px"></select><button class="mini primary" data-rlb="${esc(r.port)}">잇기</button></div>`).join('')}</div>`}
+    ${rows.map(r=>`<div style="display:flex;gap:6px;align-items:center;flex-wrap:wrap;margin-top:4px"><b style="min-width:44px">${esc(r.port)}</b><span style="min-width:90px">${esc(r.core_id)}</span><select data-rlc="${esc(r.port)}" style="max-width:100%;min-width:0">${i.cables.map(c=>`<option value="${esc(c.id)}">${esc(c.name)}</option>`).join('')}</select><select data-rln="${esc(r.port)}" style="min-width:150px"></select><button class="mini primary" data-rlb="${esc(r.port)}">잇기</button></div>`).join('')}</div>`}
 /* 번호 목록: 빈 번호 먼저 보이게 (같은 코어ID → 빈 번호 → 다른 코어ID → 이미 이어짐) */
 function rnNumOptions(i,cableId,coreId){const c=(i.cables||[]).find(x=>x.id===cableId);if(!c)return '';const k=String(coreId||'').trim().toLowerCase();
   const rank=x=>x[2]?3:(x[1]&&x[1].toLowerCase()===k)?0:!x[1]?1:2;
