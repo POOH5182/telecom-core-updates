@@ -1,5 +1,8 @@
 # Telecom Core updater project
 
+- V449 / 261225.06v (user: 전도면현황 크기조절하는데 대각선으로도). .dash-cgrip (#dashCGrip, bottom-right, cursor nwse-resize) in the
+  renderDash template next to .dash-grip/.dash-vgrip; drag = setDashW + setDashH together, mouseup saves dash_width+dash_height (prefs +
+  localStorage workDashWidth/workDashHeight), dblclick resets both. Edge grips unchanged. Check: tools/check_dash_corner_resize.py (playwright).
 - V448 / 261225.05v (user: RN 창 표마다 내역복사; 「케이블 코어와 연결 안 됨」 누르면 케이블(방향·규격) 고르고 코어 번호 배정; 포트 표기
   I_P1=IN, U_P=P (user corrected SP -> P); data still I_P1·U_P1). rn_ports.rn_port_display + rows 'disp' + tsv uses it; JS rnPortName(p,id)
   everywhere ports are shown (M_P/S_P unchanged until the user gives 1차·2차 data: 1차 = IN·MP·SP, 2차 = IN·SP, 3차 = IN·P).

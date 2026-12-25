@@ -3887,6 +3887,10 @@ svg.map.drag{cursor:grabbing}
 /* V354 (user): 현황 칸 아래로도 늘리기 · 높이를 정하면 그 높이로 고정 */
 .dash.tall{height:var(--dash-h);max-height:calc(100% - 24px)}.dash.tall>.dash-b{max-height:none}
 body.vresizing{cursor:row-resize;user-select:none}
+/* V448 (user): 현황 칸 오른쪽 아래 모서리를 끌면 넓이·높이 같이 (대각선) */
+.dash-cgrip{position:absolute;right:-6px;bottom:-6px;width:18px;height:18px;cursor:nwse-resize;z-index:7;border-radius:0 0 14px 0;background:linear-gradient(135deg,transparent 55%,#94a3b8 55%,#94a3b8 62%,transparent 62%,transparent 72%,#94a3b8 72%,#94a3b8 79%,transparent 79%)}
+.dash-cgrip:hover,.dash-cgrip.on{background:linear-gradient(135deg,transparent 50%,#3b82f6 50%,#3b82f6 60%,transparent 60%,transparent 70%,#3b82f6 70%,#3b82f6 80%,transparent 80%)}
+body.cresizing{cursor:nwse-resize;user-select:none}
 .dash-grip:hover,.dash-grip.on{background:linear-gradient(90deg,transparent 3px,#3b82f6 3px,#3b82f6 6px,transparent 6px)}
 .dash-h{display:flex;align-items:center;gap:6px;padding:12px 12px 10px 16px;border-bottom:1px solid var(--line-2)}
 .dash-h b{font-size:13.5px}
@@ -5492,6 +5496,17 @@ function setDashH(h){const d=$('dash');if(!d)return;if(!h){d.classList.remove('t
     if(typeof savePrefs==='function')savePrefs({dash_height:h})});
   document.addEventListener('dblclick',e=>{if(!(e.target.closest&&e.target.closest('.dash-vgrip')))return;e.stopPropagation();setDashH(0);try{localStorage.removeItem(KEY)}catch(e){}if(typeof savePrefs==='function')savePrefs({dash_height:0})},true);
 })();
+/* V448 (user): 모서리 끌기 = 넓이+높이 함께, 두 번 누르면 둘 다 원래대로 */
+(function(){const root=document.documentElement;let on=false,g=null;
+  document.addEventListener('mousedown',e=>{const t=e.target.closest&&e.target.closest('.dash-cgrip');if(!t||e.button!==0)return;e.preventDefault();e.stopPropagation();on=true;g=t;t.classList.add('on');document.body.classList.add('cresizing')},true);
+  window.addEventListener('mousemove',e=>{if(!on)return;const d=$('dash').getBoundingClientRect();setDashW(e.clientX-d.left);setDashH(e.clientY-d.top)});
+  window.addEventListener('mouseup',()=>{if(!on)return;on=false;if(g)g.classList.remove('on');document.body.classList.remove('cresizing');
+    const w=parseFloat(getComputedStyle(root).getPropertyValue('--dash-w'))||300,h=Math.round($('dash').getBoundingClientRect().height);
+    try{localStorage.setItem('workDashWidth',w);localStorage.setItem('workDashHeight',h)}catch(e){}
+    if(typeof savePrefs==='function')savePrefs({dash_width:w,dash_height:h})});
+  document.addEventListener('dblclick',e=>{if(!(e.target.closest&&e.target.closest('.dash-cgrip')))return;e.stopPropagation();root.style.removeProperty('--dash-w');setDashH(0);
+    try{localStorage.removeItem('workDashWidth');localStorage.removeItem('workDashHeight')}catch(e){}if(typeof savePrefs==='function')savePrefs({dash_width:0,dash_height:0})},true);
+})();
 (function(){const root=document.documentElement,KEY='workDashWidth';let on=false,g=null;
   try{const w=parseFloat(localStorage.getItem(KEY));if(w)setDashW(w)}catch(e){}
   document.addEventListener('mousedown',e=>{const t=e.target.closest&&e.target.closest('.dash-grip');if(!t||e.button!==0)return;e.preventDefault();e.stopPropagation();on=true;g=t;t.classList.add('on');document.body.classList.add('resizing')},true);
@@ -5572,7 +5587,7 @@ function renderDash(){
   foot=(iss||extra)?`<div class="dash-f badf">확인 필요 ${iss+extra}건<button id="showIss">${issOpen?'목록 닫기':'목록 보기'}</button></div>${issOpen?issBox():''}`:`<div class="dash-f good">이 보기 안에서 겹치는 코어 없음</div>`;
   const fc=Object.keys((D.field||{}).cables||{}).length+((D.field||{}).missing||[]).length;
   const fu=fieldTotals();if((fu.d||fc)&&view!=='after')foot+=fu.d&&!fu.u?`<div class="dash-f good">✓ 전도면 확정 완료 · 시스템과 다른 말단 ${fu.d}칸 모두 확정${fc?` · 케이블 차이 ${fc}`:''}<button id="showField">정리함</button></div>`:`<div class="dash-f ${fu.u?'badf':'good'}">시스템과 다른 말단 ${fu.d}칸 · 확정 안 함 ${fu.u}칸${fc?` · 케이블 차이 ${fc}`:''}<button id="showField">정리함</button></div>`;
-  $('dash').innerHTML=`<div class="dash-h"><b>${VIEWS.find(x=>x[0]===view)[1]} 현황</b><span class="tag">${D.has_after?'후도면 기준':'후도면 없음'}</span></div><div class="dash-b">${body}</div>${foot}<div class="dash-grip" id="dashGrip" title="끌어서 현황 칸 넓이 조절 · 두 번 누르면 원래 넓이"></div><div class="dash-vgrip" id="dashVGrip" title="아래로 끌어서 현황 칸 높이 늘리기 · 두 번 누르면 원래 높이"></div>`;
+  $('dash').innerHTML=`<div class="dash-h"><b>${VIEWS.find(x=>x[0]===view)[1]} 현황</b><span class="tag">${D.has_after?'후도면 기준':'후도면 없음'}</span></div><div class="dash-b">${body}</div>${foot}<div class="dash-grip" id="dashGrip" title="끌어서 현황 칸 넓이 조절 · 두 번 누르면 원래 넓이"></div><div class="dash-vgrip" id="dashVGrip" title="아래로 끌어서 현황 칸 높이 늘리기 · 두 번 누르면 원래 높이"></div><div class="dash-cgrip" id="dashCGrip" title="모서리를 끌어서 넓이·높이 같이 조절 · 두 번 누르면 원래 크기"></div>`;
   const sb=$('showIss');if(sb)sb.onclick=()=>{issOpen=!issOpen;renderDash()};
   const dt=$('dashTally');if(dt)dt.onclick=()=>{sel={kind:null,id:null};sideTab='tally';renderSide()};
   bindIssBox();
