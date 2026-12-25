@@ -5198,12 +5198,13 @@ function draw(){flowArrowBudget=FLOW_ARROW_MAX;
       el('rect',{x:bx,y:by,width:bw,height:20,rx:10,fill:'#c62828',stroke:'#fff','stroke-width':2},bg);const bt=el('text',{x:bx+bw/2,y:by+10,'dominant-baseline':'central','text-anchor':'middle','font-size':11,'font-weight':'bold',fill:'#fff','font-family':'var(--font)'},bg);bt.textContent=t;
       const bi=document.createElementNS('http://www.w3.org/2000/svg','title');bi.textContent='RN 내부 코어가 끝까지 안 이어졌어요\n'+(n.rnbad.nolink||[]).map(p=>`${p[0]} ${p[1]} · 케이블과 안 이어짐`).concat((n.rnbad.stop||[]).map(p=>`${p[0]} ${p[1]} · ${p[2]||'어딘가'}에서 멈춤`)).join('\n');bg.appendChild(bi)}
     /* V443 (user: RN 오른쪽 아래 가입자 수, 사람 모양 상반신 + 숫자): 가입자 = 마지막 단 포트(U_P, 1:4의 :4) 중 코어ID 있는 것만.
-       코어ID 없이 가입자만 있는 포트(사용안함)·IN은 안 셈. 0이면 안 보여요. 이름표(y+41) 위, 다른 배지와 안 겹침. */
-    if(n.type==='rn'){const subs=rnSubPorts(n);if(subs.length){const t=String(subs.length),bw=t.length*7+30,bx=x+16,by=y+14,sg=el('g',{class:'rn-subs'},g);
+       코어ID 없이 가입자만 있는 포트(사용안함)·IN은 안 셈. 0이면 안 보여요.
+       V445 (user: 가입자 표시 위치가 다른 표시와 안 맞음): 왼쪽 끝 = ⚠ 배지와 같은 x+22, 폭·글자 크기도 같게, 아래 끝 = 이름표(y+41) 바로 위. */
+    if(n.type==='rn'){const subs=rnSubPorts(n);if(subs.length){const t=String(subs.length),bw=t.length*8+32,bx=x+22,by=y+20,sg=el('g',{class:'rn-subs'},g);
       el('rect',{x:bx,y:by,width:bw,height:20,rx:10,fill:'#0e7490',stroke:'#fff','stroke-width':2},sg);
-      el('circle',{cx:bx+11,cy:by+7.2,r:3.3,fill:'#fff'},sg);
-      el('path',{d:`M${bx+4.5} ${by+16.5} Q${bx+4.5} ${by+11} ${bx+11} ${by+11} Q${bx+17.5} ${by+11} ${bx+17.5} ${by+16.5} Z`,fill:'#fff'},sg);
-      const st=el('text',{x:bx+21,y:by+10.5,'dominant-baseline':'central','font-size':11.5,'font-weight':'bold',fill:'#fff','font-family':'var(--font)'},sg);st.textContent=t;
+      el('circle',{cx:bx+14.5,cy:by+7.2,r:3.3,fill:'#fff'},sg);
+      el('path',{d:`M${bx+8} ${by+16.5} Q${bx+8} ${by+11} ${bx+14.5} ${by+11} Q${bx+21} ${by+11} ${bx+21} ${by+16.5} Z`,fill:'#fff'},sg);
+      const st=el('text',{x:bx+25,y:by+10,'dominant-baseline':'central','font-size':11,'font-weight':'bold',fill:'#fff','font-family':'var(--font)'},sg);st.textContent=t;
       const si=document.createElementNS('http://www.w3.org/2000/svg','title');si.textContent=`가입자 ${subs.length}명 (코어ID 있는 가입자 포트)\n`+subs.map(q=>`${q[0]} · ${q[1]}`).join('\n');sg.appendChild(si)}}
     if(autoMarksOn()&&isMid(n.id)){const t='↔ 중접',bw=52,bx=x+22,by=y-44,mg=el('g',{class:'mid-mark'},g);el('rect',{x:bx,y:by,width:bw,height:20,rx:10,fill:MID_C,stroke:'#fff','stroke-width':2},mg);const mt=el('text',{x:bx+bw/2,y:by+10,'dominant-baseline':'central','text-anchor':'middle','font-size':11,'font-weight':'bold',fill:'#fff','font-family':'var(--font)'},mg);mt.textContent=t}
     if(autoMarksOn()&&isTurn(n.id)){const t='↻ 틀기',bw=52,bx=x-22-bw,by=y-44,tg=el('g',{class:'turn-mark'},g);el('rect',{x:bx,y:by,width:bw,height:20,rx:10,fill:AUTO_TURN_C,stroke:'#fff','stroke-width':2},tg);const tt=el('text',{x:bx+bw/2,y:by+10,'dominant-baseline':'central','text-anchor':'middle','font-size':11,'font-weight':'bold',fill:'#fff','font-family':'var(--font)'},tg);tt.textContent=t}

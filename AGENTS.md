@@ -1,5 +1,8 @@
 # Telecom Core updater project
 
+- V445 / 261225.02v (user: 함체 가입자 표시 위치가 다른 표시와 안 맞음). JS only: g.rn-subs at (x+22,y+20), width t.length*8+32, font 11 =
+  same column/height as g.rn-bad (x+22,y-44) and mirrored to g.rn-level; bottom = 1 above the name card (y+41). V443 position (x+16,y+14)
+  is replaced. Check: check_rn_system_import.py (badge column + name card).
 - V444 / 261225.01v (user 2026-12-25: RN이나 함체를 철거로 지정하면 연결된 케이블 전부 철거, 이미 절단인 건 그대로). V441
   rn_remove_cascade now for RN_REMOVE_TYPES=('rn','hamche') (op node_info; 'sub' not). Same rules: only 기설 -> 철거 (절단·신설 kept),
   record in 'rn_remove_cables', restore skips cables whose far end is a 철거 rn/hamche (record moves there). Toast names the node.

@@ -375,6 +375,13 @@ function check(c,m){if(!c){console.log('FAIL '+m);process.exit(1)}}
   // V443: subscriber badge = U_P ports with a core ID (U_P1 7202 -> 1); IN not counted
   const sb=await pg.evaluate(()=>[...document.querySelectorAll('g.rn-subs')].map(g=>g.querySelector('text').textContent+'|'+g.querySelector('title').textContent));
   check(sb.length===1&&sb[0].startsWith('1|')&&sb[0].includes('U_P1')&&!sb[0].includes('I_P1'),'subscriber badge '+JSON.stringify(sb));
+  // V445: lined up with the other badges: left edge = the red badge, top right; right above the name card, same height, clear of it
+  const al=await pg.evaluate(()=>{const g=document.querySelector('g.rn-subs'),n=g.closest('g.node'),R=e=>{const r=e.querySelector('rect');return ['x','y','width','height'].map(k=>+r.getAttribute(k))};
+    const b=n.querySelector('g.rn-bad'),l=n.querySelector('g.rn-level');
+    return {s:R(g),b:b&&R(b),l:l&&R(l),x:+n.dataset.x,y:+n.dataset.y,ny:+n.querySelector('g.lab-n').dataset.y}});
+  check(al.b&&al.l,'red and level badges on the same RN '+JSON.stringify(al));
+  check(al.s[0]===al.b[0]&&al.s[3]===al.b[3]&&al.s[3]===al.l[3]&&al.s[0]-al.x===al.x-(al.l[0]+al.l[2]),'subscriber badge column '+JSON.stringify(al));
+  check(al.s[1]+al.s[3]<al.ny&&al.ny-(al.s[1]+al.s[3])<=2,'subscriber badge above the name card '+JSON.stringify(al));
   const tile=await pg.evaluateHandle(()=>[...document.querySelectorAll('#dash [data-kpi]')].find(t=>t.textContent.includes('미완료')));
   check(tile&&tile.asElement(),'no undone tile; errors '+errors.join(' | '));await tile.asElement().click();
   const row=await pg.waitForSelector('#dash [data-kl]:has-text("7202")',{timeout:5000}).catch(()=>null);
