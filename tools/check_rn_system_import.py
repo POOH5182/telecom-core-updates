@@ -331,7 +331,7 @@ class RnSystemImportTests(unittest.TestCase):
 
     def test_page_marks(self):
         html=W.WORK_VIEW_TEMPLATE
-        for mark in ('function fiRnName','FI_RN_LINE','rn-id','RN 파일이에요','v.rn.line','function rnListBtn','${rnListBtn(n)}${infoBtn(\'node\')}</span>','${rnHeadChips(n)}${termBtn(n)}','function rnHeadChips','function rnLinkBox','rn_port_link','function rnHitExplain','rnNolink','function rnNumOptions','replace:other?1:0','rn-bad','rnStop','function rnGoPort','rnport:[','function spIsPort','RN 내부 (포트)','spLoadPorts(n)','function rnFocusSet','rn-focus','rn-where','RN 내부 (포트 이름','function rnSubPorts','rn-subs','function rnFixHtml','function rnFixNums','function rnFixShow','ncCopyTop','rnCmpCopy','function rnHasS'):self.assertIn(mark,html)
+        for mark in ('function fiRnName','FI_RN_LINE','rn-id','RN 파일이에요','v.rn.line','function rnListBtn','${rnListBtn(n)}${infoBtn(\'node\')}</span>','${rnHeadChips(n)}${termBtn(n)}','function rnHeadChips','function rnLinkBox','rn_port_link','function rnHitExplain','rnNolink','function rnNumOptions','replace:other?1:0','rn-bad','rnStop','function rnGoPort','rnport:[','function spIsPort','RN 내부 (포트)','spLoadPorts(n)','function rnFocusSet','rn-focus','rn-where','RN 내부 (포트 이름','function rnSubPorts','rn-subs','function rnFixHtml','function rnFixNums','function rnFixShow','function rnPickCable','rn-pick-lab','rn-fix-on','ncCopyTop','rnCmpCopy','function rnHasS'):self.assertIn(mark,html)
 
     def test_browser_names_rn(self):
         import check_file_import as FI
@@ -478,6 +478,8 @@ function check(c,m){if(!c){console.log('FAIL '+m);process.exit(1)}}
   check(pt.c.t.length===1&&!pt.c.f&&pt.asked.length===2,'back to a path '+JSON.stringify(pt));
   if(process.env.RNF_SHOT)await pg.screenshot({path:process.env.RNF_SHOT});
   await pg.evaluate(()=>{rnFocus={id:nodes[0].id,port:'U_P1',cid:'7202'};draw()});await pg.keyboard.press('Escape');check(!(await pg.$('g.rn-focus')),'Esc clears the ring');
+  // V455: the ring goes away when another facility is pressed
+  await pg.evaluate(()=>{rnFocus={id:nodes.find(x=>x.type==='rn').id,port:'U_P1',cid:'7202'};draw();select('node',nodes.find(x=>x.type!=='rn').id)});check(!(await pg.$('g.rn-focus')),'another node clears the ring');
   check(!errors.length,'page errors: '+errors.join(' | '));
   console.log('ALLOK');await browser.close();
 })();
@@ -513,11 +515,19 @@ function check(c,m){if(!c){console.log('FAIL '+m);process.exit(1)}}
   // V452: the chosen cable is shown on the map; numbers = that cable's core list, empty ones pickable
   const nums=await pg.$$eval('#rnCmp .rn-fix-nums tbody tr',x=>x.map(t=>t.innerText.replace(/\s+/g,' ')));
   check(nums.length===12&&nums[4].includes('7201')&&nums[7].includes('빈 번호'),'number list '+JSON.stringify(nums).slice(0,400));
-  const ts=await pg.evaluate(()=>[[...traceSet],!!rnFocus]);check(ts[0].length===1&&ts[1],'map shows the cable '+JSON.stringify(ts));
+  const ts=await pg.evaluate(()=>[rnPickCable(),!!rnFocus,document.querySelectorAll('.rn-pick-glow').length,(document.querySelector('.rn-pick-lab')||{}).textContent]);
+  check(ts[0]&&ts[1]&&ts[2]===1&&String(ts[3]).includes('선택한 케이블'),'map shows the chosen cable '+JSON.stringify(ts));
   check(await pg.$eval('#rnCmp [data-rfgo]',b=>b.disabled),'assign waits for a number');
   if(process.env.FIX_SHOT)await (await pg.$('#rnCmp')).screenshot({path:process.env.FIX_SHOT});
   await pg.click('#rnCmp [data-rfn$="|8"]');check((await pg.innerText('#rnCmp .rn-fix-pick')).includes('8번'),'picked 8');
+  // V455: chosen row is yellow, whole side scrolls so 배정 can be reached
+  check(await pg.$eval('#rnCmp tr.rn-fix-on',t=>getComputedStyle(t.cells[2]).backgroundColor==='rgb(253, 224, 71)'&&t.dataset.rfn.endsWith('|8')),'chosen row yellow');
+  check(await pg.evaluate(()=>{const g=document.querySelector('.rn-pick-glow').parentElement;return !g.classList.contains('dim')&&!g.classList.contains('route-off')}),'chosen cable not faded');
+  check(await pg.evaluate(()=>{const s=document.getElementById('side');return getComputedStyle(s).overflowY==='auto'}),'side scrolls');
+  await pg.evaluate(()=>document.querySelector('#rnCmp [data-rfgo]').scrollIntoView({block:'nearest'}));
+  check(await pg.evaluate(()=>document.querySelector('#rnCmp [data-rfgo]').getBoundingClientRect().bottom<=innerHeight),'assign button reachable');
   if(process.env.FIX_SHOT)await (await pg.$('#rnCmp')).screenshot({path:process.env.FIX_SHOT});
+  if(process.env.FULL_SHOT)await pg.screenshot({path:process.env.FULL_SHOT});
   await pg.click('#rnCmp [data-rfgo]');
   await pg.waitForFunction(()=>(document.querySelector('#rnCmpMsg')||{}).textContent.includes('test stop'),null,{timeout:4000}).catch(()=>{});
   const e=calls.find(x=>x[0]==='edit');check(e&&e[1].op==='rn_port_link'&&e[1].port==='U_P1'&&e[1].n===8&&e[1].cable,'edit call '+JSON.stringify(e&&e[1]));

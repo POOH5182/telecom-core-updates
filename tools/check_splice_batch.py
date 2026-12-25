@@ -133,7 +133,7 @@ class SpliceBatchTests(unittest.TestCase):
 
     def test_page_tool_closed(self):
         page=W.WORK_VIEW_TEMPLATE
-        for s in ('function spliceTool(n)','spOpen','splice_preview','splice_batch','${spliceTool(n)}','bindSpliceTool(n);'):
+        for s in ('function spliceTool(n)','spOpen','splice_preview','splice_batch','${spliceTool(n)}','bindSpliceTool(n)'):
             self.assertIn(s,page)
         self.assertIn("open:false",page.split('function spReset(n)')[1][:400],'tool starts closed')
         self.assertIn('splice_preview',code['WORK_VIEW_READ_ROUTES'])

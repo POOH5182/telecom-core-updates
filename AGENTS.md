@@ -1,5 +1,13 @@
 # Telecom Core updater project
 
+- V455 / 261226.04v (user: 케이블·함체를 눌렀다가 다른 것으로 넘어가면 앞에 것과 연관된 표시는 안 나오고 다음 것만; RN 빨간 테두리 남음).
+  JS select(k,id): k!==null and a DIFFERENT kind/id -> clearRowTrace (if any), durBlink off, rnFocus/rnFix/stopPick/fixHi/kpiPick/wcPick
+  cleared (the kpi list itself stays open). Same item / empty floor unchanged. Callers that need a trace must set it AFTER select.
+  Check: check_rn_system_import.py (another node clears the ring).
+  Also (user: 내부포트 지정 때 스크롤바가 밑까지 안 내려감 / 도면 케이블 잘 안 보임 → 「선택한 케이블」 / 고른 코어 노란색):
+  CSS .side:has(>.side-h:not(.cable-h)){overflow-y:auto} (node panels used to overflow with no scroll); rnPickCable() -> orange
+  .rn-pick-glow + .rn-pick-lab 「📍 선택한 케이블」, never dimmed; chosen number row tr.rn-fix-on td yellow #fde047.
+  check_splice_batch literal 'bindSpliceTool(n)' (V453 wrapped binds in a list and its CI failed on the old literal).
 - V454 / 261226.03v (V453 run failed check_splice_batch: it greps the page for the literal `bindSpliceTool(n);`, so binds are written ()=>{bindX(n);}) (user: 함체나 RN 누르면 코어 경로 표시되게 + 다른 걸 누르면 앞 데이터 안 남게). Checked: node routes did show for
   함체 and RN on test/branch/ER drawings with the real page + real app routes (scratch bridge). Hardening: renderNode calls
   loadNodeRoute(n) FIRST and wraps every bind* in its own try (async ones .catch) so one failing panel part can't block routes;
