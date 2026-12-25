@@ -3954,7 +3954,7 @@ body.cresizing{cursor:nwse-resize;user-select:none}
 .toast{left:50%;bottom:16px;transform:translateX(-50%);padding:8px 14px;font-size:12px;display:none;background:var(--navy);color:#fff;border-color:var(--navy)}
 .cable{cursor:pointer}
 .cable.dim{opacity:.15}
-.cable.route-off{opacity:.28}
+.cable.route-off{opacity:.28}.cable.rn-pick-off{filter:grayscale(1);opacity:.3}
 .node{cursor:pointer}
 .node.dim{opacity:.3}
 .side{background:var(--paper);border-left:1px solid var(--line);box-shadow:-8px 0 24px -16px rgba(14,26,47,.25);position:relative;z-index:1;display:flex;flex-direction:column;min-height:0}
@@ -4567,7 +4567,7 @@ function escStep0(){
   if($('help').classList.contains('open')){toggleHelp(false);return 'help'}
   if(LIVE&&(tool!=='select'||cableStart||newCable)){setTool('select');return 'tool'}
   if(cutPick){toggleCutPick(false);return 'cut'}
-  if(rnFocus){rnFocus=null;draw();return 'rnfocus'}  // V442
+  if(rnFocus||rnJust){rnFocus=null;rnJust=null;draw();return 'rnfocus'}  // V442
   if(corePick){const cb=C[corePick.cable],n=corePick.n;corePick=null;draw();if(cb){sel={kind:'cable',id:cb.id};editN=n;renderCable(cb)}toast('경로 지정을 취소했어요');return 'pick'}
   if(prioPick){const nd=N[prioPick.node];prioPick=null;draw();if(nd&&sel.kind==='node'&&sel.id===nd.id)renderNode(nd);toast('케이블 순서 고르기를 그만뒀어요');return 'prio'}
   if(routePick||boxSel.size){routePick=null;boxSel.clear();draw();clearBoxRows();return 'box'}
@@ -5084,17 +5084,15 @@ function draw(){flowArrowBudget=FLOW_ARROW_MAX;
       !!(!route&&traceSet.size&&(traceResult||rowTrace||rsel)&&!traceSet.has(c.id))||
       /* V413: 함체 경로 on screen fades the other cables */
       !!(nrOn&&!nodeRoute.by[c.id]);
-    const pickMe=rnPickCable()===c.id;  // V455: RN 포트에 이을 「선택한 케이블」은 흐려지지 않게
-    const g=el('g',{class:'cable'+(dim&&!pickMe?' dim':'')+(rOff&&!dim&&!pickMe?' route-off':''),'data-id':c.id},gC);
+    const pickMe=rnPickCable()===c.id,pickOff=!!rnPickCable()&&!pickMe;  // V455/V456: 「선택한 케이블」은 흐려지지 않고, 고르는 동안 다른 케이블은 회색
+    const g=el('g',{class:'cable'+(dim&&!pickMe?' dim':'')+((rOff||pickOff)&&!dim&&!pickMe?' route-off':'')+(pickOff?' rn-pick-off':''),'data-id':c.id},gC);
     const hasBad=(cores[c.id]||[]).some(r=>bad.has(c.id+'#'+r.n));
     if(hasBad)el('path',{d:c.d,fill:'none',stroke:'#ff1744','stroke-width':16,'stroke-opacity':.28},g);
     if(corePick&&corePick.list.includes(c.id))el('path',{d:c.d,class:'route-pick',fill:'none',stroke:'#ea580c','stroke-width':20,'stroke-opacity':.55,'stroke-linecap':'round'},g);
     if(traceSet.has(c.id))el('path',{d:c.d,class:'trace-glow',fill:'none',stroke:'#a855f7','stroke-width':26,'stroke-opacity':.22,'stroke-linecap':'round'},g);
     /* V455 (user: RN 포트에 이을 케이블이 도면에서 잘 안 보임 → 「선택한 케이블」 표시): 굵은 주황 띠 + 이름표 */
     if(rnPickCable()===c.id){el('path',{d:c.d,class:'rn-pick-glow',fill:'none',stroke:'#f59e0b','stroke-width':30,'stroke-opacity':.55,'stroke-linecap':'round'},g);
-      const m=c.lab||c.mid;if(m){const pg=el('g',{class:'rn-pick-lab'},g),t='📍 선택한 케이블',w=t.length*12+16;
-        el('rect',{x:m[0]-w/2,y:m[1]-46,width:w,height:24,rx:12,fill:'#f59e0b',stroke:'#fff','stroke-width':2},pg);
-        const tt=el('text',{x:m[0],y:m[1]-34,'dominant-baseline':'central','text-anchor':'middle','font-size':12.5,'font-weight':'bold',fill:'#111','font-family':'var(--font)'},pg);tt.textContent=t}}
+}
     if(nrOn)nodeRouteCable(c,g);
     /* V418 (user: 경로 표시는 어디서나 흐르는 점선+화살표): one clicked cable's route = soft glow + flowing dashes in the
        route colour, outward from the clicked cable (routeFrom). 코어연결도 보기 (route.all) keeps the solid band. */
@@ -5105,7 +5103,7 @@ function draw(){flowArrowBudget=FLOW_ARROW_MAX;
     if(query&&hits.has('c:'+c.id))el('path',{d:c.d,fill:'none',stroke:'#ffd54f','stroke-width':16,'stroke-opacity':.8},g);
     const mv=movedCut(c),rr=mv?'절단':roleOf(c);
     el('path',{d:c.d,fill:'none',stroke:'#fff','stroke-width':(on?st.w+2:st.w)+4,'stroke-opacity':view==='during'&&rr==='신설'?1:.85,'stroke-linecap':'round','stroke-linejoin':'round'},g);
-    const line=el('path',{d:c.d,fill:'none',stroke:on?'#00a843':st.color,'stroke-width':on?st.w+2:st.w,'stroke-dasharray':st.dash,'stroke-opacity':st.op,'stroke-linecap':st.cap||'round','stroke-linejoin':'round'},g);
+    const line=el('path',{d:c.d,fill:'none',stroke:pickMe?'#ea580c':on?'#00a843':st.color,'stroke-width':pickMe?st.w+4:on?st.w+2:st.w,'stroke-dasharray':st.dash,'stroke-opacity':st.op,'stroke-linecap':st.cap||'round','stroke-linejoin':'round'},g);
     if(traceSet.has(c.id))traceFlow(c,g,line,tDirs[c.id]);
     if(rFlow)traceFlow(c,g,line,routeFrom()[c.id],route.colors[c.id]);
     if(nrOn)nodeRouteFlow(c,g,line);
@@ -5121,7 +5119,7 @@ function draw(){flowArrowBudget=FLOW_ARROW_MAX;
     g.addEventListener('contextmenu',e=>openCtx('cable',c,e));
     /* label. V308 (user: 케이블은 규격만, 마우스를 대면 케이블ID도): the pill shows only the spec (144C);
        hovering the cable or its pill shows 「144C (케이블ID)」. Labels keep one screen size when zoomed out (fixLabels). */
-    const L=el('g',{class:'cable lab-c'+(dim?' dim':'')+(rOff&&!dim?' route-off':''),'data-x':x0(c),'data-y':y0(c),'data-cid':c.id},gL),[x,y]=c.lab||c.mid;
+    const L=el('g',{class:'cable lab-c'+(dim&&!pickMe?' dim':'')+((rOff||pickOff)&&!dim&&!pickMe?' route-off':''),'data-x':x0(c),'data-y':y0(c),'data-cid':c.id},gL),[x,y]=c.lab||c.mid;
     /* V349 (user): LOT 번호가 있으면 규격 옆에 =LOT= (예: 144C =111=) */
     const lotTag=String(c.lot||'').trim()?' ='+String(c.lot).trim()+'=':'',full=cableName(c)+lotTag,text=(c.spec||cableName(c))+lotTag,w=Math.max(40,text.length*7.6+16),lc=on?'#00a843':ROLE_C[rr],open=view==='during'&&rr==='철거대기';
     el('rect',{x:x-w/2,y:y-11,width:w,height:22,rx:11,fill:open?'#fff':lc,stroke:open?lc:'#fff','stroke-width':open?1.8:2,'stroke-dasharray':open?'4 3':null},L);
@@ -5237,6 +5235,12 @@ function draw(){flowArrowBudget=FLOW_ARROW_MAX;
   fieldBadges();routeLabels();traceNums();routeBoxes();prioMarks();stopDots();nodeRouteLabels();
   /* V311 (user: 축소하면 연결상자가 함체 이름을 가림 -> 함체가 제일 위): number boxes go under the 함체 layer */
   {const rb=world.querySelector('g.route-boxes');if(rb)world.insertBefore(rb,gN)}
+  /* V456 (user: 「선택한 케이블」 글씨가 제일 위로): 이름표는 모든 층(함체·상자·이름표) 위에 */
+  /* V456 (user: 빈 코어를 누르면 IN에서 2번으로 간 것을 도면에서 알 수 있게): 고른 번호 = 「선택한 케이블 · IN → 2번」, 배정 뒤 = 초록 「✔ IN → 2번 이음」 */
+  {const jc=rnJust&&C[rnJust.cable],pc=C[rnPickCable()]||jc,m=pc&&shown(pc)&&(pc.lab||pc.mid);if(m){const pk=rnPickNumText(),done=!C[rnPickCable()]&&jc;
+    const pg=el('g',{class:'rn-pick-lab'+(done?' rn-just':'')},world),t=done?`✔ ${rnJust.text} 이음`:'📍 선택한 케이블'+(pk?' · '+pk:''),w=t.length*11+22;
+    el('rect',{x:m[0]-w/2,y:m[1]-46,width:w,height:24,rx:12,fill:done?'#15803d':'#ea580c',stroke:'#fff','stroke-width':2},pg);
+    const tt=el('text',{x:m[0],y:m[1]-34,'dominant-baseline':'central','text-anchor':'middle','font-size':12.5,'font-weight':'bold',fill:'#fff','font-family':'var(--font)'},pg);tt.textContent=t}}
   fixLabels();
 }
 /* V308 (user: 도면을 축소하면 함체 이름·케이블 규격이 안 보임 → 함체도 좀 크게, 케이블은 규격만, 마우스 대면 ID).
@@ -5564,7 +5568,7 @@ function select(k,id,rows){
   if(k!==null&&!(sel.kind===k&&sel.id===id)){
     if(rowTrace||traceResult||traceSet.size||routeCore!=null||rangeGroups.length)clearRowTrace();
     if(durBlink){durBlink=false;traceSet=new Set();traceResult=null}
-    rnFocus=null;rnFix='';stopPick=null;fixHi=null;kpiPick=null;wcPick=null}
+    rnFocus=null;rnFix='';rnJust=null;stopPick=null;fixHi=null;kpiPick=null;wcPick=null}
   else if(rnFocus&&!(k==='node'&&id===rnFocus.id)){rnFocus=null;if(rnFix){rnFix='';traceSet=new Set();traceResult=null}}
   boxRows=new Set();sel={kind:k,id};focusRows=new Set(rows||[]);draw();renderSide();
 }
@@ -6803,14 +6807,14 @@ function bindCmpHtml(n){
       rc.querySelectorAll('.rn-fix-row').forEach(t=>t.addEventListener('click',e=>e.stopPropagation()));
       rc.querySelectorAll('[data-rfc]').forEach(b=>b.onclick=e=>{e.stopPropagation();const [port,cid]=b.dataset.rfc.split('|');rnFixCable[n.id+'|'+port]=cid;
         const row=(rnInfo.rows||[]).find(x=>x.port===port);rnFixShow(n,port,row&&row.core_id);redo()});
-      rc.querySelectorAll('[data-rfn]').forEach(t=>t.onclick=e=>{e.stopPropagation();const [port,num]=t.dataset.rfn.split('|'),key=n.id+'|'+port,box=document.querySelector('#rnCmp .rn-fix-nums'),top=box?box.scrollTop:0;rnFixNum[key]={c:rnFixCable[key],n:+num};redo();
+      rc.querySelectorAll('[data-rfn]').forEach(t=>t.onclick=e=>{e.stopPropagation();const [port,num]=t.dataset.rfn.split('|'),key=n.id+'|'+port,box=document.querySelector('#rnCmp .rn-fix-nums'),top=box?box.scrollTop:0;rnFixNum[key]={c:rnFixCable[key],n:+num};redo();draw();
         const nb=document.querySelector('#rnCmp .rn-fix-nums');if(nb)nb.scrollTop=top;const go=document.querySelector('#rnCmp [data-rfgo]');if(go)go.scrollIntoView({block:'nearest'})});
       rc.querySelectorAll('[data-rfgo]').forEach(b=>b.onclick=async e=>{e.stopPropagation();const port=b.dataset.rfgo,key=n.id+'|'+port,p=rnFixNum[key],cable=rnFixCable[key];if(!p||p.c!==cable)return;
         const c=(rnInfo.cables||[]).find(x=>x.id===cable),x=c&&(c.nums||[]).find(y=>y[0]===p.n),row=(rnInfo.rows||[]).find(y=>y.port===port);
         const other=x&&x[1]&&row&&x[1].toLowerCase()!==String(row.core_id||'').toLowerCase()?x[1]:'';
         if(other&&!window.confirm(`${p.n}번에 이미 코어ID ${other}가 있어요. ${rnPortName(port,n.id)} 코어로 바꿀까요? (Ctrl+Z로 되돌릴 수 있어요)`))return;
         const res=await edit('rn_port_link',{node:n.id,port,cable,n:p.n,replace:other?1:0},`${n.name} ${rnPortName(port,n.id)} 포트 이음`,$('rnCmpMsg'));
-        if(res&&res.ok){delete rnFixNum[key];rnFix='';try{const q=await api('rn_ports',{view,node:n.id});if(q.ok&&q.value){rnInfo=q.value;rnInfoNode=n.id}}catch(err){}renderSide()}})}
+        if(res&&res.ok){rnJust={cable,text:`${rnPortName(port,n.id)} → ${p.n}번`};delete rnFixNum[key];rnFix='';try{const q=await api('rn_ports',{view,node:n.id});if(q.ok&&q.value){rnInfo=q.value;rnInfoNode=n.id}}catch(err){}renderSide()}})}
     bindRnLinks(n,rc,()=>$('rnCmpMsg'),()=>{rnFix='';renderSide()});box.querySelectorAll('[data-rnp]').forEach(tr=>tr.onclick=()=>rnPortTrace(n,tr.dataset.rnp,tr))}
   ['ncCopy','ncCopyTop'].forEach(id=>{const cp=$(id);if(cp)cp.onclick=()=>{if(!v.rows||!v.rows.length){toast(`${n.name}: 복사할 코어가 없어요`);return}clip(v.tsv,`${n.name} ${v.compare?'비교표':'코어내역'} ${v.rows.length}줄`)};});
   bindSurveyBtn(n);bindSpOpen(n);
@@ -7938,6 +7942,8 @@ function rnCmpHtml(n){
 /* V448 (user: 「케이블 코어와 연결 안 됨」을 누르면 케이블(방향·규격 등)을 고르고 코어 몇 번 배정을 쉽게):
    그 줄 바로 밑에 ① 케이블 카드 (방향 함체 · 규격 · 케이블ID · 상태 · 빈 번호 수) ② 코어 번호 ③ 배정. 같은 코어ID 있는 케이블을 먼저 골라 둠. */
 let rnFix='',rnFixCable={},rnFixNum={};
+let rnJust=null;  // V456: 방금 배정한 {cable, text:'IN → 2번'} (다른 것을 누르면 지움)
+function rnPickNumText(){if(!rnPickCable())return '';const p=rnFixNum[rnFix];if(!p||p.c!==rnFixCable[rnFix])return '';const port=rnFix.split('|').slice(1).join('|');return `${rnPortName(port,sel.id)} → ${p.n}번`}
 function rnPickCable(){return rnFix&&sel.kind==='node'&&rnFix.startsWith(sel.id+'|')?(rnFixCable[rnFix]||''):''}
 function rnFixHtml(n,i,r){
   const key=n.id+'|'+r.port,k=String(r.core_id||'').trim().toLowerCase();

@@ -1,5 +1,10 @@
 # Telecom Core updater project
 
+- V456 / 261226.05v (user: 선택케이블 글씨 제일 위, 고르는 동안 다른 케이블 회색, 선택 케이블 주황; 빈 코어 누르면 IN→2번 간 것을 도면에서).
+  draw(): .rn-pick-lab drawn LAST in world (above nodes/boxes); chosen line stroke #ea580c (+4 width), other cables + their labels
+  get route-off + .rn-pick-off (grayscale). Label text = 「📍 선택한 케이블 · <port> → N번」 (rnPickNumText) while a number is picked;
+  after rn_port_link ok rnJust={cable,text} -> green 「✔ IN → 2번 이음」 until another item is selected or Esc.
+  Check: check_rn_system_import.py.
 - V455 / 261226.04v (user: 케이블·함체를 눌렀다가 다른 것으로 넘어가면 앞에 것과 연관된 표시는 안 나오고 다음 것만; RN 빨간 테두리 남음).
   JS select(k,id): k!==null and a DIFFERENT kind/id -> clearRowTrace (if any), durBlink off, rnFocus/rnFix/stopPick/fixHi/kpiPick/wcPick
   cleared (the kpi list itself stays open). Same item / empty floor unchanged. Callers that need a trace must set it AFTER select.
