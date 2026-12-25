@@ -203,3 +203,4 @@ tools/check_rn_system_import.py | 시스템 RN 엑셀로 RN 만들기(RN창 정�
 tools/check_node_compare_layout.py | 코어내역 표 모양(고른 줄 연한 보라+왼쪽 띠, 코어ID·내역 칸 분리, 케이블 칸 짧은 제목·마우스 대면 전체, 복사는 전체) 검증 | 4
 tools/check_rn_remove_cascade.py | RN·함체 철거하면 붙은 기설 케이블도 철거(전도면·후도면, 신설·절단 그대로, RN 지나는 코어·RN 포트 코어 작업코어, Ctrl+Z 한 번, 다시 기설이면 같이 바꾼 케이블만 되돌림, RN끼리·함체-RN 케이블, 함체도 같음·절단 그대로) 검증 | 3
 tools/check_dash_corner_resize.py | 현황 칸 오른쪽 아래 모서리 끌기로 넓이·높이 함께 조절(저장, 두 번 누르면 원래 크기, 가장자리 끌기 그대로) 검증 | 3
+tools/check_rn_impact.py | 상위 RN 연동(자동·직접·상위 IN 코어ID)·불통 영향 RN·가입자(케이블·함체, 상위 RN 불통이면 아래도, 포트 일부), 작업 중 표시·지도 배지·요약 탭·Ctrl+Z 검증 | 3

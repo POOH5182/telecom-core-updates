@@ -5094,6 +5094,8 @@ function draw(){flowArrowBudget=FLOW_ARROW_MAX;
     const g=el('g',{class:'cable'+(dim&&!pickMe?' dim':'')+((rOff||pickOff)&&!dim&&!pickMe?' route-off':'')+(pickOff?' rn-pick-off':''),'data-id':c.id},gC);
     const hasBad=(cores[c.id]||[]).some(r=>bad.has(c.id+'#'+r.n));
     if(hasBad)el('path',{d:c.d,fill:'none',stroke:'#ff1744','stroke-width':16,'stroke-opacity':.28},g);
+    /* V464 (user: 실시간으로 작업하는 곳 체크): 「🚧 작업 중」 케이블 = 굵은 노랑·검정 띠 */
+    if(impMarked('cable',c.id)){el('path',{d:c.d,class:'imp-work',fill:'none',stroke:'#facc15','stroke-width':22,'stroke-opacity':.85,'stroke-linecap':'round'},g);el('path',{d:c.d,class:'imp-work',fill:'none',stroke:'#111827','stroke-width':22,'stroke-opacity':.55,'stroke-dasharray':'10 10'},g)}
     if(corePick&&corePick.list.includes(c.id))el('path',{d:c.d,class:'route-pick',fill:'none',stroke:'#ea580c','stroke-width':20,'stroke-opacity':.55,'stroke-linecap':'round'},g);
     if(traceSet.has(c.id))el('path',{d:c.d,class:'trace-glow',fill:'none',stroke:'#a855f7','stroke-width':26,'stroke-opacity':.22,'stroke-linecap':'round'},g);
     /* V455 (user: RN 포트에 이을 케이블이 도면에서 잘 안 보임 → 「선택한 케이블」 표시): 굵은 주황 띠 + 이름표 */
@@ -5226,6 +5228,15 @@ function draw(){flowArrowBudget=FLOW_ARROW_MAX;
       el('path',{d:`M${bx+8} ${by+16.5} Q${bx+8} ${by+11} ${bx+14.5} ${by+11} Q${bx+21} ${by+11} ${bx+21} ${by+16.5} Z`,fill:'#fff'},sg);
       const st=el('text',{x:bx+25,y:by+10,'dominant-baseline':'central','font-size':11,'font-weight':'bold',fill:'#fff','font-family':'var(--font)'},sg);st.textContent=t;
       const si=document.createElementNS('http://www.w3.org/2000/svg','title');si.textContent=`가입자 ${subs.length}명 (코어ID 있는 가입자 포트)\n`+subs.map(q=>`${rnPortName(q[0],n.id)} · ${q[1]}`).join('\n');sg.appendChild(si)}}
+    /* V464 (user: 상위 2차 RN IN이 끊기면 3차 RN도 불통 — 영향 가는 곳): 작업 중 표시 때문에 불통되는 RN = 왼쪽 아래 빨간 「⚡ 불통」 배지
+       (포트 일부만이면 주황 「⚡ 일부」), 지금 누른 케이블·시설이 끊기면 불통되는 RN = 빨간 점선 링. */
+    if(n.type==='rn'){const ih=((D.rnimp||{}).hit||{})[n.id];if(ih){const t=ih.kind==='all'?'⚡ 불통':'⚡ 일부',bw=t.length*9+16,bx=x-22-bw,by=y+20,ig=el('g',{class:'rn-imp',style:'cursor:pointer'},g);
+      el('rect',{x:bx,y:by,width:bw,height:20,rx:10,fill:ih.kind==='all'?'#dc2626':'#ea580c',stroke:'#fff','stroke-width':2},ig);const it=el('text',{x:bx+bw/2,y:by+10,'dominant-baseline':'central','text-anchor':'middle','font-size':11,'font-weight':'bold',fill:'#fff','font-family':'var(--font)'},ig);it.textContent=t;
+      const ii=document.createElementNS('http://www.w3.org/2000/svg','title');ii.textContent=`작업 중 표시한 곳이 끊기면 ${ih.kind==='all'?'이 RN 전체 불통':'이 RN 포트 일부 불통'} · 가입자 ${ih.subs}명 · 누르면 「불통 영향」`;ig.appendChild(ii);
+      ig.addEventListener('click',e=>{e.stopPropagation();sel={kind:null,id:null};sideTab='impact';draw();renderSide()})}
+      if(impSelHit(n.id))el('circle',{cx:x,cy:y,r:50,class:'imp-ring',fill:'none',stroke:'#dc2626','stroke-width':3.5,'stroke-dasharray':'8 5'},g)}
+    if(impMarked('node',n.id)){const t='🚧',bx=x-12,by=y-70,wg=el('g',{class:'imp-work-node'},g);el('rect',{x:bx,y:by,width:24,height:20,rx:6,fill:'#facc15',stroke:'#111827','stroke-width':1.5},wg);const wt=el('text',{x:bx+12,y:by+10,'dominant-baseline':'central','text-anchor':'middle','font-size':12},wg);wt.textContent=t;
+      const wi=document.createElementNS('http://www.w3.org/2000/svg','title');wi.textContent='작업 중 표시한 시설';wg.appendChild(wi)}
     if(autoMarksOn()&&isMid(n.id)){const t='↔ 중접',bw=52,bx=x+22,by=y-44,mg=el('g',{class:'mid-mark'},g);el('rect',{x:bx,y:by,width:bw,height:20,rx:10,fill:MID_C,stroke:'#fff','stroke-width':2},mg);const mt=el('text',{x:bx+bw/2,y:by+10,'dominant-baseline':'central','text-anchor':'middle','font-size':11,'font-weight':'bold',fill:'#fff','font-family':'var(--font)'},mg);mt.textContent=t}
     if(autoMarksOn()&&isTurn(n.id)){const t='↻ 틀기',bw=52,bx=x-22-bw,by=y-44,tg=el('g',{class:'turn-mark'},g);el('rect',{x:bx,y:by,width:bw,height:20,rx:10,fill:AUTO_TURN_C,stroke:'#fff','stroke-width':2},tg);const tt=el('text',{x:bx+bw/2,y:by+10,'dominant-baseline':'central','text-anchor':'middle','font-size':11,'font-weight':'bold',fill:'#fff','font-family':'var(--font)'},tg);tt.textContent=t}
     if(n.role!=='기설'&&view==='during'){const bw=40;el('rect',{x:x-bw/2,y:y-58,width:bw,height:18,rx:9,fill:ROLE_C[n.role],stroke:'#fff','stroke-width':2},g);const bt=el('text',{x,y:y-49,'dominant-baseline':'central','text-anchor':'middle','font-size':10,'font-weight':'bold',fill:'#fff','font-family':'var(--font)'},g);bt.textContent=n.role}
@@ -6149,8 +6160,8 @@ function renderSide(){
   setTimeout(coreInfo,0);
   infoFoldOnSwitch();
   if(LIVE&&newCable&&!sel.kind)return renderNewCable();
-  if(sel.kind==='cable'&&C[sel.id])return renderCable(C[sel.id]);
-  if(sel.kind==='node'&&N[sel.id])return renderNode(N[sel.id]);
+  if(sel.kind==='cable'&&C[sel.id]){const r=renderCable(C[sel.id]);try{bindImp('cable',C[sel.id])}catch(e){console.error(e)}return r}
+  if(sel.kind==='node'&&N[sel.id]){const r=renderNode(N[sel.id]);try{bindImp('node',N[sel.id])}catch(e){console.error(e)}return r}
   const list=issueList(view),broken=view==='before'?[]:(issues.broken||[]);
   const item=(i,c)=>{const cb=C[i.cable]||{};return `<button data-i="${c}"><i style="--c:${i.kind==='끊김'?'#b71c1c':i.kind==='중복'?'#c62828':'#7b1fa2'}"></i><span><span class="t">${i.v?`[${esc(i.v)}] `:''}${esc(i.id||'(ID 없음)')} · ${esc(cableName(cb))} ${(i.n||[]).join(',')}번</span><span class="d">${esc(i.text)} · ${esc(ends(cb))}</span></span></button>`};
   const all=[...list,...broken];
@@ -6159,6 +6170,7 @@ function renderSide(){
   if(LIVE){const au=D.auto||{},bad=(au.problems||[]).filter(p=>p.kind!=='대기').length;tabs.push(['auto','자동 배치',au.on===false?'끔':bad||null])}
   tabs.push(['cut','절단판정',((D.cut||{}).counts||{}).move||null]);
   tabs.push(['tally','작업집계',(D.tally||{}).total||null]);
+  if((D.rnimp||{}).has_rn)tabs.push(['impact','불통 영향',impMarkCount()?((D.rnimp||{}).subs||0)+'명':null]);
   if(view!=='before')tabs.splice(0,0,['acheck','점검',acheckTotal()||'✓']);
   if(view!=='before')tabs.splice(1,0,['measure','현장대조',msBadCount()||null]);
   if(LIVE)tabs.push(['survey','선번조사결과입력',null]);
@@ -6176,6 +6188,7 @@ function renderSide(){
   if(sideTab==='auto'&&LIVE){$('side').innerHTML=head+autoPanel();bindTabs();bindAuto();return}
   if(sideTab==='cut'){$('side').innerHTML=head+cutPanel();bindTabs();bindCut();return}
   if(sideTab==='tally'){$('side').innerHTML=head+tallyPanel();bindTabs();bindTally();return}
+  if(sideTab==='impact'&&(D.rnimp||{}).has_rn){$('side').innerHTML=head+impPanel();bindTabs();bindImpPanel();return}
   if(sideTab==='acheck'&&view!=='before'){$('side').innerHTML=head+acheckPanel();bindTabs();bindAcheck();return}
   if(sideTab==='measure'&&view!=='before'){$('side').innerHTML=head+msPanel();bindTabs();bindMeasure();return}
   $('side').innerHTML=head+`
@@ -6557,6 +6570,7 @@ function renderCable(c){
    ${selCoreBar(c)}${rangeBar(c)}
    ${editBox(c)}
    ${jcBox(c)}
+   ${impBox('cable',c)}
    <div class="table-wrap"><table><thead><tr>${head}</tr></thead><tbody>${body}</tbody></table>${rows.length?'':'<div class="empty">보여 줄 칸이 없습니다.</div>'}</div>
    <div id="rowTraceSlot">${rowTracePanel(c)}</div>
    ${routePanel(c)}
@@ -6731,6 +6745,7 @@ function renderNode(n){
    ${prioBox(n)}
    ${fieldForm(n)}
    ${rnBox(n)}
+   ${impBox('node',n)}
    ${tempBtn(n)}
    ${spliceTool(n)}
    ${nodeCopyBox(n)}`;
@@ -7817,7 +7832,7 @@ function rnBox(n){
   const sum=i?(i.rows.length?`<div style="display:flex;gap:4px;flex-wrap:wrap;margin-top:4px">${chip('use','사용',c.use)}${chip('subonly','사용안함',c.subonly)}${chip('noid','코어ID 없음',c.noid)}${chip('idle','빈 포트',c.idle)}${chip('out','규격 밖',c.out)}${c.stop?`<button class="bk-chip rn-stop" id="rnStop" style="--c:#c62828;cursor:pointer" title="케이블과는 이어졌는데 반대쪽 끝까지 안 가고 중간 함체에서 멈춘 포트 코어예요">끝까지 안 이어짐 ${c.stop} ›</button>`:''}${c.nolink?`<button class="bk-chip rn-nolink" id="rnNolink" style="--c:#b45309;cursor:pointer" title="눌러서 케이블·번호를 골라 잇거나, 시스템에서 뽑을 케이블ID를 복사해요">케이블 연결 안 됨 ${c.nolink} ›</button>`:''}</div>`:'<small>아직 RN 내부를 넣지 않았어요</small>'):'<small>불러오는 중…</small>';
   return `<div class="ed-note rnbox" style="margin:6px 2px">${head}${sum}
    <div style="display:flex;gap:6px;flex-wrap:wrap;margin-top:6px">${LIVE?'<button class="mini primary" id="rnOpen" title="시스템 RN 표를 붙여 넣어 포트·코어ID·가입자를 넣어요 (전도면에 저장)">🔌 RN 내부 입력</button>':''}<button class="mini" id="rnCopy"${i&&(i.rows.length||i.out.length)?'':' disabled'} title="포트 · 구분 · 코어ID · 코어내역 · 연결 · 가입자명 · 가입자번호 · 주소">📋 엑셀 복사</button></div>
-   <small>케이블끼리 잇는 코어는 아래 「선번조사결과입력」으로 넣어요.</small></div>${rnSwapBox(n)}`}
+   <small>케이블끼리 잇는 코어는 아래 「선번조사결과입력」으로 넣어요.</small></div>${rnUpBox(n)}${rnSwapBox(n)}`}
 async function rnLoad(n){const seq=++rnSeq;rnInfoAt={d:D,view};
   try{const r=await api('rn_ports',{view,node:n.id});if(seq!==rnSeq)return;
     if(r.ok&&r.value){rnInfo=r.value;rnInfoNode=n.id;if(sel.kind==='node'&&sel.id===n.id)renderSide()}}catch(e){}}
@@ -7856,7 +7871,7 @@ async function rnGoPort(id){const n=N[id];if(!n)return;if(!nodeShown(n))setView(
 /* V458 (user): 「👥 포트·가입자 보기」 버튼 없앰 — 같은 표가 코어내역 상자 아래 「RN 내부 포트·가입자」에 있음 */
 function bindRn(n){
   if(n.type!=='rn')return;
-  bindRnSwap(n);
+  bindRnSwap(n);bindRnUp(n);
   if(rnInfoNode!==n.id||!rnInfo){rnInfo=null;rnInfoNode=n.id;rnLoad(n)}
   else if(!rnInfoAt||rnInfoAt.d!==D||rnInfoAt.view!==view)rnLoad(n);
   const o=$('rnOpen');if(o)o.onclick=()=>rnShow(n);
@@ -8195,6 +8210,96 @@ function surveyBtn(n){
   return `<div class="ed-note" style="margin:6px 2px;display:flex;gap:6px;align-items:center;flex-wrap:wrap"><button class="mini primary" id="svOpen" title="이 함체 이름이 들어간 「선번조사결과입력」 탭을 엽니다">📋 선번조사결과입력</button><span>현장에서 조사한 선번을 방향 함체별로 넣어요 (전도면에 저장)</span></div>`}
 /* V352 함체 코어내역 엑셀 복사 (user 2026-12-17): 전도면 = 시스템(코어ID·코어내역·케이블ID/규격…) + 선번조사결과(신호·케이블ID/규격…),
    후도면·전+후도면 = 후도면 코어내역. 복사한 그대로 엑셀 A1에 붙여 넣으면 칸이 맞아요. */
+/* V464 (user 2026-12-26: 3차 RN 상위인 2차 RN IN 포트가 불통되면 3차 RN도 불통. 3차에서 2차를 연동하거나 2차 IN 코어를 연결해서,
+   실시간으로 작업하는 곳을 체크해 어떤 곳(RN·가입자)이 영향 가는지).
+   - RN 창 「⬆ 상위 RN」: 자동(IN 코어ID = 다른 RN 분배 포트) / 직접 연동(도면의 다른 RN) / 상위 IN 코어ID(도면에 2차가 없을 때)
+   - 케이블·시설 창 「⚡ 여기가 끊기면」: 불통 RN·가입자 수, 자세히(이유·가입자), 📋 엑셀, 「🚧 작업 중으로 표시」
+   - 요약 「불통 영향」 탭: 작업 중 표시한 곳 + 그 영향 모두 (도면을 고칠 때마다 다시 계산 = 실시간)
+   계산은 전도면(지금 있는 망) 기준. */
+let rnUpOpen='',impCache=null,impSeq=0,impOpen=(()=>{try{return localStorage.getItem('workImpOpen')==='1'}catch(e){return false}})(),impAll=null,impAllSeq=0;
+function impMarkCount(){const m=(D.rnimp||{}).marks||{};return (m.cables||[]).length+(m.nodes||[]).length}
+function impMarked(k,id){const m=(D.rnimp||{}).marks||{};return ((k==='cable'?m.cables:m.nodes)||[]).includes(id)}
+function impKey(k,id){return k+'|'+id}
+function impSelHit(id){if(!sel.kind||!impCache||impCache.key!==impKey(sel.kind,sel.id)||impCache.d!==D||!impCache.v)return false;return (impCache.v.rns||[]).some(r=>r.id===id)}
+function rnUpText(u){if(!u)return '';
+  const lv=x=>x&&x.level?` (${x.level}차)`:'';const parts=[];
+  if(u.manual&&u.manual.node)parts.push(`🔗 <b>${esc(u.manual.name)}</b>${lv(u.manual)} · 직접 연동`);
+  else if(u.auto)parts.push(`<b>${esc(u.auto.name)}</b>${lv(u.auto)} ${esc(rnPortName(u.auto.port))}에서 들어옴 · 자동 (같은 코어ID)`);
+  if(u.core)parts.push(`상위 IN 코어 <b>${esc(u.core)}</b>`);
+  if(u.manual&&u.manual.gone)parts.push('<span style="color:#c62828">연동한 RN이 도면에 없어요</span>');
+  return parts.join(' · ')}
+function rnUpBox(n){
+  if(n.type!=='rn')return '';
+  const i=rnInfoNode===n.id?rnInfo:null,u=i&&i.upper;
+  if(!u)return `<div class="ed-note rnbox rn-up" style="margin:6px 2px"><b>⬆ 상위 RN</b> <small>불러오는 중…</small></div>`;
+  const txt=rnUpText(u),kids=(u.children||[]);
+  let form='';
+  if(LIVE&&rnUpOpen===n.id){
+    const cur=u.manual&&u.manual.node?u.manual.node:'';
+    form=`<div class="rn-up-form" style="display:grid;gap:6px;margin-top:6px">
+      <label style="display:grid;gap:2px"><small>① 도면에 있는 상위 RN과 연동</small><select id="rnUpPick"><option value="">${u.auto?'자동: '+esc(u.auto.name):'고르지 않음'}</option>${(u.choices||[]).map(x=>`<option value="${esc(x.id)}"${x.id===cur?' selected':''}>${esc(x.name)}${x.level?' · '+x.level+'차':''}</option>`).join('')}</select></label>
+      <label style="display:grid;gap:2px"><small>② 도면에 상위 RN이 없으면 상위(2차) RN의 IN 코어ID</small><input id="rnUpCore" value="${esc(u.core||'')}" placeholder="예: 2차 RN IN 코어ID" style="font:inherit;padding:4px 6px"></label>
+      <div style="display:flex;gap:6px;flex-wrap:wrap"><button class="mini primary" id="rnUpSave">저장</button>${u.manual&&u.manual.node||u.core?'<button class="mini" id="rnUpClear" title="직접 정한 상위 RN·코어를 지우고 자동만 써요">직접 지정 지우기</button>':''}<button class="mini" id="rnUpCancel">닫기</button><span class="ed-msg" id="rnUpMsg"></span></div>
+      <small>상위 RN이 끊기거나 상위 IN 코어가 지나는 곳을 작업하면 이 RN 가입자도 「불통 영향」에 잡혀요.</small></div>`}
+  return `<div class="ed-note rnbox rn-up" style="margin:6px 2px"><div style="display:flex;gap:6px;align-items:center;flex-wrap:wrap"><b>⬆ 상위 RN</b><span>${txt||'<span style="color:#64748b">아직 없음</span>'}</span>${LIVE&&rnUpOpen!==n.id?'<button class="mini" id="rnUpEdit" style="margin-left:auto" title="상위 2차 RN을 고르거나 2차 IN 코어ID를 넣어요">상위 RN 정하기</button>':''}</div>
+    ${!txt&&rnUpOpen!==n.id?'<small>상위(2차) RN을 고르거나 2차 IN 코어ID를 넣으면, 2차가 끊길 때 이 RN 가입자도 불통으로 잡아요.</small>':''}
+    ${kids.length?`<div style="margin-top:4px"><small>⬇ 아래 RN ${kids.length}개: ${kids.map(k=>`<a href="#" class="rn-up-go" data-rnup="${esc(k.id)}">${esc(k.name)}</a>`).join(', ')}</small></div>`:''}${form}</div>`}
+function bindRnUp(n){
+  $('side').querySelectorAll('.rn-up-go').forEach(a=>a.onclick=e=>{e.preventDefault();const o=N[a.dataset.rnup];if(o){if(!nodeShown(o))setView('before');select('node',o.id);focusOn(o.x,o.y)}});
+  const ed=$('rnUpEdit');if(ed)ed.onclick=()=>{rnUpOpen=n.id;renderSide()};
+  const cc=$('rnUpCancel');if(cc)cc.onclick=()=>{rnUpOpen='';renderSide()};
+  const reload=async()=>{rnUpOpen='';try{const r=await api('rn_ports',{view,node:n.id});if(r.ok&&r.value){rnInfo=r.value;rnInfoNode=n.id}}catch(e){}renderSide()};
+  const sv=$('rnUpSave');if(sv)sv.onclick=async()=>{const up=$('rnUpPick').value,core=$('rnUpCore').value.trim();
+    const res=await edit('rn_upper',{node:n.id,upper:up,core},'상위 RN 저장',$('rnUpMsg'));if(res&&res.ok)reload()};
+  const cl=$('rnUpClear');if(cl)cl.onclick=async()=>{const res=await edit('rn_upper',{node:n.id,upper:'',core:''},'상위 RN 직접 지정 지움',$('rnUpMsg'));if(res&&res.ok)reload()}}
+function impRnRows(v){
+  return (v.rns||[]).map(r=>`<div class="imp-rn" style="border-top:1px solid #e2e8f0;padding:5px 2px">
+    <div style="display:flex;gap:6px;align-items:center;flex-wrap:wrap"><a href="#" class="imp-go" data-impgo="${esc(r.id)}"><b>${esc(r.name)}</b></a>${r.level?`<span class="bk-chip" style="--c:${RN_LV_C}">${r.level}차</span>`:''}<span class="bk-chip" style="--c:${r.kind==='all'?'#dc2626':'#ea580c'}">${r.kind==='all'?'RN 전체 불통':'포트 일부'}</span><span class="bk-chip" style="--c:#0e7490">가입자 ${r.subs}명</span></div>
+    <small style="color:#475569">${(r.why||[]).map(esc).join(' / ')}</small>
+    ${r.ports.length?`<table style="width:100%;border-collapse:collapse;font-size:12px;margin-top:3px">${r.ports.map(p=>`<tr><td style="width:44px;color:#0e7490"><b>${esc(p.disp)}</b></td><td>${esc(p.core_id)}</td><td>${esc(p.name||'')}</td><td style="color:#64748b">${esc(p.no||'')}</td></tr>`).join('')}</table>`:''}</div>`).join('')}
+function impSumText(v){if(!v)return '계산 중…';if(!(v.rns||[]).length)return '<span style="color:#15803d">불통되는 RN 없음</span>';
+  return `<b style="color:#dc2626">RN ${v.rn_count}개 불통</b>${v.port_rn?` · 포트 일부 ${v.port_rn}개`:''} · <b>가입자 ${v.subs}명</b>`}
+function impBox(k,x){
+  if(!(D.rnimp||{}).has_rn)return '';
+  const key=impKey(k,x.id),v=impCache&&impCache.key===key?impCache.v:null,on=impMarked(k,x.id);
+  return `<div class="ed-note imp-box" style="margin:6px 2px"><div style="display:flex;gap:6px;align-items:center;flex-wrap:wrap"><b>⚡ 여기가 끊기면</b><span id="impSum">${impSumText(v)}</span>
+    <span style="margin-left:auto;display:flex;gap:4px">${v&&(v.rns||[]).length?`<button class="mini" id="impMore">${impOpen?'접기':'자세히'}</button><button class="mini" id="impCopy" title="RN · 차수 · 영향 · 이유 · 포트 · 코어ID · 가입자">📋</button>`:''}${LIVE?`<button class="mini${on?' primary':''}" id="impMark" title="지금 작업하는 곳으로 체크해 두면 요약 「불통 영향」에 늘 모아 보여요">${on?'🚧 작업 중 ✓':'🚧 작업 중으로 표시'}</button>`:''}</span></div>
+    ${v&&impOpen&&(v.rns||[]).length?`<div id="impList" style="margin-top:4px;max-height:320px;overflow:auto">${impRnRows(v)}</div>`:''}
+    <small>${k==='cable'?'이 케이블':'이 시설(붙은 케이블 전부)'}이 끊기면 · RN 입력 코어·상위 RN·상위 IN 코어 기준 · ${v?esc(v.basis||'전도면'):'전도면'}</small></div>`}
+async function impLoad(k,x){const key=impKey(k,x.id),seq=++impSeq,d=D;
+  try{const r=await api('rn_impact',k==='cable'?{cables:[x.id]}:{nodes:[x.id]});if(seq!==impSeq)return;
+    impCache={key,d,v:r.ok?r.value:null,err:r.ok?'':r.error};
+    if(sel.kind===k&&sel.id===x.id){const b=document.querySelector('#side .imp-box');if(b){const t=document.createElement('div');t.innerHTML=impBox(k,x);b.replaceWith(t.firstElementChild);bindImpBtns(k,x)}draw()}}catch(e){}}
+function bindImpBtns(k,x){
+  const v=impCache&&impCache.key===impKey(k,x.id)?impCache.v:null;
+  const mo=$('impMore');if(mo)mo.onclick=()=>{impOpen=!impOpen;try{localStorage.setItem('workImpOpen',impOpen?'1':'0')}catch(e){}renderSide()};
+  const cp=$('impCopy');if(cp)cp.onclick=()=>{if(v)clip(v.tsv,`불통 영향 RN ${(v.rns||[]).length}개 · 가입자 ${v.subs}명`)};
+  const mk=$('impMark');if(mk)mk.onclick=()=>{const on=!impMarked(k,x.id);impAll=null;edit('rn_work',{what:k,id:x.id,on},on?'🚧 작업 중으로 표시':'작업 중 표시 끔')};
+  document.querySelectorAll('#side .imp-go').forEach(a=>a.onclick=e=>{e.preventDefault();const o=N[a.dataset.impgo];if(o){if(!nodeShown(o))setView('before');select('node',o.id);focusOn(o.x,o.y)}})}
+function bindImp(k,x){
+  if(!(D.rnimp||{}).has_rn)return;
+  const key=impKey(k,x.id);
+  if(!impCache||impCache.key!==key||impCache.d!==D){if(!impCache||impCache.key!==key)impCache={key,d:null,v:null};impLoad(k,x)}
+  bindImpBtns(k,x)}
+function impPanel(){
+  const m=(D.rnimp||{}).marks||{},cnt=impMarkCount(),v=impAll&&impAll.d===D?impAll.v:null;
+  const markRows=v?(v.marks||[]):[...(m.cables||[]).map(id=>({kind:'cable',id,name:C[id]?cableName(C[id]):'케이블'})),...(m.nodes||[]).map(id=>({kind:'node',id,name:N[id]?N[id].name:'시설'}))];
+  return `<div class="list" id="impBox">
+   <div class="ed-note" style="margin:4px 2px 8px">지금 <b>작업하는 케이블·시설</b>을 체크해 두면, 그곳이 끊길 때 <b>불통되는 RN과 가입자</b>를 모아 보여요. 3차 RN은 RN 창 「⬆ 상위 RN」에서 2차 RN을 연동하거나 2차 IN 코어ID를 넣으면 2차가 끊길 때도 잡혀요. 도면을 고칠 때마다 다시 계산해요 (전도면 기준).</div>
+   <h4 style="--c:#ca8a04">🚧 작업 중 <span class="cnt">${cnt}</span>${cnt&&LIVE?'<span class="cut-chip" id="impClear" style="--c:#64748b;margin-left:auto">모두 지우기</span>':''}</h4>
+   ${cnt?markRows.map(r=>`<div style="display:flex;gap:6px;align-items:center;padding:4px 2px;border-top:1px solid #e2e8f0"><span>${r.kind==='cable'?'〰':'◉'}</span><a href="#" class="imp-mgo" data-k="${r.kind}" data-id="${esc(r.id)}" style="flex:1">${esc(r.name)}</a>${LIVE?`<button class="mini" data-impoff="${r.kind}|${esc(r.id)}" style="flex:0 0 auto;width:auto" title="작업 중 표시 끄기">✕</button>`:''}</div>`).join('')
+     :'<div class="ok">아직 없어요. 케이블이나 함체를 누르고 「🚧 작업 중으로 표시」를 누르세요.</div>'}
+   <h4 style="--c:#dc2626">⚡ 불통 영향 ${v?`<span class="cnt">${v.subs}명</span>`:''}${v&&(v.rns||[]).length?'<span class="cut-chip" id="impAllCopy" style="--c:#0f172a;margin-left:auto" title="RN · 차수 · 영향 · 이유 · 포트 · 코어ID · 가입자">📋 엑셀 복사</span>':''}</h4>
+   ${!cnt?'':!v?'<div class="empty">계산 중…</div>':(v.rns||[]).length?`<div style="margin:2px 2px 6px">${impSumText(v)}</div>`+impRnRows(v):'<div class="ok">작업 중인 곳이 끊겨도 불통되는 RN이 없어요.</div>'}
+  </div>`}
+async function impAllLoad(){const seq=++impAllSeq,d=D;try{const r=await api('rn_impact',{marks:true});if(seq!==impAllSeq)return;impAll={d,v:r.ok?r.value:{rns:[],subs:0,marks:[]}};if(!sel.kind&&sideTab==='impact')renderSide()}catch(e){}}
+function bindImpPanel(){
+  if(impMarkCount()&&(!impAll||impAll.d!==D))impAllLoad();
+  const cl=$('impClear');if(cl)cl.onclick=()=>{if(!window.confirm('작업 중 표시를 모두 지울까요?'))return;impAll=null;edit('rn_work',{what:'clear',id:'',on:false},'작업 중 표시 모두 지움')};
+  document.querySelectorAll('#side [data-impoff]').forEach(b=>b.onclick=()=>{const [k,id]=b.dataset.impoff.split('|');impAll=null;edit('rn_work',{what:k,id,on:false},'작업 중 표시 끔')});
+  document.querySelectorAll('#side .imp-mgo').forEach(a=>a.onclick=e=>{e.preventDefault();const k=a.dataset.k,id=a.dataset.id,o=k==='cable'?C[id]:N[id];if(!o){toast('이 보기에 없어요');return}select(k,id);if(k==='node')focusOn(o.x,o.y)});
+  const cp=$('impAllCopy');if(cp)cp.onclick=()=>{const v=impAll&&impAll.v;if(v)clip(v.tsv,`불통 영향 RN ${(v.rns||[]).length}개 · 가입자 ${v.subs}명`)};
+  document.querySelectorAll('#side .imp-go').forEach(a=>a.onclick=e=>{e.preventDefault();const o=N[a.dataset.impgo];if(o){if(!nodeShown(o))setView('before');select('node',o.id);focusOn(o.x,o.y)}})}
 function nodeCopyBox(n){
   if(!LIVE)return'';
   const b=(m,t,tip)=>`<button class="mini" data-ncopy="${m}" title="${esc(tip)}">${t}</button>`;

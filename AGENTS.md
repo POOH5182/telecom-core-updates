@@ -1,5 +1,14 @@
 # Telecom Core updater project
 
+- V464 / 261226.13v (user 2026-12-26: 3차 RN 상위 2차 RN IN이 불통되면 3차도 불통 — 3차에서 2차 연동하거나 2차 IN 코어를 연결해서,
+  실시간으로 작업하는 곳을 체크해 영향 가는 곳 확인). New planning/rn_impact.py (bundled >=464): node extra rnUpper={node,core,at}
+  (직접 연동 RN / 상위 IN 코어ID), rn_parents (manual beats auto same-core-ID), rn_levels honours manual node (why 「직접 지정」).
+  rn_impact(store,cables,nodes) = RN whole 'all' (IN port path/IN core ID hit, RN itself, upper core hit, parent hit — multi level)
+  or 'ports' (U_P port core hit); subscribers = U_P ports with core ID (same as map person badge). Work marks = 전도면 workflow_state
+  'rn_impact_work' {cables,nodes}; scene rnimp {marks,has_rn,hit,subs}. App: read api rn_impact (marks:true = marked set), edit ops
+  rn_upper (before + mirror after) / rn_work; rn_ports value.upper = rn_upper_info. Page: rnUpBox in RN box, impBox in cable/node panel
+  (bound from renderSide), 「불통 영향」 tab, map .rn-imp badge (bottom-left), .imp-ring for current selection, .imp-work cable band.
+  Customer data stays in drawings only. Check: tools/check_rn_impact.py.
 - V463 / 261226.12v (V462 run failed on check_work_view_design string; user 2026-12-26: 끝미정은 기본모양은 함체로, 용도를 바꾸면 거기에 맞게 모양 변경). work_views.py draw(): the
   open-end 「?」 circle (qopen) is gone (qopen=false, xcap open:false too); open-end nodes draw as their type/kind via node_visual
   (hamche ⊗ / RN / sub triangle·diamond·IJP i) with a dashed ring odash='6 5' (same as 임시 함체). Right-click kind change (V427)

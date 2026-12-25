@@ -389,6 +389,11 @@ def rn_levels(store):
         for key in keys:
             up=[x for x in outs.get(key,()) if x[0]!=nid]
             if up:parent[nid]=up[0];break
+    # V464 (user): 상위 RN 직접 연동 (RN 창 「상위 RN」)이 있으면 그것이 먼저
+    for nid,n in rns.items():
+        up=rn_node_extra(n).get('rnUpper')
+        up=str(up.get('node') or '').strip() if isinstance(up,dict) else ''
+        if up and up in rns and up!=nid:parent[nid]=(up,'')
     out={}
     def level(nid,seen=()):
         if nid in out:return out[nid]['level']
@@ -396,7 +401,7 @@ def rn_levels(store):
             up=level(parent[nid][0],seen+(nid,))
             if up:
                 pname=str(rns[parent[nid][0]]['name'] or 'RN')
-                out[nid]=dict(level=up+1,why=f"{pname} {parent[nid][1]}에서 들어옴",parent=parent[nid][0]);return up+1
+                out[nid]=dict(level=up+1,why=(f"{pname} {parent[nid][1]}에서 들어옴" if parent[nid][1] else f"상위 RN {pname}에 연동 (직접 지정)"),parent=parent[nid][0]);return up+1
         spec=rn_current_spec(rns[nid]);lv=rn_spec_level(spec) if spec else 0
         out[nid]=dict(level=lv,why=(f"규격 {spec}로 추정" if lv else 'RN 내부 입력 전'),parent='');return lv
     for nid in rns:level(nid)
