@@ -43,7 +43,7 @@ class RnSwapTests(unittest.TestCase):
         for n,cid in ((1,'F1'),(2,'F2')):
             put(b,self.k,n,cid,f'MDF~RN-OLD {n}','on');put(b,self.d,n,cid,f'MDF~RN-OLD {n}','on');splice(b,a,(self.k,n),(self.d,n))
         b.conn.commit()
-        W.rn_ports_apply(b,old,'I_P1\t사용\tF1\tMDF~RN-OLD(1:4RN)\t','1:4');b.conn.commit()
+        W.rn_ports_apply(b,old,'I_P1\t사용\tF1\tMDF~RN-OLD(1:4RN)\t\nU_P1\t사용\tF7\tRN-OLD~집1\t가나다 / 500000000001 / 어느시 1\nU_P2\t사용\t\t\t라마바 / 500000000002 / 어느시 2','1:4');b.conn.commit()
         assert b.conn.execute('SELECT COUNT(*) FROM splices WHERE cable1_id=? OR cable2_id=?',('PORT:'+old,'PORT:'+old)).fetchone()[0]==1
         b.set_node_status(old,'철거');b.conn.commit();b.close()
         shutil.copy(self.folder/'before.sqlite3',self.folder/'after.sqlite3')
@@ -81,12 +81,12 @@ class RnSwapTests(unittest.TestCase):
         self.assertEqual(labels,['I_P1','U_P1','U_P2','U_P3','U_P4'],labels)
         self.assertEqual(self.after.conn.execute('SELECT core_id FROM ports WHERE node_id=? AND label=?',(self.new,'I_P1')).fetchone()[0],'F1')
         info=W.rn_swap_info(self.before,self.after,self.old)
-        self.assertEqual(info['pair']['name'],'RN-NEW');self.assertEqual([(r['port'],r['to'],r['state']) for r in info['rows']],[('I_P1','I_P1','same')])
-        self.assertIn('U_P1',info['free'])
+        self.assertEqual(info['pair']['name'],'RN-NEW');self.assertEqual([(r['port'],r['to'],r['state']) for r in info['rows']],[('I_P1','I_P1','same'),('U_P1','U_P1','same')])
+        self.assertIn('U_P3',info['free'])
         W.rn_swap_move(self.after,self.old,'F1','U_P2')
         self.assertEqual(self.after.conn.execute('SELECT core_id FROM ports WHERE node_id=? AND label=?',(self.new,'U_P2')).fetchone()[0],'F1')
         self.assertEqual(self.after.conn.execute('SELECT core_id FROM ports WHERE node_id=? AND label=?',(self.new,'I_P1')).fetchone()[0],'')
-        info=W.rn_swap_info(self.before,self.after,self.old);self.assertEqual(info['rows'][0]['state'],'moved')
+        info=W.rn_swap_info(self.before,self.after,self.old);self.assertEqual(info['rows'][0]['state'],'moved');self.assertEqual(info['rows'][1]['sub'],'가나다 / 500000000001')
         with self.after.action(W.RN_SWAP_LABEL):W.rn_swap_set(self.before,self.after,self.old,'')
         self.assertEqual(self.after.conn.execute("SELECT COUNT(*) FROM ports WHERE node_id=? AND TRIM(core_id)<>''",(self.new,)).fetchone()[0],0)
         self.assertEqual(W.rn_swap_map(self.after),{})
@@ -137,6 +137,44 @@ class RnSwapTests(unittest.TestCase):
         self.before=code['Store'](self.folder/'before.sqlite3');self.after=code['Store'](self.folder/'after.sqlite3')
         print('PASS app route, edit op, scene arrows, new-RN port input and page parts')
 
+    def test_subscribers_copied_and_refill(self):
+        self.pair()
+        ex=json.loads(self.after.conn.execute('SELECT extra_json FROM nodes WHERE id=?',(self.new,)).fetchone()[0])
+        subs=ex.get('rnSubs') or {}
+        self.assertEqual(subs.get('U_P1',{}).get('name'),'가나다');self.assertEqual(subs.get('U_P2',{}).get('no'),'500000000002')
+        self.assertEqual(self.after.conn.execute('SELECT core_id,detail FROM ports WHERE node_id=? AND label=?',(self.new,'U_P1')).fetchone()[:],('F7','RN-OLD~집1'))
+        info=W.rn_swap_info(self.before,self.after,self.old)
+        self.assertGreaterEqual(info['counts']['subs'],2);self.assertEqual(info['counts']['submiss'],0);self.assertTrue(all(r['ok'] for r in info['subs']))
+        # a pair made before V450 (no subscribers copied) -> 다시 옮기기 fills them, keeps what the user typed
+        ex['rnSubs']={'U_P2':{'name':'직접','no':'1','addr':''}};self.after.conn.execute('UPDATE nodes SET extra_json=? WHERE id=?',(json.dumps(ex,ensure_ascii=False),self.new))
+        st=W._wv_state_dict(self.after,W.RN_SWAP_KEY);st[self.old]['subs']=[];W._wv_state_put(self.after,W.RN_SWAP_KEY,st)
+        info=W.rn_swap_info(self.before,self.after,self.old);self.assertGreaterEqual(info['counts']['submiss'],2);self.assertGreaterEqual(info['counts']['refill'],2)
+        self.pair()
+        subs=json.loads(self.after.conn.execute('SELECT extra_json FROM nodes WHERE id=?',(self.new,)).fetchone()[0])['rnSubs']
+        self.assertEqual(subs['U_P1']['name'],'가나다');self.assertEqual(subs['U_P2']['name'],'직접')
+        with self.after.action(W.RN_SWAP_LABEL):W.rn_swap_set(self.before,self.after,self.old,'')
+        subs=json.loads(self.after.conn.execute('SELECT extra_json FROM nodes WHERE id=?',(self.new,)).fetchone()[0]).get('rnSubs') or {}
+        self.assertNotIn('U_P1',subs);self.assertEqual(subs.get('U_P2',{}).get('name'),'직접')
+        print('PASS subscribers move with the ports; refill for older pairs; unpair removes only copied ones')
+
+    def test_old_rn_to_new_status_keeps_data(self):
+        f=self.after;f.conn.commit();f.close();self.before.close()
+        app=SwapApp(code['Store'](self.folder/'before.sqlite3'),'before',self.folder)
+        try:
+            st=app.store;count=lambda:(st.conn.execute('SELECT COUNT(*) FROM ports WHERE node_id=? AND TRIM(core_id)<>\'\'',(self.old,)).fetchone()[0],
+                                       len(json.loads(st.conn.execute('SELECT extra_json FROM nodes WHERE id=?',(self.old,)).fetchone()[0]).get('rnSubs') or {}))
+            first=count()
+            res=app.work_view_edit(dict(op='node_info',view='before',node=self.old,name='RN-OLD',status='신설'));self.assertTrue(res['ok'],res)
+            sc=app.work_view_scene();n=[x for x in sc['nodes'] if x['id']==self.old][0]
+            self.assertEqual(n['role'],'신설');self.assertEqual(count(),first)
+            res=app.work_view_edit(dict(op='node_info',view='before',node=self.old,name='RN-OLD',status='기설'));self.assertTrue(res['ok'],res)
+            sc=app.work_view_scene();n=[x for x in sc['nodes'] if x['id']==self.old][0]
+            self.assertNotEqual(n['role'],'신설');self.assertEqual(count(),first)
+            page=app.work_view_text(live='T');self.assertIn('function rnToNewOk',page)
+        finally:app.store.close()
+        self.before=code['Store'](self.folder/'before.sqlite3');self.after=code['Store'](self.folder/'after.sqlite3')
+        print('PASS a removed-to-new status change only hides the RN in before view; back to existing keeps ports and subscribers')
+
     def test_browser(self):
         node=shutil.which('node')
         if not node:print('SKIP node not installed');return
@@ -185,7 +223,7 @@ function check(c,m){if(!c){console.log('FAIL '+m);process.exit(1)}}
   const box=await pg.$eval('.rnsw-box',e=>e.textContent).catch(()=>'');check(box.includes('RN-NEW'),'swap box: '+box);
   await pg.screenshot({path:path.join(dir,'shot-panel.png')});
   await pg.click('#rnswPorts');await pg.waitForTimeout(200);
-  const tbl=await pg.$eval('#bulkModal',e=>e.textContent);check(tbl.includes('I_P1')&&tbl.includes('같은 포트'),'port table: '+tbl.slice(0,300));
+  const tbl=await pg.$eval('#bulkModal',e=>e.textContent);check(tbl.includes('I_P1')&&tbl.includes('같은 포트')&&tbl.includes('가나다')&&tbl.includes('라마바'),'port table: '+tbl.slice(0,300));
   await pg.screenshot({path:path.join(dir,'shot-ports.png')});
   await pg.selectOption('#bulkModal .rnsw-to','U_P2');await pg.waitForTimeout(300);
   const e=edits[edits.length-1];check(e&&e.op==='rn_swap'&&e.what==='move'&&e.to==='U_P2'&&e.core==='F1','move edit: '+JSON.stringify(e));

@@ -7048,6 +7048,7 @@ function bindInfo(kind,x){
       await edit('cable_info',{cable:x.id,status,spec:val('spec'),cable_id:val('cable_id'),lot:val('lot')},'케이블 정보를 저장했어요',msg);
     }else{
       // V389: 함체 규격·함체 ID (신설은 함체 ID 안 보내서 저장된 값 그대로)
+      if(!rnToNewOk(x,status))return;
       const body={node:x.id,name:val('name'),status};
       if(x.type==='hamche'){body.spec=val('hspec');if(status!=='신설')body.hid=val('hid')}
       await edit('node_info',body,'시설 정보를 저장했어요',msg);
@@ -7824,13 +7825,13 @@ function rnSwapBox(n){
     if(!s)body+='<small>RN 교체 불러오는 중…</small>';
     else if(s.pair){const c=s.counts||{};const chip=(k,v)=>v?`<span class="bk-chip" style="--c:${RNSW_C[k]}">${RNSW_T[k]} ${v}</span>`:'';
       body+=`<div><b>🔁 RN 교체</b> → <b>${esc(s.pair.name)}</b>${s.pair.gone?' <span class="bk-chip" style="--c:#c62828">후도면에 없음</span>':''} <small>${esc(s.pair.at||'')}</small></div>
-       <div style="display:flex;gap:4px;flex-wrap:wrap;margin-top:4px">${chip('same',c.same)}${chip('moved',c.moved)}${chip('none',c.none)}${c.nolink?`<span class="bk-chip" style="--c:#b45309">케이블 연결 안 됨 ${c.nolink}</span>`:''}</div>
+       <div style="display:flex;gap:4px;flex-wrap:wrap;margin-top:4px">${chip('same',c.same)}${chip('moved',c.moved)}${chip('none',c.none)}${c.nolink?`<span class="bk-chip" style="--c:#b45309">케이블 연결 안 됨 ${c.nolink}</span>`:''}${c.subs?`<span class="bk-chip" style="--c:${c.submiss?'#c62828':'#15803d'}">가입자 ${c.subs-c.submiss}/${c.subs} 옮김</span>`:''}</div>
        <small>후도면 점검: 이 RN에서 끝나던 코어는 신설 RN에 닿으면 완료예요.</small>
-       <div style="display:flex;gap:6px;flex-wrap:wrap;margin-top:6px"><button class="mini" id="rnswPorts"${s.rows.length?'':' disabled'}>🔌 포트 옮김 보기</button>${LIVE?'<button class="mini" id="rnswClear" title="짝을 풀고 자동으로 넣은 신설 RN 포트를 비워요">짝 풀기</button>':''}</div>`}
+       <div style="display:flex;gap:6px;flex-wrap:wrap;margin-top:6px"><button class="mini" id="rnswPorts"${s.rows.length||(s.subs||[]).length?'':' disabled'}>🔌 포트·가입자 옮김 보기</button>${LIVE&&c.refill?`<button class="mini primary" id="rnswRefill" title="아직 안 옮긴 코어ID·내역·가입자를 신설 RN 같은 포트에 다시 넣어요 (이미 있는 것은 그대로)">↻ 다시 옮기기 ${c.refill}</button>`:''}${LIVE?'<button class="mini" id="rnswClear" title="짝을 풀고 자동으로 넣은 신설 RN 포트·가입자를 비워요">짝 풀기</button>':''}</div>`}
     else if(!LIVE)body+='<small>🔁 RN 교체: 아직 대신할 신설 RN을 안 골랐어요.</small>';
     else if(!s.choices.length)body+='<div><b>🔁 RN 교체</b></div><small>대신할 신설 RN이 아직 없어요. 전+후도면에서 신설 RN을 먼저 그리세요 (상태 신설).</small>';
     else body+=`<div><b>🔁 RN 교체</b> · 이 RN을 대신하는 신설 RN</div><div style="display:flex;gap:6px;margin-top:4px"><select id="rnswPick">${s.choices.map(x=>`<option value="${esc(x.id)}">${esc(x.name)}</option>`).join('')}</select><button class="mini primary" id="rnswSet" title="기설 RN 포트의 코어를 신설 RN 같은 포트로 옮기고, 후도면 점검에서 신설 RN에 닿으면 완료로 쳐요">짝 짓기</button></div>
-      <small>짝을 지으면 포트(입력·분배·가입자)를 신설 RN의 같은 포트로 자동으로 옮겨요.</small>`}
+      <small>짝을 지으면 포트(입력·분배·가입자)의 코어ID·내역·가입자를 신설 RN의 같은 포트로 자동으로 옮겨요.</small>`}
   else if(s&&n.role==='기설'&&s.choices.length&&!into.length)body+='<small>🔁 이 RN이 철거되면 상태를 「철거」로 바꾸고 대신할 신설 RN을 고르세요.</small>';
   return body?`<div class="ed-note rnbox rnsw-box" style="margin:6px 2px">${body}</div>`:''}
 function bindRnSwap(n){
@@ -7840,14 +7841,17 @@ function bindRnSwap(n){
   $('side').querySelectorAll('.rnsw-go').forEach(a=>a.onclick=e=>{e.preventDefault();const o=N[a.dataset.rnsw];if(o){if(!nodeShown(o))setView('during');select('node',o.id)}});
   const st=$('rnswSet');if(st)st.onclick=async()=>{const v=$('rnswPick').value;const res=await edit('rn_swap',{view:'after',what:'set',old:n.id,new:v},'RN 교체');if(res&&res.ok){rnSwap=null;rnSwapLoad(n)}};
   const cl=$('rnswClear');if(cl)cl.onclick=async()=>{if(!window.confirm('RN 교체 짝을 풀까요? 자동으로 넣은 신설 RN 포트는 비워요.'))return;const res=await edit('rn_swap',{view:'after',what:'clear',old:n.id},'RN 교체 짝 풀기');if(res&&res.ok){rnSwap=null;rnSwapLoad(n)}};
+  const rf=$('rnswRefill');if(rf)rf.onclick=async()=>{const res=await edit('rn_swap',{view:'after',what:'set',old:n.id,new:rnSwap.pair.id},'RN 교체 다시 옮기기');if(res&&res.ok){rnSwap=null;rnSwapLoad(n)}};
   const pt=$('rnswPorts');if(pt)pt.onclick=()=>rnSwapShow(n)}
 function rnSwapShow(n){
   const m=$('bulkModal'),s=rnSwap;if(!m||!s||!s.pair)return;
   const opt=r=>LIVE?`<select class="rnsw-to" data-core="${esc(r.core_id)}"><option value="">${r.to?esc(r.to)+' (지금)':'고르기'}</option>${s.free.map(f=>`<option value="${esc(f)}">${esc(f)}</option>`).join('')}</select>`:esc(r.to||'');
-  m.innerHTML=`<div class="box bk-box"><h3>🔁 RN 교체 포트 · ${esc(n.name)} → ${esc(s.pair.name)}</h3>
-   <p class="sub">기설 RN 포트의 코어를 신설 RN의 <b>같은 포트</b>로 자동으로 옮겼어요. 현장에서 다른 포트로 바뀐 것만 오른쪽에서 골라 고치세요 (빈 포트만 보여요).</p>
-   <div class="bk-wrap"><table class="bk-table"><thead><tr><th>기설 포트</th><th>코어ID</th><th>코어내역</th><th>신설 포트</th><th>상태</th><th>케이블 연결</th></tr></thead><tbody>
-   ${s.rows.map(r=>`<tr><td>${esc(r.port)}</td><td>${esc(r.core_id)}</td><td>${esc(r.detail)}</td><td>${opt(r)}</td><td><span class="bk-chip" style="--c:${RNSW_C[r.state]}">${RNSW_T[r.state]}</span></td><td>${r.state==='none'?'':r.link?'연결됨':'<span style="color:#b45309">안 됨</span>'}</td></tr>`).join('')}</tbody></table></div>
+  m.innerHTML=`<div class="box bk-box"><h3>🔁 RN 교체 포트·가입자 · ${esc(n.name)} → ${esc(s.pair.name)}</h3>
+   <p class="sub">기설 RN 포트의 코어ID·내역·가입자를 신설 RN의 <b>같은 포트</b>로 자동으로 옮겼어요. 현장에서 다른 포트로 바뀐 것만 오른쪽에서 골라 고치세요 (빈 포트만 보여요).</p>
+   <div class="bk-wrap"><table class="bk-table"><thead><tr><th>기설 포트</th><th>코어ID</th><th>코어내역</th><th>가입자</th><th>신설 포트</th><th>상태</th><th>케이블 연결</th></tr></thead><tbody>
+   ${s.rows.map(r=>`<tr><td>${esc(r.port)}</td><td>${esc(r.core_id)}</td><td>${esc(r.detail)}</td><td>${esc(r.sub||'')}</td><td>${opt(r)}</td><td><span class="bk-chip" style="--c:${RNSW_C[r.state]}">${RNSW_T[r.state]}</span></td><td>${r.state==='none'?'':r.link?'연결됨':'<span style="color:#b45309">안 됨</span>'}</td></tr>`).join('')}</tbody></table></div>
+   ${(s.subs||[]).length?`<h4 style="margin:10px 0 4px">👥 가입자 ${s.subs.length}명 (이름 · 번호 · 주소)</h4><div class="bk-wrap"><table class="bk-table rnsw-subs"><thead><tr><th>기설 포트</th><th>신설 포트</th><th>가입자명</th><th>가입자번호</th><th>주소</th><th>상태</th></tr></thead><tbody>
+   ${s.subs.map(r=>`<tr><td>${esc(r.port)}</td><td>${esc(r.to||'-')}</td><td>${esc(r.name)}</td><td>${esc(r.no)}</td><td>${esc(r.addr)}</td><td><span class="bk-chip" style="--c:${r.ok?'#15803d':'#c62828'}">${r.ok?'옮김':r.to?'안 옮김':'신설 RN에 포트 없음'}</span></td></tr>`).join('')}</tbody></table></div>`:''}
    <div class="ed-b" style="margin-top:10px"><span class="ed-msg" id="rnswMsg"></span><button class="mini" id="bkClose">닫기 (Esc)</button></div></div>`;
   m.classList.add('open');$('bkClose').onclick=()=>m.classList.remove('open');
   m.querySelectorAll('.rnsw-to').forEach(x=>x.onchange=async()=>{if(!x.value)return;const res=await edit('rn_swap',{view:'after',what:'move',old:n.id,core:x.dataset.core,to:x.value},'RN 교체 포트',$('rnswMsg'));
@@ -8353,8 +8357,13 @@ async function ctxNodeType(n,type,kind,label){
   let res=await edit('node_type',body,done);
   if(res&&!res.ok&&res.confirm){if(!window.confirm(res.confirm))return;res=await edit('node_type',Object.assign(body,{confirm:true}),done)}
 }
+/* V450 (user: 신설로 바꾸니깐 기설이 없어지는데?): 전도면에 있는 기설 RN을 신설로 바꾸면 전도면에서 안 보임 -> 묻기 */
+function rnToNewOk(x,status){
+  if(x.type!=='rn'||status!=='신설')return true;const b=(x.edit||{}).before;if(!b||(b.status||'기설')==='신설')return true;
+  return window.confirm('이 RN은 전도면에 있는 기설 RN이에요.\n신설로 바꾸면 전도면에서 안 보여요 (지워지지는 않고, 다시 기설로 바꾸면 그대로 돌아와요).\n\nRN을 새 것으로 바꾸는 거라면: 이 RN은 「철거」로 두고, 신설 RN을 새로 그린 뒤 이 RN을 눌러 「🔁 RN 교체」로 짝을 지으세요. 코어ID·내역·가입자가 신설 RN으로 옮겨져요.\n\n그래도 신설로 바꿀까요?')}
 async function ctxStatus(kind,x,status){
   const v=(x.edit||{})[target()];if(!v)return;
+  if(kind!=='cable'&&!rnToNewOk(x,status))return;
   if(kind==='cable')await edit('cable_info',{cable:x.id,status,spec:v.spec,cable_id:v.cable_id,lot:v.lot},`케이블 ${cableName(x)} → ${status}`);
   else{const body={node:x.id,name:x.temp?String(v.name||'').replace(/^임시\s*/,''):v.name,status};await edit('node_info',body,`「${x.name}」 상태 → ${status}`)}
 }

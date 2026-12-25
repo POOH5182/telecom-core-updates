@@ -1,5 +1,12 @@
 # Telecom Core updater project
 
+- V450 / 261225.07v (user: RN 교체하면 가입자까지 다 옮겨져야; 신설로 바꾸니 기설이 없어짐). rn_swap.py rn_swap_subs copies old node
+  extra rnSubs (before node, else after) to the new RN by rn_port_norm label, only ports with no subscriber yet; state entry 'subs' lists
+  copied labels, unpair/_rn_unsubs removes only those. rn_swap_set with the same new RN = refill (filled + subs merged). rn_swap_info adds
+  subs rows (port,to,name,no,addr,ok), row.sub, counts subs/submiss/refill; page #rnswRefill 「↻ 다시 옮기기」, subscriber table in
+  rnSwapShow. 「기설이 없어짐」 = a 기설 RN set to 신설 is hidden in 전도면 (role 신설); data kept, back to 기설 restores (tested). JS
+  rnToNewOk(x,status) confirms before 기설 RN (exists in 전도면) -> 신설 in info box and context menu. check_rn_swap.py.
+
 - V449 / 261225.06v (user: 전도면현황 크기조절하는데 대각선으로도). .dash-cgrip (#dashCGrip, bottom-right, cursor nwse-resize) in the
   renderDash template next to .dash-grip/.dash-vgrip; drag = setDashW + setDashH together, mouseup saves dash_width+dash_height (prefs +
   localStorage workDashWidth/workDashHeight), dblclick resets both. Edge grips unchanged. Check: tools/check_dash_corner_resize.py (playwright).

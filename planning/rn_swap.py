@@ -34,7 +34,8 @@ def rn_swap_state(store):
     out={}
     for k,v in _wv_state_dict(store,RN_SWAP_KEY).items():
         if isinstance(v,dict) and str(v.get('new') or '').strip():
-            out[str(k)]=dict(new=str(v['new']),at=str(v.get('at') or ''),filled=[list(x)[:2] for x in v.get('filled') or [] if isinstance(x,(list,tuple)) and len(x)>1])
+            out[str(k)]=dict(new=str(v['new']),at=str(v.get('at') or ''),filled=[list(x)[:2] for x in v.get('filled') or [] if isinstance(x,(list,tuple)) and len(x)>1],
+                             subs=[str(x) for x in v.get('subs') or []])
     return out
 
 
@@ -120,6 +121,44 @@ def rn_swap_fill(before,after,old,new):
     return filled,made,joined,rows
 
 
+def _rn_extra(store,nid):
+    node=_rn_node(store,nid)
+    if not node:return {}
+    try:value=json.loads(node['extra_json'] or '{}')
+    except (TypeError,ValueError):value={}
+    return value if isinstance(value,dict) else {}
+
+
+def rn_swap_subs(before,after,old,new):
+    """V450 (user: 가입자까지 다 옮겨야): 기설 RN 포트별 가입자(이름·번호·주소) -> 신설 RN 같은 포트.
+    신설 RN에 이미 가입자가 있는 포트는 그대로. Returns copied new labels."""
+    src=_rn_extra(before,old) if _rn_node(before,old) else _rn_extra(after,old)
+    subs=src.get('rnSubs') if isinstance(src.get('rnSubs'),dict) else {}
+    if not subs and _rn_node(after,old):
+        alt=_rn_extra(after,old).get('rnSubs');subs=alt if isinstance(alt,dict) else {}
+    if not subs:return []
+    labels={rn_port_norm(p['label']):str(p['label']) for p in _rn_ports(after,new)}
+    extra=_rn_extra(after,new);have=extra.get('rnSubs') if isinstance(extra.get('rnSubs'),dict) else {}
+    have=dict(have);copied=[]
+    for label,sub in subs.items():
+        if not isinstance(sub,dict):continue
+        to=labels.get(rn_port_norm(label))
+        if not to or (isinstance(have.get(to),dict) and any(str(have[to].get(k) or '').strip() for k in ('name','no','addr'))):continue
+        have[to]=dict(sub);copied.append(to)
+    if copied:
+        extra['rnSubs']=have
+        after.conn.execute('UPDATE nodes SET extra_json=? WHERE id=?',(json.dumps(extra,ensure_ascii=False),new))
+    return copied
+
+
+def _rn_unsubs(after,new,labels):
+    if not labels:return
+    extra=_rn_extra(after,new);have=extra.get('rnSubs') if isinstance(extra.get('rnSubs'),dict) else {}
+    for label in labels:have.pop(str(label),None)
+    extra['rnSubs']=have
+    after.conn.execute('UPDATE nodes SET extra_json=? WHERE id=?',(json.dumps(extra,ensure_ascii=False),new))
+
+
 def _rn_unfill(after,new,filled):
     for label,cid in filled:
         row=after.conn.execute('SELECT port_index,core_id FROM ports WHERE node_id=? AND label=?',(new,str(label))).fetchone()
@@ -137,9 +176,9 @@ def rn_swap_set(before,after,old,new):
     prev=value.get(old) if isinstance(value.get(old),dict) else None
     if not new:
         if not prev:raise ValueError('이 RN은 교체 짝이 없어요.')
-        _rn_unfill(after,str(prev.get('new') or ''),prev.get('filled') or [])
+        _rn_unfill(after,str(prev.get('new') or ''),prev.get('filled') or []);_rn_unsubs(after,str(prev.get('new') or ''),prev.get('subs') or [])
         value.pop(old,None);_wv_state_put(after,RN_SWAP_KEY,value)
-        return '교체 짝을 풀었어요 (자동으로 넣은 포트는 비웠어요)'
+        return '교체 짝을 풀었어요 (자동으로 넣은 포트·가입자는 비웠어요)'
     if old==new:raise ValueError('다른 RN을 고르세요.')
     role,b,a=_rn_role(before,after,old)
     node=b or a
@@ -148,14 +187,19 @@ def rn_swap_set(before,after,old,new):
     nrole,nb,na=_rn_role(before,after,new)
     if na is None or str(na['type'])!='rn':raise ValueError('후도면에 있는 신설 RN을 고르세요.')
     if nrole!='신설':raise ValueError('신설 RN만 고를 수 있어요.')
-    if prev and str(prev.get('new'))!=new:_rn_unfill(after,str(prev.get('new') or ''),prev.get('filled') or [])
-    keep=[] if not prev or str(prev.get('new'))!=new else list(prev.get('filled') or [])
+    if prev and str(prev.get('new'))!=new:
+        _rn_unfill(after,str(prev.get('new') or ''),prev.get('filled') or []);_rn_unsubs(after,str(prev.get('new') or ''),prev.get('subs') or [])
+    same=bool(prev) and str(prev.get('new'))==new
+    keep=list(prev.get('filled') or []) if same else []
+    keep_subs=list(prev.get('subs') or []) if same else []
     filled,made,joined,rows=rn_swap_fill(before,after,old,new)
-    value[old]=dict(new=new,at=datetime.now().strftime('%Y-%m-%d %H:%M'),filled=keep+filled)
+    subs=rn_swap_subs(before,after,old,new)
+    value[old]=dict(new=new,at=datetime.now().strftime('%Y-%m-%d %H:%M'),filled=keep+filled,subs=keep_subs+[x for x in subs if x not in keep_subs])
     _wv_state_put(after,RN_SWAP_KEY,value)
     ok=sum(1 for r in rows if r['state']=='ok');bad=len(rows)-ok
     text=f"{node['name']} → {na['name']} 교체 · 포트 {ok}개 옮김"
     if made:text+=' (기설 RN 규격으로 포트 만듦)'
+    if subs:text+=f' · 가입자 {len(subs)}개'
     if joined:text+=f' · 케이블 연결 {joined}'
     if bad:text+=f' · 직접 고칠 포트 {bad}'
     return text
@@ -216,10 +260,29 @@ def rn_swap_info(before,after,old):
         else:state='moved'
         out['rows'].append(dict(port=str(p['label']),core_id=cid,detail=str(p.get('detail') or ''),to=str(q['label']) if q else '',state=state,
                                 link=bool(q is not None and int(q['port_index']) in linked)))
+    # V450: 가입자 (기설 포트 -> 신설 같은 포트) + 아직 안 옮긴 것 (이미 지은 짝 = 「다시 옮기기」)
+    src=_rn_extra(before,old) if _rn_node(before,old) else _rn_extra(after,old)
+    osubs=src.get('rnSubs') if isinstance(src.get('rnSubs'),dict) else {}
+    nx=_rn_extra(after,new);nsubs=nx.get('rnSubs') if isinstance(nx.get('rnSubs'),dict) else {}
+    labels={rn_port_norm(q['label']):str(q['label']) for q in news}
+    subrows=[];miss=0
+    for label,sub in osubs.items():
+        if not isinstance(sub,dict) or not any(str(sub.get(k) or '').strip() for k in ('name','no','addr')):continue
+        to=labels.get(rn_port_norm(label),'');got=nsubs.get(to) if to else None
+        ok=isinstance(got,dict) and all(str(got.get(k) or '')==str(sub.get(k) or '') for k in ('name','no','addr'))
+        if not ok:miss+=1
+        subrows.append(dict(port=str(label),to=to,name=str(sub.get('name') or ''),no=str(sub.get('no') or ''),addr=str(sub.get('addr') or ''),ok=ok))
+    subrows.sort(key=lambda r:(rn_port_norm(r['port']) or ('Z',0)))
+    out['subs']=subrows
+    for r in out['rows']:
+        hit=next((x for x in subrows if rn_port_norm(x['port'])==rn_port_norm(r['port'])),None)
+        r['sub']=' / '.join(v for v in (hit['name'],hit['no']) if v) if hit else ''
     out['free']=[str(q['label']) for q in news if not str(q.get('core_id') or '').strip()]
+    missing_ports=sum(1 for p in _rn_old_ports(before,after,old) if work_view_key(p['core_id']) not in by_key)
     c={}
     for r in out['rows']:c[r['state']]=c.get(r['state'],0)+1
     c['nolink']=sum(1 for r in out['rows'] if r['state']!='none' and not r['link'])
+    c['subs']=len(subrows);c['submiss']=miss;c['refill']=miss+missing_ports
     out['counts']=c
     return out
 
