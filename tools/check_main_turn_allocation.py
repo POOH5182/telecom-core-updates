@@ -221,7 +221,7 @@ function check(c,m){if(!c){console.log('FAIL '+m);process.exit(1)}}
   check((await pg.innerText('#mainBtn')).includes('메인 풀기'),'cable main button');
   await pg.screenshot({path:path.join(dir,'shot2.png')});
   await pg.evaluate(p=>select('node',p),P);
-  check((await pg.innerText('#turnBtn')).includes('틀기 함체 풀기'),'node turn button');
+  check(await pg.$('#turnBtn.tg-btn.on')&&(await pg.innerText('#turnBtn')).trim()==='트는함체','node turn button (V495 toggle, colored when on)');
   await pg.screenshot({path:path.join(dir,'shot3.png')});
   await pg.evaluate(()=>setView('before'));
   check(await pg.evaluate("document.querySelectorAll('.turn-mark,.main-mark').length")===0,'no marks in before view');

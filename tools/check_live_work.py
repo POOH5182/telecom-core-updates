@@ -183,6 +183,13 @@ function check(c,m){if(!c){console.log('FAIL '+m);process.exit(1)}}
   check(sent.some(b=>b.includes('"op":"live_core"')&&b.includes('"what":"work"')),'work sent');
   await pg.evaluate(n=>{select('node',n)},NM);await pg.waitForTimeout(200);
   check(await pg.$('#lvSide [data-lvs="done"]'),'side 작업 끝 button');
+  // V495 title-row toggles: 작업중 · 끝단함체 · 중접함체 · 트는함체, colored when on, labels stay short
+  {const ids=await pg.$$eval('.title-row .tg-row button',b=>b.map(x=>x.id+':'+x.textContent.trim()+':'+x.classList.contains('on')));
+   check(ids[0]==='impMark:작업중:true'&&ids[1]==='termBtn:끝단함체:false','V495 toggles '+JSON.stringify(ids));
+   check(ids.some(x=>x.startsWith('midSet:중접함체'))&&ids.some(x=>x.startsWith('turnBtn:트는함체')),'V495 mid/turn toggles up top '+JSON.stringify(ids));
+   check(!(await pg.$('#side .imp-box #impMark'))&&!(await pg.$('#lvSide [data-lvs="on"]')),'V495 no duplicate work buttons');
+   const n0=sent.length;await pg.click('#impMark');await pg.waitForTimeout(200);check(sent.slice(n0).some(b=>b.includes('"op":"rn_work"')&&b.includes('"on":false')),'V495 toggle off sends rn_work');
+   if(process.env.TG_SHOT)await (await pg.$('#side')).screenshot({path:process.env.TG_SHOT});}
   check(await pg.$('#lvSide [data-lvallwork]'),'V466 side: all cores work button');
   check((await pg.$$('#lvSide [data-lvsw]')).length===3,'V467 side core list with work toggles');
   await pg.click('#lvSide [data-lvlog]');await pg.waitForTimeout(150);check(await pg.evaluate(()=>liveLogOpen&&liveItemF.startsWith('node:')),'V473 place log button');await pg.evaluate(()=>{liveLogOpen=false;liveItemF='';renderDash()});

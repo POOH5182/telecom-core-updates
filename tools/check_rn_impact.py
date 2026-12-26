@@ -190,7 +190,7 @@ function check(c,m){if(!c){console.log('FAIL '+m);process.exit(1)}}
   check(await pg.isVisible('#side .imp-box'),'impact box in cable panel');
   const sum=await pg.textContent('#impSum');check(/RN 3개 불통/.test(sum)&&/가입자 3명/.test(sum),'summary '+sum);
   check(await pg.locator('circle.imp-ring').count()===3,'rings on 3 RNs');
-  check(/작업 중 ✓/.test(await pg.textContent('#impMark')),'marked button');
+  check(await pg.$('.title-row #impMark.tg-btn.on'),'marked button (V495 title-row toggle 작업중, colored)');
   await pg.click('#impMore');await pg.waitForTimeout(200);check(/가나다/.test(await pg.textContent('#impList')),'details list');
   await pg.evaluate(id=>select('node',id),X.r3);await pg.waitForTimeout(400);
   check(await pg.locator('circle.imp-ring').count()===0,'old rings cleared on new selection');

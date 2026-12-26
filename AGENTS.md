@@ -1,5 +1,9 @@
 # Telecom Core updater project
 
+- V496 / 261227.22v (user): node title row = termBtn(n) -> tgRow(workTgl + termBtn + midSet/midUnset + turnBtn) toggle buttons
+  (.tg-btn, .on = filled color, short labels 작업중·끝단함체·중접함체·트는함체; ids kept: impMark/termBtn/midSet|midUnset/turnBtn).
+  Cable title row gets tgRow(workTgl). impBox no longer has the work button; bindWorkTgl -> rn_work. midBox returns '' when not mid
+  (bindMid binds set/unset before the box check); old turn row removed; read-only keeps the pills. lvSideBox lost 🔧 작업 시작.
 - V495 / 261227.21v (user 2026-12-27: 전도면에서 절단으로 해 두면 후도면에도 그 절단 케이블이 있어야; 한쪽 함체가 철거면
   그 끝을 검은 동그라미로, 다른 함체에 갖다 대면 거기 연결). JS cutAfter(c) = role 절단, not copied, in_after (or no 후도면 yet):
   shown() in 'after' view too. cutLoose(c) = its ends whose node is hidden (nodeShown false, 철거) -> g.cut-end black circle

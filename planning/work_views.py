@@ -4371,6 +4371,9 @@ body.cresizing{cursor:nwse-resize;user-select:none}
 .lvh-ol{margin:6px 0;padding-left:22px;line-height:1.55;font-size:13px}.lvh-ol li{margin:4px 0}.lvh-ol b{color:#c2410c}
 .lv-alldone{margin-top:5px;padding:4px 8px;border-radius:7px;background:#dcfce7;color:#166534;font-weight:bold;font-size:12px}
 .lv-bno{flex:0 0 auto;min-width:22px;text-align:center;font-weight:bold;font-size:11px;color:#fff;background:#0f766e;border-radius:5px;padding:0 4px}.lv-odiv{font-size:11px;color:#64748b;border-top:1px dashed #cbd5e1;margin:4px 0 2px;padding-top:3px}
+.tg-btn{border:1.5px solid var(--c);color:var(--c);background:#fff;font-weight:600;white-space:nowrap}.tg-btn:hover{color:var(--c);border-color:var(--c);background:color-mix(in srgb,var(--c) 10%,#fff)}
+.tg-btn.on{background:var(--c);color:#fff;box-shadow:0 0 0 2px color-mix(in srgb,var(--c) 30%,transparent)}.tg-btn.on:hover{color:#fff;background:var(--c)}
+.title-row .tg-row{margin-left:auto;display:inline-flex;gap:4px;flex-wrap:wrap;align-items:center}.title-row .tg-row .term-pill{margin:0}
 .lv-via{display:flex;flex-wrap:wrap;gap:3px;align-items:center;padding:2px 4px}.lv-vb{font-size:11px}.lv-vb.on{border-color:#ea580c;color:#c2410c;font-weight:bold}.lv-vb.end{border-color:#16a34a;color:#15803d}
 .lv-x{border:0;background:transparent;color:#b91c1c;cursor:pointer;font-size:12px;padding:0 4px}.lv-x:hover{background:#fee2e2;border-radius:4px}
 .lv-cflow,.lv-rflow{animation:traceFlow .9s linear infinite}
@@ -7115,7 +7118,7 @@ function renderCable(c){
       return `<tr data-row="${r.n}" class="${cls(k)}${sgc(r,b?'b':'a')}"><td class="no">${r.n}</td><td>${fiber(r.n)}</td><td class="sigc" title="눌러서 신호 바꾸기">${sigCell(r,b?'b':'a')}</td><td>${tag||dash}</td><td class="cid">${id?esc(id):dash}${(r.ph||[]).map(p=>`<span class="ph-tag">${esc(p)}</span>`).join('')}${slotTags(c,r)}${saveMark(c,r)}${err?`<span class="sub badtxt">${esc(err)}</span>`:''}</td><td class="det">${det?esc(det):dash}</td><td>${b?doneCell(r.db,r.rb):doneCell(r.da,r.ra)}</td></tr>`}).join('');
   }
   $('side').innerHTML=`<div class="side-h cable-h" data-cable="${esc(c.id)}"><div class="crumb">케이블 · ${esc(ends(c))}</div>
-   <div class="title-row"><h2>${esc(cableName(c))}</h2><span class="pill" style="--c:${ROLE_C[c.role]}">${esc(c.role)}</span>${movedCut(c)?'<span class="pill" style="--c:#ca8a04" title="전+후도면에서 절단 케이블 끝을 Ctrl+끌어 옮긴 케이블이에요 (전+후도면에는 절단 모양 + 노란 ★)">옮긴 절단</span>':''}${(c.phases||[]).map(p=>`<span class="pill" style="--c:#7c3aed">${esc(p)}</span>`).join('')}${autoMarksOn()&&isMain(c.id)?`<span class="pill" style="--c:${AUTO_MAIN_C}" title="자동 배치 때 이 케이블 코어를 먼저 넣고 번호를 지켜요">★ 메인</span>`:autoMarksOn()&&isAutoMain(c.id)?'<span class="pill" style="--c:#94a3b8" title="메인을 따로 안 정해서 가장 큰 용량 케이블을 메인으로 봐요">자동 메인</span>':''}${((D.field||{}).cables||{})[c.id]?`<span class="pill" style="--c:#b91c1c" title="시스템(임시도면)과 비교">${esc(D.field.cables[c.id])}</span>`:''}${infoBtn('cable')}</div>
+   <div class="title-row"><h2>${esc(cableName(c))}</h2><span class="pill" style="--c:${ROLE_C[c.role]}">${esc(c.role)}</span>${movedCut(c)?'<span class="pill" style="--c:#ca8a04" title="전+후도면에서 절단 케이블 끝을 Ctrl+끌어 옮긴 케이블이에요 (전+후도면에는 절단 모양 + 노란 ★)">옮긴 절단</span>':''}${(c.phases||[]).map(p=>`<span class="pill" style="--c:#7c3aed">${esc(p)}</span>`).join('')}${autoMarksOn()&&isMain(c.id)?`<span class="pill" style="--c:${AUTO_MAIN_C}" title="자동 배치 때 이 케이블 코어를 먼저 넣고 번호를 지켜요">★ 메인</span>`:autoMarksOn()&&isAutoMain(c.id)?'<span class="pill" style="--c:#94a3b8" title="메인을 따로 안 정해서 가장 큰 용량 케이블을 메인으로 봐요">자동 메인</span>':''}${((D.field||{}).cables||{})[c.id]?`<span class="pill" style="--c:#b91c1c" title="시스템(임시도면)과 비교">${esc(D.field.cables[c.id])}</span>`:''}${tgRow(workTgl('cable',c))}${infoBtn('cable')}</div>
    <div class="meta"><div><span>규격</span><b>${esc(c.spec)}</b></div><div><span>LOT</span><b>${esc(c.lot||'-')}</b></div><div title="${esc(uz.tip)}"><span>사용 코어 (${VIEWS.find(x=>x[0]===view)[1]})</span><b>${used} / ${c.size||all.length} <i class="use-pct">${usePct(used,c.size||all.length)}</i></b>${uz.skip?`<small class="use-skip">${esc(uz.skip)}</small>`:''}</div></div></div>
    <div class="split">${Object.entries(cnt).map(([k,v])=>`<span class="chip"><i style="--c:${STATE_C[k]}"></i>${esc(STATE_T[k]||k)} <b>${v}</b></span>`).join('')}
     ${view==='during'?`<span class="chip btn${onlyChanged?' on':''}" id="onlyChg">바뀐 칸만</span>`:''}${LIVE?`<button class="mini r" id="routeBtn" title="이 케이블의 사용 코어가 어디까지 가는지 도면에 표시">${route&&route.cable===c.id?'경로 끄기':'전체 경로'}</button>`:''}<button class="mini${LIVE?'':' r'}" id="copyOne">표 복사</button>${autoMarksOn()?`<button class="mini${isMain(c.id)?' primary':''}" id="mainBtn" title="자동 배치 때 메인 케이블 코어를 먼저 넣고, 번호가 겹치면 서브 쪽에서 틀어요">${isMain(c.id)?'★ 메인 풀기':'☆ 메인 케이블로'}</button>`:''}</div>
@@ -7131,7 +7134,7 @@ function renderCable(c){
    ${pasteForm(c)}
    <div class="side-f">${view==='during'?'같은 칸의 전도면·후도면 배정이 다르면 <b>코어절체</b>로 표시합니다 (에러 아님).':'충돌은 이 보기 안에서만 검사합니다 · 미완료에 마우스를 올리면 이유가 보입니다'}${LIVE?' · 코어 줄을 누르면 고칠 수 있어요 · 신호 칸을 누르면 바로 신호를 바꿔요 · 한 줄 누르고 Shift+클릭하면 그 사이 코어 신호를 한번에 바꿔요 · 줄을 끌어 다른 번호에 놓으면 옮겨요 · Delete = 고른 코어 내역 삭제':''}</div>`;
   const oc=$('onlyChg');if(oc)oc.onclick=()=>{onlyChanged=!onlyChanged;renderCable(c)};
-  bindInfo('cable',c);bindPaste(c);bindPhaseRow(c);bindRoute(c);bindJc($('side'));
+  bindInfo('cable',c);bindWorkTgl('cable',c);bindPaste(c);bindPhaseRow(c);bindRoute(c);bindJc($('side'));
   const mb=$('mainBtn');if(mb)mb.onclick=()=>edit('auto_new',{what:'main',cable:c.id},isMain(c.id)?'메인 케이블을 풀었어요 · 자동 배치 다시 맞춤':'메인 케이블로 정했어요 · 자동 배치 다시 맞춤');
   if(LIVE){$('side').querySelectorAll('tr[data-row]').forEach(tr=>{tr.style.cursor='pointer';tr.onmousedown=e=>{if(e.shiftKey)e.preventDefault()};tr.onclick=e=>{const n=+tr.dataset.row;
     if(e.shiftKey&&rAnchor&&rAnchor.cable===c.id&&rAnchor.n!==n){pickRange(c,rAnchor.n,n);return}
@@ -7289,12 +7292,11 @@ function hamcheLine(n){
 }
 function renderNode(n){
   $('side').innerHTML=`<div class="side-h"><div class="crumb">${esc(n.type_label||'시설')}</div>
-   <div class="title-row"><h2>${esc(n.name)}</h2><span class="pill" style="--c:${ROLE_C[n.role]||'#1565c0'}">${esc(n.role)}</span>${autoMarksOn()&&isTurn(n.id)?`<span class="pill" style="--c:${AUTO_TURN_C}">↻ 틀기 함체</span>`:''}${autoMarksOn()&&isMid(n.id)?`<span class="pill" style="--c:${MID_C}">↔ 중접함체</span>`:''}${rnHeadChips(n)}${termBtn(n)}${infoBtn('node')}</div>${hamcheLine(n)}</div>
+   <div class="title-row"><h2>${esc(n.name)}</h2><span class="pill" style="--c:${ROLE_C[n.role]||'#1565c0'}">${esc(n.role)}</span>${!LIVE&&autoMarksOn()&&isTurn(n.id)?`<span class="pill" style="--c:${AUTO_TURN_C}">↻ 틀기 함체</span>`:''}${!LIVE&&autoMarksOn()&&isMid(n.id)?`<span class="pill" style="--c:${MID_C}">↔ 중접함체</span>`:''}${rnHeadChips(n)}${termBtn(n)}${infoBtn('node')}</div>${hamcheLine(n)}</div>
    ${infoForm('node',n)}
    ${midBox(n)}
    ${cmpBox(n)}
    ${nodeTallyBox(n)}
-   ${autoMarksOn()&&n.type==='hamche'?`<div class="ed-note" style="margin:6px 2px;display:flex;gap:6px;align-items:center;flex-wrap:wrap"><button class="mini${isTurn(n.id)?' primary':''}" id="turnBtn">${isTurn(n.id)?'↻ 틀기 함체 풀기':'↻ 여기서 틀기'}</button><span>양쪽 번호가 다를 때 이 함체에서만 선번을 틀고, 나머지는 직결해요.</span></div>`:''}
    ${prioBox(n)}
    ${fieldForm(n)}
    ${rnBox(n)}
@@ -7305,7 +7307,7 @@ function renderNode(n){
   /* V453 (user: 함체나 RN 누르면 코어 경로 표시되게): the drawing routes load FIRST, and one panel part that fails can no
      longer stop the others (or the routes) — each bind runs on its own. */
   loadNodeRoute(n);
-  [()=>{bindInfo('node',n);},()=>{bindField(n);},()=>{bindTempBtn(n);},()=>{bindTermBtn(n);},()=>{bindSpliceTool(n);},()=>{bindSurveyBtn(n);},()=>{bindNodeCopy(n);},()=>{bindRn(n);},
+  [()=>{bindInfo('node',n);},()=>{bindWorkTgl('node',n);},()=>{bindField(n);},()=>{bindTempBtn(n);},()=>{bindTermBtn(n);},()=>{bindSpliceTool(n);},()=>{bindSurveyBtn(n);},()=>{bindNodeCopy(n);},()=>{bindRn(n);},
    ()=>{bindMid(n);},()=>{bindPrio(n);},()=>{bindNodeTally(n);},()=>bindCmp(n)].forEach(f=>{try{const r=f();if(r&&r.catch)r.catch(e=>console.error(e))}catch(e){console.error(e)}});
   const tb=$('turnBtn');if(tb)tb.onclick=()=>edit('auto_new',{what:'turn',node:n.id},isTurn(n.id)?'틀기 함체를 풀었어요 · 자동 배치 다시 맞춤':'틀기 함체로 정했어요 · 자동 배치 다시 맞춤');
 }
@@ -7798,14 +7800,14 @@ function isMid(id){return!!midOf(id)}
 function midBox(n){
   if(!autoMarksOn()||n.type!=='hamche'||!(n.edit||{}).after)return'';
   const m=midOf(n.id),nm=id=>C[id]?cableName(C[id]):'(케이블)';
-  if(!m)return`<div class="ed-note" id="midBox" style="margin:6px 2px;display:flex;gap:6px;align-items:center;flex-wrap:wrap"><button class="mini" id="midSet">↔ 중접함체로</button><span>중접 안 되는 코어만 빼고 같은 번호끼리 모두 이어요. 내역 없는 번호는 임시코어로 이어요.</span></div>`;
+  if(!m)return'';  /* V495: 켜기는 제목 줄 「중접함체」 단추 */
   const cabs=(m.cables||[]).filter(id=>C[id]),pick=(k,cur)=>`<select data-mk="${k}">${cabs.map(id=>`<option value="${esc(id)}"${id===cur?' selected':''}>${esc(nm(id))}</option>`).join('')}</select>`;
   const p0=(m.pairs||[])[0]||[cabs[0],cabs[1]];
   const why={};(m.skip||[]).forEach(x=>{(why[x[3]]=why[x[3]]||[]).push(x)});
   const skipList=Object.keys(why).map(w=>`<div style="margin:2px 0"><b>${esc(w)}</b> ${why[w].length}개 · ${why[w].slice(0,40).map(x=>x[1]+'번').join(', ')}${why[w].length>40?' …':''}</div>`).join('');
   return`<div class="infoform" id="midBox" style="margin:6px 2px;padding:8px;border:1.5px solid ${MID_C};border-radius:10px">
    <div style="display:flex;gap:6px;align-items:center;flex-wrap:wrap"><b style="color:${MID_C}">↔ 중접함체</b>
-    <button class="mini primary" id="midRedo" title="손으로 끊은 번호도 다시 이어요">다시 중접</button><button class="mini" id="midUnset">풀기</button></div>
+    <button class="mini primary" id="midRedo" title="손으로 끊은 번호도 다시 이어요">다시 중접</button><span class="sub">풀기 = 제목 줄 「중접함체」 단추</span></div>
    ${m.need_pick?`<div class="bd-msg bad" style="margin:6px 0">케이블이 3개 이상이에요. 중접할 두 케이블을 골라 주세요.</div>`:''}
    ${(m.pairs||[]).map((p,i)=>{const b=(m.base||[])[i];return`<div class="ed-note" style="margin:4px 0">${esc(nm(p[0]))} ↔ ${esc(nm(p[1]))} · ${b?`<b>${esc(nm(b))}</b> (기설) 번호 기준 · 신설 쪽 번호를 맞추고 반대편 함체에서 틀어요`:'같은 번호끼리'}</div>`}).join('')}
    <div class="ed-note" style="margin:4px 0">중접됨 <b>${m.done||0}</b>개 · 중접 안 되는 코어 <b>${m.skip_n||0}</b>개</div>
@@ -7814,11 +7816,12 @@ function midBox(n){
    <div class="ed-msg" id="midMsg"></div></div>`;
 }
 function bindMid(n){
-  const box=$('midBox');if(!box)return;const msg=$('midMsg');
+  const box=$('midBox'),msg=$('midMsg');
   const go=(what,extra)=>edit('mid_splice',Object.assign({what,node:n.id},extra||{}),'중접함체',msg);
   const s=$('midSet');if(s)s.onclick=()=>go('set');
+  const u0=$('midUnset');if(u0)u0.onclick=()=>{if(window.confirm('중접함체를 풀까요?\n이미 이어 둔 연결은 그대로 둬요. 연결까지 되돌리려면 Ctrl+Z를 누르세요.'))go('unset')};
+  if(!box)return;
   const r=$('midRedo');if(r)r.onclick=()=>go('redo');
-  const u=$('midUnset');if(u)u.onclick=()=>{if(window.confirm('중접함체를 풀까요?\n이미 이어 둔 연결은 그대로 둬요. 연결까지 되돌리려면 Ctrl+Z를 누르세요.'))go('unset')};
   const p=$('midPair');if(p)p.onclick=()=>{const a=box.querySelector('[data-mk="a"]').value,b=box.querySelector('[data-mk="b"]').value;if(a===b){if(msg){msg.textContent='서로 다른 두 케이블을 고르세요';msg.className='ed-msg bad'}return}go('pair',{pair:[a,b]})};
 }
 /* V367 (user: 자를 케이블 고르면 코어마다 절단인지 코어절체인지, 신호가 살아 있는지 자동으로 나누고 목록):
@@ -8881,12 +8884,25 @@ function bindSpliceTool(n){
     else if(res){spT.err=res.error||'잇지 못했어요';spRedraw(n)}};
 }
 /* V422 (user: 끝단함체로 지정은 시설 정보 고치기 왼쪽으로): 제목 줄의 작은 버튼, 설명은 마우스 대면 (지정됨 = 청록 「⛳ 끝단함체」 표시 + 풀기). */
+/* V495 (user 2026-12-27: 작업중을 끝단함체 왼쪽에, 「끝단함체로 지정」 말고 「끝단함체」로, 작업중도 마찬가지, 켜면 색칠 · 중접함체·트는함체도 위로):
+   함체 창 제목 줄 = 「작업중」「끝단함체」「중접함체」「트는함체」 켜고 끄는 단추 (켜짐 = 색 칠함, 글자는 그대로). RN·가입자 = 작업중만.
+   케이블 창 제목 줄에도 「작업중」. 설명은 마우스 대면. 보기 전용이면 단추 대신 예전 표시(⛳ 끝단함체 등)만. */
+function tgBtn(id,label,on,col,tip){return `<button class="mini tg-btn${on?' on':''}" id="${id}" style="--c:${col}" title="${esc(tip)}" aria-pressed="${on?'true':'false'}">${label}</button>`}
+function liveOnOf(kind,id){return ((D.livew||{}).items||[]).some(x=>x.key===kind+':'+id&&x.st==='on')}
+function workTgl(kind,x){if(!LIVE)return '';const on=liveOnOf(kind,x.id);
+  return tgBtn('impMark','작업중',on,'#ea580c',on?'지금 작업 중이에요 · 누르면 작업 중 표시를 꺼요':'지금 작업하는 곳으로 켜요 · 실시간 작업에서 이곳 코어가 작업코어로 올라오고 「불통 영향」에도 모여요')}
+function bindWorkTgl(kind,x){const b=$('impMark');if(!b)return;b.onclick=()=>{const on=!liveOnOf(kind,x.id);impAll=null;edit('rn_work',{what:kind,id:x.id,on},on?'🚧 작업 중으로 표시':'작업 중 표시 끔')}}
 function termBtn(n){
-  if(n.type!=='hamche')return'';
+  let h=workTgl('node',n);
+  if(n.type!=='hamche')return h;
   const can=LIVE&&((n.edit||{}).before||(n.edit||{}).after);
-  const tip=n.term?'끝단함체로 지정했어요. 여기서 멈춘 코어는 도착한 것으로 봐요. 누르면 지정을 풀어요 (케이블 1개면 원래 끝단).':'끝단함체로 지정하면 케이블이 여러 개여도 여기서 멈춘 코어를 도착한 것으로 봐요 · Ctrl+Z로 되돌려요';
-  const mark=n.term?'<span class="pill term-pill" style="--c:#0f766e" title="여기서 멈춘 코어는 도착한 것으로 봐요">⛳ 끝단함체</span>':'';
-  return mark+(can?`<button class="mini term-btn${n.term?'':' primary'}" id="termBtn" title="${esc(tip)}">${n.term?'끝단 풀기':'⛳ 끝단함체로 지정'}</button>`:'')}
+  const tip=n.term?'끝단함체예요. 여기서 멈춘 코어는 도착한 것으로 봐요. 누르면 지정을 풀어요 (케이블 1개면 원래 끝단).':'끝단함체로 지정하면 케이블이 여러 개여도 여기서 멈춘 코어를 도착한 것으로 봐요 · Ctrl+Z로 되돌려요';
+  if(can)h+=tgBtn('termBtn','끝단함체',!!n.term,'#0f766e',tip);
+  else if(n.term)h+='<span class="pill term-pill" style="--c:#0f766e" title="여기서 멈춘 코어는 도착한 것으로 봐요">⛳ 끝단함체</span>';
+  if(LIVE&&autoMarksOn()&&(n.edit||{}).after){const m=isMid(n.id);h+=tgBtn(m?'midUnset':'midSet','중접함체',m,MID_C,m?'중접함체예요 · 누르면 풀어요 (이어 둔 연결은 그대로)':'중접 안 되는 코어만 빼고 같은 번호끼리 모두 이어요. 내역 없는 번호는 임시코어로 이어요.')}
+  if(LIVE&&autoMarksOn()){const t=isTurn(n.id);h+=tgBtn('turnBtn','트는함체',t,AUTO_TURN_C,t?'트는(틀기) 함체예요 · 누르면 풀어요 · 자동 배치 다시 맞춤':'양쪽 번호가 다를 때 이 함체에서만 선번을 틀고, 나머지는 직결해요.')}
+  return tgRow(h)}
+function tgRow(h){return h?`<span class="tg-row">${h}</span>`:""}
 function bindTermBtn(n){const b=$('termBtn');if(!b)return;b.onclick=async()=>{
   const on=!n.term;const res=await edit('node_terminal',{node:n.id,on:on?1:0},on?`「${n.name}」 끝단함체로 지정했어요`:`「${n.name}」 끝단 지정을 풀었어요`,null);
   if(res&&res.ok)renderSide()}}
@@ -8962,7 +8978,7 @@ function impBox(k,x){
   if(!(D.rnimp||{}).has_rn)return '';
   const key=impKey(k,x.id),v=impCache&&impCache.key===key?impCache.v:null,on=impMarked(k,x.id);
   return `<div class="ed-note imp-box" style="margin:6px 2px"><div style="display:flex;gap:6px;align-items:center;flex-wrap:wrap"><b>⚡ 여기가 끊기면</b><span id="impSum">${impSumText(v)}</span>
-    <span style="margin-left:auto;display:flex;gap:4px">${v&&(v.rns||[]).length?`<button class="mini" id="impMore">${impOpen?'접기':'자세히'}</button><button class="mini" id="impCopy" title="RN · 차수 · 영향 · 이유 · 포트 · 코어ID · 가입자">📋</button>`:''}${LIVE?`<button class="mini${on?' primary':''}" id="impMark" title="지금 작업하는 곳으로 체크해 두면 요약 「불통 영향」에 늘 모아 보여요">${on?'🚧 작업 중 ✓':'🚧 작업 중으로 표시'}</button>`:''}</span></div>
+    <span style="margin-left:auto;display:flex;gap:4px">${v&&(v.rns||[]).length?`<button class="mini" id="impMore">${impOpen?'접기':'자세히'}</button><button class="mini" id="impCopy" title="RN · 차수 · 영향 · 이유 · 포트 · 코어ID · 가입자">📋</button>`:''}</span></div>
     ${v&&impOpen&&(v.rns||[]).length?`<div id="impList" style="margin-top:4px;max-height:320px;overflow:auto">${impRnRows(v)}</div>`:''}
     <small>${k==='cable'?'이 케이블':'이 시설(붙은 케이블 전부)'}이 끊기면 · RN 입력 코어·상위 RN·상위 IN 코어 기준 · ${v?esc(v.basis||'전도면'):'전도면'}</small></div>`}
 async function impLoad(k,x){const key=impKey(k,x.id),seq=++impSeq,d=D;
@@ -8973,7 +8989,7 @@ function bindImpBtns(k,x){
   const v=impCache&&impCache.key===impKey(k,x.id)?impCache.v:null;
   const mo=$('impMore');if(mo)mo.onclick=()=>{impOpen=!impOpen;try{localStorage.setItem('workImpOpen',impOpen?'1':'0')}catch(e){}renderSide()};
   const cp=$('impCopy');if(cp)cp.onclick=()=>{if(v)clip(v.tsv,`불통 영향 RN ${(v.rns||[]).length}개 · 가입자 ${v.subs}명`)};
-  const mk=$('impMark');if(mk)mk.onclick=()=>{const on=!impMarked(k,x.id);impAll=null;edit('rn_work',{what:k,id:x.id,on},on?'🚧 작업 중으로 표시':'작업 중 표시 끔')};
+  /* V495: 작업중 단추는 제목 줄 (bindWorkTgl) */
   document.querySelectorAll('#side .imp-go').forEach(a=>a.onclick=e=>{e.preventDefault();const o=N[a.dataset.impgo];if(o){if(!nodeShown(o))setView('before');select('node',o.id);focusOn(o.x,o.y)}})}
 function bindImp(k,x){
   if(!(D.rnimp||{}).has_rn)return;
@@ -8987,7 +9003,7 @@ function impPanel(){
    <div class="ed-note" style="margin:4px 2px 8px">지금 <b>작업하는 케이블·시설</b>을 체크해 두면, 그곳이 끊길 때 <b>불통되는 RN과 가입자</b>를 모아 보여요. 3차 RN은 RN 창 「⬆ 상위 RN」에서 2차 RN을 연동하거나 2차 IN 코어ID를 넣으면 2차가 끊길 때도 잡혀요. 도면을 고칠 때마다 다시 계산해요 (전도면 기준).</div>
    <h4 style="--c:#ca8a04">🚧 작업 중 <span class="cnt">${cnt}</span>${cnt&&LIVE?'<span class="cut-chip" id="impClear" style="--c:#64748b;margin-left:auto">모두 지우기</span>':''}</h4>
    ${cnt?markRows.map(r=>`<div style="display:flex;gap:6px;align-items:center;padding:4px 2px;border-top:1px solid #e2e8f0"><span>${r.kind==='cable'?'〰':'◉'}</span><a href="#" class="imp-mgo" data-k="${r.kind}" data-id="${esc(r.id)}" style="flex:1">${esc(r.name)}</a>${LIVE?`<button class="mini" data-impoff="${r.kind}|${esc(r.id)}" style="flex:0 0 auto;width:auto" title="작업 중 표시 끄기">✕</button>`:''}</div>`).join('')
-     :'<div class="ok">아직 없어요. 케이블이나 함체를 누르고 「🚧 작업 중으로 표시」를 누르세요.</div>'}
+     :'<div class="ok">아직 없어요. 케이블이나 함체를 누르고 제목 줄 「작업중」을 켜세요.</div>'}
    <h4 style="--c:#dc2626">⚡ 불통 영향 ${v?`<span class="cnt">${v.subs}명</span>`:''}${v&&(v.rns||[]).length?'<span class="cut-chip" id="impAllCopy" style="--c:#0f172a;margin-left:auto" title="RN · 차수 · 영향 · 이유 · 포트 · 코어ID · 가입자">📋 엑셀 복사</span>':''}</h4>
    ${!cnt?'':!v?'<div class="empty">계산 중…</div>':(v.rns||[]).length?`<div style="margin:2px 2px 6px">${impSumText(v)}</div>`+impRnRows(v):'<div class="ok">작업 중인 곳이 끊겨도 불통되는 RN이 없어요.</div>'}
   </div>`}
@@ -9842,8 +9858,8 @@ const drawLiveBase=draw;draw=function(){drawLiveBase();if(lvOn())try{drawLive()}
 /* 시설·케이블 창 맨 위: 작업 시작 · 작업 끝 · 해제 */
 function lvSideBox(kind,x){const it=lvItem(kind,x.id),st=it?it.st:'',key=kind+':'+x.id;
   const n=((lvData().rows)||[]).filter(r=>(r.hit||[]).includes(key)).length;
-  return `<div class="lv-side ${st}" id="lvSide"><div><b>${st==='on'?'🔧 작업 중':st==='done'?'✓ 작업 끝':st==='plan'?'📅 작업 예정':'실시간 작업'}</b> ${it&&st==='plan'?`<span class="d">${esc(it.at)}에 예정 · 지나는 작업코어 ${it.cores||0}개 (작업 시작하면 작업코어로 올라와요)</span>`:it?`<span class="d">시작 ${esc(it.start||it.at)}${st==='done'?' · 끝 '+esc(it.at):''} · 작업코어 ${n}개</span>`:'<span class="d">작업 상태로 바꿔야 이곳 코어가 작업코어로 올라와요</span>'}</div>
-   ${LIVE?`<div class="lv-btns">${st!=='on'?'<button class="mini primary" data-lvs="on">🔧 작업 시작</button>':''}${!st?'<button class="mini" data-lvs="plan" title="미리 작업할 곳으로 표시만 해요 (작업코어로는 안 올라와요)">📅 작업 예정</button>':''}${st==='on'?'<button class="mini primary" data-lvs="done" style="background:#16a34a;border-color:#16a34a">✓ 작업 끝</button>':''}${st?'<button class="mini" data-lvs="">해제</button>':''}${it&&n?'<button class="mini" data-lvcores="1">이곳 코어 보기</button>':''}${it?'<button class="mini" data-lvlog="1" title="이곳과 이곳 코어의 작업 기록만 보기">🕘 이곳 기록</button>':''}${kind==='cable'?`<button class="mini${lvBase()===x.id?' on':''}" data-lvord="1" title="실시간 작업 목록을 이 케이블 코어번호 차례로 정리해요 (다시 누르면 코어번호순)">🔢 ${lvBase()===x.id?'✓ ':''}이 케이블 번호순</button>`:''}${it&&lvTodo(key).length?`<button class="mini" data-lvallwork="1" title="이곳에 걸린 코어 중 아직 체크 안 한 코어를 모두 작업완료로">✓ 이곳 코어 모두 작업완료 (${lvTodo(key).length})</button>`:''}${it&&lvReadyHere(key).length?`<button class="mini" data-lvconfhere="1" style="color:#15803d;border-color:#16a34a" title="이곳 코어 중 작업완료이고 연결이 전도면과 같은 코어를 모두 최종확인 → 확인완료">✔ 이곳 작업완료 모두 최종확인 (${lvReadyHere(key).length})</button>`:''}</div>`:''}${it&&n?lvHereBar(key):''}${st==='on'&&n&&lvProg(key)[0]===n&&((lvData().rows)||[]).filter(r=>(r.hit||[]).includes(key)).every(r=>r.st==='done')?'<div class="lv-alldone">✔ 이곳 코어 모두 확인완료 · 「✓ 작업 끝」을 눌러 마무리하세요</div>':''}${it?`<div class="lv-memo">${LIVE?`<input id="lvMemo" class="lv-note" style="flex:1;width:auto" placeholder="메모 (예: 맨홀 3번, 내일 마무리)" value="${esc(it.memo||'')}"><button class="mini" id="lvMemoGo">메모 저장</button>`:esc(it.memo||'')}</div>`:''}${it?lvSideList(key):''}</div>`}
+  return `<div class="lv-side ${st}" id="lvSide"><div><b>${st==='on'?'🔧 작업 중':st==='done'?'✓ 작업 끝':st==='plan'?'📅 작업 예정':'실시간 작업'}</b> ${it&&st==='plan'?`<span class="d">${esc(it.at)}에 예정 · 지나는 작업코어 ${it.cores||0}개 (작업 시작하면 작업코어로 올라와요)</span>`:it?`<span class="d">시작 ${esc(it.start||it.at)}${st==='done'?' · 끝 '+esc(it.at):''} · 작업코어 ${n}개</span>`:'<span class="d">제목 줄 「작업중」을 켜야 이곳 코어가 작업코어로 올라와요</span>'}</div>
+   ${LIVE?`<div class="lv-btns">${st&&st!=='on'?'<button class="mini primary" data-lvs="on">🔧 다시 작업 시작</button>':''}${!st?'<button class="mini" data-lvs="plan" title="미리 작업할 곳으로 표시만 해요 (작업코어로는 안 올라와요)">📅 작업 예정</button>':''}${st==='on'?'<button class="mini primary" data-lvs="done" style="background:#16a34a;border-color:#16a34a">✓ 작업 끝</button>':''}${st?'<button class="mini" data-lvs="">해제</button>':''}${it&&n?'<button class="mini" data-lvcores="1">이곳 코어 보기</button>':''}${it?'<button class="mini" data-lvlog="1" title="이곳과 이곳 코어의 작업 기록만 보기">🕘 이곳 기록</button>':''}${kind==='cable'?`<button class="mini${lvBase()===x.id?' on':''}" data-lvord="1" title="실시간 작업 목록을 이 케이블 코어번호 차례로 정리해요 (다시 누르면 코어번호순)">🔢 ${lvBase()===x.id?'✓ ':''}이 케이블 번호순</button>`:''}${it&&lvTodo(key).length?`<button class="mini" data-lvallwork="1" title="이곳에 걸린 코어 중 아직 체크 안 한 코어를 모두 작업완료로">✓ 이곳 코어 모두 작업완료 (${lvTodo(key).length})</button>`:''}${it&&lvReadyHere(key).length?`<button class="mini" data-lvconfhere="1" style="color:#15803d;border-color:#16a34a" title="이곳 코어 중 작업완료이고 연결이 전도면과 같은 코어를 모두 최종확인 → 확인완료">✔ 이곳 작업완료 모두 최종확인 (${lvReadyHere(key).length})</button>`:''}</div>`:''}${it&&n?lvHereBar(key):''}${st==='on'&&n&&lvProg(key)[0]===n&&((lvData().rows)||[]).filter(r=>(r.hit||[]).includes(key)).every(r=>r.st==='done')?'<div class="lv-alldone">✔ 이곳 코어 모두 확인완료 · 「✓ 작업 끝」을 눌러 마무리하세요</div>':''}${it?`<div class="lv-memo">${LIVE?`<input id="lvMemo" class="lv-note" style="flex:1;width:auto" placeholder="메모 (예: 맨홀 3번, 내일 마무리)" value="${esc(it.memo||'')}"><button class="mini" id="lvMemoGo">메모 저장</button>`:esc(it.memo||'')}</div>`:''}${it?lvSideList(key):''}</div>`}
 function lvSideList(key){const rows=((lvData().rows)||[]).filter(r=>(r.hit||[]).includes(key));if(!rows.length)return '';
   return `<div class="lv-slist">${rows.slice(0,80).map(r=>`<div class="lv-sr"><button class="lv-sid" data-lvtr="${esc(r.id)}" title="${esc(r.detail||'')} · 누르면 도면에 경로">${esc(r.id)}</button><span class="st" style="--c:${LV_C[r.st]}">${LV_N[r.st]}</span>${r.mmark?'<span class="st" style="--c:#9a3412">내역 다름</span>':''}${LIVE&&r.st!=='done'?`<button class="mini lv-sw${r.work?' on':''}" data-lvsw="${esc(r.id)}" title="${r.work?'작업완료 풀기':'작업완료 체크'}">${r.work?'✓ 작업완료':'□ 작업완료'}</button>`:''}</div>`).join('')}${rows.length>80?`<div class="d">외 ${rows.length-80}개 · 현황 목록에서 보세요</div>`:''}</div>`}
 async function lvAutoFix(rows){if(!rows.length||!LIVE)return;const ids=rows.map(r=>r.id),keys=new Set(rows.map(r=>r.key));livePick=null;
