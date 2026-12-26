@@ -1,5 +1,15 @@
 # Telecom Core updater project
 
+- V483 / 261227.09v (user 2026-12-26: 전도면에서 함체4·36C 새로 만들고 3번에서 72C 내역 그대로 접속했는데 후도면 3-4가 비어 있음).
+  Cause: 전도면 splice ops (splice_add, splice_batch, splice_range) had no mirror -> splices and the IDs that connect copied into empty
+  numbers stayed in before.sqlite3 only. Now App.work_view_link_mirror(view,node) -> (snap, mirror): snap(store) inside the action keeps
+  the links at node, mirror (view before only) = workflow.work_view_mirror_new_links -> work_view_mirror_links(source,target,items[,dry]):
+  join in after only when both numbers exist, neither is spliced at that node there, IDs agree (both same, or one empty + other = the
+  전도면 ID on both); the empty one gets ID + 전도면 내역 + 신호 (field_slot_write) then work_view_raw_link; repeats for chains.
+  Old drawings: after_link_fix_plan(before,after) = 기설 cables fully empty in after but with real IDs in before -> their 전도면 splices
+  (read-only dry pass for the count; never use conn.backup inside store.action - it hangs). Scene data['after_link_fix'] -> page calls
+  op after_link_fix once (fixAfterLinks, after open_pairs/open_end_join). Fixed numbers remembered in workflow_state
+  work_view_after_link_fixed (never refilled). 후도면-view splices never go to 전도면. Check: tools/check_after_link_mirror.py.
 - V482 / 261227.08v (user: 「4~5번 2코어 멈춤」 -> 「4,5번코어 총 2C 경로끊김」 + 함체 왼쪽/오른쪽 어디서 끊겼는지). node_core_destinations
   core in_cable/end_n (slot where the walk stopped); non-도착 groups keyed per (node,state,in_cable) with end_nums. Page: nrNums
   (runs of 3+ = a~b, else comma list), nrSide(n,cable) = side word from the cable path near the node (|dx|>=|dy| left/right else

@@ -57,6 +57,7 @@ class FakeApp:
     work_view_ensure_after=code['App'].work_view_ensure_after
     work_view_side_store=code['App'].work_view_side_store
     work_view_last_group=code['App'].work_view_last_group
+    work_view_link_mirror=code['App'].work_view_link_mirror
     def work_view_show_app(self,payload=None):self.shown=getattr(self,'shown',0)+1;return {'ok':True}
     def after(self,ms,fn):self.later=getattr(self,'later',[])+[fn]
     def load_scenario(self,kind):self.switched=kind;return True

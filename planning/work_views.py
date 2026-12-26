@@ -3712,6 +3712,107 @@ def work_view_copy_rows(source,target,kind,key):
     return copied
 
 
+# V480 (user 2026-12-26: 전도면에서 4번 함체·36C를 새로 만들고 3번에서 72C 내역 그대로 접속했는데 후도면 3-4
+# 케이블은 비어 있음): 전도면의 접속(코어 연결·코어 접속 두 케이블·번호 범위 직결)은 전도면에만 저장되고 후도면에는
+# 안 갔어요. 이제 전도면에서 새로 이은 코어는 후도면에도 같은 곳에서 이어요. 빈 칸은 이어지는 코어의 코어ID·내역·신호를
+# 받아요. 후도면에서 이미 다른 코어ID가 있거나 (코어절체) 그 칸이 다른 코어와 이어져 있으면 건드리지 않아요.
+AFTER_LINK_FIX_KEY='work_view_after_link_fixed'
+
+
+def work_view_links_at(store,node):
+    """Splices at one 함체 as a set of frozenset({(cable,n),(cable,n)})."""
+    return {frozenset({(str(r[0]),int(r[1])),(str(r[2]),int(r[3]))}) for r in store.conn.execute(
+        'SELECT cable1_id,core1_index,cable2_id,core2_index FROM splices WHERE node_id=?',(str(node),))}
+
+
+def work_view_mirror_links(source,target,items,dry=False):
+    """Copy the 전도면 (source) splices items [(node,a,b)] into the 후도면 (target).
+    A pair is joined in the target only when both numbers exist there, neither is
+    joined at that 함체 yet, and their 코어ID agree: both the same, or one empty and the
+    other the 코어ID the 전도면 has on both. The empty number takes the 코어ID and the
+    전도면 내역·신호 of that number. Runs again while it fills numbers (a chain of new
+    cables). Returns the slots filled or joined [(cable,n), ...]. dry: write nothing, one
+    pass (what the first pass would join)."""
+    def real(v):v=str(v or '').strip();return v
+    done=[];todo=[(str(n),(str(a[0]),int(a[1])),(str(b[0]),int(b[1]))) for n,a,b in items]
+    for _ in range(12):
+        left=[];progress=False
+        for node,a,b in todo:
+            if not target.node(node):continue
+            sa,sb=source.core(*a),source.core(*b);ta,tb=target.core(*a),target.core(*b)
+            if not (sa and sb and ta and tb):continue
+            if target.splice_for(node,*a) or target.splice_for(node,*b):continue
+            ia,ib=real(ta['core_id']),real(tb['core_id']);ja,jb=real(sa['core_id']),real(sb['core_id'])
+            if not ja or ja.casefold()!=jb.casefold():continue
+            if ia and ib:
+                if ia.casefold()!=ib.casefold():continue
+                if dry:done+=[a,b];continue
+            elif not ia and not ib:
+                left.append((node,a,b));continue
+            else:
+                have=ia or ib
+                if have.casefold()!=ja.casefold():continue
+                empty,src=(a,sa) if not ia else (b,sb)
+                row=target.core(*empty)
+                if str(row['detail'] or '').strip():continue
+                if dry:done+=[a,b];continue
+                field_slot_write(target,empty,[have,str(src['detail'] or '').strip(),str(row['status1'] or ''),str(row['status2'] or ''),
+                                               str(row['signal'] or '').strip() or str(src['signal'] or '').strip()])
+                done.append(empty)
+            work_view_raw_link(target,node,a,b);done+=[a,b];progress=True
+        todo=left
+        if dry or not progress or not todo:break
+    return list(dict.fromkeys(done))
+
+
+def work_view_mirror_new_links(source,target,node,old_links):
+    """Mirror the splices an edit just made at node (old_links = work_view_links_at before it)."""
+    new=[tuple(sorted(x)) for x in work_view_links_at(source,node)-set(old_links or ())]
+    done=work_view_mirror_links(source,target,[(node,x[0],x[1]) for x in new]) if new else []
+    if not done:raise WorkViewSkip('후도면에 이을 코어 없음')
+    return len(done)
+
+
+def _after_link_fixed(store):
+    try:
+        row=store.conn.execute('SELECT value FROM workflow_state WHERE key=?',(AFTER_LINK_FIX_KEY,)).fetchone()
+        value=json.loads(row[0]) if row and row[0] else []
+        return [str(x) for x in value] if isinstance(value,list) else []
+    except Exception:return []
+
+
+def after_link_fix_plan(before,after,check=True):
+    """Splices made in 전도면 before V480 that never reached 후도면: 기설 cables in both
+    drawings with no 코어ID at all in 후도면 but some in 전도면 -> the 전도면 splices at their ends.
+    Numbers fixed once are remembered and never filled again (so a 후도면 emptied on purpose stays empty)."""
+    if before is None or after is None:return []
+    fixed=set(_after_link_fixed(after))
+    empty=set()
+    for c in after.cables():
+        cid=str(c['id'])
+        if str(c['status'] or '')!='기설' or not before.cable(cid):continue
+        if any(str(r['core_id'] or '').strip() for r in after.cores(cid)):continue
+        if any(str(r['core_id'] or '').strip() and not str(r['core_id']).strip().startswith('임시-') for r in before.cores(cid)):empty.add(cid)
+    if not empty:return []
+    items=[]
+    for r in before.conn.execute('SELECT node_id,cable1_id,core1_index,cable2_id,core2_index FROM splices'):
+        a=(str(r[1]),int(r[2]));b=(str(r[3]),int(r[4]))
+        if (a[0] in empty and f'{a[0]}#{a[1]}' not in fixed) or (b[0] in empty and f'{b[0]}#{b[1]}' not in fixed):items.append((str(r[0]),a,b))
+    # only when something would really be joined (read-only first pass)
+    if check and not work_view_mirror_links(before,after,items,dry=True):return []
+    return items
+
+
+def after_link_fix(before,after):
+    """Apply after_link_fix_plan in the 후도면. Returns the numbers filled or joined."""
+    items=after_link_fix_plan(before,after,check=False)
+    done=work_view_mirror_links(before,after,items) if items else []
+    if done:
+        fixed=list(dict.fromkeys(_after_link_fixed(after)+[f'{c}#{n}' for c,n in done]))[-20000:]
+        _wv_state_put(after,AFTER_LINK_FIX_KEY,fixed)
+    return len(done)
+
+
 def work_view_slot_same(row,old,fields):
     """V223: the other file's slot follows an edit only when it held the same
     values (no 코어절체 there)."""
@@ -5566,6 +5667,12 @@ async function joinOpenEnds(){if(!LIVE||openJoinTried||!(D.open_joins>0))return;
   if(busy||!pairsTried&&D.open_pairs>0){setTimeout(joinOpenEnds,1500);return}openJoinTried=true;
   const res=await edit('open_end_join',{},'임시 함체에서 같은 코어ID를 이었어요',document.createElement('span'));if(res&&res.ok&&typeof res.result==='string')toast(res.result+' · 전도면 저장')}
 if(LIVE)setTimeout(joinOpenEnds,1300);
+/* V480: 전도면에서만 이어지고 후도면엔 안 간 접속(예전 버전)을 열 때 한 번 후도면에도 이어요 (Ctrl+Z로 되돌림) */
+let linkFixTried=false;
+async function fixAfterLinks(){if(!LIVE||linkFixTried||!(D.after_link_fix>0))return;
+  if(busy||!openJoinTried&&D.open_joins>0||!pairsTried&&D.open_pairs>0){setTimeout(fixAfterLinks,1500);return}linkFixTried=true;
+  const res=await edit('after_link_fix',{},'전도면에서 이은 코어를 후도면에도 이었어요',document.createElement('span'));if(res&&res.ok&&typeof res.result==='string')toast(res.result+' · 후도면 저장')}
+if(LIVE)setTimeout(fixAfterLinks,1700);
 /* V434: 「📂 파일 넣기」 = 예전 표로 만들기 화면 (파일 고르기·끌어다 놓기·칸에 붙여 넣기·결과·오류·되돌리기) */
 function openBuild(){if(view!=='before')setView('before');sel={kind:null,id:null};sideTab='build';if(document.body.classList.contains('side-off'))setSideOff(false);renderSide();
   const sd=$('side');if(sd)sd.scrollTop=0}
