@@ -5947,10 +5947,11 @@ function renderDash(){
   $('dash').querySelectorAll('[data-afshow]').forEach(b=>b.onclick=()=>{const k=b.dataset.afshow;kpiOnly['a:undone|'+view]=[k==='again'?'again':'r:'+k];kpiPick=null;renderDash()});
   const sf=$('showField');if(sf)sf.onclick=openFix;
   $('dash').querySelectorAll('[data-kpi]').forEach(t=>{t.classList.toggle('on',kpiSel===t.dataset.kpi);t.onclick=()=>{kpiSel=kpiSel===t.dataset.kpi?null:t.dataset.kpi;kpiPick=null;renderDash();/* V316 (user): 칸을 눌러도 깜빡이지 않고, 목록에서 코어 하나를 눌렀을 때만 그 코어 경로 */if(durBlink)duringBlink(null)}});
-  $('dash').querySelectorAll('[data-kl]').forEach(b=>b.onclick=()=>{const i=+b.dataset.kl,it=kpiItems[i];if(!it)return;
+  $('dash').querySelectorAll('[data-kl]').forEach(b=>b.onclick=e=>{const i=+b.dataset.kl,it=kpiItems[i];if(!it)return;
+    if(listDbl(e))return listGo(it,i);
     $('dash').querySelectorAll('[data-kl].on,[data-wc].on').forEach(x=>x.classList.remove('on'));b.classList.add('on');kpiPick=i;wcPick=null;listKeys='kl';listAt=i;
     listPickClear();
-    if(it.rn&&!it.n){rnPickFromList(it,i);const ka=$('klAct');if(ka){ka.innerHTML=klActs(it);ka.querySelectorAll('[data-rngo]').forEach(x=>x.onclick=()=>rnGoPort(x.dataset.rngo))}return}/* V442: RN 내부 안 이어짐 = 그 RN 강조 (목록 유지) */
+    if(it.rn&&!it.n){rnPickFromList(it,i,true);const ka=$('klAct');if(ka){ka.innerHTML=klActs(it);ka.querySelectorAll('[data-rngo]').forEach(x=>x.onclick=()=>rnGoPort(x.dataset.rngo))}return}/* V442: RN 내부 안 이어짐 = 그 RN 강조 (목록 유지) */
     if(it.aoff){const ka=$('klAct');if(ka)ka.innerHTML=offActs(it);return}/* V362: 신호없음/해지 = 전도면 케이블·번호·내역만 */
     if(!it.n){const c=C[it.cable];if(c){traceSet=new Set([c.id]);traceResult=null;draw()}return}
     if(it.mm){const ka=$('klAct');if(ka){ka.innerHTML=mmActs(it);bindMmActs(it)}traceResult=null;traceSet=new Set(it.cables.filter(x=>C[x]));draw();return}
@@ -5965,8 +5966,8 @@ function renderDash(){
         catch(e){toast('프로그램과 연결이 끊겼어요.')}finally{busy=false;kpiPick=null;renderAll()}};
       if(sv)sv.onclick=async()=>{if(busy)return;busy=true;try{if(await excNote(it,inp.value.trim()))toast(`${it.id} 예외 사유 저장`)}catch(e){toast('프로그램과 연결이 끊겼어요.')}finally{busy=false;renderAll()}}}
     /* V480 (user: 후도면 현황에서 코어를 누르면 경로가 도면에 안 나옴): 후도면 현황 줄 = the 후도면 path the 현황 judged (apath) */
-    if(it.av&&view==='after'){const went=kpiGoRow(it.cable,it.n,null,true);afPathShow(it,went&&C[it.cable]?{cable:it.cable}:null);return}
-    const t=it.trace||{id:it.id,view:view==='before'?'before':'after'};if(kpiGoRow(it.cable,it.n,t))return;blinkCore(t.id,t.view,it.cable&&C[it.cable]?{cable:it.cable}:null)});
+    /* V487 (user: 한 번 클릭 = 경로만 표시, 더블클릭 = 그 위치로 이동): no cable panel jump, no map move here */
+    listPathShow(it)});
   const kc=$('kpiClose');if(kc)kc.onclick=()=>{kpiSel=null;renderDash()};
   const kbn=$('klByNode');if(kbn)kbn.onclick=()=>{kpiByNode=!kpiByNode;kpiPick=null;try{localStorage.setItem('workKpiByNode',kpiByNode?'1':'0')}catch(e){}renderDash()};
   $('dash').querySelectorAll('[data-stopn]').forEach(b=>b.onclick=()=>stopGo(b.dataset.stopn));
@@ -5977,10 +5978,12 @@ function renderDash(){
   if(kpiPick!=null&&kpiItems[kpiPick]&&kpiItems[kpiPick].mm)bindMmActs(kpiItems[kpiPick]);
   bindMmBulk();
   const wb=$('wcBox');if(wb){wb.addEventListener('toggle',()=>{wcOpen=wb.open});
-    wb.querySelectorAll('[data-wc]').forEach(b=>b.onclick=()=>{const i=+b.dataset.wc,it=wcList[i];if(!it)return;
-      $('dash').querySelectorAll('[data-kl].on,[data-wc].on').forEach(x=>x.classList.remove('on'));b.classList.add('on');wcPick=i;kpiPick=null;listKeys='wc';listAt=i;listPickClear();
+    wb.querySelectorAll('[data-wc]').forEach(b=>b.onclick=e=>{const i=+b.dataset.wc,it=wcList[i];if(!it)return;
       const wv=view==='before'||!it.after?'before':(view==='after'?'after':'during'),at=view!=='before'&&it.after&&C[it.after.cable]&&shown(C[it.after.cable])?it.after:it.from;
-      if(kpiGoRow(at.cable,at.n,{id:it.id,view:wv}))return;blinkCore(it.id,wv)})}
+      const wit={id:it.id,cable:at.cable,n:at.n,trace:{id:it.id,view:wv}};
+      if(listDbl(e))return listGo(wit,null);
+      $('dash').querySelectorAll('[data-kl].on,[data-wc].on').forEach(x=>x.classList.remove('on'));b.classList.add('on');wcPick=i;kpiPick=null;listKeys='wc';listAt=i;listPickClear();
+      listPathShow(wit)})}
 }
 /* V424 (user 2026-12-24: 코어를 클릭하면 해당 케이블의 코어 위치로 가서 수정하기 쉽게): a core picked in a 현황 list
    opens its cable in the right panel with that core's row chosen (코어 고치기 box open, row scrolled into view) and the
@@ -6023,26 +6026,44 @@ function kpiGoRow(cid,n,t,noTrace){
   else if(t&&t.id)blinkCore(t.id,t.view,{cable:c.id});
   toast(`${cableName(c)} ${n}번 코어로 왔어요 · 오른쪽에서 고치세요`);
   return true}
-/* V480 (user 2026-12-26: 후도면에서 확정하려는데 후도면 현황에서 코어를 눌렀을 때 경로가 도면에 표시되지 않음).
-   The ID trace alone missed slots whose 코어ID is empty or different in 후도면 (e.g. a newly joined cable not filled yet),
-   so the 현황's own 후도면 path (rows[].apath = cable#number slots the 현황 judged) is drawn, merged with the ID trace
-   (which adds direction and any other same-ID path). Purple 「N번」 badges come from both. If the path is off screen the
-   map moves to it. Nothing at all = toast. */
-async function afPathShow(it,origin){
-  const ap=afPath(it),nums={},cs=new Set();
-  ap.forEach(x=>{const p=String(x).split('#'),cid=p[0],k=+p[1];if(!C[cid])return;cs.add(cid);const b=nums[cid]||(nums[cid]=[]);if(k&&!b.includes(k))b.push(k)});
-  dropRoute();const seq=++rowTraceSeq;traceOrigin=origin||null;let v=null;
-  if(it.id&&LIVE){try{const res=await api('trace',{view:'after',id:it.id});if(seq!==rowTraceSeq)return;if(res.ok&&res.value&&res.value.found)v=res.value}catch(e){if(seq!==rowTraceSeq)return}}
+/* V480 (user 2026-12-26: 후도면 현황에서 코어를 눌렀을 때 경로가 도면에 표시되지 않음) + V487 (user 2026-12-27: RN 포트 P1에 이어진
+   코어를 눌렀을 때 안 나옴 · 한 번 클릭 = 경로 표시, 더블클릭 = 그 위치로 이동, 한 번 클릭으로 이동은 X).
+   One click on a 현황/작업코어/실시간 작업 core: the ID trace of the view, merged with the slots the list itself knows
+   (후도면 rows[].apath, 전도면 bslots, the row's own cable#n), so a path shows even when the ID trace misses slots
+   (empty/different 코어ID) or fails. The map and the right panel stay where they are.
+   Double click (the second click of a real double click, event.detail 2): the right panel opens that cable row (kpiGoRow) and the map
+   moves to the path (or to the RN of an RN row). */
+function listDbl(e){return !!(e&&e.detail>=2)}
+function listSlots(it){const out=[],add=(c,n)=>{c=String(c||'');n=+n;if(C[c]&&n&&!out.some(x=>x[0]===c&&x[1]===n))out.push([c,n])};
+  if(it.av)afPath(it).forEach(x=>{const p=String(x).split('#');add(p[0],p[1])});
+  else (it.apath||[]).forEach(x=>{const p=String(x).split('#');add(p[0],p[1])});
+  if(!it.av&&view==='before')(it.bslots||[]).forEach(x=>add(x[0],x[1]));
+  if(it.cable&&it.n)add(it.cable,it.n);
+  return out}
+function listTrace(it){if(it.av)return {id:it.id,view:'after'};return it.trace||{id:it.id,view:view==='before'?'before':'after'}}
+async function listPathShow(it,focus){
+  const t=listTrace(it),sl=listSlots(it).filter(x=>shown(C[x[0]])),nums={},cs=new Set();
+  sl.forEach(([cid,k])=>{cs.add(cid);const b=nums[cid]||(nums[cid]=[]);if(!b.includes(k))b.push(k)});
+  dropRoute();const seq=++rowTraceSeq;traceOrigin=it.cable&&C[it.cable]?{cable:it.cable}:null;let v=null,err='';
+  if(t&&t.id&&LIVE){try{const res=await api('trace',{view:t.view,id:t.id});if(seq!==rowTraceSeq)return;if(res.ok&&res.value&&res.value.found)v=res.value;else err=res.error||''}catch(e){if(seq!==rowTraceSeq)return;err='프로그램과 연결이 끊겼어요.'}}
   if(seq!==rowTraceSeq)return;
-  if(!v)v={id:it.id||'',groups:[],issues:[],nums:{},cables:[],complete:false,found:cs.size>0};
+  if(!v)v={id:(t&&t.id)||it.id||'',groups:[],issues:[],nums:{},cables:[],complete:false,found:cs.size>0};
   v.nums=v.nums||{};Object.keys(nums).forEach(k=>{const b=v.nums[k]||(v.nums[k]=[]);nums[k].forEach(x=>{if(!b.includes(x))b.push(x)});b.sort((a,c)=>a-c)});
   const all=new Set([...(v.cables||[]),...cs]);v.cables=[...all];
-  if(!all.size){traceResult=null;traceSet=new Set();draw();toast(`「${it.id}」 후도면에 이어진 경로가 아직 없어요`);return}
-  traceResult=v;traceId=it.id;traceSet=all;draw();afPathFocus(all);
-  toast(`「${it.id}」 후도면 경로를 보라색 화살표로 표시했어요 · 케이블 ${[...all].filter(x=>C[x]&&shown(C[x])).length}개`)}
-function afPathFocus(set){const vis=[...set].map(x=>C[x]).filter(c=>c&&shown(c)&&c.mid);if(!vis.length)return;
-  const inView=c=>c.mid[0]>=vb.x&&c.mid[0]<=vb.x+vb.w&&c.mid[1]>=vb.y&&c.mid[1]<=vb.y+vb.h;
-  if(!vis.some(inView)){const c=vis[0];focusOn(c.mid[0],c.mid[1])}}
+  if(!all.size){traceResult=null;traceSet=new Set();draw();toast(err||`「${it.id}」 이 보기에 이어진 경로가 없어요`);return}
+  traceResult=v;traceId=v.id;traceSet=all;draw();if(focus)pathFocus(all);
+  toast(`「${it.id}」 경로를 보라색 화살표로 표시했어요 · 케이블 ${[...all].filter(x=>C[x]&&shown(C[x])).length}개${focus?'':' · 두 번 누르면 그 위치로 가요'}`)}
+function afPathShow(it,origin){return listPathShow(it)}
+function pathFocus(set){const vis=[...set].map(x=>C[x]).filter(c=>c&&shown(c)&&c.mid);if(!vis.length)return false;
+  let x0=1e18,y0=1e18,x1=-1e18,y1=-1e18;vis.forEach(c=>{[N[c.a],N[c.b]].forEach(n=>{if(!n)return;x0=Math.min(x0,n.x);y0=Math.min(y0,n.y);x1=Math.max(x1,n.x);y1=Math.max(y1,n.y)})});
+  if(x0>x1){const c=vis[0];focusOn(c.mid[0],c.mid[1])}else focusOn((x0+x1)/2,(y0+y1)/2);return true}
+async function listGo(it,i){
+  if(it.rn&&!it.n){const n=N[it.rn];if(n){focusOn(n.x,n.y);draw();toast(`「${n.name||''}」 위치로 왔어요`)}return}
+  const kp=kpiPick,wp=wcPick,lp=typeof livePick!=='undefined'?livePick:null;
+  if(it.cable&&it.n&&!it.mm&&!it.aoff)kpiGoRow(it.cable,it.n,null,true);
+  kpiPick=kp;wcPick=wp;if(lp!=null)livePick=lp;
+  if(it.mm||it.aoff||!it.n){const cs=(it.cables||[]).filter(x=>C[x]);if(it.cable&&C[it.cable])cs.push(it.cable);if(!pathFocus(new Set(cs)))toast('이 보기에 없는 케이블이에요');return}
+  await listPathShow(it,true)}
 /* V276 전+후도면 미완료 이유 색·이름, 이유(칸)를 누르면 그 코어들 케이블이 깜빡여요 */
 const DUR_C={rn:'#0891b2',sig:'#0284c7',mix:'#ea580c',wait:'#a16207',brk:'#b91c1c',dest:'#7c3aed',node:'#424242'};
 function durName(code){if(code==='rn')return 'RN 교체 미완료';if(code==='sig')return '전도면 신호 확인 안 됨';const r=((D.during||{}).reasons||[]).find(x=>x.code===code);return r?r.name:code}
@@ -8204,20 +8225,20 @@ function rnPortName(p,id){p=String(p||'');if(/^I_?P1$/i.test(p))return 'IN';cons
 function rnPortText(t,id){return String(t||'').replace(/\b(I_?P1|U_?P\d+)\b/gi,x=>rnPortName(x,id))}
 /* V458 (user: 현황에서 RN 내부 안 이어진 코어를 누르면 그 RN이 눌러지면서 그 코어가 선택된 상태로 — 바로 코어 배분):
    RN 선택 + 오른쪽 RN 창 「RN 내부 포트·가입자」 그 포트 줄 + 케이블과 잇기(① 케이블 고르기) 펼침. 현황 목록은 그대로. */
-async function rnPickFromList(it,i){const n=N[it.rn];if(!n)return;if(!nodeShown(n))setView('before');
-  if(!(sel.kind==='node'&&sel.id===n.id))select('node',n.id);kpiPick=i;rnFocusSet(it);
+async function rnPickFromList(it,i,stay){const n=N[it.rn];if(!n)return;if(!nodeShown(n))setView('before');
+  if(!(sel.kind==='node'&&sel.id===n.id))select('node',n.id);kpiPick=i;rnFocusSet(it,stay);
   if(!cmpOpen){cmpOpen=true;try{localStorage.setItem('workCmpOpen','1')}catch(e){}}
   if(rnInfoNode!==n.id||!rnInfo){try{const r=await api('rn_ports',{view,node:n.id});if(r.ok&&r.value){rnInfo=r.value;rnInfoNode=n.id}}catch(e){}}
   if(!(sel.kind==='node'&&sel.id===n.id))return;
   const row=((rnInfo&&rnInfo.rows)||[]).find(x=>x.port===it.rnport);
   rnFix=row&&row.core_id&&!row.link?n.id+'|'+row.port:'';renderSide();
-  if(rnFix)rnFixShow(n,row.port,row.core_id);
+  if(rnFix)rnFixShow(n,row.port,row.core_id,stay);
   const t=document.querySelector(rnFix?'#rnCmp .rn-fix':`#rnCmp tr[data-rnp="${CSS.escape(it.rnport||'')}"]`)||$('rnCmp');
   if(t){t.scrollIntoView({block:'nearest'});const tr=document.querySelector(`#rnCmp tr[data-rnp="${CSS.escape(it.rnport||'')}"]`);if(tr)tr.classList.add('nc-on')}}
-function rnFocusSet(it){const n=N[it.rn];if(!n)return;rnFocus={id:n.id,port:it.rnport||'',cid:it.id||''};
+function rnFocusSet(it,stay){const n=N[it.rn];if(!n)return;rnFocus={id:n.id,port:it.rnport||'',cid:it.id||''};
   if(!nodeShown(n))setView('before');
   const r=svg.getBoundingClientRect(),px=(n.x-vb.x)/vb.w*r.width,py=(n.y-vb.y)/vb.h*r.height;
-  if(px<40||py<60||px>r.width-380||py>r.height-40)focusOn(n.x,n.y);
+  if(!stay&&(px<40||py<60||px>r.width-380||py>r.height-40))focusOn(n.x,n.y);
   draw()}
 async function rnGoPort(id){const n=N[id];if(!n)return;if(!nodeShown(n))setView('before');select('node',id);focusOn(n.x,n.y);
   try{const r=await api('rn_ports',{view,node:id});if(r.ok&&r.value){rnInfo=r.value;rnInfoNode=id;rnListShow(n)}}catch(e){}}
@@ -8368,9 +8389,9 @@ function rnFixNums(n,i,r,cur){
     return `<tr${x[2]?'':` data-rfn="${esc(r.port)}|${x[0]}"`} title="${x[2]?'이 RN에서 이미 다른 코어와 이어져 있어 못 골라요':'눌러서 이 번호로 고르기'}" style="cursor:${x[2]?'default':'pointer'};background:${on?'#fde047':s[2]};${on?'box-shadow:inset 5px 0 0 #ca8a04;font-weight:700;':''}color:${x[2]?'#94a3b8':'inherit'}"${on?' class="rn-fix-on"':''}><td class="no"><b>${x[0]}</b></td><td class="nc-id">${esc(x[1]||'')}</td><td class="nc-det">${esc(x[3]||'')}</td><td><span class="bk-chip" style="--c:${on?'#a16207':s[1]}">${on?'✔ 고른 번호':s[0]}</span></td></tr>`}).join('')}</tbody></table></div>
     <small style="color:#64748b">빈 번호 ${free}개 · ${esc(c.dir||'')} 방향 ${esc(c.spec||'')}</small>`}
 /* 고른 케이블(+고른 번호)을 도면에 표시: 그 케이블 보라색 + RN 강조 */
-function rnFixShow(n,port,coreId){const key=n.id+'|'+port,cid=rnFixCable[key];if(!cid||!C[cid])return;
+function rnFixShow(n,port,coreId,stay){const key=n.id+'|'+port,cid=rnFixCable[key];if(!cid||!C[cid])return;
   traceResult=null;traceSet=new Set();rnFocus={id:n.id,port,cid:coreId||''};  // V455: 고른 케이블 = 주황 띠 + 「선택한 케이블」 (rnPickCable)
-  const c=C[cid],m=c.lab||c.mid;if(m){const r=svg.getBoundingClientRect(),px=(m[0]-vb.x)/vb.w*r.width,py=(m[1]-vb.y)/vb.h*r.height;if(px<40||py<60||px>r.width-380||py>r.height-40)focusOn(m[0],m[1])}
+  const c=C[cid],m=c.lab||c.mid;if(m&&!stay){const r=svg.getBoundingClientRect(),px=(m[0]-vb.x)/vb.w*r.width,py=(m[1]-vb.y)/vb.h*r.height;if(px<40||py<60||px>r.width-380||py>r.height-40)focusOn(m[0],m[1])}
   draw()}
 function rnLinkHint(n,i){const c=(i.rows||[]).filter(r=>r.core_id&&!r.link).length;if(!c)return '';
   if(!LIVE)return `<div class="ed-note" style="margin-top:6px">케이블과 이어지지 않은 포트 ${c}개 (프로그램에서 열면 이을 수 있어요)</div>`;
@@ -9537,11 +9558,13 @@ function bindLiveDash(){const box=$('dash');if(!box)return;
   box.querySelectorAll('[data-lvi]').forEach(b=>{b.onclick=()=>{const k=b.dataset.lvi;liveItemF=liveItemF===k?'':k;livePick=null;if(liveItemF&&b.classList.contains('plan'))liveSel='wait';renderDash()};b.ondblclick=()=>lvFind(b.dataset.lvi)});
   const ca=$('lvConfAll');if(ca)ca.onclick=()=>{const rows=((lvData().rows)||[]).filter(r=>r.st==='worked');if(rows.length>20&&!window.confirm(`작업완료 코어 ${rows.length}개를 모두 최종확인할까요?`))return;lvConfirm(rows,true)};
   box.querySelectorAll('[data-lvdel]').forEach(b=>b.onclick=()=>{if(!window.confirm('이 작업 기록을 지울까요?\n지금 상태가 이 기록에서 온 것이면 그 상태(작업 중·작업완료·내역 다름·최종확인)도 같이 풀려요.'))return;edit('live_log_del',{ids:[+b.dataset.lvdel]},'작업 기록 지움')});
-  box.querySelectorAll('[data-lr]').forEach(b=>b.onclick=()=>{const i=+b.dataset.lr,it=liveRowsNow[i];if(!it)return;
+  box.querySelectorAll('[data-lr]').forEach(b=>b.onclick=e=>{const i=+b.dataset.lr,it=liveRowsNow[i];if(!it)return;
+    const lit={id:it.id,cable:it.cable,n:it.n,apath:it.apath||[],trace:{id:it.id,view:'after'}};
+    if(listDbl(e))return listGo(lit,null);
     /* V472 (V446 규칙): 코어 줄을 누르면 앞에 고른 시설·코어 경로·강조를 먼저 지우고 이 코어 것만 */
     if(typeof listPickClear==='function')listPickClear();
     box.querySelectorAll('[data-lr].on').forEach(x=>x.classList.remove('on'));b.classList.add('on');livePick=i;listKeys='lr';listAt=i;
-    const a=$('lvAct');if(a){a.innerHTML=lvActs(it);bindLvActs(it)}blinkCore(it.id,'after')});
+    const a=$('lvAct');if(a){a.innerHTML=lvActs(it);bindLvActs(it)}listPathShow(lit)});
   const a=$('lvAct');if(a&&livePick!=null&&liveRowsNow[livePick])bindLvActs(liveRowsNow[livePick])}
 function bindLvActs(it){const a=$('lvAct');if(!a)return;
   a.querySelectorAll('[data-lva]').forEach(b=>b.onclick=()=>{const k=b.dataset.lva;

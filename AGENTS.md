@@ -1,5 +1,11 @@
 # Telecom Core updater project
 
+- V489 / 261227.15v (user 2026-12-27: 현황 코어 한 번 클릭 = 경로 표시, 더블클릭 = 그 위치로 이동, 한 번 클릭 이동 X; RN P1 코어
+  눌러도 안 나옴). [data-kl]/[data-wc]/[data-lr] click: listDbl(e) = e.detail>=2 -> listGo (kpiGoRow noTrace + listPathShow focus
+  -> pathFocus centres on path nodes; RN row = focusOn RN). Single click -> listPathShow(it): view ID trace merged with listSlots
+  (후도면 apath, live apath, 전도면 bslots, row cable#n); no panel jump (V424 single-click jump removed), no map move
+  (rnPickFromList/rnFocusSet/rnFixShow take stay). afPathShow kept as alias. Checks: check_kpi_go_row, check_after_list_path,
+  check_rn_system_import (next core: no cable panel).
 - V488 / 261227.14v (user: 코어연결도 보기 때 RN 내부에서 나가는 코어도, 포트 상자는 RN 옆에서 시작; 끊김 코어 번호는 안 보여도 됨).
   splice_overview adds splices frm='PORT:<RN>' (port=True, names={port_index: label}, pairs [port idx, cable n, bad]).
   routeBoxes: rbPortCable() = pseudo 150px path from the RN centre perpendicular to the joined cable (right, or up for a horizontal

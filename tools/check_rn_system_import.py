@@ -473,7 +473,7 @@ function check(c,m){if(!c){console.log('FAIL '+m);process.exit(1)}}
     const dirty=()=>{traceSet=new Set(['old']);traceResult={cables:['old']};durBlink=true};const S=()=>({t:[...traceSet],r:traceResult&&traceResult.cables,rn:!!rnFocus,g:!!document.querySelector('g.rn-focus'),s:sel.kind,e:editN});
     dirty();kpiItems[i]={...old,rn:'',rnport:'',cable:c.id,n,cables:[c.id]};K.click();const a=S();
     dirty();kpiItems[i]={...old,rn:'',rnport:'',aoff:true,cable:c.id,n,cables:[c.id]};document.querySelector('#dash [data-kl]').click();const b=S();kpiItems[i]=old;return {a,b}});
-  check(!nx.a.t.includes('old')&&!(nx.a.r||[]).includes('old')&&!nx.a.rn&&!nx.a.g&&nx.a.s==='cable','next core only '+JSON.stringify(nx));
+  check(!nx.a.t.includes('old')&&!(nx.a.r||[]).includes('old')&&!nx.a.rn&&!nx.a.g&&!nx.a.s,'next core only (V487: one click = path only, no cable panel) '+JSON.stringify(nx));
   check(!nx.b.t.length&&!nx.b.r&&!nx.b.s&&nx.b.e==null,'신호없음 row clears the row before '+JSON.stringify(nx));
   await (await pg.$('#dash [data-kl]:has-text("7202")')).click();
   // V447: arrow keys step through the list like a click; the ends stay; clicking the drawing gives the keys back to 시설 옮기기

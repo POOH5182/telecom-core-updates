@@ -1,6 +1,7 @@
 """V424 (user 2026-12-24): 현황 목록에서 코어를 누르면 그 케이블의 코어 위치로 바로 가서 고치기 쉽게.
-Clicking a core in a 현황 list opens its cable in the right panel with that row chosen (코어 고치기 box open),
-draws the core path, and keeps the 현황 list (tile, marked core) as it was. A folded right panel opens.
+V487 (user 2026-12-27): 한 번 클릭 = 경로만 (오른쪽 칸·도면 그대로), 더블클릭 = 그 위치로 이동.
+Double-clicking a core in a 현황 list opens its cable in the right panel with that row chosen (코어 고치기 box open),
+draws the core path, moves the map, and keeps the 현황 list (tile, marked core) as it was. A folded right panel opens.
 Prints stay ASCII (Windows console)."""
 import json
 import shutil
@@ -29,8 +30,9 @@ class KpiGoRow(unittest.TestCase):
     def test_source(self):
         src=(Path(__file__).resolve().parents[1]/'planning'/'work_views.py').read_text(encoding='utf-8')
         self.assertIn('function kpiGoRow(',src)
-        self.assertIn('if(kpiGoRow(it.cable,it.n,t))return;',src)
-        self.assertIn('if(kpiGoRow(at.cable,at.n,',src)
+        self.assertIn("if(listDbl(e))return listGo(it,i);",src)
+        self.assertIn("if(listDbl(e))return listGo(wit,null);",src)
+        self.assertIn("if(listDbl(e))return listGo(lit,null);",src)
         print('PASS source: status list click goes to the cable row')
 
     def test_browser(self):
@@ -46,7 +48,7 @@ class KpiGoRow(unittest.TestCase):
         if 'SKIPBROWSER' in r.stdout:print('SKIP chromium not available');return
         self.assertEqual(r.returncode,0,(r.stdout+r.stderr)[-1500:])
         self.assertIn('ALLOK',r.stdout,r.stdout[-1500:])
-        print('PASS browser: list core click opens cable row + edit box + path, list stays, folded panel opens, other cable switches')
+        print('PASS browser: one click = path only; double click opens cable row + edit box + path + map move, list stays, folded panel opens')
 
 
 BROWSER_JS=r"""
@@ -75,13 +77,22 @@ function check(c,m){if(!c){console.log('FAIL '+m);process.exit(1)}}
   /* fold the right panel first: clicking must open it again */
   await pg.evaluate(()=>setSideOff(true,true));
   const want=await pg.evaluate(i=>({cable:kpiItems[i].cable,n:kpiItems[i].n}),used.i);
+  /* one click: path only, right panel and map stay */
+  const vb0=await pg.evaluate(()=>{vb.x+=30000;applyView();return [vb.x,vb.y]});
   await pg.click(`#dash [data-kl="${used.i}"]`);
   await pg.waitForFunction(()=>traceSet.size>0,null,{timeout:5000});
+  let one=await pg.evaluate(()=>({sel:sel.kind,edit:editN,off:document.body.classList.contains('side-off'),vb:[vb.x,vb.y]}));
+  check(!one.sel&&!one.edit&&one.off&&one.vb[0]===vb0[0]&&one.vb[1]===vb0[1],'one click = path only, no panel jump, no map move: '+JSON.stringify(one));
+  await pg.waitForTimeout(500);
+  await pg.dblclick(`#dash [data-kl="${used.i}"]`);
+  await pg.waitForFunction(()=>traceSet.size>0&&sel.kind==='cable',null,{timeout:5000});
   let st=await pg.evaluate(()=>({sel:sel.kind+':'+sel.id,edit:editN,row:(document.querySelector('#side tr.editing')||{}).dataset,box:!!document.querySelector('#side .editbox'),
     off:document.body.classList.contains('side-off'),kpiSel,kpiPick,on:document.querySelectorAll('#dash [data-kl].on').length,ts:traceSet.size}));
   check(st.sel==='cable:'+want.cable&&st.edit===want.n,'cable panel opened at the core row: '+JSON.stringify(st)+' want '+JSON.stringify(want));
   check(st.row&&+st.row.row===want.n&&st.box,'row marked and edit box open: '+JSON.stringify(st));
   check(!st.off,'folded right panel opens: '+JSON.stringify(st));
+  const moved=await pg.evaluate(()=>[...traceSet].map(x=>C[x]).filter(c=>c&&c.mid).some(c=>c.mid[0]>=vb.x&&c.mid[0]<=vb.x+vb.w&&c.mid[1]>=vb.y&&c.mid[1]<=vb.y+vb.h));
+  check(moved,'double click moves the map to the path');
   check(st.kpiSel===used.k&&st.kpiPick===used.i&&st.on===1,'현황 list stays with the core marked: '+JSON.stringify(st));
   /* row visible inside the side panel */
   const vis=await pg.evaluate(()=>{const tr=document.querySelector('#side tr.editing'),s=document.querySelector('#side');if(!tr)return false;const a=tr.getBoundingClientRect(),b=s.getBoundingClientRect();return a.top>=b.top-1&&a.bottom<=b.bottom+1});
@@ -89,7 +100,7 @@ function check(c,m){if(!c){console.log('FAIL '+m);process.exit(1)}}
   /* a core on another cable switches panel and row */
   const j=await pg.evaluate(c=>kpiItems.findIndex(it=>it.n&&it.cable&&it.cable!==c&&C[it.cable]&&shown(C[it.cable])&&!it.mm&&!it.aoff),want.cable);
   if(j>=0){const w2=await pg.evaluate(i=>({cable:kpiItems[i].cable,n:kpiItems[i].n}),j);
-    await pg.click(`#dash [data-kl="${j}"]`);await pg.waitForTimeout(300);
+    await pg.waitForTimeout(500);await pg.dblclick(`#dash [data-kl="${j}"]`);await pg.waitForTimeout(400);
     st=await pg.evaluate(()=>({sel:sel.id,edit:editN,kpiSel,kpiPick}));
     check(st.sel===w2.cable&&st.edit===w2.n&&st.kpiSel===used.k&&st.kpiPick===j,'second core switches cable: '+JSON.stringify(st))}
   /* not in this view -> false, nothing changes */

@@ -57,7 +57,7 @@ class AfterListPath(unittest.TestCase):
             r=subprocess.run([node,str(js),str(d)],capture_output=True,text=True,timeout=120,encoding='utf-8')
         if 'SKIPBROWSER' in r.stdout:print('SKIP chromium not available');return
         self.assertEqual(r.returncode,0,(r.stdout+r.stderr)[-1500:]);self.assertIn('ALLOK',r.stdout,r.stdout[-1500:])
-        print('PASS browser: after status core click draws the after path incl. empty-ID slot, numbers, cable row; trace failure still draws')
+        print('PASS browser: after status core click draws the after path incl. empty-ID slot, numbers, double click = cable row + map move; trace failure still draws')
 
 
 BROWSER_JS=r"""
@@ -86,15 +86,17 @@ let failTrace=false;
   let st=await pg.evaluate(NW=>({ts:[...traceSet],nw:traceSet.has(NW),num:(traceResult&&traceResult.nums&&traceResult.nums[NW])||null,sel:sel.kind,edit:editN,kpiPick,flow:document.querySelectorAll('#world .trace-num').length}),NW);
   check(st.nw&&st.num&&st.num.includes(2),'new cable with empty ID is on the path with number 2: '+JSON.stringify(st));
   check(st.ts.length>=3,'whole after path (K, N, T): '+JSON.stringify(st));
-  check(st.sel==='cable'&&st.edit,'cable row opened: '+JSON.stringify(st));
+  check(!st.sel,'one click keeps the right panel (V487): '+JSON.stringify(st));
   check(st.kpiPick===at&&st.flow>0,'list stays, purple numbers drawn: '+JSON.stringify(st));
   /* trace API failing still draws the status path */
   failTrace=true;await pg.evaluate(()=>{clearRowTrace();draw()});
   await pg.click(`#dash [data-kl="${at}"]`);await pg.waitForFunction(()=>traceSet.size>0,null,{timeout:5000});
   st=await pg.evaluate(NW=>({nw:traceSet.has(NW),n:traceSet.size}),NW);check(st.nw&&st.n>=3,'trace failure still draws: '+JSON.stringify(st));
-  /* map moves to an off-screen path */
-  failTrace=false;await pg.evaluate(()=>{clearRowTrace();vb.x+=50000;applyView();draw()});
+  /* V487: one click does not move the map, double click does */
+  failTrace=false;await pg.waitForTimeout(500);const x0=await pg.evaluate(()=>{clearRowTrace();vb.x+=50000;applyView();draw();return vb.x});
   await pg.click(`#dash [data-kl="${at}"]`);await pg.waitForFunction(()=>traceSet.size>0,null,{timeout:5000});
+  check(await pg.evaluate(x0=>vb.x===x0,x0),'one click keeps the map');
+  await pg.waitForTimeout(500);await pg.dblclick(`#dash [data-kl="${at}"]`);await pg.waitForFunction(()=>traceSet.size>0&&sel.kind==='cable',null,{timeout:5000});
   const seen=await pg.evaluate(()=>[...traceSet].map(x=>C[x]).filter(c=>c&&c.mid).some(c=>c.mid[0]>=vb.x&&c.mid[0]<=vb.x+vb.w));
   check(seen,'map moved to the path');
   check(!errors.length,'errors: '+errors.join('|'));
