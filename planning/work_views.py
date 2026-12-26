@@ -2661,6 +2661,28 @@ def work_view_temp_node_confirm(store,node_id):
     return dict(node=str(node_id),name=label,merged=False)
 
 
+def work_view_open_rename_release(store,node_id,old_name):
+    """V480 (user 2026-12-27: 끝미정/임시함체는 한번 이름변경을 하면 자동으로 그 상태가 풀리게, 모양도 정상으로):
+    a 「끝 미정」 (openEnd, no tempName) whose name was just changed stops being 끝 미정 = a normal 함체 (no dashed
+    ring). When a real 함체 of that new name is already on the drawing, its cables move there (same as 「✔ 확정」).
+    Returns the node id that stays, or '' when nothing changed. 임시 함체 = work_view_temp_node_confirm (V417)."""
+    node=store.node(node_id)
+    if not node or not work_view_open_end(node) or work_view_temp_name(node):return ''
+    name=str(node['name'] or '').strip()
+    if not name or name==str(old_name or '').strip():return ''
+    real=[n for n in store.nodes() if str(n['id'])!=str(node_id) and str(n['name'] or '').strip()==name and not work_view_open_end(n)]
+    if len(real)==1 and str(real[0]['type'] or 'hamche')==str(node['type'] or 'hamche')=='hamche':
+        target=str(real[0]['id'])
+        for c in list(store.node_cables(node_id)):store.move_cable_end(c['id'],node_id,target)
+        store.conn.execute('DELETE FROM nodes WHERE id=?',(node_id,))
+        return target
+    try:extra=json.loads(node['extra_json'] or '{}')
+    except (TypeError,ValueError):extra={}
+    extra.pop('openEnd',None);extra.pop('tempName',None)
+    store.conn.execute('UPDATE nodes SET extra_json=? WHERE id=?',(json.dumps(extra,ensure_ascii=False),node_id))
+    return str(node_id)
+
+
 def _build_key(value):
     return str(value or '').strip().casefold()
 

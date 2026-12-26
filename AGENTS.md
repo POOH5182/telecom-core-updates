@@ -1,5 +1,9 @@
 # Telecom Core updater project
 
+- V484 / 261227.10v (user 2026-12-27: 끝미정/임시함체 이름 한번 바꾸면 자동으로 풀리고 모양도 정상). node_info (pyw): after status/spec,
+  a non-temp openEnd node whose name changed -> workflow.work_view_open_rename_release (pops openEnd/tempName = normal shape; a unique
+  real 함체 of the new name -> cables moved there + node deleted, like temp confirm). 임시 함체 path unchanged (V417: other name =
+  confirm, same name stays). Status-only save keeps 끝 미정. Check: tools/check_open_rename.py.
 - V483 / 261227.09v (user 2026-12-26: 전도면에서 함체4·36C 새로 만들고 3번에서 72C 내역 그대로 접속했는데 후도면 3-4가 비어 있음).
   Cause: 전도면 splice ops (splice_add, splice_batch, splice_range) had no mirror -> splices and the IDs that connect copied into empty
   numbers stayed in before.sqlite3 only. Now App.work_view_link_mirror(view,node) -> (snap, mirror): snap(store) inside the action keeps
