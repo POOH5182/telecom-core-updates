@@ -1,5 +1,10 @@
 # Telecom Core updater project
 
+- V478 / 261227.04v (user 2026-12-27: 다른사람이 들어오려면 어디서 승인? 기존 사용자 관리는?). Tk 「사용자 승인 관리」 had no HTML
+  entry after V362. share_view.py adds #usBack panel + initUsersButton(btn) (both pages: work #tabUsers, picker #usersBtn, hidden until
+  share {op:'admin_users'} says admin; red pending count; refresh 2 min / 20 s open). client.web_share admin_users (non-admin -> {admin:False},
+  no server call) / admin_set {user_id,status} -> server set_status (admin rows protected server-side; no buttons on admin rows).
+  Check: tools/check_user_admin.py (browser test too).
 - V477 / 261227.03v (user 2026-12-27: 끝미정을 중계기나 가입자로 바꾸니 케이블 위에 올라와짐). Scene node poly (pyw, from saved
   n['x'],n['y']) differed from the drawn spot (open-end/build layout, per-view pos). JS subPoly(shape,x,y) (r 32, same as
   subscriber_points) builds triangle/diamond at the drawn x,y; n.poly is only a flag now (also xcap). Check: check_node_type_menu browser.

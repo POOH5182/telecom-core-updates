@@ -7,7 +7,10 @@
   closes the program the strip offers 「✏ 편집 시작」.
 
 The page must define api(name, body) -> JSON, esc(text) and toast/say.
-Routes: share {op: state|info|people|add|remove|nickname|seen}, take_edit.
+Routes: share {op: state|info|people|add|remove|nickname|seen|admin_users|admin_set}, take_edit.
+
+V478 「👥 사용자 관리」 (관리자에게만 보임): Google로 로그인한 사람 목록, 승인 대기 수,
+승인 · 차단 · 승인 대기로. 관리자 계정은 바꿀 수 없음 (서버도 막음). 차단해도 도면은 그대로.
 """
 
 SHARE_CSS = r'''
@@ -38,6 +41,16 @@ SHARE_CSS = r'''
 .sh-nick{display:flex;gap:8px;align-items:center;background:#fff;border:1px solid #dbe3ee;border-radius:12px;padding:10px 14px;margin-bottom:14px}
 .sh-nick input{flex:0 1 220px;border:1px solid #dbe3ee;border-radius:7px;padding:6px 9px;font:inherit}
 .sh-nick small{color:#64748b}
+.us-cnt{display:inline-block;min-width:18px;padding:0 6px;margin-left:2px;border-radius:999px;background:#dc2626;color:#fff;font-size:10.5px;font-weight:800;line-height:17px;text-align:center}
+.us-filter{display:flex;gap:6px;margin-bottom:10px;flex-wrap:wrap}
+.us-filter button{border:1px solid #dbe3ee;background:#fff;border-radius:999px;padding:4px 12px;font:inherit;font-size:12px;cursor:pointer}
+.us-filter button.on{background:#0f172a;border-color:#0f172a;color:#fff}
+.us-row{display:flex;align-items:center;gap:8px;padding:7px 9px;border:1px solid #eef2f7;border-radius:8px;margin-bottom:5px}
+.us-row.pending{border-color:#fcd34d;background:#fffbeb}
+.us-row .n{flex:1;min-width:0}.us-row .n b{display:block;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.us-row .n small{color:#64748b;font-size:11px}
+.us-st{font-size:10.5px;font-weight:700;border-radius:999px;padding:1px 9px;white-space:nowrap}
+.us-st.pending{background:#fef3c7;color:#92400e}.us-st.approved{background:#dcfce7;color:#166534}.us-st.blocked{background:#fee2e2;color:#991b1b}.us-st.admin{background:#e0e7ff;color:#3730a3}
 '''
 
 SHARE_HTML = r'''
@@ -45,6 +58,11 @@ SHARE_HTML = r'''
 <h3>👥 도면 공유 <small id="shName"></small><button class="x" id="shClose" title="닫기">✕</button></h3>
 <div class="sh-body" id="shBody">불러오는 중…</div>
 <div class="sh-note">주인과 공유받은 사람 모두 다른 사람을 추가할 수 있어요 (관리자 승인을 받은 사람만). 한 번에 한 명만 고칠 수 있고, 그동안 다른 사람은 보기만 돼요. 고치던 사람이 프로그램을 닫으면 바로 다른 사람이 쓸 수 있어요 (프로그램이 갑자기 꺼졌으면 3분 뒤).</div>
+</div></div>
+<div class="sh-back" id="usBack"><div class="sh-box" role="dialog" aria-modal="true">
+<h3>👥 사용자 관리 <small id="usSum"></small><button class="sh-btn" id="usRefresh" style="margin-left:auto">새로고침</button><button class="x" id="usClose" title="닫기" style="margin-left:4px">✕</button></h3>
+<div class="sh-body" id="usBody">불러오는 중…</div>
+<div class="sh-note">새 사람은 그 사람이 직접 프로그램을 켜고 Google로 로그인하면 여기에 「승인 대기」로 나와요. 「승인」을 누른 뒤 그 사람이 로그인 화면에서 「승인 상태 다시 확인」을 누르면 들어와요. 「차단」해도 그 사람의 도면은 지워지지 않고, 다시 「승인」하면 그대로 쓸 수 있어요. 관리자 계정은 바꿀 수 없어요.</div>
 </div></div>
 '''
 
@@ -90,6 +108,57 @@ async function shLoad(){
 document.getElementById('shClose').onclick=closeSharePanel;
 document.getElementById('shBack').onclick=e=>{if(e.target.id==='shBack')closeSharePanel()};
 document.addEventListener('keydown',e=>{if(e.key==='Escape'&&shId)closeSharePanel()});
+/* V478 「👥 사용자 관리」: 관리자에게만 버튼이 보여요 (승인 대기 수 빨간 숫자). */
+const US_NAME={pending:'승인 대기',approved:'승인됨',blocked:'차단됨'};
+let usRows=null,usFilter='all',usOpen=false,usBtn=null,usTimer=null;
+function usBadge(n){if(!usBtn)return;usBtn.style.display='';usBtn.innerHTML='👥 사용자 관리'+(n?` <span class="us-cnt" title="승인 대기 ${n}명">${n}</span>`:'');usBtn.title=n?`승인 대기 ${n}명 · 눌러서 승인하세요`:'Google로 로그인한 사람 승인 · 차단'}
+async function usFetch(){
+  let r;try{r=await shareApi('admin_users')}catch(e){return null}
+  if(!r||!r.ok)return r||null;
+  const v=r.value||{};if(!v.admin){if(usBtn)usBtn.style.display='none';return {ok:true,value:v}}
+  usRows=v.rows||[];usBadge(v.pending||0);return r;
+}
+async function usTick(){await usFetch();clearTimeout(usTimer);usTimer=setTimeout(usTick,usOpen?20000:120000)}
+function initUsersButton(btn){usBtn=btn;if(!btn)return;btn.style.display='none';btn.onclick=openUsersPanel;usTick()}
+async function openUsersPanel(){
+  usOpen=true;document.getElementById('usBack').classList.add('on');
+  if(!usRows)document.getElementById('usBody').innerHTML='불러오는 중…';else usRender();
+  await usLoad();
+}
+function closeUsersPanel(){usOpen=false;document.getElementById('usBack').classList.remove('on')}
+async function usLoad(msg,bad){
+  const r=await usFetch();const body=document.getElementById('usBody');
+  if(!r){body.innerHTML='<div class="sh-msg bad">프로그램과 연결이 끊겼어요</div>';return}
+  if(!r.ok){body.innerHTML=`<div class="sh-msg bad">${esc(r.error||'불러오지 못했어요')}</div>`;return}
+  if(!(r.value||{}).admin){body.innerHTML='<div class="sh-msg bad">관리자만 볼 수 있어요.</div>';return}
+  usRender(msg,bad);
+}
+function usRender(msg,bad){
+  const rows=(usRows||[]).slice(),order={pending:0,approved:1,blocked:2};
+  rows.sort((a,b)=>(a.role==='admin')-(b.role==='admin')||(order[a.status]??3)-(order[b.status]??3)||String(b.created).localeCompare(String(a.created)));
+  const cnt=k=>rows.filter(r=>r.role!=='admin'&&r.status===k).length;
+  document.getElementById('usSum').textContent=`전체 ${rows.length}명 · 승인 대기 ${cnt('pending')} · 승인됨 ${cnt('approved')} · 차단됨 ${cnt('blocked')}`;
+  const show=rows.filter(r=>usFilter==='all'||(r.role!=='admin'&&r.status===usFilter));
+  const btn=(r,k,t,cls)=>r.status===k?'':`<button class="sh-btn ${cls}" data-us="${esc(r.user_id)}" data-st="${k}">${t}</button>`;
+  let h=`<div class="us-filter">${[['all','전체'],['pending','승인 대기 '+cnt('pending')],['approved','승인됨 '+cnt('approved')],['blocked','차단됨 '+cnt('blocked')]].map(([k,t])=>`<button data-f="${k}" class="${usFilter===k?'on':''}">${t}</button>`).join('')}</div><div class="sh-msg${bad?' bad':''}" id="usMsg">${esc(msg||'')}</div>`;
+  h+=show.map(r=>`<div class="us-row ${r.role==='admin'?'':esc(r.status)}"><div class="n"><b>${esc(r.email)}${r.me?' <span class="sh-tag">나</span>':''}</b><small>${r.nickname?'별칭 「'+esc(r.nickname)+'」 · ':''}${r.created?esc(r.created)+' 처음 로그인':''}${r.updated&&r.updated!==r.created?' · '+esc(r.updated)+' 바뀜':''}</small></div>${r.role==='admin'?'<span class="us-st admin">관리자</span>':`<span class="us-st ${esc(r.status)}">${esc(US_NAME[r.status]||r.status)}</span>${btn(r,'approved','승인','p')}${btn(r,'blocked','차단','r')}${btn(r,'pending','승인 대기로','')}`}</div>`).join('');
+  if(!show.length)h+=`<div style="color:#64748b;font-size:12px;padding:6px 4px">${usFilter==='pending'?'승인 대기 중인 사람이 없어요.':'해당하는 사람이 없어요.'}</div>`;
+  const body=document.getElementById('usBody');body.innerHTML=h;
+  body.querySelectorAll('[data-f]').forEach(b=>b.onclick=()=>{usFilter=b.dataset.f;usRender()});
+  body.querySelectorAll('[data-us]').forEach(b=>b.onclick=async()=>{
+    const row=(usRows||[]).find(x=>x.user_id===b.dataset.us),st=b.dataset.st;if(!row)return;
+    const ask=st==='blocked'?`${row.email}\n\n차단할까요?\n이 사람은 프로그램에 들어오지 못해요. 도면은 지워지지 않아요.`:st==='approved'?`${row.email}\n\n승인할까요?\n이 사람이 로그인 화면에서 「승인 상태 다시 확인」을 누르면 들어와요.`:`${row.email}\n\n승인 대기로 되돌릴까요?\n다시 승인할 때까지 프로그램에 들어오지 못해요.`;
+    if(!confirm(ask))return;
+    body.querySelectorAll('[data-us]').forEach(x=>x.disabled=true);
+    let r;try{r=await shareApi('admin_set',{user_id:row.user_id,status:st})}catch(e){usRender('프로그램과 연결이 끊겼어요',true);return}
+    if(!r.ok){usRender(r.error||'바꾸지 못했어요',true);return}
+    shPeople=null;await usLoad(`${row.email} → ${US_NAME[st]}(으)로 바꿨어요.`);
+  });
+}
+document.getElementById('usClose').onclick=closeUsersPanel;
+document.getElementById('usRefresh').onclick=()=>usLoad('새로 불러왔어요.');
+document.getElementById('usBack').onclick=e=>{if(e.target.id==='usBack')closeUsersPanel()};
+document.addEventListener('keydown',e=>{if(e.key==='Escape'&&usOpen)closeUsersPanel()});
 '''
 
 

@@ -66,7 +66,7 @@ __SHARE_CSS__
 <div class="note" id="note"></div>
 <div class="sh-nick" id="nickBox" style="display:none"><b>내 별칭</b><input id="nick" maxlength="30" placeholder="예: 오렌지 · 김대리"><button class="btn" id="nickSave">저장</button><small id="nickNote">도면을 공유할 때 다른 사람에게 이 이름으로 보여요.</small></div>
 <section class="card">
-<h2>내 도면 <small id="count"></small><span class="r"><button class="btn" id="refresh">새로고침</button><button class="btn sh" id="selShare" disabled title="도면 줄을 먼저 누르세요">👥 공유</button><button class="btn del" id="selDel" disabled title="도면 줄을 먼저 누르세요">🗑 삭제</button><span class="hsep"></span><button class="btn" id="test" title="여러 경우가 담긴 연습용 새 도면을 만들어 엽니다">🧪 테스트 도면</button><button class="btn" id="testBranch" title="함체 10개 · 3분기·4분기 · 중간 통과 · 고리 · 끊긴 코어 3개 예시 도면을 새로 만들어 엽니다">🧪 분기 예시 (10함체)</button></span></h2>
+<h2>내 도면 <small id="count"></small><span class="r"><button class="btn" id="refresh">새로고침</button><button class="btn sh" id="selShare" disabled title="도면 줄을 먼저 누르세요">👥 공유</button><button class="btn sh" id="usersBtn" style="display:none" title="Google로 로그인한 사람 승인 · 차단 (관리자만)">👥 사용자 관리</button><button class="btn del" id="selDel" disabled title="도면 줄을 먼저 누르세요">🗑 삭제</button><span class="hsep"></span><button class="btn" id="test" title="여러 경우가 담긴 연습용 새 도면을 만들어 엽니다">🧪 테스트 도면</button><button class="btn" id="testBranch" title="함체 10개 · 3분기·4분기 · 중간 통과 · 고리 · 끊긴 코어 3개 예시 도면을 새로 만들어 엽니다">🧪 분기 예시 (10함체)</button></span></h2>
 <div class="search"><input id="q" placeholder="도면 이름 찾기"></div>
 <ul id="list"><li class="empty">목록 불러오는 중…</li></ul>
 <div class="new"><input id="newName" maxlength="120" placeholder="새 도면 이름"><button class="btn" id="newBtn">새 도면 만들기</button></div>
@@ -163,6 +163,7 @@ async function waitDelete(id,name){
 /* V364: only 「열기」 opens; a row click just selects it. */
 $('list').onclick=e=>{const li=e.target.closest('li[data-id]');if(li){selId=li.dataset.id;$('list').querySelectorAll('li.sel').forEach(x=>x.classList.remove('sel'));li.classList.add('sel');syncSel()}
   if(e.target.closest('button[disabled]'))return;const b=e.target.closest('[data-open]');if(b)openIt(b.dataset.open)};
+initUsersButton($('usersBtn'));
 $('selShare').onclick=()=>{const r=selRow();if(r&&!r.local)openSharePanel(r.id,r.name)};
 $('selDel').onclick=()=>{const r=selRow();if(canDel(r))deleteIt(r.id)};
 $('q').oninput=render;$('refresh').onclick=async()=>{try{await api('drawings',{refresh:true})}catch(e){}load()};

@@ -99,6 +99,8 @@ def cloud_http(path, body=None, token=None):
                     'SHARE_USER_NOT_FOUND': '승인된 사용자를 찾지 못했어요. 상대가 먼저 로그인하고 관리자 승인을 받아야 해요.',
                     'DRAWING_NOT_SAVED': '도면이 아직 서버에 저장되지 않았어요. 잠시 뒤 다시 누르세요.',
                     'NICKNAME_TOO_LONG': '별칭은 30자까지 쓸 수 있어요.',
+                    'USER_NOT_FOUND_OR_ADMIN_PROTECTED': '그 사람을 찾지 못했거나 관리자 계정이라 바꿀 수 없어요.',
+                    'INVALID_STATUS': '승인 상태를 다시 골라 주세요.',
                     'UNKNOWN_ACTION': '서버가 아직 공유 기능 준비가 안 됐어요 (서버 업데이트 필요).'}
         raise CloudError(friendly.get(message, message[:250]), code) from None
     except (urllib.error.URLError, TimeoutError, OSError):
@@ -1395,7 +1397,8 @@ class CloudController:
 
     def web_share(self, payload):
         """V327: 공유 창 (runs on the page-server thread: only server calls, no Tk).
-        op: state · info {id} · people · add {id,user_id} · remove {id,user_id} · nickname {nickname} · seen"""
+        op: state · info {id} · people · add {id,user_id} · remove {id,user_id} · nickname {nickname} · seen
+        · admin_users · admin_set {user_id,status}  (V478 사용자 관리, 관리자만)"""
         op=str(payload.get('op') or '')
         if op=='state':return self.share_state()
         if op=='seen':
@@ -1420,6 +1423,21 @@ class CloudController:
                 result=self.session.call('unshare',id=drawing(),user_id=person())
                 self.web_catalog_at=0
                 return result
+            if op=='admin_users':
+                # V478 「👥 사용자 관리」 (관리자만): Google 로그인한 사람 목록 + 승인 대기 수.
+                if (self.session.profile or {}).get('role')!='admin':return {'admin':False}
+                rows=[{'user_id':str(r.get('user_id') or ''),'email':str(r.get('email') or ''),
+                       'nickname':str(r.get('nickname') or ''),'role':'admin' if r.get('role')=='admin' else 'user',
+                       'status':str(r.get('status') or 'pending'),'created':korea_time_text(r.get('created_at')),
+                       'updated':korea_time_text(r.get('updated_at')),'me':str(r.get('user_id'))==str(self.session.profile.get('user_id'))}
+                      for r in (self.session.call('users') or []) if isinstance(r,dict)]
+                return {'admin':True,'rows':rows,'pending':sum(1 for r in rows if r['status']=='pending' and r['role']!='admin')}
+            if op=='admin_set':
+                if (self.session.profile or {}).get('role')!='admin':raise ValueError('관리자만 바꿀 수 있어요.')
+                status=str(payload.get('status') or '')
+                if status not in ('approved','blocked','pending'):raise ValueError('상태를 다시 골라 주세요.')
+                result=self.session.call('set_status',user_id=person(),status=status)
+                return {'ok':True,'status':status,'result':result}
             if op=='nickname':
                 name=str(payload.get('nickname') or '').strip()
                 if len(name)>30:raise ValueError('별칭은 30자까지 쓸 수 있어요.')
