@@ -1,9 +1,9 @@
 {
   "schema": 1,
   "product": "telecom-core-python",
-  "version": 491,
+  "version": 492,
   "launcher_min": 1,
-  "package": "telecom_core_update_v491.zip",
-  "size": 976919,
-  "sha256": "2043cad50d7ced06785c90724c671c1d98777c739563456e00809660b599b926"
+  "package": "telecom_core_update_v492.zip",
+  "size": 977174,
+  "sha256": "da7b73cf752d790a82ebe3369d9d3544a017e0d24f45f010341ced01a7ec07da"
 }

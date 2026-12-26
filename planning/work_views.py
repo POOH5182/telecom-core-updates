@@ -8540,8 +8540,16 @@ function spliceTool(n){
   if(spT.open)spLoadPorts(n);
   return `<div id="spSlot">${spHtml(n)}</div>`;
 }
+/* V491 (user: 72C 철거케이블을 골랐는데 코어가 없어요): 함체에 케이블이 늘거나 바뀌어도 spT.a/b가 예전 값(빈 값·없는 케이블)으로 남아
+   목록은 첫 케이블을 보여 주는데 코어 목록은 비던 것. 그릴 때마다 지금 붙은 케이블 중에서 다시 고름 (A·B 서로 다르게). */
+function spFix(n,list){
+  const ok=v=>!!v&&(spIsPort(n,v)?n.type==='rn':list.some(c=>c.id===v));
+  const pool=[...list.map(c=>c.id),...(n.type==='rn'?['PORT:'+n.id]:[])];
+  if(!ok(spT.a)){spT.a=pool.find(v=>v!==spT.b)||'';spT.sA=null;spT.scA=0;spT.prev=null}
+  if(!ok(spT.b)||spT.b===spT.a){spT.b=(n.type==='rn'&&spT.a!=='PORT:'+n.id?'PORT:'+n.id:pool.find(v=>v!==spT.a))||'';spT.sB=null;spT.scB=0;spT.prev=null}
+}
 function spHtml(n){
-  const list=nodeCables(n);
+  const list=nodeCables(n);spFix(n,list);
   if(!spT.open)return '';  // V422: 닫혔을 땐 버튼만 「코어내역」 상자 줄(선번조사결과입력 오른쪽)에 있어요
   const basis=view==='before'?'전도면 (현장 기준) · 코어ID·내역은 케이블마다 그대로 남아요':'후도면 연결 규칙 · 코어ID가 서로 다르면 못 이어요';
   const head=`<div class="sp-tool-h" style="display:flex;align-items:center;gap:6px"><b>🔗 코어 접속 (두 케이블)</b><small style="flex:1">${esc(targetName())}</small><button class="mini" id="spClose" title="닫기">✕</button></div><div class="ed-note" style="margin:2px 0 6px">${esc(basis)}</div><div class="sp-modes"><button class="mini${spT.mode==='click'?' primary':''}" data-spmode="click" title="A 코어, B 코어를 하나씩 눌러서 잇기">👆 눌러서 잇기</button><button class="mini${spT.mode==='range'?' primary':''}" data-spmode="range" title="번호 범위를 넣어 한 번에 잇기">🔢 번호로 한 번에</button></div>`;

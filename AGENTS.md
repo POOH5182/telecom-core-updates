@@ -1,5 +1,9 @@
 # Telecom Core updater project
 
+- V492 / 261227.18v (user: 72C 철거케이블을 골랐는데 코어가 없어요). Not a 철거 rule: spT.a/b stayed stale ('' when the node had one
+  cable at spReset, or a cable id that no longer exists) while the select showed its first enabled option, so spSlots got no cable.
+  spFix(n,list) at the top of spHtml re-picks A/B from the current nodeCables (+RN port), A != B. Check: check_splice_batch
+  test_browser_stale_cable.
 - V491 / 261227.17v (user 2026-12-27: 코어 상태가 코어절체면 같은 코어는 모든 케이블에 똑같이 들어가야 함; 기설 케이블엔 「-」).
   work list method (r.m) only covers source/current slots (철거·절단 cables). work_view_spread_methods(cores) after the cores loop
   in work_view_data copies m to every row whose 전도면/후도면 코어ID matches (casefold), 절단절체 beats 코어절체. KPI counts

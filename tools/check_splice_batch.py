@@ -243,6 +243,22 @@ class SpliceBatchTests(unittest.TestCase):
         self.assertIn('ALLOK',r.stdout,r.stdout[-1500:])
         print('PASS browser click mode: pick both + Enter/Space, drag + same-number join, locked/lone/picked colours, other side cable greyed, cut reverts')
 
+    def test_browser_stale_cable(self):
+        """V491: 예전 값(빈 값·없는 케이블)이 남아 있어도 코어 목록이 비지 않음 (72C 철거 케이블 「코어가 없어요」)."""
+        self.make('before',field=True)
+        s=self.app.store;r=s.add_cable(self.nc,self.nb,'R-72','72C','철거')
+        for i in (1,2,3):put(s,r,i,f'R{i}')
+        node=shutil.which('node')
+        if not node:print('SKIP node not installed');return
+        if subprocess.run([node,'-e',"require('playwright')"],capture_output=True,text=True).returncode:print('SKIP playwright (node) not installed');return
+        page=self.app.work_view_text(live='T')
+        js_text=STALE_JS.replace('__NB__',json.dumps(str(self.nb))).replace('__R__',json.dumps(str(r)))
+        with tempfile.TemporaryDirectory() as d:
+            d=Path(d);(d/'page.html').write_text(page,encoding='utf-8');js=d/'run.js';js.write_text(js_text,encoding='utf-8')
+            res=subprocess.run([node,str(js),str(d)],capture_output=True,text=True,timeout=120,encoding='utf-8')
+        if 'SKIPBROWSER' in res.stdout:print('SKIP chromium not available');return
+        self.assertEqual(res.returncode,0,(res.stdout+res.stderr)[-1500:]);self.assertIn('ALLOK',res.stdout,res.stdout[-1500:])
+        print('PASS browser: stale or empty cable choice is replaced, removal cable lists its cores')
 
 BROWSER_JS=r"""
 const {chromium}=require('playwright');const fs=require('fs'),path=require('path');
@@ -347,6 +363,31 @@ function check(c,m){if(!c){console.log('FAIL '+m);process.exit(1)}}
   await pg.click('#spBox [data-spmode="range"]');check(await pg.$('#spBox input[data-spk="a1"]'),'number mode kept');
   check(!errors.length,'errors: '+errors.join('|'));
   console.log('ALLOK');await browser.close();
+})();
+"""
+
+
+STALE_JS=r"""
+const {chromium}=require('playwright');const fs=require('fs'),path=require('path');
+const dir=process.argv[2];const html=fs.readFileSync(path.join(dir,'page.html'),'utf8');
+function check(c,m){if(!c){console.log('FAIL '+m);process.exit(1)}}
+(async()=>{
+  let browser;try{browser=await chromium.launch()}catch(e){console.log('SKIPBROWSER');return}
+  const pg=await browser.newPage({viewport:{width:1500,height:900}});const errors=[];pg.on('pageerror',e=>errors.push(String(e)));
+  await pg.route('**/api/**',r=>r.fulfill({status:200,contentType:'application/json',body:'{"ok":true}'}));
+  await pg.route('http://local.test/',r=>r.fulfill({status:200,contentType:'text/html; charset=utf-8',body:html}));
+  await pg.goto('http://local.test/');await pg.evaluate(()=>setView('before'));
+  const NB=__NB__,R=__R__;
+  await pg.evaluate(NB=>select('node',NB),NB);await pg.click('#spOpen');
+  for(const bad of ['','gone-cable']){
+    await pg.evaluate(([bad,NB])=>{spT.b=bad;spRedraw(N[NB])},[bad,NB]);
+    const st=await pg.evaluate(()=>({b:spT.b,a:spT.a,sel:document.querySelector('#spBox select[data-spk="b"]').value,rows:document.querySelectorAll('#spBox .sp-col[data-col="B"] .sp-c').length}));
+    check(st.b&&st.b!==st.a&&st.sel===st.b&&st.rows>0,'stale B '+JSON.stringify(bad)+' fixed: '+JSON.stringify(st));
+  }
+  await pg.selectOption('#spBox select[data-spk="b"]',R);
+  const st=await pg.evaluate(()=>({rows:document.querySelectorAll('#spBox .sp-col[data-col="B"] .sp-c').length,t:document.querySelector('#spBox .sp-col[data-col="B"]').textContent.slice(0,40)}));
+  check(st.rows===72&&st.t.includes('R1'),'removal cable lists 72 cores: '+JSON.stringify(st));
+  check(!errors.length,'errors: '+errors.join('|'));console.log('ALLOK');await browser.close();
 })();
 """
 
