@@ -120,7 +120,7 @@ class CoreMoveTests(unittest.TestCase):
         b=code['Store'](self.folder/'before.sqlite3')
         try:self.assertEqual(b.core(self.a,23)['core_id'],'ID4')
         finally:b.close()
-        print('PASS 전도면 move: 후도면 follows when its numbers held the same cores')
+        print('PASS before-view move: after drawing follows when its numbers held the same cores')
 
     def test_page(self):
         page=W.WORK_VIEW_TEMPLATE
