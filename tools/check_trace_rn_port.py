@@ -1,0 +1,85 @@
+"""V490 (user 2026-12-27): 현황에서 RN 내부 P1에 이어진 코어를 누르면 경로와 함께 RN 옆에 「P1 → 2번 이음」 표가 나온다
+(V476 포트 표와 같은 모양). Both the field slot trace ('RN / P1') and the older trace ('RN(P1)'). Prints stay ASCII."""
+import json
+import shutil
+import subprocess
+import tempfile
+import unittest
+from pathlib import Path
+
+from check_field_survey import code
+from check_work_views import FakeApp
+from check_after_final_confirm import put,splice
+
+
+class TraceRnPort(unittest.TestCase):
+    def make(self,slot_mode):
+        d=Path(self.temp.name)/('s' if slot_mode else 'l');d.mkdir()
+        b=code['Store'](d/'before.sqlite3')
+        b.conn.execute("INSERT OR REPLACE INTO meta VALUES('active_scenario','before')")
+        t=b.add_node('TMP END',0,0);rn=b.add_node('RN-A',0,400,node_type='rn');m=b.add_node('MDF',0,800)
+        b.ensure_ports(rn,{'mp':1,'sp':0,'p':4})
+        k=b.add_cable(t,rn,'K100','12C','철거');j=b.add_cable(m,rn,'J100','12C','철거')
+        put(b,k,2,'3060067227','x');put(b,j,5,'11490404','y')
+        pi={r['label']:r['port_index'] for r in b.conn.execute('SELECT * FROM ports WHERE node_id=?',(rn,))}
+        b.conn.execute("UPDATE ports SET core_id='3060067227' WHERE node_id=? AND label='P1'",(rn,))
+        splice(b,rn,(k,2),('PORT:'+rn,pi['P1']))
+        if slot_mode:b.conn.execute("INSERT OR REPLACE INTO meta VALUES('field_identity_policy','cable_slots_v72')")
+        b.conn.commit();self.stores.append(b)
+        app=FakeApp(b,'before',d)
+        tr={i:app.work_view_trace({'view':'before','id':i}) for i in ('3060067227','11490404')}
+        return app.work_view_text(live='T'),tr,rn
+
+    def setUp(self):self.temp=tempfile.TemporaryDirectory();self.stores=[]
+    def tearDown(self):
+        for s in self.stores:s.close()
+        self.temp.cleanup()
+
+    def test_browser(self):
+        node=shutil.which('node')
+        if not node:print('SKIP node not installed');return
+        if subprocess.run([node,'-e',"require('playwright')"],capture_output=True,text=True).returncode:print('SKIP playwright (node) not installed');return
+        for mode in (True,False):
+            page,tr,rn=self.make(mode)
+            with tempfile.TemporaryDirectory() as d:
+                d=Path(d);(d/'page.html').write_text(page,encoding='utf-8');(d/'tr.json').write_text(json.dumps(tr,ensure_ascii=False),encoding='utf-8')
+                js=d/'run.js';js.write_text(BROWSER_JS,encoding='utf-8')
+                r=subprocess.run([node,str(js),str(d)],capture_output=True,text=True,timeout=120,encoding='utf-8')
+            if 'SKIPBROWSER' in r.stdout:print('SKIP chromium not available');return
+            self.assertEqual(r.returncode,0,(r.stdout+r.stderr)[-1500:]);self.assertIn('ALLOK',r.stdout,r.stdout[-1500:])
+        print('PASS browser: list core on RN P1 shows the port tag next to the RN (slot and older trace); other core none; cleared with path')
+
+
+BROWSER_JS=r"""
+const {chromium}=require('playwright');const fs=require('fs'),path=require('path');
+const dir=process.argv[2];const html=fs.readFileSync(path.join(dir,'page.html'),'utf8');const T=JSON.parse(fs.readFileSync(path.join(dir,'tr.json'),'utf8'));
+function check(c,m){if(!c){console.log('FAIL '+m);process.exit(1)}}
+(async()=>{
+  let browser;try{browser=await chromium.launch()}catch(e){console.log('SKIPBROWSER');return}
+  const pg=await browser.newPage({viewport:{width:1500,height:900}});const errors=[];
+  pg.on('pageerror',e=>errors.push(String(e)));
+  await pg.route('**/api/**',async r=>{const q=r.request(),name=q.url().split('/api/')[1].split('?')[0];let p={};try{p=JSON.parse(q.postData()||'{}')}catch(e){}
+    let body={ok:true};if(name==='trace')body=T[p.id]||{ok:false,error:'none'};await r.fulfill({status:200,contentType:'application/json',body:JSON.stringify(body)})});
+  await pg.route('http://local.test/',r=>r.fulfill({status:200,contentType:'text/html; charset=utf-8',body:html}));
+  await pg.goto('http://local.test/');
+  await pg.evaluate(()=>{select(null,null);setView('before')});
+  const tiles=await pg.$$eval('#dash [data-kpi]',e=>e.map(x=>x.dataset.kpi));let at=-1,other=-1;
+  for(const k of tiles){await pg.evaluate(k=>{kpiSel=k;kpiPick=null;renderDash()},k);
+    at=await pg.evaluate(()=>kpiItems.findIndex(it=>it.id==='3060067227'&&it.n));other=await pg.evaluate(()=>kpiItems.findIndex(it=>it.id==='11490404'&&it.n));if(at>=0)break}
+  check(at>=0,'core in a list '+JSON.stringify(tiles)+' '+errors.join('|'));
+  await pg.click(`#dash [data-kl="${at}"]`);await pg.waitForFunction(()=>traceSet.size>0,null,{timeout:5000});await pg.waitForTimeout(150);
+  const tag=await pg.evaluate(()=>{const g=document.querySelector('#world g.rn-port-tag');return g?{t:g.textContent,done:g.classList.contains('done')}:null});
+  check(tag&&tag.t.includes('P1')&&tag.t.includes('2')&&tag.done,'port tag next to RN: '+JSON.stringify(tag));
+  if(other>=0){await pg.click(`#dash [data-kl="${other}"]`);await pg.waitForFunction(()=>traceSet.size>0&&traceId==='11490404',null,{timeout:5000});await pg.waitForTimeout(150);
+    check(!(await pg.$('#world g.rn-port-tag')),'core not on a port: no tag')}
+  await pg.click(`#dash [data-kl="${at}"]`);await pg.waitForFunction(()=>traceId==='3060067227',null,{timeout:5000});await pg.waitForTimeout(150);
+  check(await pg.$('#world g.rn-port-tag'),'tag again');
+  await pg.evaluate(()=>{clearRowTrace();draw()});check(!(await pg.$('#world g.rn-port-tag')),'tag goes with the path');
+  check(!errors.length,'errors: '+errors.join('|'));
+  console.log('ALLOK');await browser.close();
+})();
+"""
+
+
+if __name__=='__main__':
+    unittest.main(verbosity=1)

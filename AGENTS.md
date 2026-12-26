@@ -1,5 +1,9 @@
 # Telecom Core updater project
 
+- V490 / 261227.16v (user 2026-12-27: 3060067227 코어가 RN 내부 P1과 연결 — 눌렀을 때 안 나옴 → P1 표시). rnSelTag() last fallback
+  tracePortTag(): when traceSet is shown, parse traceResult group step ends 「RN이름 / P1」 (field slot trace) or 「RN이름(P1)」
+  (older trace) for a shown rn node -> green done tag {port, num=step.n} (V476 rn-port-tag), memo per traceResult.
+  Any core trace (list, row, 코어 추적) gets it. Check: tools/check_trace_rn_port.py (both trace modes).
 - V489 / 261227.15v (user 2026-12-27: 현황 코어 한 번 클릭 = 경로 표시, 더블클릭 = 그 위치로 이동, 한 번 클릭 이동 X; RN P1 코어
   눌러도 안 나옴). [data-kl]/[data-wc]/[data-lr] click: listDbl(e) = e.detail>=2 -> listGo (kpiGoRow noTrace + listPathShow focus
   -> pathFocus centres on path nodes; RN row = focusOn RN). Single click -> listPathShow(it): view ID trace merged with listSlots

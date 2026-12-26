@@ -8361,7 +8361,19 @@ function rnSelTag(){/* V476: RN 옆 포트 표 = 방금/눌러 본 이어진 포
   if(rnFix&&sel.kind==='node'&&rnFix.startsWith(sel.id+'|')){const port=rnFix.slice(sel.id.length+1),p=rnFixNum[rnFix];
     return {node:sel.id,port,name:rnPortName(port,sel.id),num:p&&p.c===rnFixCable[rnFix]?p.n:0,pick:true}}
   if(rnFocus)return {node:rnFocus.id,port:rnFocus.port,name:rnPortName(rnFocus.port,rnFocus.id),cid:rnFocus.cid};
+  const tp=tracePortTag();if(tp)return tp;
   return null}
+/* V490 (user 2026-12-27: 3060067227 코어가 RN 내부 P1과 연결되어 있는데 그 코어를 눌렀을 때 안 나옴): a core path shown on the map
+   (현황 목록·케이블 코어 줄·코어 추적) that reaches an RN inner port gets the same green tag right of the RN as a picked port
+   (V476 rn-port-tag): 「P1 → 2번 이음」. Read from the trace step ends 「RN이름 / P1」 (현장 실제 접속) or 「RN이름(P1)」. */
+var tracePortMemo={tr:null,v:null};
+function tracePortTag(){const tr=traceResult;if(!tr||!traceSet.size)return null;if(tracePortMemo.tr===tr)return tracePortMemo.v;let v=null;
+  const rns={};nodes.forEach(n=>{if(n.type==='rn'&&nodeShown(n))rns[String(n.name||'').trim()]=n});
+  const look=(txt,st)=>{const t=String(txt||'').replace(/\s*\[미접속\]\s*$/,'').trim();let m=/^(.*?)\s*\/\s*([^\/]+)$/.exec(t)||/^(.*?)\(([^()]+)\)$/.exec(t);if(!m)return null;
+    const n=rns[m[1].trim()];if(!n)return null;const port=m[2].trim();return {node:n.id,port,name:rnPortName(port,n.id),num:st.n!=null?+st.n:0,done:true,cid:tr.id||''}};
+  (tr.groups||[]).some(g=>(g.paths||[]).some(path=>path.some(st=>(v=look(st.frm,st)||look(st.to,st)))));
+  tracePortMemo={tr,v};return v}
+
 function rnPickCable(){return rnFix&&sel.kind==='node'&&rnFix.startsWith(sel.id+'|')?(rnFixCable[rnFix]||''):''}
 function rnFixHtml(n,i,r){
   const key=n.id+'|'+r.port,k=String(r.core_id||'').trim().toLowerCase();
