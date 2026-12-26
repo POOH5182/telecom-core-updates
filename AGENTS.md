@@ -1,5 +1,11 @@
 # Telecom Core updater project
 
+- V487 / 261227.13v (user 2026-12-27: 작업코어가 아닌데 시스템상 끊김코어로 현황에 나옴 -> 수정): work_view_during_status
+  counts a row in 전도면 현황 (bstate) only when it['work'] (core ID on a 철거·절단 cable); 'extra' rows (broken only on 기설)
+  get bstate '' -> out of 전도면 and 후도면 현황 (after_status scope follows bstate). Replaces the V321 「현황 = 작업코어 +
+  시스템상 끊김」 rule. Drawing 끊김 badge and cable table 미완료 (ks/db) unchanged; RN port rows (V439) unchanged.
+  Check: tools/check_status_work_only.py (+ final_confirm / open_end_pass / stop_points use 철거 cables now).
+
 - V486 / 261227.12v (user 2026-12-27: 케이블에서 내역 누르고 삭제도 할 수 있게, 드래그해서 다른 곳으로 옮기면 그쪽으로 배정되게).
   planning/core_move.py (bundled >=486 after live_work). Ops core_clear {view,cable,ns} = update_core('', '', status, signal) per number
   (same rules as emptying the ID: after cuts that number's splices, field slot drawings keep a temp ID when joined), mirror when same

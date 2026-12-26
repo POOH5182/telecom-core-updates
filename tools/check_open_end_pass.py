@@ -169,17 +169,26 @@ class OpenEndPass(unittest.TestCase):
         # V404: a real core that stops at a real middle 함체 (J, 2 cables) without a 연결 is 「미완료」 in the
         # cable table, so 전도면 현황 must list it in 미완료 too (same rule, no signal needed)
         s=self.s;s.update_core(self.c1,6,('X5','(해지) X5 내역','normal','',''));s.conn.commit()
+        # V487 (user): the status list shows work cores only -> C1 is 철거 here so X5 is a work core
+        s.conn.execute("UPDATE cables SET status='철거' WHERE id=?",(self.c1,));s.conn.commit()
         ok,why=self.done((self.c1,6));self.assertFalse(ok);self.assertIn('미접속',why)
         D=wf.work_view_data(s,None)
         rows={(c,r['n']):r for c,rs in D['cores'].items() for r in rs}
         self.assertIn('미접속',rows[(self.c1,6)]['ks'])
         self.assertIs(rows[(self.c1,6)]['db'],False)
         self.assertGreaterEqual(D['during'].get('bundone',0),1,D['during'])
+        # V487 (user: 작업코어가 아닌데 시스템상 끊김으로 나옴): back on a 기설 cable the broken core leaves the status list
+        s.conn.execute("UPDATE cables SET status='기설' WHERE id=?",(self.c1,));s.conn.commit()
+        D=wf.work_view_data(s,None)
+        self.assertFalse(any(r.get('bstate') for r in D['during']['rows'] if r.get('id')=='X5'),D['during'])
+        rows={(c,r['n']):r for c,rs in D['cores'].items() for r in rs}
+        self.assertIn('미접속',rows[(self.c1,6)]['ks'])  # the cable table still shows it unfinished
         print('PASS a core shown unfinished in the cable table is also in the before status unfinished list')
 
     def test_broken_tag_stays_with_one_side_signal(self):
         # V409 (user): a 시스템상 끊김 core keeps that tag (and the 보기 filter) when one end gets OFF / ON
         s=self.s
+        s.conn.execute("UPDATE cables SET status='철거' WHERE id=?",(self.c1,))  # V487: work core (status list = work cores only)
         s.conn.execute('UPDATE cores SET signal=? WHERE cable_id=? AND core_index=3',('off',self.c1));s.conn.commit()
         D=wf.work_view_data(s,None)
         it=next(r for r in D['during']['rows'] if r.get('id')=='X3')

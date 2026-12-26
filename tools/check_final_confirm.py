@@ -34,11 +34,12 @@ class StatusValue(unittest.TestCase):
 
     def test_before_states(self):
         st,r=self.rows()
-        self.assertEqual({k:r[k]['bstate'] for k in r},{'R-1':'undone','C-2':'undone','H-3':'undone','M-4':'undone','F-5':'undone','D-6':'undone','E-7':'undone','S-8':'undone','Z-9':''})
-        self.assertEqual({k:r[k].get('bsig') for k in r if k!='Z-9'},{'R-1':'ready','C-2':'chk','H-3':'hold','M-4':'mix','F-5':'off','D-6':'ready','E-7':'exc','S-8':'sys'})
+        self.assertEqual({k:r[k]['bstate'] for k in r},{'R-1':'undone','C-2':'undone','H-3':'undone','M-4':'undone','F-5':'undone','D-6':'undone','E-7':'undone','S-8':'','Z-9':''})
+        # V487 (user): S-8 is broken only on a 기설 cable (not a work core) -> not in the 전도면 현황
+        self.assertEqual({k:r[k].get('bsig') for k in r if k not in ('Z-9','S-8')},{'R-1':'ready','C-2':'chk','H-3':'hold','M-4':'mix','F-5':'off','D-6':'ready','E-7':'exc'})
         self.assertTrue(r['R-1']['bsame']);self.assertFalse(r['D-6']['bsame'])
-        self.assertEqual((st['btotal'],st['bdone'],st['bcomplete'],st['bundone'],st['bready'],st['bhold'],st['boff'],st['bexc']),(8,0,0,8,4,1,1,1))
-        print('PASS before view: work cores + system breaks, everything undone until final confirm (ON/OFF/exception wait)')
+        self.assertEqual((st['btotal'],st['bdone'],st['bcomplete'],st['bundone'],st['bready'],st['bhold'],st['boff'],st['bexc']),(7,0,0,7,4,1,1,1))
+        print('PASS before view: work cores only (system break on a kept cable left out), everything undone until final confirm (ON/OFF/exception wait)')
 
     def test_ready_with_blank_middle(self):
         """V337: signals are per number now; ON at both ends + a blank middle number = ready,
@@ -69,7 +70,7 @@ class StatusValue(unittest.TestCase):
         st,r=self.rows({'r-1':{'at':'x'},'m-4':{'at':'x'},'d-6':{'at':'y'},'f-5':{'at':'z'}})
         self.assertEqual(r['R-1']['bstate'],'done');self.assertEqual(r['D-6']['bstate'],'done');self.assertEqual(r['F-5']['bstate'],'done')  # V380: confirmed both-OFF -> 완료
         self.assertEqual(r['M-4']['bstate'],'undone')   # not both ON -> confirmation does not count
-        self.assertEqual((st['bdone'],st['bcomplete'],st['bundone'],st['bready'],st['boff'],st['boffc']),(3,3,5,1,1,1))
+        self.assertEqual((st['bdone'],st['bcomplete'],st['bundone'],st['bready'],st['boff'],st['boffc']),(3,3,4,1,1,1))
         st0,_=self.rows()
         self.assertEqual((st['done'],st['undone'],st['chk'],st['hold']),(st0['done'],st0['undone'],st0['chk'],st0['hold']))
         print('PASS confirmed both-ON cores count as done, confirmed OFF goes to no-signal; stale confirmation ignored; during view unchanged')

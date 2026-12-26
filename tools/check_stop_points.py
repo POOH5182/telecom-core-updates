@@ -23,8 +23,9 @@ class StopPoints(unittest.TestCase):
         self.na=b.add_node('MDF',0,0);self.nb=b.add_node('B',400,0);self.nc=b.add_node('C',800,0)
         self.nd=b.add_node('D',1200,0);self.nt=b.add_node('임시 T',400,400)
         b.conn.execute('UPDATE nodes SET extra_json=? WHERE id=?',(json.dumps({'openEnd':True,'tempName':'T'}),self.nt));b.conn.commit()
-        self.k=b.add_cable(self.na,self.nb,'K','12C','기설');self.r=b.add_cable(self.nb,self.nc,'R','12C','기설')
+        self.k=b.add_cable(self.na,self.nb,'K','12C','철거');self.r=b.add_cable(self.nb,self.nc,'R','12C','기설')
         self.q=b.add_cable(self.nc,self.nd,'Q','12C','기설');self.t=b.add_cable(self.nb,self.nt,'T','12C','기설')
+        # V487: K is 철거 so P-1/P-2 are work cores (the status list shows work cores only)
         # P-1: joined at B, same ID on R and Q not joined at C -> stops at C
         for c in (self.k,self.r,self.q):put(b,c,1,'P-1')
         b.connect(self.nb,(self.k,1),(self.r,1))

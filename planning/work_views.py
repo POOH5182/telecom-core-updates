@@ -572,7 +572,9 @@ def work_view_during_status(nodes,cables,cores,exc_notes=None,confirmed=None,rel
     # 신호없음·예외도 미완료에서 「최종확인」을 받아야 완료. bsig = 칸별 상태 (ready·off·exc = 최종확인 대기).
     conf=confirmed or {};rel=released or {};bdone=bready=bhold=boff=boffc=bexc=btotal=0
     for it in rows:
-        if not (it.get('work') or it.get('extra')):it['bstate']='';continue
+        # V487 (user 2026-12-27: 작업코어가 아닌데 시스템상 끊김으로 현황에 나옴 -> 빼기): 전도면 현황(따라서 후도면 현황도)은
+        # 작업코어(철거·절단 케이블의 코어ID)만 셈. 기설에서만 끊긴 코어는 도면 「끊김」·케이블 표 「미완료」에는 그대로 남아요.
+        if not it.get('work'):it['bstate']='';continue
         btotal+=1
         key=work_view_key(it['id']) if it.get('id') else ''
         sl=bslots.get(key,[]) if key else []
