@@ -1,5 +1,9 @@
 # Telecom Core updater project
 
+- V476 / 261227.02v (user: RN에서 P1을 누르면 RN 옆에 어떤 포트를 골랐는지 잘 보이게 — 케이블에 「P1→2번」 말고).
+  draw(): .rn-port-tag right of the RN (last in world): rnSelTag() = rnJust(green, done) > rnFix(orange, pick, → N번 when picked)
+  > rnFocus(red). Cable label = only 「📍 선택한 케이블」 (hidden while rnJust). rnFocus ring keeps a <title> only. rnJust has node/port/n.
+  Check: check_rn_system_import.py.
 - V475 / 261227.01v (user: 「3, 10~11번 3코어 도착」 이런거 없애줘, screenshot = node-route pill under an end 함체). nodeRouteLabels
   skips groups with state 도착 / 임시 끝; only red 「✕ … 멈춤」 pills + red circle stay. Cable-route end labels (routeLabels,
   clickable end pick) unchanged. check_node_dest uses .nr-glow for "routes shown" and asserts no 도착 pill.
