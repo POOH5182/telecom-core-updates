@@ -1,5 +1,13 @@
 # Telecom Core updater project
 
+- V486 / 261227.12v (user 2026-12-27: 케이블에서 내역 누르고 삭제도 할 수 있게, 드래그해서 다른 곳으로 옮기면 그쪽으로 배정되게).
+  planning/core_move.py (bundled >=486 after live_work). Ops core_clear {view,cable,ns} = update_core('', '', status, signal) per number
+  (same rules as emptying the ID: after cuts that number's splices, field slot drawings keep a temp ID when joined), mirror when same
+  ID·detail; core_move {view,cable,n,to,joins} = joins True -> _auto_swap (row+splices; auto_new_move when an auto 신설 record holds it),
+  False -> swap the 5 fields only (field: joined empty -> temp ID); swap when `to` has a core; mirror only when both numbers held the same
+  ID·detail; label '후도면 코어 옮기기' on after (after_auto_changed skip). Page: editBox [data-eddel] per side, rangeBar #rselDel,
+  Delete key -> coreDeleteKey() first (picked row / Shift range; window.confirm), rows draggable (bindCoreDrag, cmDrag, tr.cm-drop),
+  drop -> #cmMenu (side radio in 전+후도면, 접속도 같이 / 내역만 / 취소, Esc). Check: tools/check_core_move.py (logic + playwright).
 - V485 / 261227.11v (user 2026-12-27: 눌러서 잇기 - A에서 고른 케이블은 B에서 회색, 짝 없는 코어 노랑, 케이블 고르기를 목록 위에,
   양쪽 클릭 후 Enter/Space/연결, 한쪽 드래그 + 동일연결 (데이터 있으면 X, 임시코어는 연결, 기존 코어 내역이 지배) + X 했더니 내역이 남음).
   Page: spClickHtml columns with own select (spColOpts disables the other side's cable), sp-lone yellow / sp-pick blue, selection
