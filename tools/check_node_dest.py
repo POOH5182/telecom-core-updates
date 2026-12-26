@@ -154,6 +154,9 @@ function check(c,m){if(!c){console.log('FAIL '+m);process.exit(1)}}
   await pg.evaluate(R=>{select('cable',R)},R);await pg.evaluate(R=>showRoute(C[R]),R);
   await pg.waitForFunction(()=>route&&route.ends&&route.ends.length,null,{timeout:5000});
   st=await pg.evaluate(NC=>route.ends.some(e=>e.node===NC&&e.stop),NC);check(st,'cable route has the stop at C');
+  await pg.evaluate(()=>draw());
+  st=await pg.evaluate(()=>[...document.querySelectorAll('#world g.route-end')].map(g=>g.dataset.node+':'+g.textContent));
+  check(st.length>=1&&st.some(x=>x.startsWith(NC+':'))&&st.every(x=>x.includes('미접속'))&&!st.join().includes('도착'),'cable route: no 도착 labels, only the stop (V480): '+JSON.stringify(st));
   await clickNode(NC);await shownFor(NC,'cable with a broken core then the stop node');
   await pg.evaluate(K=>select('cable',K),K);
   await pg.click('#side tr[data-row="1"] td:first-child');

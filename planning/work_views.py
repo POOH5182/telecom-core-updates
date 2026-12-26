@@ -4701,9 +4701,11 @@ function cableBadge(c){
 let route=null,routeEnd=null,routeBusy=false,routeSeq=0,routeCore=null,allWant=false;
 function routeLabels(){
   if(!route||coreOnly())return;const gR=el('g',{},world);
-  route.ends.forEach(e=>{const n=N[e.node];if(!n||!nodeShown(n))return;
-    const t=e.arrive?`${e.arrive}코어 도착`+(e.stop?` · 미접속 ${e.stop}`:''):`미접속 ${e.stop}코어`,w=t.length*11+18,bad=e.stop&&!e.arrive,on=routeEnd===e.node;
-    const g=el('g',{style:'cursor:pointer'},gR);el('rect',{x:n.x-w/2,y:n.y+72,width:w,height:24,rx:12,fill:bad?'#fff1f2':'#eef6ff',stroke:bad?'#c62828':'#1565c0','stroke-width':on?3:1.8},g);
+  /* V480 (user: 몇코어 도착 이런거 없애줘): no 「N코어 도착」 label under the end 함체 any more; only ends where cores stop
+     unspliced keep a red 「미접속 N코어」 label (still clickable = that end's numbers in the panel list). */
+  route.ends.forEach(e=>{const n=N[e.node];if(!n||!nodeShown(n)||!e.stop)return;
+    const t=`미접속 ${e.stop}코어`,w=t.length*11+18,bad=true,on=routeEnd===e.node;
+    const g=el('g',{style:'cursor:pointer',class:'route-end','data-node':e.node},gR);el('rect',{x:n.x-w/2,y:n.y+72,width:w,height:24,rx:12,fill:bad?'#fff1f2':'#eef6ff',stroke:bad?'#c62828':'#1565c0','stroke-width':on?3:1.8},g);
     const tx=el('text',{x:n.x,y:n.y+84.5,'dominant-baseline':'central','text-anchor':'middle','font-size':12,'font-weight':'bold',fill:bad?'#c62828':'#1565c0','font-family':'var(--font)'},g);tx.textContent=t;
     g.addEventListener('click',ev=>{ev.stopPropagation();routeEnd=e.node;select('cable',route.cable)})});
 }

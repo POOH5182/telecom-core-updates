@@ -1,5 +1,7 @@
 # Telecom Core updater project
 
+- V480 / 261227.06v (user: 몇코어도착 이런거 없애줘 — screenshot = cable-route 「3코어 도착」 under end 함체). routeLabels draws only
+  ends with stops: red 「미접속 N코어」 (g.route-end data-node, still clickable end pick). Panel end list unchanged. check_node_dest.
 - V479 / 261227.05v (user: 함체에서 양쪽케이블 고르고 내가 눌러서 배정하는 방법, 숫자 배정은 남겨). 「🔗 코어 접속」 got mode tabs
   (spT.mode 'click' default, 'range' = V419 number form, kept per session). Click mode: spClickHtml = A/B selects + two core
   columns (spSlots: cores[cid] r.b before / r.a after, 1..size; RN port side from spT.ports) with links from D.splices[target()][node]
