@@ -5211,9 +5211,12 @@ function draw(){flowArrowBudget=FLOW_ARROW_MAX;
       el('circle',{cx:x,cy:y,r:20,fill:'#fff',stroke:'#94a3b8','stroke-width':3,'stroke-dasharray':'5 4'},g);
       const q=el('text',{x,y,'dominant-baseline':'central','text-anchor':'middle','font-size':18,'font-weight':'bold',fill:'#64748b','font-family':'var(--font)'},g);q.textContent='?';
     }else if(n.type==='sub'&&n.poly){
-      el('polygon',{points:n.poly,fill:'#0e1a2f','fill-opacity':.16,transform:'translate(0 4)'},g);
-      el('polygon',{points:n.poly,fill:'#fff',stroke:'#fff','stroke-width':14,'stroke-linejoin':'round'},g);
-      el('polygon',{points:n.poly,fill:v.fill,stroke:v.outline,'stroke-width':4.5,'stroke-linejoin':'round','stroke-dasharray':odash},g);
+      /* V477 (user: 끝미정을 중계기나 가입자로 바꾸니 케이블 위에 올라와짐): the server's poly used the saved x,y, but the
+         symbol is drawn where this view puts the facility (끝 미정 = 표로 만들기 자리, 전+후도면 배치 …) → build it here. */
+      const P=subPoly(v.shape,x,y);
+      el('polygon',{points:P,fill:'#0e1a2f','fill-opacity':.16,transform:'translate(0 4)'},g);
+      el('polygon',{points:P,fill:'#fff',stroke:'#fff','stroke-width':14,'stroke-linejoin':'round'},g);
+      el('polygon',{points:P,fill:v.fill,stroke:v.outline,'stroke-width':4.5,'stroke-linejoin':'round','stroke-dasharray':odash},g);
     }else{
       const r=n.type==='sub'?27:28,ring=v.shape==='circle_x'?7:5;
       el('circle',{cx:x,cy:y+3,r:r+7,fill:'#0e1a2f','fill-opacity':.14},g);
@@ -5225,7 +5228,7 @@ function draw(){flowArrowBudget=FLOW_ARROW_MAX;
     if(qopen){}
     else if(v.symbol_font){const t=el('text',{x,y,'dominant-baseline':'central','text-anchor':'middle','font-family':'Arial','font-size':v.symbol_font,'font-weight':'bold',fill:v.text_fill},g);t.textContent=v.text}
     else if(v.text){const t=el('text',{x,y:y+6,'text-anchor':'middle','font-size':17,'font-weight':'bold',fill:v.text_fill,'font-family':'var(--font)'},g);t.textContent=v.text}
-    if(xcap)xcap.nodes.push({id:n.id,name:n.name||'',x,y,open:qopen,poly:n.type==='sub'&&n.poly?xcapPoly(n.poly):null,r:n.type==='sub'?27:28,ring:v.shape==='circle_x'?7:5,cross:v.shape==='circle_x',
+    if(xcap)xcap.nodes.push({id:n.id,name:n.name||'',x,y,open:qopen,poly:n.type==='sub'&&n.poly?xcapPoly(subPoly(v.shape,x,y)):null,r:n.type==='sub'?27:28,ring:v.shape==='circle_x'?7:5,cross:v.shape==='circle_x',
       fill:v.fill||'#ffffff',line:v.outline||'#1565c0',text:v.text||'',text_fill:v.text_fill||'#ffffff',name_fill:n.name_fill||'#ffffff',name_ink:n.name_ink||'#222222',border:n.border||'#1565c0'});
     const name=n.name||'',lw=Math.max(60,Math.min(230,name.length*13+22)),ny=y+41;
     const NG=el('g',{class:'lab-n','data-name':name,'data-w':lw,'data-x':x,'data-y':ny},g);
@@ -8572,6 +8575,8 @@ async function edit(op,body,done,msgEl){
 /* V425 (user 2026-12-24: 함체로 만든 걸 IJP나 가입자로, 케이블은 철거 등으로 — 마우스 오른쪽 클릭):
    함체·RN·가입자 우클릭 = 종류(함체·RN·가입자·중계기·IJP) + 상태, 케이블 우클릭 = 상태(기설·신설·철거·절단).
    저장은 「정보 고치기」와 같은 길 (같은 시설·케이블이 있는 다른 도면도 같이, Ctrl+Z 한 번). 보기 전용이면 안 열림. */
+/* V477: 가입자 ▲ / 중계기 ◆ points around the drawn spot (same as the program's subscriber_points, r 32) */
+function subPoly(shape,x,y){const r=32,pts=shape==='triangle'?[[0,-1],[1,.875],[-1,.875]]:[[0,-.85],[1.08,0],[0,.85],[-1.08,0]];return pts.map(p=>`${x+p[0]*r},${y+p[1]*r}`).join(' ')}
 const CTX_KINDS=[['hamche','','함체'],['rn','','RN'],['sub','subscriber','가입자'],['sub','repeater','중계기'],['sub','ijp','IJP']];
 function ctxReadOnly(){const b=document.getElementById('shStrip');return !LIVE||!!(b&&b.classList.contains('on'))}
 function closeCtx(){const m=$('ctxMenu');if(m){m.remove();return true}return false}

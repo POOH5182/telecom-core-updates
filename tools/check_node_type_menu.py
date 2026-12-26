@@ -176,6 +176,11 @@ function check(c,m){if(!c){console.log('FAIL '+m);process.exit(1)}}
   await pg.evaluate(()=>{document.getElementById('shStrip').className='sh-strip on'});
   await pg.mouse.click(bx.x+bx.width/2,bx.y+bx.height/2,{button:'right'});await pg.waitForTimeout(100);
   check(!(await pg.$('#ctxMenu')),'view-only shows no menu');
+  // V477: a 가입자 ▲ is drawn around where the view puts it (not the saved x,y the server poly used)
+  await pg.evaluate(()=>{document.getElementById('shStrip').className='sh-strip'});
+  const tri=await pg.evaluate(x=>{const n=N[x];n.type='sub';n.v=Object.assign({},n.v,{shape:'triangle',fill:'#0000ff',outline:'#000000',text:''});n.poly='0,0 10,10 20,0';n.x+=200;draw();
+    return [n.x,n.y,[...document.querySelectorAll('#map polygon')].map(p=>p.getAttribute('points').trim().split(/\s+/).map(q=>q.split(',').map(Number)))]},X);
+  check(tri[2].some(pts=>pts.length===3&&Math.abs(pts[0][0]-tri[0])<1&&Math.abs(pts[0][1]-(tri[1]-32))<1),'triangle drawn at the facility spot '+JSON.stringify(tri));
   check(!errors.length,'page errors: '+errors.join(' | '));
   console.log('ALLOK');await browser.close();
 })();

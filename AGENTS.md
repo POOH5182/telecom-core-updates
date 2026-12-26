@@ -1,5 +1,8 @@
 # Telecom Core updater project
 
+- V477 / 261227.03v (user 2026-12-27: 끝미정을 중계기나 가입자로 바꾸니 케이블 위에 올라와짐). Scene node poly (pyw, from saved
+  n['x'],n['y']) differed from the drawn spot (open-end/build layout, per-view pos). JS subPoly(shape,x,y) (r 32, same as
+  subscriber_points) builds triangle/diamond at the drawn x,y; n.poly is only a flag now (also xcap). Check: check_node_type_menu browser.
 - V476 / 261227.02v (user: RN에서 P1을 누르면 RN 옆에 어떤 포트를 골랐는지 잘 보이게 — 케이블에 「P1→2번」 말고).
   draw(): .rn-port-tag right of the RN (last in world): rnSelTag() = rnJust(green, done) > rnFix(orange, pick, → N번 when picked)
   > rnFocus(red). Cable label = only 「📍 선택한 케이블」 (hidden while rnJust). rnFocus ring keeps a <title> only. rnJust has node/port/n.
