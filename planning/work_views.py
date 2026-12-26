@@ -1781,7 +1781,7 @@ def splice_batch_numbers(a_start,a_end,b_start,b_end):
     return list(zip(A,B))
 
 
-def splice_batch_run(store,node,a_cable,b_cable,numbers,temporary=False,allow_diff=False):
+def splice_batch_run(store,node,a_cable,b_cable,numbers,temporary=False,allow_diff=False,fill=''):
     """Join a_cable#a <-> b_cable#b at node for each (a, b) in numbers. Returns rows
     {a,b,a_id,b_id,a_detail,b_detail,state,note,partner}. state: ok (joined), diff (joined,
     코어ID 다름), skip_diff, same (already joined to each other), busy (joined to another core
@@ -1803,7 +1803,8 @@ def splice_batch_run(store,node,a_cable,b_cable,numbers,temporary=False,allow_di
     def partner(slot,link):
         x=(link['cable1_id'],int(link['core1_index']));y=(link['cable2_id'],int(link['core2_index']))
         return list(y if x==slot else x)
-    rows=[]
+    rows=[];memo=splice_join_memo(store);memo_changed=False
+    fill=str(fill or '').lower()
     for an,bn in numbers:
         a=(a_cable,int(an));b=(b_cable,int(bn));ra=store.core(*a);rb=store.core(*b)
         item=dict(a=a[1],b=b[1],a_id=str((ra or {})['core_id'] or '').strip() if ra else '',b_id=str(rb['core_id'] or '').strip() if rb else '',
@@ -1825,7 +1826,16 @@ def splice_batch_run(store,node,a_cable,b_cable,numbers,temporary=False,allow_di
         if empty(ra) and empty(rb) and not temporary:item.update(state='empty',note='양쪽 빈 번호 · 「빈 번호는 임시코어로」를 고르면 이어요');continue
         ia,ib=real(ra['core_id']),real(rb['core_id'])
         diff=bool(ia and ib and ia.casefold()!=ib.casefold())
+        if fill in ('a','b'):
+            # V483 동일연결 (user: 이미 데이터 있는 건 연결X, 임시코어는 그대로 연결): 반대쪽 번호에 실제 코어ID·내역이 있으면 건너뜀
+            # (같은 코어ID면 충돌이 아니라 이어요), 빈 번호·임시코어는 이어요.
+            rt,rs=(ra,rb) if fill=='a' else (rb,ra)
+            tid=str(rt['core_id'] or '').strip();sid=real(rs['core_id'])
+            has=bool(real(tid) or (str(rt['detail'] or '').strip() and not tid.startswith('임시-')))
+            if has and not (real(tid) and sid and real(tid).casefold()==sid.casefold()):
+                item.update(state='has_data',note='반대쪽 번호에 이미 데이터가 있어요 (안 이음)');continue
         if diff and field and not allow_diff:item.update(state='skip_diff',note='코어ID가 달라요 · 「코어ID 달라도 잇기」를 고르면 이어요');continue
+        snap=splice_join_snapshot(store,a,b)
         if rn_side:
             # RN 포트 코어ID를 빈 케이블 번호로 (반대도): 「🔗 케이블과 잇기」와 같은 규칙
             for src,dst,rs,rd in ((a,b,ra,rb),(b,a,rb,ra)):
@@ -1838,7 +1848,98 @@ def splice_batch_run(store,node,a_cable,b_cable,numbers,temporary=False,allow_di
         if diff:item.update(state='diff',note='코어ID 다름 · 이었어요 (케이블별 내역 그대로)')
         else:item.update(state='ok',note='이어요' if not (empty(ra) or empty(rb)) else '한쪽 빈 번호 · 코어ID를 따라가요')
         if '이미' in str(message):item.update(state='same',note='이미 서로 이어져 있어요')
+        else:
+            if splice_join_promote(store,a,b):item['note']+=' · 임시코어에 실제 코어ID·내역'
+            changed=splice_join_diff(store,snap)
+            memo[splice_join_key(node,a,b)]=changed;memo_changed=True
+    if memo_changed:splice_join_memo_write(store,memo)
     return rows
+
+
+# V483 (user: 잘못 연결해서 X 했더니 내역은 그대로 남아서 오류처럼 됨 / 임시코어의 내역을 기존코어의 내역이 지배):
+# 「🔗 코어 접속」으로 이을 때 바뀐 칸(코어ID·내역)의 이을 전·후 값을 함체·짝마다 기억해요 (workflow_state, Ctrl+Z에 같이 따라감).
+# ✕(끊기)는 연결을 끊고, 그 뒤 손대지 않은 칸만 이을 전 값으로 되돌려요. 원래 있던 내역은 지우지 않아요.
+# 기억이 없는 연결(이 기능 전에 이은 것)은 연결만 끊어요.
+SPLICE_JOIN_MEMO_KEY='splice_join_memo'
+
+
+def splice_join_key(node,a,b):
+    x,y=sorted([(str(a[0]),int(a[1])),(str(b[0]),int(b[1]))])
+    return f'{node}|{x[0]}#{x[1]}|{y[0]}#{y[1]}'
+
+
+def splice_join_memo(store):
+    row=store.conn.execute('SELECT value FROM workflow_state WHERE key=?',(SPLICE_JOIN_MEMO_KEY,)).fetchone()
+    try:value=json.loads(row[0]) if row else {}
+    except Exception:value={}
+    return value if isinstance(value,dict) else {}
+
+
+def splice_join_memo_write(store,memo):
+    if len(memo)>5000:memo=dict(list(memo.items())[-5000:])
+    store.conn.execute("INSERT INTO workflow_state(key,value) VALUES(?,?) ON CONFLICT(key) DO UPDATE SET value=excluded.value",
+                       (SPLICE_JOIN_MEMO_KEY,json.dumps(memo,ensure_ascii=False)))
+
+
+def _splice_slot_value(store,slot):
+    r=store.core(*slot)
+    return None if r is None else (str(r['core_id'] or ''),str(r['detail'] or ''))
+
+
+def _splice_temp_slots(store,temp):
+    out=[(str(r[0]),int(r[1])) for r in store.conn.execute('SELECT cable_id,core_index FROM cores WHERE TRIM(core_id)=?',(temp,))]
+    out+=[('PORT:'+str(r[0]),int(r[1])) for r in store.conn.execute('SELECT node_id,port_index FROM ports WHERE TRIM(core_id)=?',(temp,))]
+    return out
+
+
+def splice_join_snapshot(store,a,b):
+    """Values of every slot a join can change: both components + all slots of the temporary IDs in them."""
+    slots=set(store.component(a))|set(store.component(b))|{tuple(a),tuple(b)}
+    temps={v[0].strip() for v in (_splice_slot_value(store,x) for x in list(slots)) if v and v[0].strip().startswith('임시-')}
+    for t in temps:slots.update(_splice_temp_slots(store,t))
+    return {x:_splice_slot_value(store,x) for x in slots}
+
+
+def splice_join_diff(store,snap):
+    """[[cable, n, before_id, before_detail, after_id, after_detail]] for slots the join changed (new temp IDs included)."""
+    out=[]
+    for slot,old in sorted(snap.items()):
+        new=_splice_slot_value(store,slot)
+        if old is not None and new is not None and new!=old:out.append([slot[0],slot[1],old[0],old[1],new[0],new[1]])
+    return out
+
+
+def splice_join_promote(store,a,b):
+    """One side a real 코어ID, the other a 임시코어 -> every slot of that 임시코어 gets the real ID, and the real 내역
+    when it has one (기존코어 내역이 지배). Returns the number of slots changed."""
+    va=_splice_slot_value(store,a);vb=_splice_slot_value(store,b)
+    if not va or not vb:return 0
+    def real(v):v=v.strip();return v if v and not v.startswith('임시-') else ''
+    for (rid,rdet),(tid,_) in ((va,vb),(vb,va)):
+        if real(rid) and tid.strip().startswith('임시-'):
+            temp=tid.strip();n=0
+            for slot in _splice_temp_slots(store,temp):
+                cur=_splice_slot_value(store,slot)
+                store._write_core_identity(*slot,real(rid),rdet.strip() or (cur[1] if cur else ''),True);n+=1
+            try:phase_promote_identity(store,temp,real(rid))
+            except Exception:pass
+            return n
+    return 0
+
+
+def splice_join_revert(store,node,a,b):
+    """After cutting a <-> b at node: put back the values that join wrote, only where nothing changed them since.
+    Returns (restored, kept_changed, remembered)."""
+    memo=splice_join_memo(store);key=splice_join_key(node,a,b)
+    if key not in memo:return 0,0,False
+    restored=kept=0
+    for cable,n,bid,bdet,aid,adet in memo.pop(key) or []:
+        slot=(str(cable),int(n));cur=_splice_slot_value(store,slot)
+        if cur is None:continue
+        if cur==(aid,adet):store._write_core_identity(*slot,bid,bdet,True);restored+=1
+        else:kept+=1
+    splice_join_memo_write(store,memo)
+    return restored,kept,True
 
 
 def splice_batch_counts(rows):
@@ -1847,7 +1948,7 @@ def splice_batch_counts(rows):
     return out
 
 
-SPLICE_BATCH_SKIP_NAMES=(('same','이미 이어짐'),('busy','다른 번호와 이어짐'),('skip_diff','코어ID 다름'),('empty','빈 번호'),('missing','번호 없음'),('status','해지·끊김'),('error','못 이음'))
+SPLICE_BATCH_SKIP_NAMES=(('same','이미 이어짐'),('has_data','반대쪽 데이터 있음'),('busy','다른 번호와 이어짐'),('skip_diff','코어ID 다름'),('empty','빈 번호'),('missing','번호 없음'),('status','해지·끊김'),('error','못 이음'))
 
 
 def splice_batch_summary(rows):
@@ -1856,12 +1957,12 @@ def splice_batch_summary(rows):
     return f'{joined}개 접속'+(f' (코어ID 다름 {k["diff"]})' if k.get('diff') else '')+(' · 건너뜀 '+', '.join(skipped) if skipped else '')
 
 
-def splice_batch_preview(store,node,a_cable,b_cable,numbers,temporary=False,allow_diff=False):
+def splice_batch_preview(store,node,a_cable,b_cable,numbers,temporary=False,allow_diff=False,fill=''):
     """Run the same joins on an in-memory copy of store; nothing is saved."""
     trial=type(store)(':memory:')
     try:
         store.conn.backup(trial.conn)
-        rows=splice_batch_run(trial,node,a_cable,b_cable,numbers,temporary,allow_diff)
+        rows=splice_batch_run(trial,node,a_cable,b_cable,numbers,temporary,allow_diff,fill)
     finally:
         try:trial.close()
         except Exception:pass
@@ -4413,7 +4514,7 @@ __SHARE_CSS__
 .nr-h{display:flex;align-items:center;gap:6px;margin-bottom:4px}.nr-h small{color:var(--ink-3)}.nr-h button{margin-left:auto;width:auto}
 .nr-row{display:flex;align-items:center;gap:6px;padding:2px 0}.nr-row i{width:16px;height:8px;border-radius:4px;flex:none}.nr-row span{flex:1}.nr-row small{color:var(--ink-3)}.nr-row em{font-style:normal;color:var(--ink-2);white-space:nowrap}
 .nc-chips{display:flex;flex-wrap:wrap;gap:4px;margin:4px 0}
-.sp-modes{display:flex;gap:6px;margin:0 0 6px}.sp-cols{display:flex;gap:8px;margin:4px 0}.sp-colw{flex:1 1 0;min-width:0}.sp-colh{font-size:11.5px;font-weight:700;color:var(--ink-2);margin:0 0 3px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}.sp-col{max-height:320px;overflow:auto;border:1px solid var(--line);border-radius:8px;background:#fff}.sp-c{display:flex;align-items:center;gap:6px;padding:4px 6px;border-bottom:1px solid #eef2f7;font-size:12px;cursor:pointer;user-select:none}.sp-c:hover{background:#f1f5f9}.sp-c b{min-width:38px}.sp-c .sp-id{flex:1;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;color:#334155}.sp-c .sp-st{font-size:11px;white-space:nowrap}.sp-c .sp-cut{padding:0 6px;flex:none}.sp-c.sp-pair{background:#e8f5e9}.sp-c.sp-pair .sp-st{color:#2e7d32;font-weight:700}.sp-c.sp-else{background:#f8fafc;color:#94a3b8;cursor:not-allowed}.sp-c.sp-else .sp-id{color:#94a3b8}.sp-c.sp-pick{background:#fef9c3;box-shadow:inset 0 0 0 2px #eab308}
+.sp-modes{display:flex;gap:6px;margin:0 0 6px}.sp-cols{display:flex;gap:8px;margin:4px 0}.sp-colw{flex:1 1 0;min-width:0}.sp-colh{font-size:11.5px;font-weight:700;color:var(--ink-2);margin:0 0 3px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}.sp-col{max-height:320px;overflow:auto;border:1px solid var(--line);border-radius:8px;background:#fff}.sp-c{display:flex;align-items:center;gap:6px;padding:4px 6px;border-bottom:1px solid #eef2f7;font-size:12px;cursor:pointer;user-select:none}.sp-c:hover{background:#f1f5f9}.sp-c b{min-width:38px}.sp-c .sp-id{flex:1;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;color:#334155}.sp-c .sp-st{font-size:11px;white-space:nowrap}.sp-c .sp-cut{padding:0 6px;flex:none}.sp-c.sp-pair{background:#e8f5e9}.sp-c.sp-pair .sp-st{color:#2e7d32;font-weight:700}.sp-c.sp-else{background:#f8fafc;color:#94a3b8;cursor:not-allowed}.sp-c.sp-else .sp-id{color:#94a3b8}.sp-c.sp-lone{background:#fef9c3}.sp-c.sp-pick{background:#dbeafe;box-shadow:inset 0 0 0 2px #2563eb}.sp-colh{display:flex;gap:4px;align-items:center}.sp-colh select{flex:1;min-width:0;font-size:11.5px}.sp-sw{display:flex;justify-content:center;margin:2px 0}.sp-pend{flex:1;font-size:12px}.sp-key{white-space:nowrap;margin-left:6px}.sp-key i{display:inline-block;width:10px;height:10px;border-radius:2px;margin-right:3px;vertical-align:-1px}.k-pick{background:#dbeafe;box-shadow:inset 0 0 0 1.5px #2563eb}.k-lone{background:#fef9c3;border:1px solid #eab308}.k-pair{background:#e8f5e9;border:1px solid #2e7d32}.k-else{background:#f1f5f9;border:1px solid #cbd5e1}
 .nc-chip{border:1px solid var(--c);color:var(--c);background:var(--bg,#fff);border-radius:999px;padding:2px 9px;font-size:12px;cursor:pointer}
 .nc-chip.on{background:var(--c);color:#fff}.nc-chip b{font-weight:700}
 .nc-wrap{max-height:360px;overflow:auto;border:1px solid var(--line);border-radius:7px}
@@ -8359,7 +8460,7 @@ function spPortSel(k,ph){const cur=String(spT[k]||'');
 async function spLoadPorts(n){if(n.type!=='rn'||spT.portsFor===n.id+'|'+view)return;spT.portsFor=n.id+'|'+view;
   try{const r=await api('rn_ports',{view,node:n.id});if(r.ok&&r.value&&spT.node===n.id){spT.ports=(r.value.rows||[]).map(x=>({port:x.port,core_id:x.core_id||''}));spRedraw(n)}}catch(e){}}
 function spOpts(list,n,cur){return (n.type==='rn'?`<option value="PORT:${esc(n.id)}"${cur==='PORT:'+n.id?' selected':''}>🔌 RN 내부 (포트)</option>`:'')+list.map(c=>`<option value="${esc(c.id)}"${c.id===cur?' selected':''}>${esc(cableName(c))} → ${esc(spFar(c,n))} · ${esc((c.edit[target()]||{}).status||c.role||'')}</option>`).join('')}
-function spReset(n){const list=nodeCables(n);spT={node:n.id,view,open:false,ports:[],portsFor:'',a:list[0]?list[0].id:'',b:n.type==='rn'?'PORT:'+n.id:list[1]?list[1].id:'',a1:'',a2:'',b1:'',b2:'',temp:false,diff:false,prev:null,err:'',done:'',busy:false,mode:spT.mode||'click',pa:null,pb:null,scA:0,scB:0}}
+function spReset(n){const list=nodeCables(n);spT={node:n.id,view,open:false,ports:[],portsFor:'',a:list[0]?list[0].id:'',b:n.type==='rn'?'PORT:'+n.id:list[1]?list[1].id:'',a1:'',a2:'',b1:'',b2:'',temp:false,diff:false,prev:null,err:'',done:'',busy:false,mode:spT.mode||'click',sA:null,sB:null,scA:0,scB:0}}
 function spliceTool(n){
   if(!LIVE||n.type==='sub'||!(n.edit||{})[target()])return'';
   if(spT.node!==n.id||spT.view!==view)spReset(n);
@@ -8376,10 +8477,7 @@ function spHtml(n){
   const C1=C[spT.a],C2=C[spT.b];
   const num=(k,ph)=>`<input data-spk="${k}" type="number" min="1" value="${esc(spT[k])}" placeholder="${ph}" style="width:62px">`;
   const sideRow=(lab,k,s,e,c)=>`<div class="sp-side" style="display:flex;gap:4px;align-items:center;flex-wrap:wrap;margin:3px 0"><b style="min-width:16px">${lab}</b><select data-spk="${k}" style="flex:1 1 160px;min-width:0">${spOpts(list,n,spT[k])}</select>${spIsPort(n,spT[k])?spPortSel(s,'시작')+'<span>~</span>'+spPortSel(e,lab==='B'?'자동':'끝'):num(s,'시작')+'<span>~</span>'+num(e,lab==='B'?'자동':'끝')}${spIsPort(n,spT[k])&&spT.ports.length?`<button class="mini" data-spall="${lab}" title="RN 내부 포트 전체">전체</button>`:''}${c?`<button class="mini" data-spall="${lab}" title="1번부터 ${c.size||''}번까지">전체</button>`:''}</div>`;
-  if(spT.mode==='click'){
-    const pick=(lab,k)=>`<div class="sp-side" style="display:flex;gap:4px;align-items:center;margin:3px 0"><b style="min-width:16px">${lab}</b><select data-spk="${k}" style="flex:1 1 160px;min-width:0">${spOpts(list,n,spT[k])}</select></div>`;
-    return `<div class="infoform sp-tool" id="spBox">${head}${pick('A','a')}<div style="margin:0 0 0 20px"><button class="mini" id="spSwap" title="A·B 바꾸기" style="white-space:nowrap">⇅ 바꾸기</button></div>${pick('B','b')}${spClickHtml(n)}</div>`;
-  }
+  if(spT.mode==='click')return `<div class="infoform sp-tool" id="spBox">${head}${spClickHtml(n)}</div>`;
   let body=sideRow('A','a','a1','a2',C1)+`<div style="display:flex;gap:6px;align-items:center;margin:0 0 0 20px"><button class="mini" id="spSwap" title="A·B 바꾸기" style="white-space:nowrap;flex:none">⇅ 바꾸기</button><small class="sub">B 끝은 비워 두면 A와 같은 개수로 자동 · 12~1처럼 거꾸로도 돼요</small></div>`+sideRow('B','b','b1','b2',C2);
   body+=`<div style="display:flex;gap:10px;flex-wrap:wrap;margin:4px 0"><label class="ck"><input type="checkbox" data-spk="temp"${spT.temp?' checked':''}> 양쪽 빈 번호는 임시코어로 잇기</label>${view==='before'?`<label class="ck" title="현장에서 실제로 이어져 있으면 고르세요. 코어ID·내역은 케이블마다 그대로 두고 「시스템과 내역 다름」으로 보여요."><input type="checkbox" data-spk="diff"${spT.diff?' checked':''}> 코어ID 달라도 잇기 (현장 기준)</label>`:''}</div>`;
   body+=`<div class="ed-b" style="display:flex;gap:6px;align-items:center"><span class="ed-msg${spT.err?' bad':''}" id="spMsg" style="flex:1">${esc(spT.err||spT.done||'')}</span><button class="mini primary" id="spPrev"${spT.busy?' disabled':''}>미리보기</button></div>`;
@@ -8395,12 +8493,12 @@ function spHtml(n){
   }
   return `<div class="infoform sp-tool" id="spBox">${head}${body}</div>`;
 }
-/* V479 (user 2026-12-27: 함체에서 양쪽케이블 고르고 내가 눌러서 배정하는 방법 필요, 숫자 배정은 남겨): 「🔗 코어 접속」 안 「👆 눌러서 잇기」.
-   A·B 코어 목록을 나란히 보여주고, A 코어 하나 + B 코어 하나를 누르면 바로 이어요 (순서 상관없음). 규칙은 번호 방식과 같음
-   (splice_preview로 그 한 쌍 확인 -> splice_batch 한 쌍): 다른 곳과 이어진 코어는 안 바꿈, 코어ID 다름·양쪽 빈 번호는 물어보고,
-   후도면에서 코어ID 다르면 못 이음. 이은 줄은 초록 「↔ 상대 번호」 + ✕ 끊기. 한 번 잇기/끊기 = Ctrl+Z 한 번. */
+/* V479/V483 「👆 눌러서 잇기」 (user 2026-12-27): 케이블 고르기는 각 코어 목록 바로 위 (A에서 고른 케이블은 B에서 회색, 반대도),
+   짝 없는 코어(데이터 있는데 이 함체에서 안 이어짐) = 노랑, 고른 코어 = 파랑. 양쪽 누른 뒤 Enter·Space·「연결」로 이음 (바로 안 이음).
+   한쪽을 끌어서 여러 개 고르고 「동일연결」 = 반대쪽 같은 번호로 (fill: 반대쪽에 실제 데이터 있으면 건너뜀, 빈 번호·임시코어는 이음,
+   임시코어는 기존 코어의 코어ID·내역을 따라감). 한쪽 여러 개 + 반대쪽 하나 = 그 번호부터 차례로. ✕ = 끊고 이을 때 들어간 내역만 되돌림. */
 function spSlots(n,cid){
-  if(spIsPort(n,cid))return spT.ports.map((p,i)=>({n:i+1,label:rnPortName(p.port,n.id),id:p.core_id||''}));
+  if(spIsPort(n,cid))return spT.ports.map((p,i)=>({n:i+1,label:rnPortName(p.port,n.id),id:p.core_id||'',d:''}));
   const c=C[cid];if(!c)return[];const rows=cores[cid]||[],by={};rows.forEach(r=>by[r.n]=r);
   const sz=Math.max(+c.size||parseInt(c.spec,10)||0,...rows.map(r=>r.n),0);const out=[];
   for(let i=1;i<=sz;i++){const r=by[i]||{};out.push({n:i,label:i+'번',id:String((target()==='before'?r.b:(r.a||''))||'').trim(),d:String((target()==='before'?r.bd:r.ad)||'').trim()})}
@@ -8408,47 +8506,91 @@ function spSlots(n,cid){
 }
 function spLinks(n){const out={};(((D.splices||{})[target()]||{})[n.id]||[]).forEach(r=>{out[r[0]+'#'+r[1]]=[r[2],+r[3]];out[r[2]+'#'+r[3]]=[r[0],+r[1]]});return out}
 function spSlotName(n,cid,k){if(spIsPort(n,cid)){const p=spT.ports[k-1];return p?rnPortName(p.port,n.id):k+'번'}const c=C[cid];return (c?cableName(c):'다른 케이블')+' '+k+'번'}
+function spSel(lab){const s=spT['s'+lab];return s?[Math.min(s[0],s[1]),Math.max(s[0],s[1])]:null}
+function spSelText(lab){const s=spSel(lab);return !s?'':s[0]===s[1]?s[0]+'번':s[0]+'~'+s[1]+'번'}
+function spColOpts(list,n,cur,other){return (n.type==='rn'?`<option value="PORT:${esc(n.id)}"${cur==='PORT:'+n.id?' selected':''}${other==='PORT:'+n.id?' disabled':''}>🔌 RN 내부 (포트)</option>`:'')+
+  list.map(c=>`<option value="${esc(c.id)}"${c.id===cur?' selected':''}${c.id===other?' disabled':''}>${esc(cableName(c))} → ${esc(spFar(c,n))} · ${esc((c.edit[target()]||{}).status||c.role||'')}${c.id===other?' (반대쪽에서 고름)':''}</option>`).join('')}
 function spClickHtml(n){
-  const L=spLinks(n),cols=[['A',spT.a],['B',spT.b]];
-  const col=([lab,cid])=>{const other=lab==='A'?spT.b:spT.a,pick=lab==='A'?spT.pa:spT.pb;
-    const rows=spSlots(n,cid).map(s=>{const p=L[cid+'#'+s.n];let cls='sp-c',st='';
-      if(p&&p[0]===other){cls+=' sp-pair';st=`<span class="sp-st">↔ ${esc(lab==='A'?'B':'A')} ${esc(spIsPort(n,other)?spSlotName(n,other,p[1]):p[1]+'번')}</span><button class="mini danger sp-cut" data-spcut="${esc(cid)}|${s.n}" title="이 연결 끊기 (Ctrl+Z로 되돌려요)">✕</button>`}
+  const L=spLinks(n),list=nodeCables(n);
+  const col=lab=>{const cid=lab==='A'?spT.a:spT.b,other=lab==='A'?spT.b:spT.a,s=spSel(lab);
+    const rows=spSlots(n,cid).map(x=>{const p=L[cid+'#'+x.n];let cls='sp-c',st='';
+      if(p&&p[0]===other){cls+=' sp-pair';st=`<span class="sp-st">↔ ${esc(lab==='A'?'B':'A')} ${esc(spIsPort(n,other)?spSlotName(n,other,p[1]):p[1]+'번')}</span><button class="mini danger sp-cut" data-spcut="${esc(cid)}|${x.n}" title="이 연결 끊기 · 이을 때 들어간 내역도 되돌려요 (Ctrl+Z로 다시)">✕</button>`}
       else if(p){cls+=' sp-else';st=`<span class="sp-st" title="이 함체에서 다른 케이블과 이어져 있어요. 바꾸려면 그 연결을 먼저 끊으세요.">→ ${esc(spSlotName(n,p[0],p[1]))}</span>`}
-      if(pick===s.n)cls+=' sp-pick';
-      return `<div class="${cls}" data-spn="${lab}|${s.n}" title="${esc((s.id||'빈 번호')+(s.d?' · '+s.d:''))}"><b>${esc(s.label)}</b><span class="sp-id">${esc(s.id||'·')}</span>${st}</div>`}).join('');
-    const c=C[cid];return `<div class="sp-colw"><div class="sp-colh">${lab} ${esc(c?cableName(c):spIsPort(n,cid)?'RN 내부':'')}</div><div class="sp-col" data-col="${lab}">${rows||'<div class="ed-note">코어가 없어요</div>'}</div></div>`};
-  return `<div class="ed-note" style="margin:4px 0">왼쪽(A) 코어 하나와 오른쪽(B) 코어 하나를 누르면 바로 이어져요. 노란 칸 = 고른 코어, 초록 = 서로 이어짐, 회색 = 다른 케이블과 이어져 있어 안 바꿈.</div>
-    <div class="sp-cols">${cols.map(col).join('')}</div>
-    <div class="ed-b" style="display:flex;gap:6px;align-items:center"><span class="ed-msg${spT.err?' bad':''}" id="spMsg" style="flex:1">${esc(spT.err||spT.done||'')}</span>${spT.pa||spT.pb?'<button class="mini" id="spUnpick">고른 것 취소</button>':''}</div>`;
+      else if(x.id||x.d)cls+=' sp-lone';
+      if(s&&x.n>=s[0]&&x.n<=s[1])cls+=' sp-pick';
+      return `<div class="${cls}" data-spn="${lab}|${x.n}" title="${esc((x.id||'빈 번호')+(x.d?' · '+x.d:''))}"><b>${esc(x.label)}</b><span class="sp-id">${esc(x.id||'·')}</span>${st}</div>`}).join('');
+    return `<div class="sp-colw"><div class="sp-colh"><b>${lab}</b><select data-spk="${lab==='A'?'a':'b'}">${spColOpts(list,n,cid,other)}</select></div><div class="sp-col" data-col="${lab}">${rows||'<div class="ed-note">코어가 없어요</div>'}</div></div>`};
+  const sa=spSel('A'),sb=spSel('B');let bar='';
+  if(sa&&sb){const ka=sa[1]-sa[0]+1,kb=sb[1]-sb[0]+1,ok=ka===kb||ka===1||kb===1;
+    bar=`<span class="sp-pend"><b>A ${spSelText('A')}</b> ↔ <b>B ${spSelText('B')}</b>${ka!==kb&&ok?` <small>(${ka>kb?'B '+sb[0]+'번부터':'A '+sa[0]+'번부터'} 차례로 ${Math.max(ka,kb)}개)</small>`:''}${ok?'':' <small class="badtxt">개수가 달라요</small>'}</span><button class="mini primary" id="spJoin"${ok?'':' disabled'} title="Enter 또는 Space">연결 (Enter)</button>`}
+  else if(sa||sb){const lab=sa?'A':'B',o=sa?'B':'A';
+    bar=`<span class="sp-pend"><b>${lab} ${spSelText(lab)}</b> 골랐어요 · 반대쪽을 누르거나</span><button class="mini primary" id="spSame" title="반대쪽 ${o}의 같은 번호와 이어요. 반대쪽에 데이터가 있으면 건너뛰고, 빈 번호·임시코어는 이어요.">동일연결 → ${o} 같은 번호</button>`}
+  return `<div class="ed-note" style="margin:4px 0">A 코어와 B 코어를 누른 뒤 <b>Enter·Space·연결</b>로 이어요. 한쪽을 <b>끌어서 여러 개</b> 고르고 「동일연결」을 누르면 반대쪽 같은 번호로 이어요. <span class="sp-key"><i class="k-pick"></i>고름</span> <span class="sp-key"><i class="k-lone"></i>짝 없음</span> <span class="sp-key"><i class="k-pair"></i>이어짐</span> <span class="sp-key"><i class="k-else"></i>다른 케이블과 이어짐</span></div>
+    <div class="sp-sw"><button class="mini" id="spSwap" title="A·B 바꾸기">⇄ A·B 바꾸기</button></div>
+    <div class="sp-cols">${col('A')}${col('B')}</div>
+    <div class="ed-b sp-bar" style="display:flex;gap:6px;align-items:center;flex-wrap:wrap;min-height:26px">${bar}${sa||sb?'<button class="mini" id="spUnpick">고른 것 취소</button>':''}</div>
+    <div class="ed-msg${spT.err?' bad':''}" id="spMsg">${esc(spT.err||spT.done||'')}</div>`;
 }
-async function spClickJoin(n){
-  const a=spT.pa,b=spT.pb;if(!a||!b)return;
-  const body=Object.assign(spBody(n),{a_start:a,a_end:a,b_start:b,b_end:b,temporary:0,allow_diff:0});
+async function spRunJoin(n,body,label){
   const say=(t,bad)=>{spT.err=bad?t:'';spT.done=bad?'':t;spRedraw(n)};
-  let r;try{r=await api('splice_preview',Object.assign({view},body))}catch(e){return say('프로그램과 연결이 끊겼어요',true)}
-  if(!r.ok)return say(r.error||'확인하지 못했어요',true);
-  const row=(r.value.rows||[])[0]||{},an=spSlotName(n,spT.a,a),bn=spSlotName(n,spT.b,b);
-  if(row.state==='skip_diff'){if(!window.confirm(`코어ID가 달라요: A ${row.a_id||'빈칸'} / B ${row.b_id||'빈칸'}\n현장에서 실제로 이어져 있으면 이을까요? (코어ID·내역은 케이블마다 그대로)`)){spT.pb=null;return say('잇지 않았어요',false)}body.allow_diff=1}
-  else if(row.state==='empty'){if(!window.confirm(`${an} · ${bn} 둘 다 빈 번호예요. 임시코어로 이을까요?`)){spT.pb=null;return say('잇지 않았어요',false)}body.temporary=1}
-  else if(row.state!=='ok'&&row.state!=='diff'){spT.pb=null;spT.pa=null;return say(`${an} ↔ ${bn}: ${row.note||'이을 수 없어요'}`,row.state!=='same')}
-  const res=await edit('splice_batch',body,`${an} ↔ ${bn} 이었어요`,null);
-  spT.pa=null;spT.pb=null;
-  if(res&&res.ok)say(`${an} ↔ ${bn} 이었어요 · Ctrl+Z로 되돌려요`,false);else if(res)say(res.error||'잇지 못했어요',true);
+  if(spT.busy)return;spT.busy=true;
+  try{
+    let r;try{r=await api('splice_preview',Object.assign({view},body))}catch(e){return say('프로그램과 연결이 끊겼어요',true)}
+    if(!r.ok)return say(r.error||'확인하지 못했어요',true);
+    const rows=r.value.rows||[],k=r.value.counts||{};
+    if(rows.length===1){const row=rows[0];
+      if(row.state==='skip_diff'){if(!window.confirm(`코어ID가 달라요: A ${row.a_id||'빈칸'} / B ${row.b_id||'빈칸'}\n현장에서 실제로 이어져 있으면 이을까요? (코어ID·내역은 케이블마다 그대로)`))return say('잇지 않았어요',false);body.allow_diff=1}
+      else if(row.state==='empty'){if(!window.confirm(`${label} · 둘 다 빈 번호예요. 임시코어로 이을까요?`))return say('잇지 않았어요',false);body.temporary=1}
+      else if(row.state!=='ok'&&row.state!=='diff')return say(`${label}: ${row.note||'이을 수 없어요'}`,row.state!=='same');
+    }else{
+      const join=(k.ok||0)+(k.diff||0);if(!join)return say('이을 번호가 없어요 · '+r.value.summary,true);
+      if(!window.confirm(`${label}\n${r.value.summary}\n이을까요? Ctrl+Z 한 번이면 전부 되돌려요.`))return say('잇지 않았어요',false);
+    }
+    spT.busy=false;
+    const res=await edit('splice_batch',body,`${label} 이었어요`,null);
+    if(res&&res.ok){spT.sA=null;spT.sB=null;say(String(res.result||'')+' · '+label+' · Ctrl+Z로 되돌려요',false)}else if(res)say(res.error||'잇지 못했어요',true);
+  }finally{spT.busy=false}
 }
+function spJoinPicked(n){
+  const sa=spSel('A'),sb=spSel('B');if(!sa||!sb)return;
+  const ka=sa[1]-sa[0]+1,kb=sb[1]-sb[0]+1;if(!(ka===kb||ka===1||kb===1))return;
+  const body=Object.assign(spBody(n),{a_start:sa[0],a_end:ka>=kb?sa[1]:'',b_start:sb[0],b_end:kb>=ka?sb[1]:'',temporary:0,allow_diff:0,fill:''});
+  if(ka===1&&kb===1){body.a_end=sa[0];body.b_end=sb[0]}
+  return spRunJoin(n,body,`A ${spSelText('A')} ↔ B ${spSelText('B')}`);
+}
+function spJoinSame(n){
+  const sa=spSel('A'),sb=spSel('B'),s=sa||sb;if(!s||(sa&&sb))return;
+  const body=Object.assign(spBody(n),{a_start:s[0],a_end:s[1],b_start:s[0],b_end:s[1],temporary:0,allow_diff:0,fill:sa?'b':'a'});
+  return spRunJoin(n,body,`${sa?'A':'B'} ${spSelText(sa?'A':'B')} → ${sa?'B':'A'} 같은 번호 (동일연결)`);
+}
+let spDrag=null;
+function spPaintSel(box){['A','B'].forEach(lab=>{const s=spSel(lab);box.querySelectorAll(`[data-spn^="${lab}|"]`).forEach(el=>{const v=+el.dataset.spn.split('|')[1];el.classList.toggle('sp-pick',!!s&&v>=s[0]&&v<=s[1])})})}
 function bindSpClick(n,box){
   box.querySelectorAll('.sp-col').forEach(el=>{const k='sc'+el.dataset.col;if(spT[k])el.scrollTop=spT[k];el.addEventListener('scroll',()=>{spT[k]=el.scrollTop})});
-  box.querySelectorAll('[data-spn]').forEach(el=>el.onclick=e=>{if(e.target.closest('[data-spcut]'))return;
-    const [lab,k]=el.dataset.spn.split('|');const v=+k;spT.err='';spT.done='';
-    if(el.classList.contains('sp-else')){spT.err='이 코어는 이 함체에서 다른 케이블과 이어져 있어요. 바꾸려면 그 연결을 먼저 끊으세요.';spRedraw(n);return}
-    if(el.classList.contains('sp-pair')){spT.done='이미 이어진 코어예요. 끊으려면 ✕를 누르세요.';spRedraw(n);return}
-    if(lab==='A')spT.pa=spT.pa===v?null:v;else spT.pb=spT.pb===v?null:v;
-    if(spT.pa&&spT.pb)spClickJoin(n);else spRedraw(n)});
+  box.querySelectorAll('[data-spn]').forEach(el=>{
+    el.addEventListener('mousedown',e=>{if(e.button!==0||e.target.closest('[data-spcut]'))return;e.preventDefault();
+      const [lab,k]=el.dataset.spn.split('|'),v=+k;spT.err='';spT.done='';
+      if(el.classList.contains('sp-else')){spT.err='이 코어는 이 함체에서 다른 케이블과 이어져 있어요. 바꾸려면 그 연결을 먼저 끊으세요.';spRedraw(n);return}
+      if(el.classList.contains('sp-pair')){spT.done='이미 이어진 코어예요. 끊으려면 ✕를 누르세요.';spRedraw(n);return}
+      const cur=spSel(lab),off=!!cur&&cur[0]===v&&cur[1]===v;
+      spT['s'+lab]=[v,v];spDrag={lab,from:v,moved:false,off};spPaintSel(box)});
+    el.addEventListener('mouseenter',()=>{if(!spDrag)return;const [lab,k]=el.dataset.spn.split('|');if(lab!==spDrag.lab)return;
+      const v=+k;if(v!==spDrag.from)spDrag.moved=true;spT['s'+lab]=[spDrag.from,v];spPaintSel(box)})});
+  if(!window.__spUp){window.__spUp=true;document.addEventListener('mouseup',()=>{if(!spDrag)return;const d=spDrag;spDrag=null;
+    if(d.off&&!d.moved)spT['s'+d.lab]=null;const nn=N[spT.node];if(nn)spRedraw(nn)})}
   box.querySelectorAll('[data-spcut]').forEach(b=>b.onclick=async()=>{const s=b.dataset.spcut,i=s.lastIndexOf('|'),cid=s.slice(0,i),k=+s.slice(i+1);
-    const nm=spSlotName(n,cid,k);if(!window.confirm(`${nm} 연결을 끊을까요? Ctrl+Z로 되돌릴 수 있어요.`))return;
-    const res=await edit('splice_del',{node:n.id,cable:cid,n:k},`${nm} 연결을 끊었어요`,null);
-    if(res&&res.ok){spT.err='';spT.done=`${nm} 연결을 끊었어요 · Ctrl+Z로 되돌려요`}else if(res)spT.err=res.error||'끊지 못했어요';spRedraw(n)});
-  const u=$('spUnpick');if(u)u.onclick=()=>{spT.pa=null;spT.pb=null;spRedraw(n)};
+    const nm=spSlotName(n,cid,k);if(!window.confirm(`${nm} 연결을 끊을까요?\n이을 때 같이 들어간 코어ID·내역도 이을 전으로 되돌려요 (원래 있던 내역은 그대로). Ctrl+Z로 되돌릴 수 있어요.`))return;
+    const res=await edit('splice_del',{node:n.id,cable:cid,n:k,revert:1},`${nm} 연결을 끊었어요`,null);
+    if(res&&res.ok){spT.err='';spT.done=`${nm} · ${String(res.result||'연결을 끊었어요')}`}else if(res)spT.err=res.error||'끊지 못했어요';spRedraw(n)});
+  const u=$('spUnpick');if(u)u.onclick=()=>{spT.sA=null;spT.sB=null;spRedraw(n)};
+  const j=$('spJoin');if(j)j.onclick=()=>spJoinPicked(n);
+  const sm=$('spSame');if(sm)sm.onclick=()=>spJoinSame(n);
 }
+document.addEventListener('keydown',e=>{
+  if(!(spT.open&&spT.mode==='click'&&spT.sA&&spT.sB)||!$('spBox'))return;
+  if(e.key!=='Enter'&&e.key!==' ')return;
+  const t=e.target;if(t&&(t.tagName==='INPUT'||t.tagName==='TEXTAREA'||t.tagName==='SELECT'||t.isContentEditable))return;
+  const n=N[spT.node];if(!n)return;e.preventDefault();e.stopPropagation();spJoinPicked(n)},true);
 function spRedraw(n){const s=$('spSlot');if(s){s.innerHTML=spHtml(n);bindSpliceTool(n)}const o=$('spOpen');if(o)o.classList.toggle('on',!!spT.open)}
 function spBody(n){return {node:n.id,a_cable:spT.a,b_cable:spT.b,a_start:spT.a1,a_end:spT.a2,b_start:spT.b1,b_end:spT.b2,temporary:spT.temp?1:0,allow_diff:spT.diff&&view==='before'?1:0}}
 function bindSpOpen(n){
@@ -8458,16 +8600,16 @@ function bindSpliceTool(n){
   bindSpOpen(n);
   const box=$('spBox');if(!box)return;
   $('spClose').onclick=()=>{spT.open=false;spT.prev=null;spT.err='';spT.done='';spRedraw(n)};
-  box.querySelectorAll('[data-spmode]').forEach(b=>b.onclick=()=>{spT.mode=b.dataset.spmode;spT.prev=null;spT.err='';spT.done='';spT.pa=null;spT.pb=null;spRedraw(n)});
+  box.querySelectorAll('[data-spmode]').forEach(b=>b.onclick=()=>{spT.mode=b.dataset.spmode;spT.prev=null;spT.err='';spT.done='';spT.sA=null;spT.sB=null;spRedraw(n)});
   if(spT.mode==='click')bindSpClick(n,box);
   box.querySelectorAll('[data-spk]').forEach(el=>{const k=el.dataset.spk;
     const set=()=>{spT[k]=el.type==='checkbox'?el.checked:el.value.trim();spT.done='';spT.err='';
       if(spT.prev){spT.prev=null;const pp=box.querySelector('.sp-prev');if(pp)pp.remove()}const m=$('spMsg');if(m){m.textContent='';m.className='ed-msg'}};
     el.addEventListener(el.tagName==='SELECT'||el.type==='checkbox'?'change':'input',set);
-    if(el.tagName==='SELECT'||el.type==='checkbox')el.addEventListener('change',()=>{if(el.tagName==='SELECT'){spT.pa=null;spT.pb=null;spT.scA=0;spT.scB=0}spRedraw(n)})});
+    if(el.tagName==='SELECT'||el.type==='checkbox')el.addEventListener('change',()=>{if(el.tagName==='SELECT'){spT.sA=null;spT.sB=null;spT.scA=0;spT.scB=0}spRedraw(n)})});
   box.querySelectorAll('[data-spall]').forEach(b=>b.onclick=()=>{const A=b.dataset.spall==='A',c=C[A?spT.a:spT.b];const sz=spIsPort(n,A?spT.a:spT.b)?spT.ports.length:c?(+c.size||parseInt(c.spec,10)||0):0;if(!sz)return;
     if(A){spT.a1='1';spT.a2=String(sz)}else{spT.b1='1';spT.b2=String(sz)}spT.prev=null;spRedraw(n)});
-  const sw=$('spSwap');if(sw)sw.onclick=()=>{[spT.a,spT.b,spT.a1,spT.b1,spT.a2,spT.b2,spT.pa,spT.pb,spT.scA,spT.scB]=[spT.b,spT.a,spT.b1,spT.a1,spT.b2,spT.a2,spT.pb,spT.pa,spT.scB,spT.scA];spT.prev=null;spRedraw(n)};
+  const sw=$('spSwap');if(sw)sw.onclick=()=>{[spT.a,spT.b,spT.a1,spT.b1,spT.a2,spT.b2,spT.sA,spT.sB,spT.scA,spT.scB]=[spT.b,spT.a,spT.b1,spT.a1,spT.b2,spT.a2,spT.sB,spT.sA,spT.scB,spT.scA];spT.prev=null;spRedraw(n)};
   const pv=$('spPrev');if(pv)pv.onclick=async()=>{
     if(spT.a===spT.b){spT.err='서로 다른 두 케이블을 고르세요.';spRedraw(n);return}
     spT.busy=true;spT.err='';spT.done='';const m=$('spMsg');if(m)m.textContent='미리보는 중…';

@@ -1,5 +1,15 @@
 # Telecom Core updater project
 
+- V485 / 261227.11v (user 2026-12-27: 눌러서 잇기 - A에서 고른 케이블은 B에서 회색, 짝 없는 코어 노랑, 케이블 고르기를 목록 위에,
+  양쪽 클릭 후 Enter/Space/연결, 한쪽 드래그 + 동일연결 (데이터 있으면 X, 임시코어는 연결, 기존 코어 내역이 지배) + X 했더니 내역이 남음).
+  Page: spClickHtml columns with own select (spColOpts disables the other side's cable), sp-lone yellow / sp-pick blue, selection
+  spT.sA/sB = [from,to] (mousedown + mouseenter drag, mouseup redraw), bar: 연결 (spJoinPicked; range + single = sequential) or
+  동일연결 (spJoinSame, fill='b'|'a'); capture keydown Enter/Space while both picked. spRunJoin previews; 1 pair asks diff/empty,
+  many = confirm summary. splice_batch_run(fill): has_data skip unless same real ID; after connect splice_join_promote (temp side ->
+  real ID + real detail, all slots of that temp ID) and splice_join_diff memo per pair in workflow_state 'splice_join_memo'
+  (snapshot = both components + temp ID slots). splice_del revert=1 (tool ✕): splice_join_revert restores slots still equal to
+  the post-join value; no memo = link only (message 예전에 이은). V483 mirror wrapped: after-store memo for mirrored pairs; cut mirror
+  cuts+reverts in 후도면 only when memo exists. Check: check_splice_batch (10 tests).
 - V484 / 261227.10v (user 2026-12-27: 끝미정/임시함체 이름 한번 바꾸면 자동으로 풀리고 모양도 정상). node_info (pyw): after status/spec,
   a non-temp openEnd node whose name changed -> workflow.work_view_open_rename_release (pops openEnd/tempName = normal shape; a unique
   real 함체 of the new name -> cables moved there + node deleted, like temp confirm). 임시 함체 path unchanged (V417: other name =
