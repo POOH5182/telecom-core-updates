@@ -1,5 +1,9 @@
 # Telecom Core updater project
 
+- V481 / 261227.07v (user 2026-12-26: 후도면 현황에서 코어 눌렀을 때 경로가 도면에 표시되지 않음). Cause: list click traced by core ID
+  only (traceRow/blinkCore); 후도면 slots with empty/different 코어ID (new cable joined, not filled) dropped out. Now av rows in
+  after view: kpiGoRow(...,noTrace) opens the row, afPathShow(it) draws afPath(it) (rows[].apath cable#n) merged with the ID trace
+  (groups for direction, nums union), toast when nothing, afPathFocus moves map if path off screen. Check: check_after_list_path.py.
 - V480 / 261227.06v (user: 몇코어도착 이런거 없애줘 — screenshot = cable-route 「3코어 도착」 under end 함체). routeLabels draws only
   ends with stops: red 「미접속 N코어」 (g.route-end data-node, still clickable end pick). Panel end list unchanged. check_node_dest.
 - V479 / 261227.05v (user: 함체에서 양쪽케이블 고르고 내가 눌러서 배정하는 방법, 숫자 배정은 남겨). 「🔗 코어 접속」 got mode tabs

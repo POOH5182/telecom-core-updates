@@ -5718,6 +5718,8 @@ function renderDash(){
         try{if(note)await excNote(it,note);if(await quickSignal(it.cable,it.n,sigSide(it.cable,it.side||'before'),'exception',''))toast(`${it.id} 예외로 지정했어요`+(note?' · '+note:''))}
         catch(e){toast('프로그램과 연결이 끊겼어요.')}finally{busy=false;kpiPick=null;renderAll()}};
       if(sv)sv.onclick=async()=>{if(busy)return;busy=true;try{if(await excNote(it,inp.value.trim()))toast(`${it.id} 예외 사유 저장`)}catch(e){toast('프로그램과 연결이 끊겼어요.')}finally{busy=false;renderAll()}}}
+    /* V480 (user: 후도면 현황에서 코어를 누르면 경로가 도면에 안 나옴): 후도면 현황 줄 = the 후도면 path the 현황 judged (apath) */
+    if(it.av&&view==='after'){const went=kpiGoRow(it.cable,it.n,null,true);afPathShow(it,went&&C[it.cable]?{cable:it.cable}:null);return}
     const t=it.trace||{id:it.id,view:view==='before'?'before':'after'};if(kpiGoRow(it.cable,it.n,t))return;blinkCore(t.id,t.view,it.cable&&C[it.cable]?{cable:it.cable}:null)});
   const kc=$('kpiClose');if(kc)kc.onclick=()=>{kpiSel=null;renderDash()};
   const kbn=$('klByNode');if(kbn)kbn.onclick=()=>{kpiByNode=!kpiByNode;kpiPick=null;try{localStorage.setItem('workKpiByNode',kpiByNode?'1':'0')}catch(e){}renderDash()};
@@ -5761,7 +5763,7 @@ function listStep(d,inp){
   if(inp)inp.blur();const key=listKeys,want=num(L[to]);L[to].click();
   const b=$('dash').querySelector(`[data-${key}="${want}"]`);if(b)b.scrollIntoView({block:'nearest'});return true}
 document.addEventListener('mousedown',e=>{if(e.target.closest&&e.target.closest('#map'))listKeys=''},true);
-function kpiGoRow(cid,n,t){
+function kpiGoRow(cid,n,t,noTrace){
   const c=cid&&C[cid];n=+n;if(!LIVE||!c||!n||!shown(c)||!(cores[c.id]||[]).some(r=>r.n===n))return false;
   const kp=kpiPick,wp=wcPick,ds=$('dash').querySelector('.dash-b'),dTop=ds?ds.scrollTop:0;
   if(document.body.classList.contains('side-off'))setSideOff(false);
@@ -5770,10 +5772,31 @@ function kpiGoRow(cid,n,t){
   rsel=null;rAnchor={cable:c.id,n};editN=n;renderCable(c);coreInfo();
   const tr=$('side').querySelector('tr.editing');if(tr)tr.scrollIntoView({block:'nearest'});
   const r=(cores[c.id]||[]).find(x=>x.n===n),rt=r?rowTraceTarget(r):null;
-  if(rt&&rt.id&&(!t||!t.id||String(rt.id).toLowerCase()===String(t.id).toLowerCase()))traceRow(c,n);
+  if(noTrace){}
+  else if(rt&&rt.id&&(!t||!t.id||String(rt.id).toLowerCase()===String(t.id).toLowerCase()))traceRow(c,n);
   else if(t&&t.id)blinkCore(t.id,t.view,{cable:c.id});
   toast(`${cableName(c)} ${n}번 코어로 왔어요 · 오른쪽에서 고치세요`);
   return true}
+/* V480 (user 2026-12-26: 후도면에서 확정하려는데 후도면 현황에서 코어를 눌렀을 때 경로가 도면에 표시되지 않음).
+   The ID trace alone missed slots whose 코어ID is empty or different in 후도면 (e.g. a newly joined cable not filled yet),
+   so the 현황's own 후도면 path (rows[].apath = cable#number slots the 현황 judged) is drawn, merged with the ID trace
+   (which adds direction and any other same-ID path). Purple 「N번」 badges come from both. If the path is off screen the
+   map moves to it. Nothing at all = toast. */
+async function afPathShow(it,origin){
+  const ap=afPath(it),nums={},cs=new Set();
+  ap.forEach(x=>{const p=String(x).split('#'),cid=p[0],k=+p[1];if(!C[cid])return;cs.add(cid);const b=nums[cid]||(nums[cid]=[]);if(k&&!b.includes(k))b.push(k)});
+  dropRoute();const seq=++rowTraceSeq;traceOrigin=origin||null;let v=null;
+  if(it.id&&LIVE){try{const res=await api('trace',{view:'after',id:it.id});if(seq!==rowTraceSeq)return;if(res.ok&&res.value&&res.value.found)v=res.value}catch(e){if(seq!==rowTraceSeq)return}}
+  if(seq!==rowTraceSeq)return;
+  if(!v)v={id:it.id||'',groups:[],issues:[],nums:{},cables:[],complete:false,found:cs.size>0};
+  v.nums=v.nums||{};Object.keys(nums).forEach(k=>{const b=v.nums[k]||(v.nums[k]=[]);nums[k].forEach(x=>{if(!b.includes(x))b.push(x)});b.sort((a,c)=>a-c)});
+  const all=new Set([...(v.cables||[]),...cs]);v.cables=[...all];
+  if(!all.size){traceResult=null;traceSet=new Set();draw();toast(`「${it.id}」 후도면에 이어진 경로가 아직 없어요`);return}
+  traceResult=v;traceId=it.id;traceSet=all;draw();afPathFocus(all);
+  toast(`「${it.id}」 후도면 경로를 보라색 화살표로 표시했어요 · 케이블 ${[...all].filter(x=>C[x]&&shown(C[x])).length}개`)}
+function afPathFocus(set){const vis=[...set].map(x=>C[x]).filter(c=>c&&shown(c)&&c.mid);if(!vis.length)return;
+  const inView=c=>c.mid[0]>=vb.x&&c.mid[0]<=vb.x+vb.w&&c.mid[1]>=vb.y&&c.mid[1]<=vb.y+vb.h;
+  if(!vis.some(inView)){const c=vis[0];focusOn(c.mid[0],c.mid[1])}}
 /* V276 전+후도면 미완료 이유 색·이름, 이유(칸)를 누르면 그 코어들 케이블이 깜빡여요 */
 const DUR_C={rn:'#0891b2',sig:'#0284c7',mix:'#ea580c',wait:'#a16207',brk:'#b91c1c',dest:'#7c3aed',node:'#424242'};
 function durName(code){if(code==='rn')return 'RN 교체 미완료';if(code==='sig')return '전도면 신호 확인 안 됨';const r=((D.during||{}).reasons||[]).find(x=>x.code===code);return r?r.name:code}
