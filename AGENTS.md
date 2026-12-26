@@ -1,5 +1,9 @@
 # Telecom Core updater project
 
+- V491 / 261227.17v (user 2026-12-27: 코어 상태가 코어절체면 같은 코어는 모든 케이블에 똑같이 들어가야 함; 기설 케이블엔 「-」).
+  work list method (r.m) only covers source/current slots (철거·절단 cables). work_view_spread_methods(cores) after the cores loop
+  in work_view_data copies m to every row whose 전도면/후도면 코어ID matches (casefold), 절단절체 beats 코어절체. KPI counts
+  (method_ids) unchanged. Check: check_method_spread.py.
 - V490 / 261227.16v (user 2026-12-27: 3060067227 코어가 RN 내부 P1과 연결 — 눌렀을 때 안 나옴 → P1 표시). rnSelTag() last fallback
   tracePortTag(): when traceSet is shown, parse traceResult group step ends 「RN이름 / P1」 (field slot trace) or 「RN이름(P1)」
   (older trace) for a shown rn node -> green done tag {port, num=step.n} (V476 rn-port-tag), memo per traceResult.

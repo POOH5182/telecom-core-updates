@@ -39,6 +39,29 @@ def work_view_key(value):
     return str(value or '').strip().casefold()
 
 
+def work_view_spread_methods(cores):
+    """V490 (user 2026-12-27: 코어 상태가 코어절체면 같은 코어는 모든 케이블에 똑같이 들어가야 함).
+    The work list only marks the 철거·절단 slots, so a 기설 cable carrying the same core ID showed 「-」.
+    Give every row with the same real 코어ID (전도면 or 후도면 ID) the same 절단절체/코어절체.
+    절단절체 wins when one ID has both."""
+    by_id={}
+    for rows in cores.values():
+        for r in rows:
+            m=r.get('m')
+            if not m:continue
+            for v in (r.get('b'),r.get('a')):
+                k=work_view_key(v)
+                if k and by_id.get(k)!='절단절체':by_id[k]=m
+    if not by_id:return 0
+    changed=0
+    for rows in cores.values():
+        for r in rows:
+            if r.get('m'):continue
+            m=by_id.get(work_view_key(r.get('b'))) or by_id.get(work_view_key(r.get('a')))
+            if m:r['m']=m;changed+=1
+    return changed
+
+
 def work_view_role(before_status,after_status,has_after=True):
     """Role of a cable on the 작업도면. None = the cable is not in that drawing."""
     b=None if before_status is None else (str(before_status or '').strip() or '기설')
@@ -213,6 +236,7 @@ def work_view_data(before,after,work=None):
                                eb=b_errors.get(slot,'') if bc else '',ea=a_errors.get(slot,'') if (has_after and ac) else '',
                                ph=_work_view_phases(phase_store,a if (has_after and ac) else b) if (aid or bid) else []))
         cores[cid]=result
+    work_view_spread_methods(cores)
     issues=work_view_issues(cables,cores)
     issues['before'].extend(brk_before)
     work_view_drop_errcore(issues,cores)
