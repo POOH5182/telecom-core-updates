@@ -4290,6 +4290,7 @@ __SHARE_CSS__
 .nr-h{display:flex;align-items:center;gap:6px;margin-bottom:4px}.nr-h small{color:var(--ink-3)}.nr-h button{margin-left:auto;width:auto}
 .nr-row{display:flex;align-items:center;gap:6px;padding:2px 0}.nr-row i{width:16px;height:8px;border-radius:4px;flex:none}.nr-row span{flex:1}.nr-row small{color:var(--ink-3)}.nr-row em{font-style:normal;color:var(--ink-2);white-space:nowrap}
 .nc-chips{display:flex;flex-wrap:wrap;gap:4px;margin:4px 0}
+.sp-modes{display:flex;gap:6px;margin:0 0 6px}.sp-cols{display:flex;gap:8px;margin:4px 0}.sp-colw{flex:1 1 0;min-width:0}.sp-colh{font-size:11.5px;font-weight:700;color:var(--ink-2);margin:0 0 3px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}.sp-col{max-height:320px;overflow:auto;border:1px solid var(--line);border-radius:8px;background:#fff}.sp-c{display:flex;align-items:center;gap:6px;padding:4px 6px;border-bottom:1px solid #eef2f7;font-size:12px;cursor:pointer;user-select:none}.sp-c:hover{background:#f1f5f9}.sp-c b{min-width:38px}.sp-c .sp-id{flex:1;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;color:#334155}.sp-c .sp-st{font-size:11px;white-space:nowrap}.sp-c .sp-cut{padding:0 6px;flex:none}.sp-c.sp-pair{background:#e8f5e9}.sp-c.sp-pair .sp-st{color:#2e7d32;font-weight:700}.sp-c.sp-else{background:#f8fafc;color:#94a3b8;cursor:not-allowed}.sp-c.sp-else .sp-id{color:#94a3b8}.sp-c.sp-pick{background:#fef9c3;box-shadow:inset 0 0 0 2px #eab308}
 .nc-chip{border:1px solid var(--c);color:var(--c);background:var(--bg,#fff);border-radius:999px;padding:2px 9px;font-size:12px;cursor:pointer}
 .nc-chip.on{background:var(--c);color:#fff}.nc-chip b{font-weight:700}
 .nc-wrap{max-height:360px;overflow:auto;border:1px solid var(--line);border-radius:7px}
@@ -8185,7 +8186,7 @@ function spPortSel(k,ph){const cur=String(spT[k]||'');
 async function spLoadPorts(n){if(n.type!=='rn'||spT.portsFor===n.id+'|'+view)return;spT.portsFor=n.id+'|'+view;
   try{const r=await api('rn_ports',{view,node:n.id});if(r.ok&&r.value&&spT.node===n.id){spT.ports=(r.value.rows||[]).map(x=>({port:x.port,core_id:x.core_id||''}));spRedraw(n)}}catch(e){}}
 function spOpts(list,n,cur){return (n.type==='rn'?`<option value="PORT:${esc(n.id)}"${cur==='PORT:'+n.id?' selected':''}>🔌 RN 내부 (포트)</option>`:'')+list.map(c=>`<option value="${esc(c.id)}"${c.id===cur?' selected':''}>${esc(cableName(c))} → ${esc(spFar(c,n))} · ${esc((c.edit[target()]||{}).status||c.role||'')}</option>`).join('')}
-function spReset(n){const list=nodeCables(n);spT={node:n.id,view,open:false,ports:[],portsFor:'',a:list[0]?list[0].id:'',b:n.type==='rn'?'PORT:'+n.id:list[1]?list[1].id:'',a1:'',a2:'',b1:'',b2:'',temp:false,diff:false,prev:null,err:'',done:'',busy:false}}
+function spReset(n){const list=nodeCables(n);spT={node:n.id,view,open:false,ports:[],portsFor:'',a:list[0]?list[0].id:'',b:n.type==='rn'?'PORT:'+n.id:list[1]?list[1].id:'',a1:'',a2:'',b1:'',b2:'',temp:false,diff:false,prev:null,err:'',done:'',busy:false,mode:spT.mode||'click',pa:null,pb:null,scA:0,scB:0}}
 function spliceTool(n){
   if(!LIVE||n.type==='sub'||!(n.edit||{})[target()])return'';
   if(spT.node!==n.id||spT.view!==view)spReset(n);
@@ -8196,12 +8197,16 @@ function spHtml(n){
   const list=nodeCables(n);
   if(!spT.open)return '';  // V422: 닫혔을 땐 버튼만 「코어내역」 상자 줄(선번조사결과입력 오른쪽)에 있어요
   const basis=view==='before'?'전도면 (현장 기준) · 코어ID·내역은 케이블마다 그대로 남아요':'후도면 연결 규칙 · 코어ID가 서로 다르면 못 이어요';
-  const head=`<div class="sp-tool-h" style="display:flex;align-items:center;gap:6px"><b>🔗 코어 접속 (두 케이블)</b><small style="flex:1">${esc(targetName())}</small><button class="mini" id="spClose" title="닫기">✕</button></div><div class="ed-note" style="margin:2px 0 6px">${esc(basis)}</div>`;
+  const head=`<div class="sp-tool-h" style="display:flex;align-items:center;gap:6px"><b>🔗 코어 접속 (두 케이블)</b><small style="flex:1">${esc(targetName())}</small><button class="mini" id="spClose" title="닫기">✕</button></div><div class="ed-note" style="margin:2px 0 6px">${esc(basis)}</div><div class="sp-modes"><button class="mini${spT.mode==='click'?' primary':''}" data-spmode="click" title="A 코어, B 코어를 하나씩 눌러서 잇기">👆 눌러서 잇기</button><button class="mini${spT.mode==='range'?' primary':''}" data-spmode="range" title="번호 범위를 넣어 한 번에 잇기">🔢 번호로 한 번에</button></div>`;
   const rn=n.type==='rn';
   if(list.length<(rn?1:2))return `<div class="infoform sp-tool" id="spBox">${head}<div class="ed-note">${rn?'이 RN에 케이블이 1개 이상 있어야 RN 내부와 이을 수 있어요.':'이 함체에 케이블이 2개 이상 있어야 이을 수 있어요.'}</div></div>`;
   const C1=C[spT.a],C2=C[spT.b];
   const num=(k,ph)=>`<input data-spk="${k}" type="number" min="1" value="${esc(spT[k])}" placeholder="${ph}" style="width:62px">`;
   const sideRow=(lab,k,s,e,c)=>`<div class="sp-side" style="display:flex;gap:4px;align-items:center;flex-wrap:wrap;margin:3px 0"><b style="min-width:16px">${lab}</b><select data-spk="${k}" style="flex:1 1 160px;min-width:0">${spOpts(list,n,spT[k])}</select>${spIsPort(n,spT[k])?spPortSel(s,'시작')+'<span>~</span>'+spPortSel(e,lab==='B'?'자동':'끝'):num(s,'시작')+'<span>~</span>'+num(e,lab==='B'?'자동':'끝')}${spIsPort(n,spT[k])&&spT.ports.length?`<button class="mini" data-spall="${lab}" title="RN 내부 포트 전체">전체</button>`:''}${c?`<button class="mini" data-spall="${lab}" title="1번부터 ${c.size||''}번까지">전체</button>`:''}</div>`;
+  if(spT.mode==='click'){
+    const pick=(lab,k)=>`<div class="sp-side" style="display:flex;gap:4px;align-items:center;margin:3px 0"><b style="min-width:16px">${lab}</b><select data-spk="${k}" style="flex:1 1 160px;min-width:0">${spOpts(list,n,spT[k])}</select></div>`;
+    return `<div class="infoform sp-tool" id="spBox">${head}${pick('A','a')}<div style="margin:0 0 0 20px"><button class="mini" id="spSwap" title="A·B 바꾸기" style="white-space:nowrap">⇅ 바꾸기</button></div>${pick('B','b')}${spClickHtml(n)}</div>`;
+  }
   let body=sideRow('A','a','a1','a2',C1)+`<div style="display:flex;gap:6px;align-items:center;margin:0 0 0 20px"><button class="mini" id="spSwap" title="A·B 바꾸기" style="white-space:nowrap;flex:none">⇅ 바꾸기</button><small class="sub">B 끝은 비워 두면 A와 같은 개수로 자동 · 12~1처럼 거꾸로도 돼요</small></div>`+sideRow('B','b','b1','b2',C2);
   body+=`<div style="display:flex;gap:10px;flex-wrap:wrap;margin:4px 0"><label class="ck"><input type="checkbox" data-spk="temp"${spT.temp?' checked':''}> 양쪽 빈 번호는 임시코어로 잇기</label>${view==='before'?`<label class="ck" title="현장에서 실제로 이어져 있으면 고르세요. 코어ID·내역은 케이블마다 그대로 두고 「시스템과 내역 다름」으로 보여요."><input type="checkbox" data-spk="diff"${spT.diff?' checked':''}> 코어ID 달라도 잇기 (현장 기준)</label>`:''}</div>`;
   body+=`<div class="ed-b" style="display:flex;gap:6px;align-items:center"><span class="ed-msg${spT.err?' bad':''}" id="spMsg" style="flex:1">${esc(spT.err||spT.done||'')}</span><button class="mini primary" id="spPrev"${spT.busy?' disabled':''}>미리보기</button></div>`;
@@ -8217,6 +8222,60 @@ function spHtml(n){
   }
   return `<div class="infoform sp-tool" id="spBox">${head}${body}</div>`;
 }
+/* V479 (user 2026-12-27: 함체에서 양쪽케이블 고르고 내가 눌러서 배정하는 방법 필요, 숫자 배정은 남겨): 「🔗 코어 접속」 안 「👆 눌러서 잇기」.
+   A·B 코어 목록을 나란히 보여주고, A 코어 하나 + B 코어 하나를 누르면 바로 이어요 (순서 상관없음). 규칙은 번호 방식과 같음
+   (splice_preview로 그 한 쌍 확인 -> splice_batch 한 쌍): 다른 곳과 이어진 코어는 안 바꿈, 코어ID 다름·양쪽 빈 번호는 물어보고,
+   후도면에서 코어ID 다르면 못 이음. 이은 줄은 초록 「↔ 상대 번호」 + ✕ 끊기. 한 번 잇기/끊기 = Ctrl+Z 한 번. */
+function spSlots(n,cid){
+  if(spIsPort(n,cid))return spT.ports.map((p,i)=>({n:i+1,label:rnPortName(p.port,n.id),id:p.core_id||''}));
+  const c=C[cid];if(!c)return[];const rows=cores[cid]||[],by={};rows.forEach(r=>by[r.n]=r);
+  const sz=Math.max(+c.size||parseInt(c.spec,10)||0,...rows.map(r=>r.n),0);const out=[];
+  for(let i=1;i<=sz;i++){const r=by[i]||{};out.push({n:i,label:i+'번',id:String((target()==='before'?r.b:(r.a||''))||'').trim(),d:String((target()==='before'?r.bd:r.ad)||'').trim()})}
+  return out;
+}
+function spLinks(n){const out={};(((D.splices||{})[target()]||{})[n.id]||[]).forEach(r=>{out[r[0]+'#'+r[1]]=[r[2],+r[3]];out[r[2]+'#'+r[3]]=[r[0],+r[1]]});return out}
+function spSlotName(n,cid,k){if(spIsPort(n,cid)){const p=spT.ports[k-1];return p?rnPortName(p.port,n.id):k+'번'}const c=C[cid];return (c?cableName(c):'다른 케이블')+' '+k+'번'}
+function spClickHtml(n){
+  const L=spLinks(n),cols=[['A',spT.a],['B',spT.b]];
+  const col=([lab,cid])=>{const other=lab==='A'?spT.b:spT.a,pick=lab==='A'?spT.pa:spT.pb;
+    const rows=spSlots(n,cid).map(s=>{const p=L[cid+'#'+s.n];let cls='sp-c',st='';
+      if(p&&p[0]===other){cls+=' sp-pair';st=`<span class="sp-st">↔ ${esc(lab==='A'?'B':'A')} ${esc(spIsPort(n,other)?spSlotName(n,other,p[1]):p[1]+'번')}</span><button class="mini danger sp-cut" data-spcut="${esc(cid)}|${s.n}" title="이 연결 끊기 (Ctrl+Z로 되돌려요)">✕</button>`}
+      else if(p){cls+=' sp-else';st=`<span class="sp-st" title="이 함체에서 다른 케이블과 이어져 있어요. 바꾸려면 그 연결을 먼저 끊으세요.">→ ${esc(spSlotName(n,p[0],p[1]))}</span>`}
+      if(pick===s.n)cls+=' sp-pick';
+      return `<div class="${cls}" data-spn="${lab}|${s.n}" title="${esc((s.id||'빈 번호')+(s.d?' · '+s.d:''))}"><b>${esc(s.label)}</b><span class="sp-id">${esc(s.id||'·')}</span>${st}</div>`}).join('');
+    const c=C[cid];return `<div class="sp-colw"><div class="sp-colh">${lab} ${esc(c?cableName(c):spIsPort(n,cid)?'RN 내부':'')}</div><div class="sp-col" data-col="${lab}">${rows||'<div class="ed-note">코어가 없어요</div>'}</div></div>`};
+  return `<div class="ed-note" style="margin:4px 0">왼쪽(A) 코어 하나와 오른쪽(B) 코어 하나를 누르면 바로 이어져요. 노란 칸 = 고른 코어, 초록 = 서로 이어짐, 회색 = 다른 케이블과 이어져 있어 안 바꿈.</div>
+    <div class="sp-cols">${cols.map(col).join('')}</div>
+    <div class="ed-b" style="display:flex;gap:6px;align-items:center"><span class="ed-msg${spT.err?' bad':''}" id="spMsg" style="flex:1">${esc(spT.err||spT.done||'')}</span>${spT.pa||spT.pb?'<button class="mini" id="spUnpick">고른 것 취소</button>':''}</div>`;
+}
+async function spClickJoin(n){
+  const a=spT.pa,b=spT.pb;if(!a||!b)return;
+  const body=Object.assign(spBody(n),{a_start:a,a_end:a,b_start:b,b_end:b,temporary:0,allow_diff:0});
+  const say=(t,bad)=>{spT.err=bad?t:'';spT.done=bad?'':t;spRedraw(n)};
+  let r;try{r=await api('splice_preview',Object.assign({view},body))}catch(e){return say('프로그램과 연결이 끊겼어요',true)}
+  if(!r.ok)return say(r.error||'확인하지 못했어요',true);
+  const row=(r.value.rows||[])[0]||{},an=spSlotName(n,spT.a,a),bn=spSlotName(n,spT.b,b);
+  if(row.state==='skip_diff'){if(!window.confirm(`코어ID가 달라요: A ${row.a_id||'빈칸'} / B ${row.b_id||'빈칸'}\n현장에서 실제로 이어져 있으면 이을까요? (코어ID·내역은 케이블마다 그대로)`)){spT.pb=null;return say('잇지 않았어요',false)}body.allow_diff=1}
+  else if(row.state==='empty'){if(!window.confirm(`${an} · ${bn} 둘 다 빈 번호예요. 임시코어로 이을까요?`)){spT.pb=null;return say('잇지 않았어요',false)}body.temporary=1}
+  else if(row.state!=='ok'&&row.state!=='diff'){spT.pb=null;spT.pa=null;return say(`${an} ↔ ${bn}: ${row.note||'이을 수 없어요'}`,row.state!=='same')}
+  const res=await edit('splice_batch',body,`${an} ↔ ${bn} 이었어요`,null);
+  spT.pa=null;spT.pb=null;
+  if(res&&res.ok)say(`${an} ↔ ${bn} 이었어요 · Ctrl+Z로 되돌려요`,false);else if(res)say(res.error||'잇지 못했어요',true);
+}
+function bindSpClick(n,box){
+  box.querySelectorAll('.sp-col').forEach(el=>{const k='sc'+el.dataset.col;if(spT[k])el.scrollTop=spT[k];el.addEventListener('scroll',()=>{spT[k]=el.scrollTop})});
+  box.querySelectorAll('[data-spn]').forEach(el=>el.onclick=e=>{if(e.target.closest('[data-spcut]'))return;
+    const [lab,k]=el.dataset.spn.split('|');const v=+k;spT.err='';spT.done='';
+    if(el.classList.contains('sp-else')){spT.err='이 코어는 이 함체에서 다른 케이블과 이어져 있어요. 바꾸려면 그 연결을 먼저 끊으세요.';spRedraw(n);return}
+    if(el.classList.contains('sp-pair')){spT.done='이미 이어진 코어예요. 끊으려면 ✕를 누르세요.';spRedraw(n);return}
+    if(lab==='A')spT.pa=spT.pa===v?null:v;else spT.pb=spT.pb===v?null:v;
+    if(spT.pa&&spT.pb)spClickJoin(n);else spRedraw(n)});
+  box.querySelectorAll('[data-spcut]').forEach(b=>b.onclick=async()=>{const s=b.dataset.spcut,i=s.lastIndexOf('|'),cid=s.slice(0,i),k=+s.slice(i+1);
+    const nm=spSlotName(n,cid,k);if(!window.confirm(`${nm} 연결을 끊을까요? Ctrl+Z로 되돌릴 수 있어요.`))return;
+    const res=await edit('splice_del',{node:n.id,cable:cid,n:k},`${nm} 연결을 끊었어요`,null);
+    if(res&&res.ok){spT.err='';spT.done=`${nm} 연결을 끊었어요 · Ctrl+Z로 되돌려요`}else if(res)spT.err=res.error||'끊지 못했어요';spRedraw(n)});
+  const u=$('spUnpick');if(u)u.onclick=()=>{spT.pa=null;spT.pb=null;spRedraw(n)};
+}
 function spRedraw(n){const s=$('spSlot');if(s){s.innerHTML=spHtml(n);bindSpliceTool(n)}const o=$('spOpen');if(o)o.classList.toggle('on',!!spT.open)}
 function spBody(n){return {node:n.id,a_cable:spT.a,b_cable:spT.b,a_start:spT.a1,a_end:spT.a2,b_start:spT.b1,b_end:spT.b2,temporary:spT.temp?1:0,allow_diff:spT.diff&&view==='before'?1:0}}
 function bindSpOpen(n){
@@ -8226,14 +8285,16 @@ function bindSpliceTool(n){
   bindSpOpen(n);
   const box=$('spBox');if(!box)return;
   $('spClose').onclick=()=>{spT.open=false;spT.prev=null;spT.err='';spT.done='';spRedraw(n)};
+  box.querySelectorAll('[data-spmode]').forEach(b=>b.onclick=()=>{spT.mode=b.dataset.spmode;spT.prev=null;spT.err='';spT.done='';spT.pa=null;spT.pb=null;spRedraw(n)});
+  if(spT.mode==='click')bindSpClick(n,box);
   box.querySelectorAll('[data-spk]').forEach(el=>{const k=el.dataset.spk;
     const set=()=>{spT[k]=el.type==='checkbox'?el.checked:el.value.trim();spT.done='';spT.err='';
       if(spT.prev){spT.prev=null;const pp=box.querySelector('.sp-prev');if(pp)pp.remove()}const m=$('spMsg');if(m){m.textContent='';m.className='ed-msg'}};
     el.addEventListener(el.tagName==='SELECT'||el.type==='checkbox'?'change':'input',set);
-    if(el.tagName==='SELECT'||el.type==='checkbox')el.addEventListener('change',()=>spRedraw(n))});
+    if(el.tagName==='SELECT'||el.type==='checkbox')el.addEventListener('change',()=>{if(el.tagName==='SELECT'){spT.pa=null;spT.pb=null;spT.scA=0;spT.scB=0}spRedraw(n)})});
   box.querySelectorAll('[data-spall]').forEach(b=>b.onclick=()=>{const A=b.dataset.spall==='A',c=C[A?spT.a:spT.b];const sz=spIsPort(n,A?spT.a:spT.b)?spT.ports.length:c?(+c.size||parseInt(c.spec,10)||0):0;if(!sz)return;
     if(A){spT.a1='1';spT.a2=String(sz)}else{spT.b1='1';spT.b2=String(sz)}spT.prev=null;spRedraw(n)});
-  const sw=$('spSwap');if(sw)sw.onclick=()=>{[spT.a,spT.b,spT.a1,spT.b1,spT.a2,spT.b2]=[spT.b,spT.a,spT.b1,spT.a1,spT.b2,spT.a2];spT.prev=null;spRedraw(n)};
+  const sw=$('spSwap');if(sw)sw.onclick=()=>{[spT.a,spT.b,spT.a1,spT.b1,spT.a2,spT.b2,spT.pa,spT.pb,spT.scA,spT.scB]=[spT.b,spT.a,spT.b1,spT.a1,spT.b2,spT.a2,spT.pb,spT.pa,spT.scB,spT.scA];spT.prev=null;spRedraw(n)};
   const pv=$('spPrev');if(pv)pv.onclick=async()=>{
     if(spT.a===spT.b){spT.err='서로 다른 두 케이블을 고르세요.';spRedraw(n);return}
     spT.busy=true;spT.err='';spT.done='';const m=$('spMsg');if(m)m.textContent='미리보는 중…';

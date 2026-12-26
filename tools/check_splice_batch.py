@@ -157,6 +157,25 @@ class SpliceBatchTests(unittest.TestCase):
         print('PASS browser: closed button -> pick cables and ranges -> preview table -> one join request')
 
 
+    def test_browser_click(self):
+        """V479: 눌러서 잇기 - A 코어 + B 코어 누르면 한 쌍 접속, 다른 곳과 이어진 코어는 못 고름, 코어ID 다름은 물어봄, 끊기."""
+        self.make('before',field=True)
+        node=shutil.which('node')
+        if not node:print('SKIP node not installed');return
+        if subprocess.run([node,'-e',"require('playwright')"],capture_output=True,text=True).returncode:print('SKIP playwright (node) not installed');return
+        page=self.app.work_view_text(live='T')
+        pv={str(a):self.preview(a_start=a,a_end=a,b_start=b,b_end=b) for a,b in ((1,13),(8,20))}
+        with tempfile.TemporaryDirectory() as d:
+            d=Path(d);(d/'page.html').write_text(page,encoding='utf-8')
+            js=d/'run.js';js.write_text(CLICK_JS.replace('__NB__',json.dumps(str(self.nb))).replace('__A__',json.dumps(str(self.a))).replace('__B__',json.dumps(str(self.b)))
+                                        .replace('__PV__',json.dumps(pv,ensure_ascii=False)),encoding='utf-8')
+            r=subprocess.run([node,str(js),str(d)],capture_output=True,text=True,timeout=120,encoding='utf-8',env=dict(os.environ))
+        if 'SKIPBROWSER' in r.stdout:print('SKIP chromium not available');return
+        self.assertEqual(r.returncode,0,(r.stdout+r.stderr)[-1500:])
+        self.assertIn('ALLOK',r.stdout,r.stdout[-1500:])
+        print('PASS browser click mode: A core + B core = one join, busy core locked, different ID asks, cut button')
+
+
 BROWSER_JS=r"""
 const {chromium}=require('playwright');const fs=require('fs'),path=require('path');
 const dir=process.argv[2];const html=fs.readFileSync(path.join(dir,'page.html'),'utf8');
@@ -176,6 +195,8 @@ function check(c,m){if(!c){console.log('FAIL '+m);process.exit(1)}}
   await pg.evaluate(NB=>select('node',NB),NB);
   check(await pg.$('#spOpen'),'closed button shown');check(!(await pg.$('#spBox')),'tool closed by default');
   await pg.click('#spOpen');check(await pg.$('#spBox'),'tool opens');
+  check(await pg.$('#spBox .sp-cols'),'click mode is the default (V479)');
+  await pg.click('#spBox [data-spmode="range"]');
   await pg.selectOption('#spBox select[data-spk="a"]',A);await pg.selectOption('#spBox select[data-spk="b"]',B);
   await pg.fill('#spBox input[data-spk="a1"]','1');await pg.fill('#spBox input[data-spk="a2"]','12');await pg.fill('#spBox input[data-spk="b1"]','13');
   await pg.click('#spPrev');
@@ -192,6 +213,59 @@ function check(c,m){if(!c){console.log('FAIL '+m);process.exit(1)}}
   await pg.waitForFunction(()=>(document.getElementById('spMsg')||{}).textContent.includes('8개 접속'),null,{timeout:5000});
   const ed=sent.filter(x=>x[0]==='edit');check(ed.length===1&&ed[0][1].op==='splice_batch'&&ed[0][1].node===NB,'one join request: '+JSON.stringify(ed));
   await pg.click('#spClose');check(!(await pg.$('#spBox'))&&await pg.$('#spOpen'),'closes back to the button');
+  check(!errors.length,'errors: '+errors.join('|'));
+  console.log('ALLOK');await browser.close();
+})();
+"""
+
+
+CLICK_JS=r"""
+const {chromium}=require('playwright');const fs=require('fs'),path=require('path');
+const dir=process.argv[2];const html=fs.readFileSync(path.join(dir,'page.html'),'utf8');
+function check(c,m){if(!c){console.log('FAIL '+m);process.exit(1)}}
+(async()=>{
+  let browser;try{browser=await chromium.launch()}catch(e){console.log('SKIPBROWSER');return}
+  const pg=await browser.newPage({viewport:{width:1500,height:900},deviceScaleFactor:+(process.env.SP_SCALE||1)});const errors=[],dialogs=[];
+  pg.on('pageerror',e=>errors.push(String(e)));pg.on('dialog',d=>{dialogs.push(d.message());d.accept()});
+  const PV=__PV__,NB=__NB__,A=__A__,B=__B__;const sent=[];
+  await pg.route('**/api/**',r=>{const u=r.request().url();let body={};try{body=JSON.parse(r.request().postData()||'{}')}catch(e){}
+    if(u.includes('splice_preview')){sent.push(['preview',body]);return r.fulfill({status:200,contentType:'application/json',body:JSON.stringify({ok:true,value:PV[String(body.a_start)]})})}
+    if(u.endsWith('/api/edit')){sent.push(['edit',body]);return r.fulfill({status:200,contentType:'application/json',body:JSON.stringify({ok:true,result:'1개 접속',where:'전도면'})})}
+    r.fulfill({status:200,contentType:'application/json',body:JSON.stringify({ok:true})})});
+  await pg.route('http://local.test/',r=>r.fulfill({status:200,contentType:'text/html; charset=utf-8',body:html}));
+  await pg.goto('http://local.test/');
+  await pg.evaluate(()=>setView('before'));
+  await pg.evaluate(NB=>select('node',NB),NB);
+  await pg.click('#spOpen');
+  await pg.selectOption('#spBox select[data-spk="a"]',A);await pg.selectOption('#spBox select[data-spk="b"]',B);
+  const st=await pg.evaluate(()=>({a:document.querySelectorAll('#spBox .sp-col[data-col="A"] .sp-c').length,b:document.querySelectorAll('#spBox .sp-col[data-col="B"] .sp-c').length,
+    else3:document.querySelector('#spBox [data-spn="A|3"]').className,pair5:document.querySelector('#spBox [data-spn="A|5"]').className,pairB:document.querySelector('#spBox [data-spn="B|17"]').className,
+    t5:document.querySelector('#spBox [data-spn="A|5"]').textContent}));
+  check(st.a===24&&st.b===24,'both core lists: '+JSON.stringify(st));
+  check(st.else3.includes('sp-else'),'A3 joined elsewhere is locked: '+st.else3);
+  check(st.pair5.includes('sp-pair')&&st.pairB.includes('sp-pair')&&st.t5.includes('B 17'),'A5 <-> B17 shown as a pair: '+JSON.stringify(st));
+  // locked core: no request
+  await pg.click('#spBox [data-spn="A|3"]');check(sent.length===0,'locked core sends nothing');
+  check((await pg.textContent('#spMsg')).includes('먼저 끊'),'locked core explains');
+  // A1 then B13 -> one join
+  await pg.click('#spBox [data-spn="A|1"]');
+  check((await pg.getAttribute('#spBox [data-spn="A|1"]','class')).includes('sp-pick'),'picked A1 is yellow');
+  if(process.env.SP_SHOT){await pg.evaluate(()=>document.getElementById('spBox').scrollIntoView());await pg.waitForTimeout(200);await pg.screenshot({path:process.env.SP_SHOT})}
+  await pg.click('#spBox [data-spn="B|13"]');
+  await pg.waitForFunction(()=>(document.getElementById('spMsg')||{}).textContent.includes('이었어요'),null,{timeout:5000});
+  let ed=sent.filter(x=>x[0]==='edit');
+  check(ed.length===1&&ed[0][1].op==='splice_batch'&&ed[0][1].a_start===1&&ed[0][1].a_end===1&&ed[0][1].b_start===13&&ed[0][1].b_end===13&&ed[0][1].allow_diff===0,'one pair join: '+JSON.stringify(ed));
+  // B20 first then A8 (different core ID) -> asks, then joins with allow_diff
+  await pg.click('#spBox [data-spn="B|20"]');await pg.click('#spBox [data-spn="A|8"]');
+  await pg.waitForFunction(()=>(document.getElementById('spMsg')||{}).textContent.includes('이었어요'),null,{timeout:5000});
+  ed=sent.filter(x=>x[0]==='edit');check(ed.length===2&&ed[1][1].allow_diff===1&&ed[1][1].a_start===8&&ed[1][1].b_start===20,'diff join after asking: '+JSON.stringify(ed[1]));
+  check(dialogs.some(m=>m.includes('코어ID가 달라요')),'asked about different IDs: '+JSON.stringify(dialogs));
+  // cut the A5-B17 pair
+  await pg.click('#spBox [data-spcut="'+A+'|5"]');
+  await pg.waitForFunction(()=>(document.getElementById('spMsg')||{}).textContent.includes('끊었어요'),null,{timeout:5000});
+  ed=sent.filter(x=>x[0]==='edit');check(ed.length===3&&ed[2][1].op==='splice_del'&&ed[2][1].cable===A&&ed[2][1].n===5,'cut: '+JSON.stringify(ed[2]));
+  // number mode is still there
+  await pg.click('#spBox [data-spmode="range"]');check(await pg.$('#spBox input[data-spk="a1"]'),'number mode kept');
   check(!errors.length,'errors: '+errors.join('|'));
   console.log('ALLOK');await browser.close();
 })();

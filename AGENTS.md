@@ -1,5 +1,12 @@
 # Telecom Core updater project
 
+- V479 / 261227.05v (user: 함체에서 양쪽케이블 고르고 내가 눌러서 배정하는 방법, 숫자 배정은 남겨). 「🔗 코어 접속」 got mode tabs
+  (spT.mode 'click' default, 'range' = V419 number form, kept per session). Click mode: spClickHtml = A/B selects + two core
+  columns (spSlots: cores[cid] r.b before / r.a after, 1..size; RN port side from spT.ports) with links from D.splices[target()][node]
+  (spLinks): pair with the other column = green 「↔」 + ✕ (splice_del), joined elsewhere = gray locked (no request), pick = yellow.
+  A pick + B pick (any order) -> spClickJoin: splice_preview for that one pair, skip_diff/empty ask (window.confirm) then
+  splice_batch one pair with allow_diff/temporary. Column scroll kept (spT.scA/scB). Checks: check_splice_batch test_browser_click,
+  check_rn_ports clicks the range tab first.
 - V478 / 261227.04v (user 2026-12-27: 다른사람이 들어오려면 어디서 승인? 기존 사용자 관리는?). Tk 「사용자 승인 관리」 had no HTML
   entry after V362. share_view.py adds #usBack panel + initUsersButton(btn) (both pages: work #tabUsers, picker #usersBtn, hidden until
   share {op:'admin_users'} says admin; red pending count; refresh 2 min / 20 s open). client.web_share admin_users (non-admin -> {admin:False},
