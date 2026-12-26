@@ -112,7 +112,7 @@ function check(c,m){if(!c){console.log('FAIL '+m);process.exit(1)}}
   const NR=__NR__,NB=__NB__,ND=__ND__,K=__K__,NC=__NC__,NA=__NA__,E=__E__,R=__R__,Q=__Q__;
   await pg.evaluate(()=>setView('before'));
   await pg.evaluate(NB=>select('node',NB),NB);
-  await pg.waitForFunction(()=>nodeRoute&&document.querySelectorAll('#world .nr-pill').length>0,null,{timeout:5000});
+  await pg.waitForFunction(()=>nodeRoute&&document.querySelectorAll('#world .nr-glow').length>0,null,{timeout:5000});
   let st=await pg.evaluate(()=>({side:document.getElementById('ndBox')?1:0,
     glow:[...document.querySelectorAll('#world g.cable .nr-glow')].map(p=>p.closest('g.cable').dataset.id+':'+p.getAttribute('stroke')),
     flow:document.querySelectorAll('#world .trace-flow').length,arrows:document.querySelectorAll('#world .trace-arrow').length,
@@ -125,28 +125,27 @@ function check(c,m){if(!c){console.log('FAIL '+m);process.exit(1)}}
   check(col(K).length===1&&col(K)[0]!==col(R)[0],'K another colour: '+JSON.stringify(st.glow));
   check(st.flow>=4&&st.arrows>=2,'flowing dashes with arrows: '+JSON.stringify(st));
   check(st.off.includes(E)&&!st.off.includes(R)&&!st.off.includes(Q),'unrelated cable fades: '+JSON.stringify(st.off));
-  check(st.pills.some(p=>p.startsWith(ND+':도착:')&&p.includes('4~5')&&p.includes('2코어')),'D pill: '+JSON.stringify(st.pills));
+  check(!st.pills.some(p=>p.includes(':도착:')||p.includes('도착')),'no arrive pills (V475): '+JSON.stringify(st.pills));
   check(st.pills.some(p=>p.startsWith(NC+':미접속:')&&p.includes('멈춤')),'C stop pill: '+JSON.stringify(st.pills));
-  check(st.pills.some(p=>p.startsWith(NA+':도착:')&&p.includes('5코어')),'MDF pill: '+JSON.stringify(st.pills));
   check(st.legendShown&&st.legend.includes('멈춤 1'),'legend: '+st.legend);
   const fc=await pg.evaluate(()=>{const f=[...document.querySelectorAll('#world .trace-flow')].map(p=>p.getAttribute('stroke'));return [...new Set(f)].length});
   check(fc>=3,'flow lines use the cable colours: '+fc);
   if(process.env.DEST_SHOT){await pg.waitForTimeout(300);await pg.screenshot({path:process.env.DEST_SHOT})}
   // a cable click (route) hides it; Esc back to nothing
   await pg.evaluate(()=>escStep());
-  st=await pg.evaluate(()=>({k:sel.kind,p:document.querySelectorAll('#world .nr-pill').length,lg:document.getElementById('nrLegend').style.display}));
+  st=await pg.evaluate(()=>({k:sel.kind,p:document.querySelectorAll('#world .nr-glow').length,lg:document.getElementById('nrLegend').style.display}));
   check(!st.k&&st.p===0&&st.lg==='none','Esc clears the node and its routes: '+JSON.stringify(st));
   // Ctrl+click two nodes = no routes
   await pg.evaluate(NB=>select('node',NB),NB);
-  await pg.waitForFunction(()=>document.querySelectorAll('#world .nr-pill').length>0,null,{timeout:5000});
+  await pg.waitForFunction(()=>document.querySelectorAll('#world .nr-glow').length>0,null,{timeout:5000});
   await pg.evaluate(([a,b])=>{msel.clear();msel.add(a);msel.add(b);draw()},[NB,ND]);
-  st=await pg.evaluate(()=>document.querySelectorAll('#world .nr-pill').length);check(st===0,'multi-select hides routes: '+st);
+  st=await pg.evaluate(()=>document.querySelectorAll('#world .nr-glow').length);check(st===0,'multi-select hides routes: '+st);
   await pg.evaluate(()=>{msel.clear();draw()});
-  st=await pg.evaluate(()=>document.querySelectorAll('#world .nr-pill').length);check(st>0,'back after multi-select: '+st);
+  st=await pg.evaluate(()=>document.querySelectorAll('#world .nr-glow').length);check(st>0,'back after multi-select: '+st);
   // V421: whatever was on before, a click on a 함체 opens it and shows its routes
   const clickNode=id=>pg.evaluate(id=>{const n=N[id];const g=[...document.querySelectorAll('#world g.node')].find(g=>+g.dataset.x===n.x&&+g.dataset.y===n.y);g.dispatchEvent(new MouseEvent('click',{bubbles:true}))},id);
-  const shownFor=async(id,what)=>{await pg.waitForFunction(id=>sel.kind==='node'&&sel.id===id&&nodeRoute&&nodeRoute.node===id&&document.querySelectorAll('#world .nr-pill').length>0,id,{timeout:5000}).catch(()=>{});
-    const r=await pg.evaluate(()=>({k:sel.kind,id:sel.id,p:document.querySelectorAll('#world .nr-pill').length,h:(document.querySelector('#side h2')||{}).textContent||'',route:!!route,tr:traceSet.size,rp:routePick}));
+  const shownFor=async(id,what)=>{await pg.waitForFunction(id=>sel.kind==='node'&&sel.id===id&&nodeRoute&&nodeRoute.node===id&&document.querySelectorAll('#world .nr-glow').length>0,id,{timeout:5000}).catch(()=>{});
+    const r=await pg.evaluate(()=>({k:sel.kind,id:sel.id,p:document.querySelectorAll('#world .nr-glow').length,h:(document.querySelector('#side h2')||{}).textContent||'',route:!!route,tr:traceSet.size,rp:routePick}));
     check(r.k==='node'&&r.id===id&&r.p>0&&r.h&&!r.route&&!r.tr&&!r.rp,what+': '+JSON.stringify(r)+' '+errors.join('|'))};
   await pg.evaluate(()=>escStep());
   await pg.evaluate(R=>{select('cable',R)},R);await pg.evaluate(R=>showRoute(C[R]),R);
@@ -165,11 +164,11 @@ function check(c,m){if(!c){console.log('FAIL '+m);process.exit(1)}}
   await clickNode(NB);await shownFor(NB,'node then another node');
   // V453: RN too
   await clickNode(NR);await shownFor(NR,'RN click shows its routes');
-  st=await pg.evaluate(NA=>[...document.querySelectorAll('#world .nr-pill')].map(g=>g.dataset.node+':'+g.textContent),NA);
-  check(st.some(p=>p.startsWith(NA+':')&&p.includes('1코어 도착')),'RN route ends at MDF: '+JSON.stringify(st));
+  st=await pg.evaluate(()=>[...document.querySelectorAll('#world g.cable .nr-glow')].map(p=>p.closest('g.cable').dataset.id));
+  check(st.includes(K),'RN route runs on to K (toward MDF): '+JSON.stringify(st));
   // 끄기
   await pg.click('#nrOff');
-  st=await pg.evaluate(()=>document.querySelectorAll('#world .nr-pill').length+document.querySelectorAll('#world .nr-glow').length);check(st===0,'off button: '+st);
+  st=await pg.evaluate(()=>document.querySelectorAll('#world .nr-glow').length+document.querySelectorAll('#world .nr-glow').length);check(st===0,'off button: '+st);
   check(calls>=1,'node_dest asked: '+calls);
   check(!errors.length,'errors: '+errors.join('|'));
   console.log('ALLOK');await browser.close();

@@ -6953,7 +6953,9 @@ function nodeRouteLabels(){
   const box=$('nrLegend');
   if(!nodeRouteOn()){if(box)box.style.display='none';return}
   const gl=el('g',{class:'nr-labels'},world),stack={};
-  nodeRoute.list.forEach(it=>it.groups.forEach(gp=>{const n=N[gp.node];if(!n||!nodeShown(n))return;
+  /* V475 (user: 「3, 10~11번 3코어 도착」 이런 거 없애줘): no pill where cores simply arrive (도착·임시 끝); only the red
+     「✕ … 멈춤」 pill + red circle where cores stop unspliced stay on the drawing. */
+  nodeRoute.list.forEach(it=>it.groups.forEach(gp=>{const n=N[gp.node];if(!n||!nodeShown(n))return;if(gp.state==='도착'||gp.state==='임시 끝')return;
     const k=stack[gp.node]=(stack[gp.node]||0)+1,stop=gp.state!=='도착',col=stop&&gp.state!=='임시 끝'?'#c62828':gp.state==='임시 끝'?'#7c3aed':it.color;
     const word=gp.state==='도착'?'도착':gp.state==='임시 끝'?'임시 끝':'멈춤',rng=gp.text.length<=12?gp.text+'번 ':'';
     const t=`${stop&&gp.state!=='임시 끝'?'✕ ':''}${rng}${gp.count}코어 ${word}`,w=t.length*12+26,x=n.x,y=n.y+66+(k-1)*30;

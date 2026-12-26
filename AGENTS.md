@@ -1,5 +1,8 @@
 # Telecom Core updater project
 
+- V475 / 261227.01v (user: 「3, 10~11번 3코어 도착」 이런거 없애줘, screenshot = node-route pill under an end 함체). nodeRouteLabels
+  skips groups with state 도착 / 임시 끝; only red 「✕ … 멈춤」 pills + red circle stay. Cable-route end labels (routeLabels,
+  clickable end pick) unchanged. check_node_dest uses .nr-glow for "routes shown" and asserts no 도착 pill.
 - V474 / 261226.23v (실시간 작업): lvRows with a plan item filter uses row.via (not hit); clicking a plan chip opens 미작업 (liveSel wait).
   Diary ends with lvPlanHtml / TSV 작업 예정 section (items st plan). Check: tools/check_live_work.py.
 - V473 / 261226.22v (실시간 작업): lvLogNow also filters by liveItemF (that place + rows hitting/passing it); chip click keeps the log
