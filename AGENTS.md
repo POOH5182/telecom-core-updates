@@ -1,5 +1,10 @@
 # Telecom Core updater project
 
+- V494 / 261227.20v (실시간 작업, user): live list order = lvSortRows at the end of lvRows: '' 코어번호순 (row cable name, n),
+  cable id = 기준 케이블 번호순 (rows.nums[cid] first, others below a .lv-odiv divider), 'st' = old status order. localStorage
+  workview.liveOrder; #lvOrd select in the list head, cable side button data-lvord. lvTags no longer adds the 🔧 작업 중 tag; lvActs: doing row = work1 only,
+  worked/check = work0 (↩ 작업중으로) + conf + mm (+fix); signal ON/OFF and ✎ 코어 고치기 buttons removed (user). afterst rows carry bpath (전도면 cable#n);
+  live rows carry nums {cable id: number} (apath first, then bpath). Check: tools/check_live_work.py.
 - V493 / 261227.19v (user 2026-12-27: 신호가 OFF인 코어는 후도면에서 볼 때 신호없음/해지로 배치는 되고 케이블에서 내역 자체를 없앰).
   work_view_off_keys(before,after) = 작업코어 (ID on 철거·절단 cable) whose 전도면 cable numbers have OFF and no ON/안맞음/보류/예외
   (one end OFF is enough; ON+OFF auto mismatch excluded) + V339 최종확인 OFF-only keys. work_view_off_sync(before,after,clear):

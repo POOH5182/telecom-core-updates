@@ -219,6 +219,17 @@ LIVE_TILES=(('wait','미작업','작업 중 시설에 아직 안 걸린 작업�
             ('done','확인완료','최종확인까지 끝난 코어'))
 
 
+def _live_nums(r):
+    """V489: 케이블ID -> 이 코어의 번호 (후도면 경로 먼저, 없으면 전도면 경로). 목록을 기준 케이블 번호순으로 정리할 때 써요."""
+    out={}
+    for part in list(r.get('apath') or ())+list(r.get('bpath') or ()):
+        cid,_,n=str(part).rpartition('#')
+        if cid and cid not in out:
+            try:out[cid]=int(n)
+            except ValueError:pass
+    return out
+
+
 def live_work_status(before,after,afterst):
     """Rows of the 실시간 작업 현황 from the 후도면 현황 rows (afterst)."""
     data=live_work_state(after) if after is not None else dict(items={},cores={},log=[],seq=0)
@@ -264,7 +275,7 @@ def live_work_status(before,after,afterst):
         rows.append(dict(key=key,id=r.get('id'),detail=r.get('detail') or '',cable=r.get('acable') or r.get('cable'),n=r.get('an') or r.get('n'),
                          st=st,why=why,whyk=whyk,hit=hit,active=active,ready=bool(r.get('ready')),mm=bool(r.get('mm')),again=bool(r.get('again')),
                          work=(mark.get('work') or {}).get('at',''),mmark=(mark.get('mm') or {}).get('at',''),note=(mark.get('mm') or {}).get('note',''),
-                         conf=r.get('conf') or '',reasons=list(r.get('reasons') or ()),apath=list(r.get('apath') or ()),via=via))
+                         conf=r.get('conf') or '',reasons=list(r.get('reasons') or ()),apath=list(r.get('apath') or ()),via=via,nums=_live_nums(r)))
     order={'check':0,'doing':1,'worked':2,'done':3,'wait':4}
     rows.sort(key=lambda x:(order.get(x['st'],9),str(x['id'])))
     its=[]

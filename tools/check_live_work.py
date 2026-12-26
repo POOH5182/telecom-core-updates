@@ -81,6 +81,7 @@ class LiveWorkTests(fm.Fixture):
         lv=self.live();self.assertEqual([x['memo'] for x in lv['items'] if x['key']=='node:'+self.nm],['맨홀 3번']);self.assertEqual(lv['log'][0]['act'],'memo')
         self.assertIn('mm',self.by(lv)['SMALL']['whyk'])
         self.assertTrue(any('node:'+self.nm in x.get('via',[]) for x in lv['rows']),'V470 rows list the places they pass')
+        r=self.by(lv);self.assertEqual(r['S2']['nums'].get(self.xs),2,'V489 number on each path cable');self.assertEqual(r['BIG']['nums'].get(self.xb),1)
         with self.assertRaises(ValueError):self.e(op='live_memo',view='after',kind='node',id=self.na,memo='x')
         # V467 여러 곳 한 번에
         self.e(op='live_item',view='after',kind='node',ids=[self.nm,self.nb],state='on',names={})
@@ -174,9 +175,10 @@ function check(c,m){if(!c){console.log('FAIL '+m);process.exit(1)}}
   check(await pg.$('.lv-layer .lv-ring'),'blinking ring on the work node');
   check((await pg.$$('#dash [data-lr]')).length===3,'3 doing rows');
   await pg.click('#dash [data-lr="0"]');await pg.waitForTimeout(200);
-  check(await pg.$('#lvAct [data-lva="go"]'),'V472 core edit button');
+  check(!(await pg.$('#lvAct [data-lva="go"]'))&&!(await pg.$('#lvAct [data-lva="sigon"]')),'V490 no core-edit / signal buttons');
   await pg.evaluate(n=>select('node',n),NM);await pg.click('#dash [data-lr="0"]');await pg.waitForTimeout(150);check(await pg.evaluate(()=>!sel.kind),'V472 row click clears the picked place');check(await pg.$('#lvAct [data-lva="work1"]'),'V472 row stays picked');
-  check(await pg.$('#lvAct [data-lva="work1"]'),'work button');check(await pg.$('#lvAct [data-lva="mm1"]'),'mm button');
+  check(await pg.$('#lvAct [data-lva="work1"]'),'work button');check(!(await pg.$('#lvAct [data-lva="mm1"]'))&&!(await pg.$('#lvAct [data-lva="conf1"]')),'V490 doing row = only the work button');
+  check(!(await pg.textContent('#dash')).includes('🔧 작업 중'),'V490 one status tag per row');
   await pg.click('#lvAct [data-lva="work1"]');await pg.waitForTimeout(200);
   check(sent.some(b=>b.includes('"op":"live_core"')&&b.includes('"what":"work"')),'work sent');
   await pg.evaluate(n=>{select('node',n)},NM);await pg.waitForTimeout(200);
@@ -327,9 +329,16 @@ function check(c,m){if(!c){console.log('FAIL '+m);process.exit(1)}}
   await pg.click('#lvPlanGo');await pg.waitForTimeout(700);
   check(await pg.$('.lv-chip.on'),'item chip after real save: '+(await pg.evaluate(()=>document.getElementById('toast').textContent+' / '+JSON.stringify((D.livew||{}).items))));
   check((await pg.$$('#dash [data-lr]')).length===3,'3 rows doing');
-  // V472 ✎ 코어 고치기 opens the cable row in the right panel; the live list stays
-  await pg.click('#dash [data-lr="0"]');await pg.waitForTimeout(300);await pg.click('#lvAct [data-lva="go"]');await pg.waitForTimeout(400);
-  check(await pg.$('#side tr.editing'),'V472 core row opened for editing');check((await pg.$$('#dash [data-lr]')).length===3,'V472 list kept');
+  await pg.evaluate(n=>select('node',n),NM);await pg.waitForTimeout(200);
+  // V489 목록 순서: 코어번호순(기본) / 기준 케이블 번호순 (케이블 창 단추) / 상태순
+  const ids=async()=>await pg.$$eval('#dash [data-lr] .t',b=>b.map(x=>x.textContent));
+  check(JSON.stringify(await ids())==='["BIG","SMALL","S2"]','V489 default core-number order '+JSON.stringify(await ids()));
+  const xs=await pg.evaluate(()=>Object.keys(C).find(k=>cableName(C[k]).includes('XS')));check(xs,'XS cable');
+  await pg.evaluate(c=>select('cable',c),xs);await pg.waitForTimeout(200);await pg.click('#lvSide [data-lvord]');await pg.waitForTimeout(300);
+  check(JSON.stringify(await ids())==='["SMALL","S2","BIG"]','V489 base XS order '+JSON.stringify(await ids()));
+  check(await pg.$('#dash .lv-odiv'),'V489 divider for cores not on the base cable');check((await pg.$$('#dash .lv-bno')).length===2,'V489 base number tags');
+  check(await pg.evaluate(()=>localStorage.getItem('workview.liveOrder'))===xs,'V489 order saved');
+  await pg.selectOption('#lvOrd','');await pg.waitForTimeout(200);check(JSON.stringify(await ids())==='["BIG","SMALL","S2"]','V489 back to core-number order');
   await pg.evaluate(n=>select('node',n),NM);await pg.waitForTimeout(200);
   // check BIG via side list toggle
   await pg.click('#lvSide [data-lvsw="BIG"]');await pg.waitForTimeout(700);
