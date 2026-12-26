@@ -1,5 +1,15 @@
 # Telecom Core updater project
 
+- V495 / 261227.21v (user 2026-12-27: 전도면에서 절단으로 해 두면 후도면에도 그 절단 케이블이 있어야; 한쪽 함체가 철거면
+  그 끝을 검은 동그라미로, 다른 함체에 갖다 대면 거기 연결). JS cutAfter(c) = role 절단, not copied, in_after (or no 후도면 yet):
+  shown() in 'after' view too. cutLoose(c) = its ends whose node is hidden (nodeShown false, 철거) -> g.cut-end black circle
+  (gL layer) at that node; mousedown -> startCopyDrag(c,e,force end) -> same op cable_copy_to (view 'during', V258/V272 rules:
+  ON/확인필요 cores move, take back auto-placed, rejoin with copies at the same 함체). Plain click on the circle = select cable.
+  Ctrl+drag of a cut cable also works in 후도면. Badge 「● 끝 옮기기 필요」. 후도면 현황 cutLooseBox() 「⚫ 연결할 곳 없는 절단
+  케이블 N개」 ([data-cutgo] -> select + focusOn end). Re-place: scene cable src (= cut cable id of a moved copy, pyw
+  scene_cables src); in 후도면 Ctrl+drag the moved end of a copy -> op cable_copy_move {cable: cut id, to} ->
+  work_view_cable_copy_move (old 함체 joins of the copy removed, end column updated, joins again with copies already at the new
+  함체, CABLE_COPY_KEY node updated; one undo step). 전도면 never changed; Ctrl+drag in 전도면 kept. Check: check_cut_end_after.py.
 - V494 / 261227.20v (실시간 작업, user): live list order = lvSortRows at the end of lvRows: '' 코어번호순 (row cable name, n),
   cable id = 기준 케이블 번호순 (rows.nums[cid] first, others below a .lv-odiv divider), 'st' = old status order. localStorage
   workview.liveOrder; #lvOrd select in the list head, cable side button data-lvord. lvTags no longer adds the 🔧 작업 중 tag; lvActs: doing row = work1 only,

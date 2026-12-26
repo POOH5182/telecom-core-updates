@@ -210,7 +210,8 @@ def work_view_data(before,after,work=None):
     for cid in list(b_cables)+[k for k in a_cables if k not in b_cables]:
         bc=b_cables.get(cid);ac=a_cables.get(cid)
         role=work_view_role(bc['status'] if bc else None,ac['status'] if ac else None,has_after)
-        row=ac or bc;cables.append(dict(id=cid,role=role,row=row,in_before=bool(bc),in_after=bool(ac),rows=dict(before=bc,after=ac),moved=cid in moved and not bc,copied=cid in copied))
+        row=ac or bc;cables.append(dict(id=cid,role=role,row=row,in_before=bool(bc),in_after=bool(ac),rows=dict(before=bc,after=ac),moved=cid in moved and not bc,copied=cid in copied,
+                                        src=copy_of.get(cid,'') if not bc else ''))
         b_rows=_work_view_rows(before,cid) if bc else {}
         a_rows=(_work_view_rows(after,cid) if ac else {}) if has_after else b_rows
         phase_store=after if (has_after and ac) else before
@@ -2174,6 +2175,45 @@ def work_view_cable_copy_to(store,cable_id,end_node,to_node,before=None):
     copies[cable_id]=dict(node=to_node,copy=new,time=now(),on=len(rows))
     data[CABLE_COPY_KEY]=copies;write_state(store,data,'절단 케이블 끌어서 신설로 복사')
     return new,moved,joins
+
+
+def work_view_cable_copy_move(store,cable_id,to_node):
+    """V495 (user 2026-12-27: 후도면 절단 케이블 떠 있는 끝 ● 끌어 다른 함체에): the end of a cut cable's
+    moved copy that was put on a 함체 goes to another 함체. Its joins at the old 함체 are taken off; at the new
+    함체 it is joined again with cables already moved there (same rule as work_view_cable_copy_to).
+    cable_id = the 절단 cable (the copy's source). Returns (copy id, joins made)."""
+    cable_id=str(cable_id);to_node=str(to_node)
+    data=state(store);copies=data.get(CABLE_COPY_KEY);copies=copies if isinstance(copies,dict) else {}
+    info=copies.get(cable_id)
+    if not isinstance(info,dict) or not store.cable(str(info.get('copy') or '')):raise ValueError('옮긴 케이블을 찾지 못했어요. 도면을 새로 열어 주세요.')
+    new=str(info['copy']);old=str(info.get('node') or '');c=store.cable(new)
+    n1,n2=str(c['n1id']),str(c['n2id'])
+    if old not in (n1,n2):raise ValueError('옮긴 케이블 끝이 이미 바뀌었어요. Ctrl+Z로 되돌리거나 케이블을 지우고 다시 옮기세요.')
+    far=n2 if old==n1 else n1
+    if not store.node(to_node):raise ValueError('놓은 함체가 후도면에 없어요.')
+    if to_node==old:return new,0
+    if to_node==far:raise ValueError('케이블 반대쪽 끝과 같은 함체에는 놓을 수 없어요.')
+    src=store.cable(cable_id)
+    if src and to_node in (str(src['n1id']),str(src['n2id'])) and to_node!=far:raise ValueError('원래 붙어 있던 함체에는 놓을 수 없어요. 다른 함체에 놓으세요.')
+    store.conn.execute('DELETE FROM splices WHERE node_id=? AND (cable1_id=? OR cable2_id=?)',(old,new,new))
+    col='n1id' if old==n1 else 'n2id'
+    store.conn.execute(f'UPDATE cables SET {col}=? WHERE id=?',(to_node,new))
+    joins=0
+    if src:
+        end_node=str(src['n1id']) if far==str(src['n2id']) else str(src['n2id'])
+        for sp in list(store.conn.execute('SELECT cable1_id,core1_index,cable2_id,core2_index FROM splices WHERE node_id=? AND (cable1_id=? OR cable2_id=?)',(end_node,cable_id,cable_id))):
+            mine,other=((str(sp[0]),int(sp[1])),(str(sp[2]),int(sp[3]))) if str(sp[0])==cable_id else ((str(sp[2]),int(sp[3])),(str(sp[0]),int(sp[1])))
+            o=copies.get(other[0])
+            if not isinstance(o,dict) or str(o.get('node'))!=to_node:continue
+            twin=str(o.get('copy') or '')
+            if not store.cable(twin) or not store.core(twin,other[1]) or not store.core(new,mine[1]):continue
+            x=(new,mine[1]);y=(twin,other[1])
+            if store.splice_for(to_node,*x) or store.splice_for(to_node,*y):continue
+            c1,c2=sorted((x,y))
+            store.conn.execute('INSERT INTO splices(node_id,cable1_id,core1_index,cable2_id,core2_index) VALUES(?,?,?,?,?)',(to_node,*c1,*c2));joins+=1
+    info=dict(info,node=to_node,time=now());copies[cable_id]=info
+    data[CABLE_COPY_KEY]=copies;write_state(store,data,'옮긴 절단 케이블 끝 다시 옮기기')
+    return new,joins
 
 
 def work_view_copy_take_back(store,before,cable_id):
@@ -4834,7 +4874,11 @@ function traceFlow(c,g,line,from,col){col=col||'#7c3aed';
   if(dir)flowArrows(g,c.d,L,dir===-1,col)}
 const movedCut=c=>!stage&&!!c.moved&&c.role==='신설';
 // V264 (user): the moved cut cable exists only in 전+후도면/후도면, never in 전도면.
-const shown=c=>stage?stageRole(c)!==null:VISIBLE[view].includes(c.role)&&!(view==='before'&&movedCut(c));
+/* V495 (user 2026-12-27: 전도면에서 절단으로 해 두면 후도면에도 그 절단 케이블이 있어야): 아직 안 옮긴 절단 케이블은
+   후도면에도 나와요. 끝의 함체가 철거라 후도면에 없으면 그 끝 = 검은 동그라미 ● (끌어서 다른 함체에 놓으면 그 함체로). */
+const cutAfter=c=>c.role==='절단'&&!c.copied&&(c.in_after||!D.has_after);
+const cutLoose=c=>cutAfter(c)?[c.a,c.b].filter(x=>N[x]&&!nodeShown(N[x])):[];
+const shown=c=>stage?stageRole(c)!==null:VISIBLE[view].includes(c.role)&&!(view==='before'&&movedCut(c))||view==='after'&&cutAfter(c);
 const nodeShown=n=>stage?stageNode(n):view==='during'||(view==='before'?n.role!=='신설':n.role!=='철거');
 /* V224 작업차수 단계 보기: 전도면 → 1차 중 → 1차 후(=2차 전) → … → 철거(최종).
    A cable's 차수 = its own 차수, else the earliest 차수 of its cores; none = the
@@ -5021,6 +5065,7 @@ function cableStyle(c){
   return Object.assign({},st,{color:specColor(c),w:roleOf(c)==='신설'&&!movedCut(c)?7:st.w});
 }
 const NEW_DASH='18 10';
+const CUT_END_C='#111827';
 function cableStyleRole(c){
   const r=roleOf(c);
   if(movedCut(c))return {color:'#d32f2f',dash:null,w:4,op:1};
@@ -5052,6 +5097,7 @@ function cableBadge(c){
     if(r==='신설완료')return [(ns[q]||'')+' 신설','#1565c0'];
     const k=rows.filter(x=>x.s==='코어절체'&&pnow(phaseIdx(x.ph)??q)).length;return k?['절체 '+k,'#7c3aed']:null}
   if(movedCut(c)){const k=rows.filter(r=>r.a).length;return ['옮긴 절단 '+k+'코어','#ca8a04']}
+  if(view==='after'&&cutAfter(c))return cutLoose(c).length?['● 끝 옮기기 필요',CUT_END_C]:['절단 · 옮기기 전','#c62828'];
   if(view==='during'&&c.role==='기설'){const k=rows.filter(r=>r.s==='코어절체').length;return k?['절체 '+k,'#7c3aed']:null}
   if(view==='before'&&(c.role==='철거'||c.role==='절단')){const k=rows.filter(r=>r.b).length;return k?[c.role+' '+k+'코어',ROLE_C[c.role]]:null}
   if(view==='after'&&c.role==='신설'){const k=rows.filter(r=>r.a).length;return ['신설 '+k+'코어','#b45309']}
@@ -5556,6 +5602,12 @@ function draw(){flowArrowBudget=FLOW_ARROW_MAX;
     L.addEventListener('click',e=>{e.stopPropagation();if(cutPick&&cutClick(c))return;if(corePick&&pickRouteCable(c))return;if(prioPick&&pickPrioCable(c))return;select('cable',c.id);autoRoute(c)});
     L.addEventListener('contextmenu',e=>openCtx('cable',c,e));
   });
+  if(view==='after'&&!stage)cables.filter(shown).forEach(c=>cutLoose(c).forEach(x=>{const n=N[x],g=el('g',{class:'cut-end','data-cable':c.id,'data-end':x,style:LIVE?'cursor:grab':''},gL);
+    el('circle',{cx:n.x,cy:n.y,r:22,fill:CUT_END_C,'fill-opacity':.12},g);
+    el('circle',{cx:n.x,cy:n.y,r:12,fill:CUT_END_C,stroke:'#fff','stroke-width':3},g);
+    const ti=document.createElementNS('http://www.w3.org/2000/svg','title');ti.textContent=`${cableName(c)} 끝 (${n.name||''} 철거) · 끌어서 다른 함체에 놓으면 그 함체에 연결돼요`;g.appendChild(ti);
+    g.addEventListener('mousedown',e=>{if(e.button!==0)return;e.stopPropagation();if(!LIVE||tool!=='select'){select('cable',c.id);return}startCopyDrag(c,e,x)});
+    g.addEventListener('click',e=>e.stopPropagation())}));
   const brk={};if(view!=='after')(issues.before||[]).forEach(i=>{if(i.kind==='끊김'&&i.node){(brk[i.node]=brk[i.node]||new Set()).add(i.id)}});
   /* V374 RN 교체: 전+후도면에서 기설 RN(철거) → 신설 RN 「교체」 화살표 */
   if(view==='during')(D.rnswap||[]).forEach(w=>{const a=N[w.old],b=N[w.new];if(!a||!b||!nodeShown(a)||!nodeShown(b))return;
@@ -5880,22 +5932,32 @@ svg.addEventListener('mousedown',e=>{
   /* V258: pressing on a cable never pans (only the empty floor does). Ctrl+drag one end of a
      절단·철거 cable in 전+후도면 onto another facility copies it as a 신설 cable. */
   const cg=e.target&&e.target.closest?e.target.closest('g.cable'):null;
-  if(cg){if(LIVE&&e.ctrlKey&&e.button===0&&(view==='during'||view==='before'&&!stage)&&tool==='select'&&cg.dataset.id)startCopyDrag(C[cg.dataset.id],e);return}/* V466: 전+후도면 단추를 빼서 전도면에서도 (만든 신설은 후도면에서 보여줘요) */
+  if(cg){if(LIVE&&e.ctrlKey&&e.button===0&&(view==='during'||(view==='before'||view==='after')&&!stage)&&tool==='select'&&cg.dataset.id)startCopyDrag(C[cg.dataset.id],e);return}/* V466: 전+후도면 단추를 빼서 전도면에서도 (만든 신설은 후도면에서 보여줘요) */
   drag={x:e.clientX,y:e.clientY,vx:vb.x,vy:vb.y,moved:false};svg.classList.add('drag')});
 let copyDrag=null;
 function nodeAtPoint(p,skip){let best=null,bd=46;nodes.filter(nodeShown).forEach(n=>{if(skip.includes(n.id))return;const d=Math.hypot(n.x-p.x,n.y-p.y);if(d<bd){bd=d;best=n}});return best}
-function startCopyDrag(c,e){
-  if(!c||!(c.role==='절단'||c.role==='철거')){toast('전도면에서 절단·철거 케이블 끝을 Ctrl+끌면 다른 함체로 옮겨요');return}
+function startCopyDrag(c,e,force){
+  /* V495 후도면: 옮긴 절단 케이블(노란 ★)은 놓은 쪽 끝을 Ctrl+끌어 다른 함체로 다시 옮겨요 */
+  if(c&&view==='after'&&c.moved&&c.src){const A0=N[c.a],B0=N[c.b];if(!A0||!B0)return;e.preventDefault();const p=worldPoint(e),
+      end=Math.hypot(p.x-A0.x,p.y-A0.y)<=Math.hypot(p.x-B0.x,p.y-B0.y)?c.a:c.b,src=C[c.src],old=src?[src.a,src.b]:[];
+    if(old.includes(end)){toast(`옮긴 쪽 끝을 잡아 주세요 (${(N[old.includes(c.a)?c.b:c.a]||{}).name||''} 쪽)`);return}
+    const far=end===c.a?c.b:c.a,F=N[far],g=el('g',{id:'copyGhost'},world);
+    copyDrag={c,end,far,g,redo:true,line:el('line',{x1:F.x,y1:F.y,x2:p.x,y2:p.y,stroke:'#f59e0b','stroke-width':5,'stroke-dasharray':'14 8','stroke-linecap':'round'},g),ring:el('circle',{r:40,cx:-99999,cy:-99999,fill:'#f59e0b','fill-opacity':.12,stroke:'#f59e0b','stroke-width':3},g),target:null};
+    toast(`${(N[end]||{}).name||''} 쪽 끝을 잡았어요 · 다른 함체 위에 놓으면 그쪽으로 다시 옮겨요`);return}
+  if(!c||!(c.role==='절단'||c.role==='철거')){toast(view==='after'?'후도면에서는 절단 케이블 끝(●)을 끌어 다른 함체로 옮겨요':'전도면에서 절단·철거 케이블 끝을 Ctrl+끌면 다른 함체로 옮겨요');return}
   if(c.copied){toast('이 케이블은 이미 옮겼어요. 한 번만 옮길 수 있어요 (다시 하려면 Ctrl+Z나 옮긴 케이블 삭제)');return}
   e.preventDefault();const p=worldPoint(e),A=N[c.a],Bn=N[c.b];if(!A||!Bn)return;
-  const end=Math.hypot(p.x-A.x,p.y-A.y)<=Math.hypot(p.x-Bn.x,p.y-Bn.y)?c.a:c.b,far=end===c.a?c.b:c.a,F=N[far];
+  const end=force&&(force===c.a||force===c.b)?force:Math.hypot(p.x-A.x,p.y-A.y)<=Math.hypot(p.x-Bn.x,p.y-Bn.y)?c.a:c.b,far=end===c.a?c.b:c.a,F=N[far];
   const g=el('g',{id:'copyGhost'},world);
-  copyDrag={c,end,far,g,line:el('line',{x1:F.x,y1:F.y,x2:p.x,y2:p.y,stroke:'#f59e0b','stroke-width':5,'stroke-dasharray':'14 8','stroke-linecap':'round'},g),ring:el('circle',{r:40,cx:-99999,cy:-99999,fill:'#f59e0b','fill-opacity':.12,stroke:'#f59e0b','stroke-width':3},g),target:null};
-  toast(`${(N[end]||{}).name||''} 쪽 끝을 잡았어요 · 붙일 함체 위에 놓으세요 (먼 끝 ${(F||{}).name||''}에서 새 신설 케이블)`)}
-window.addEventListener('mousemove',e=>{if(!copyDrag)return;const p=worldPoint(e),d=copyDrag;d.line.setAttribute('x2',p.x);d.line.setAttribute('y2',p.y);
-  d.target=nodeAtPoint(p,[d.c.a,d.c.b]);d.ring.setAttribute('cx',d.target?d.target.x:-99999);d.ring.setAttribute('cy',d.target?d.target.y:-99999)});
+  copyDrag={c,end,far,g,force:!!force,line:el('line',{x1:F.x,y1:F.y,x2:p.x,y2:p.y,stroke:'#f59e0b','stroke-width':5,'stroke-dasharray':'14 8','stroke-linecap':'round'},g),ring:el('circle',{r:40,cx:-99999,cy:-99999,fill:'#f59e0b','fill-opacity':.12,stroke:'#f59e0b','stroke-width':3},g),target:null};
+  toast(view==='after'?`${(N[end]||{}).name||''} 쪽 끝을 잡았어요 · 붙일 함체 위에 놓으세요 (${(F||{}).name||''} 쪽 끝은 그대로, 코어·내역도 따라가요)`:`${(N[end]||{}).name||''} 쪽 끝을 잡았어요 · 붙일 함체 위에 놓으세요 (먼 끝 ${(F||{}).name||''}에서 새 신설 케이블)`)}
+window.addEventListener('mousemove',e=>{if(!copyDrag)return;const p=worldPoint(e),d=copyDrag;d.moved=true;d.line.setAttribute('x2',p.x);d.line.setAttribute('y2',p.y);
+  d.target=nodeAtPoint(p,d.redo?[d.far,d.end]:[d.c.a,d.c.b]);d.ring.setAttribute('cx',d.target?d.target.x:-99999);d.ring.setAttribute('cy',d.target?d.target.y:-99999)});
 window.addEventListener('mouseup',async e=>{if(!copyDrag)return;const d=copyDrag;copyDrag=null;d.g.remove();justBanded=true;setTimeout(()=>justBanded=false,0);
-  if(!d.target){toast('함체 위에 놓아야 붙어요. 다시 Ctrl+끌어 주세요.');return}
+  if(!d.target&&d.force&&!d.moved){select('cable',d.c.id);toast('검은 동그라미 ●를 끌어서 붙일 함체 위에 놓으세요');return}
+  if(!d.target){toast(view==='after'?'함체 위에 놓아야 붙어요. 다시 끌어 주세요.':'함체 위에 놓아야 붙어요. 다시 Ctrl+끌어 주세요.');return}
+  if(d.redo){const res=await edit('cable_copy_move',{view:'after',cable:d.c.src,to:d.target.id},`${(N[d.far]||{}).name||''} → ${d.target.name} 으로 끝을 다시 옮겼어요`);
+    if(res&&res.ok&&C[d.c.id])select('cable',d.c.id);return}
   const fromBefore=view==='before';
   const res=await edit('cable_copy_to',{view:'during',cable:d.c.id,end:d.end,to:d.target.id},`${(N[d.far]||{}).name||''} → ${d.target.name} 신설 케이블을 만들고 코어를 복사했어요`);
   if(res&&res.ok&&fromBefore){setView('after');toast('만든 신설 케이블은 후도면에서 보여요 (전도면에는 안 나와요)')}
@@ -6037,6 +6099,12 @@ function goIssue(i){
 
 /* dashboard */
 function pct(a,b){return b?(Math.round(1000*a/b)/10)+'%':'-'}
+/* V495 후도면 현황: 끝이 철거 함체라 연결할 곳 없는 절단 케이블 (● 아직 안 옮김) */
+function cutLooseBox(){
+  if(stage)return '';const lo=cables.filter(c=>cutLoose(c).length);if(!lo.length)return '';
+  return `<div class="dash-f badf" id="cutLoose" style="display:block;border-top:1px solid #e2e8f0">⚫ 연결할 곳 없는 절단 케이블 <b>${lo.length}</b>개
+    <div style="font-size:11px;color:#64748b;margin:2px 0 4px">누르면 그 끝으로 가요 · 검은 동그라미 ●를 끌어 붙일 함체 위에 놓으세요</div>
+    <div style="display:flex;flex-wrap:wrap;gap:4px">${lo.map(c=>`<button data-cutgo="${esc(c.id)}" style="margin:0;font-size:11.5px">${esc(cableName(c))} · ${esc(cutLoose(c).map(x=>(N[x]||{}).name||'?').join(', '))} 쪽</button>`).join('')}</div></div>`}
 function renderDash(){
   const k=counts,st=k.states||{},ro=k.roles||{};let body,foot;
   const iss=issueList(view).length;
@@ -6054,7 +6122,7 @@ function renderDash(){
      <div class="dr-list">${(g.reasons||[]).map(r=>`<button class="dr-it${br[r.code]?'':' zero'}" data-kpi="d:r:${r.code}" style="--c:${DUR_C[r.code]||'#64748b'}" title="${esc(r.text)}"><span class="dot"></span>${esc(r.name)}<b>${br[r.code]||0}</b></button>`).join('')}</div>`;
   }else{
     /* V354 (user): 후도면 현황 = 완료 · 미완료 · 불일치정리 (전도면 완료 코어 중 신호없음 제외) */
-    body=afterBody();
+    body=afterBody()+cutLooseBox();
   }
   if(kpiSel&&!body.includes('data-kpi="'+(kpiSel==='a:ed'?'a:mm':kpiSel)+'"'))kpiSel=null;
   body+=kpiListBox();
@@ -6068,6 +6136,7 @@ function renderDash(){
   const fu=fieldTotals();if((fu.d||fc)&&view!=='after')foot+=fu.d&&!fu.u?`<div class="dash-f good">✓ 전도면 확정 완료 · 시스템과 다른 말단 ${fu.d}칸 모두 확정${fc?` · 케이블 차이 ${fc}`:''}<button id="showField">정리함</button></div>`:`<div class="dash-f ${fu.u?'badf':'good'}">시스템과 다른 말단 ${fu.d}칸 · 확정 안 함 ${fu.u}칸${fc?` · 케이블 차이 ${fc}`:''}<button id="showField">정리함</button></div>`;
   $('dash').innerHTML=`<div class="dash-h"><b>${viewName()} 현황</b><span class="tag">${D.has_after?'후도면 기준':'후도면 없음'}</span></div><div class="dash-b">${body}</div>${foot}<div class="dash-grip" id="dashGrip" title="끌어서 현황 칸 넓이 조절 · 두 번 누르면 원래 넓이"></div><div class="dash-vgrip" id="dashVGrip" title="아래로 끌어서 현황 칸 높이 늘리기 · 두 번 누르면 원래 높이"></div><div class="dash-cgrip" id="dashCGrip" title="모서리를 끌어서 넓이·높이 같이 조절 · 두 번 누르면 원래 크기"></div>`;
   const sb=$('showIss');if(sb)sb.onclick=()=>{issOpen=!issOpen;renderDash()};
+  $('dash').querySelectorAll('[data-cutgo]').forEach(b=>b.onclick=()=>{const c=C[b.dataset.cutgo];if(!c)return;const x=cutLoose(c)[0],n=N[x];select('cable',c.id);if(n)focusOn(n.x,n.y)});
   const dt=$('dashTally');if(dt)dt.onclick=()=>{sel={kind:null,id:null};sideTab='tally';renderSide()};
   bindIssBox();
   const eo=$('errAllOff');if(eo)eo.onclick=()=>errAllOff();
