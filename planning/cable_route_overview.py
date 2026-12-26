@@ -144,6 +144,24 @@ def splice_overview(store):
                     except (TypeError,ValueError):pass
     splices=[dict(node=str(nid),frm=str(x),to=str(y),pairs=[[a,b,f] for (a,b),f in sorted(found.items())])
              for (nid,x,y),found in sorted(joins.items(),key=lambda kv:(str(kv[0][0]),str(kv[0][1]),str(kv[0][2])))]
+    # V487 (user: 코어연결도 보기 때 RN 내부에서 나가는 코어도, 포트 상자는 RN 옆에서 시작): RN 포트 ↔ 케이블 연결 =
+    # frm 'PORT:<RN id>' (번호 = 포트 순서), names = {순서: 포트 라벨}
+    ports=defaultdict(dict);names=defaultdict(dict)
+    for r in store.conn.execute("SELECT * FROM splices WHERE cable1_id LIKE 'PORT:%' OR cable2_id LIKE 'PORT:%'"):
+        nid=str(r['node_id']);own='PORT:'+nid
+        if str(r['cable1_id'])==own:pi,o=r['core1_index'],(str(r['cable2_id']),r['core2_index'])
+        elif str(r['cable2_id'])==own:pi,o=r['core2_index'],(str(r['cable1_id']),r['core1_index'])
+        else:continue
+        if o[0] not in net.cables:continue
+        try:pi=int(pi);on=int(o[1])
+        except (TypeError,ValueError):continue
+        comp=audit['by_slot'].get((o[0],on)) or audit['by_slot'].get((o[0],str(on)))
+        ports[(nid,o[0])][(pi,on)]=1 if comp and comp['key'] in bad else 0
+    for (nid,cab) in ports:
+        if nid in names:continue
+        for q in store.conn.execute('SELECT port_index,label FROM ports WHERE node_id=?',(nid,)):names[nid][str(q['port_index'])]=str(q['label'] or '')
+    splices+=[dict(node=nid,frm='PORT:'+nid,to=cab,port=True,names=names.get(nid,{}),pairs=[[a,b,f] for (a,b),f in sorted(found.items())])
+              for (nid,cab),found in sorted(ports.items())]
     stop_list=[dict(node=str(nid),cable=str(cab),nums=sorted(v)) for (nid,cab),v in sorted(stops.items(),key=lambda kv:(str(kv[0][0]),str(kv[0][1])))]
     return dict(splices=splices,stops=stop_list,count=len(splices))
 

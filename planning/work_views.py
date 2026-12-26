@@ -4963,6 +4963,11 @@ function routeBoxText(pairs){
   return [runs.map(r=>rg(r[0],r[1])),runs.map(r=>rg(r[2],r[3]))];
 }
 /* V284 (user: 코어가 전부 이어지지 않는 건 빨간색): which run of routeBoxText is a core that stops unspliced somewhere */
+/* V487 (user: 코어연결도 보기 때 RN 내부에서 나가는 코어도 · RN 내부 포트는 RN에서 나가니 상자는 RN 옆에서 시작):
+   RN 포트 쪽 = 짧은 가짜 선 (RN 가운데에서 이어진 케이블과 직각 방향, 오른쪽 먼저 · 가로 케이블이면 위 — 아래는 이름표) 위에 상자, 포트 이름(IN·P1)으로 */
+function rbName(b){return String(b.cable||'').startsWith('PORT:')?`${(N[b.node]||{}).name||'RN'} 내부 포트`:cableName(C[b.cable]||{})}
+function rbPortCable(sp,n,b,geo){let ux=1,uy=0;try{const q=geo(b,n).at(40),l=Math.hypot(q.x-n.x,q.y-n.y)||1,dx=(q.x-n.x)/l,dy=(q.y-n.y)/l;ux=-dy;uy=dx;if(ux<-0.01||(Math.abs(ux)<=0.01&&uy>0)){ux=-ux;uy=-uy}}catch(e){}
+  return {id:sp.frm,port:true,a:n.id,b:n.id,d:`M ${n.x} ${n.y} L ${n.x+ux*150} ${n.y+uy*150}`}}
 function routeBoxBad(pairs){return routeRuns(pairs).map(r=>!!(r[4]&1))}
 /* V328 (user: 전체연결상자에서 작업코어가 아닌 연결은 글자색·테두리 회색): 4th pair flag = not a work core */
 function routeBoxGray(pairs){return routeRuns(pairs).map(r=>!!(r[4]&2))}
@@ -5082,11 +5087,14 @@ function routeBoxes(){
     solid.push([b.x-w/2,b.y-h/2,b.x+w/2,b.y+h/2]);boxes.push(b);return b};
   const edge=(b,tx,ty)=>{const dx=tx-b.x,dy=ty-b.y;if(!dx&&!dy)return [b.x,b.y];const t=Math.min(dx?(b.w/2+3)/Math.abs(dx):1e9,dy?(b.h/2+3)/Math.abs(dy):1e9);return [b.x+dx*t,b.y+dy*t]};
   const arrows=[],reqs=[],grays=[];
-  list.forEach(sp=>{const n=N[sp.node],a=C[sp.frm],b=C[sp.to];if(!n||!a||!b||!nodeShown(n)||!shown(a)||!shown(b))return;
-    const [ta,tb]=routeBoxText(sp.pairs),bd=routeBoxBad(sp.pairs),gy=routeBoxGray(sp.pairs),i=reqs.length;grays[i]=gy;grays[i+1]=gy;
+  list.forEach(sp=>{const n=N[sp.node],b=C[sp.to],a=sp.port&&n&&b?rbPortCable(sp,n,b,geo):C[sp.frm];if(!n||!a||!b||!nodeShown(n)||!(sp.port||shown(a))||!shown(b))return;
+    let [ta,tb]=routeBoxText(sp.pairs);
+    if(sp.port){const nm=k=>rnPortName((sp.names||{})[k]||('#'+k),n.id);ta=routeRuns(sp.pairs).map(r=>r[0]===r[1]?nm(r[0]):nm(r[0])+'~'+nm(r[1]))}
+    const bd=routeBoxBad(sp.pairs),gy=routeBoxGray(sp.pairs),i=reqs.length;grays[i]=gy;grays[i+1]=gy;
     reqs.push([a,n,ta,b,bd,false,rbKey(n.id,a.id,b.id)],[b,n,tb,a,bd,false,rbKey(n.id,b.id,a.id)]);arrows.push([i,i+1,n])});
   // V284: where a core stops without a splice: a red 「끊김 …」 box on that cable at that enclosure
-  stops.forEach(st=>{const n=N[st.node],c=C[st.cable];if(!n||!c||!nodeShown(n)||!shown(c))return;const it=routeNumRuns(st.nums);reqs.push([c,n,it,null,it.map(()=>true),true,rbKey(n.id,c.id,'끊김')])});
+  /* V487 (user: 코어연결도 보기 때 끊김 코어 몇 번인지는 말 안 해도 됨): 코어연결도(route.all)에선 끊김 상자 안 그림 */
+  if(!(route&&route.all))stops.forEach(st=>{const n=N[st.node],c=C[st.cable];if(!n||!c||!nodeShown(n)||!shown(c))return;const it=routeNumRuns(st.nums);reqs.push([c,n,it,null,it.map(()=>true),true,rbKey(n.id,c.id,'끊김')])});
   // boxes the user placed go first, the others find free spots around them
   const made=[];reqs.forEach((q,i)=>{if(saved[q[6]])made[i]=place(...q)});reqs.forEach((q,i)=>{if(!made[i])made[i]=place(...q)});
   made.forEach((b,i)=>{b.gray=grays[i]||[];b.allGray=!!(b.gray.length&&b.gray.every(Boolean))});
@@ -5159,12 +5167,12 @@ function routeBoxes(){
     el('path',{...sty,d:'M '+pts.map(p=>p.join(' ')).join(' L ')},on?gR:gA)});
   boxes.forEach(b=>{const on=pickSet.has(b.key),g=el('g',{class:'route-box'+(b.stop?' route-stop':'')+(on?' route-pick':'')+(b.allGray?' route-gray':''),'data-cable':b.cable,'data-node':b.node,'data-key':b.key,style:(LIVE?'cursor:move;':'')+(pick&&!on?'opacity:.3':'')},gR);
     g.addEventListener('click',e=>e.stopPropagation());
-    const tip=el('title',{},g);tip.textContent=`${cableName(C[b.cable]||{})} · ${b.stop?'여기서 끊김 · ':''}${b.full}${!b.stop&&b.bad.some(Boolean)?' · 빨간 번호 = 끝까지 안 이어짐':''}`;
+    const tip=el('title',{},g);tip.textContent=`${rbName(b)} · ${b.stop?'여기서 끊김 · ':''}${b.full}${!b.stop&&b.bad.some(Boolean)?' · 빨간 번호 = 끝까지 안 이어짐':''}`;
     const pc=on?PKC(b):null;
     if(on)el('rect',{x:b.x-b.w/2-5,y:b.y-b.h/2-5,width:b.w+10,height:b.h+10,rx:7,fill:'none',stroke:pc,'stroke-width':4,'stroke-opacity':.55},g);
     if(boxSel.has(b.key)){g.classList.add('route-sel');el('rect',{x:b.x-b.w/2-6,y:b.y-b.h/2-6,width:b.w+12,height:b.h+12,rx:8,fill:'none',stroke:'#16a34a','stroke-width':2.5,'stroke-dasharray':'6 4'},g)}
     el('rect',{class:'rb-main',x:b.x-b.w/2,y:b.y-b.h/2,width:b.w,height:b.h,rx:4,fill:on?(b===pick?'#fffbeb':'#fdf4ff'):b.stop?'#fef2f2':'#fff',stroke:on?(b===pick?'#d97706':'#a21caf'):b.allGray?'#94a3b8':b.stop||b.bad.some((x,k)=>x&&!(b.gray||[])[k])?BAD:'#1d4ed8','stroke-width':on?2.4:b.stop?2:1.4},g);
-    if(on){const tag=el('text',{x:b.x,y:b.y-b.h/2-12,'text-anchor':'middle','font-size':11.5,'font-weight':'bold',fill:b===pick?'#b45309':'#a21caf','font-family':'var(--font)'},g);tag.textContent=cableName(C[b.cable]||{})+(b===pick?' · 누른 상자':b===pick.mate?' · 반대편':' · 이어지는 쪽')}
+    if(on){const tag=el('text',{x:b.x,y:b.y-b.h/2-12,'text-anchor':'middle','font-size':11.5,'font-weight':'bold',fill:b===pick?'#b45309':'#a21caf','font-family':'var(--font)'},g);tag.textContent=rbName(b)+(b===pick?' · 누른 상자':b===pick.mate?' · 반대편':' · 이어지는 쪽')}
     b.rows.forEach((row,i)=>{const fs=boxFs(),tx=el('text',{x:b.x,y:b.y-b.h/2+(13+i*17)*fs,'dominant-baseline':'central','text-anchor':'middle','font-size':+(13*fs).toFixed(1),'font-weight':'bold',fill:'#1d4ed8','font-family':'var(--font)'},g);
       if(i===0&&b.head){const h=el('tspan',{fill:BAD},tx);h.textContent=b.head}
       row.forEach((k,j)=>{const gk=(b.gray||[])[k],t=el('tspan',{fill:gk?'#94a3b8':b.bad[k]?BAD:'#1d4ed8',class:gk?'rt-gray':b.bad[k]?'rt-bad':null},tx);t.textContent=b.items[k]+(j<row.length-1||i<b.rows.length-1?', ':'')})})});

@@ -182,9 +182,10 @@ function check(c,m){if(!c){console.log('FAIL '+m);process.exit(1)}}
   /* V290: 전체 연결 상자 shows every box; dragging one keeps it there, also when a cable is clicked */
   await pg.evaluate(()=>{select(null,null);setView('before')});
   await pg.click('#allBoxes');
-  await pg.waitForFunction("document.querySelectorAll('g.route-box').length>=8",null,{timeout:5000}).catch(()=>{});
+  await pg.waitForFunction("document.querySelectorAll('g.route-box').length>=6",null,{timeout:5000}).catch(()=>{});
   const allN=await pg.evaluate("document.querySelectorAll('g.route-box').length");
-  check(allN===8,'all boxes: '+allN+' err '+errors.join('|'));
+  // V487 (user: 코어연결도 보기 때 끊김 코어 번호는 안 보여도 됨): the 2 red stop boxes are not drawn in this mode
+  check(allN===6&&!(await pg.$('g.route-box.route-stop')),'all boxes: '+allN+' err '+errors.join('|'));
   await pg.evaluate("fit()");
   const sel=`g.route-box[data-key="${(await pg.evaluate(k=>[...document.querySelectorAll('g.route-box')].find(g=>g.dataset.cable===k&&!g.classList.contains('route-stop')&&g.textContent.includes('1~4')).dataset.key,K))}"]`;
   const bb=await pg.$eval(sel+' rect',r=>{const b=r.getBoundingClientRect();return {x:b.x+b.width/2,y:b.y+b.height/2}});

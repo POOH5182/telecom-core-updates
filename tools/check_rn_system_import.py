@@ -254,6 +254,15 @@ class RnSystemImportTests(unittest.TestCase):
         self.assertNotIn('7201',ids);self.assertNotIn('7202',ids);self.assertIn('5555',ids)
         print('PASS RN core table leaves out port cores (joined or same ID), keeps other cores')
 
+    def test_all_boxes_include_rn_ports(self):
+        # V487 (user: 코어연결도 보기 때 RN 내부에서 나가는 코어도): splice_overview lists RN port <-> cable joins
+        self.assertTrue(self.build('x',RN_NOLETTERS)['ok'])
+        rn=self.node('가나101-2-6');c=self.cable('800000000011')
+        sp=[x for x in W.splice_overview(self.s)['splices'] if x.get('port')]
+        self.assertEqual(len(sp),1,sp);self.assertEqual((sp[0]['node'],sp[0]['frm'],sp[0]['to']),(rn['id'],'PORT:'+rn['id'],c['id']))
+        self.assertEqual([p[:2] for p in sp[0]['pairs']],[[1,5]]);self.assertEqual(sp[0]['names']['1'],'I_P1')
+        print('PASS core map lists RN port joins (port order -> cable number, port names)')
+
     def test_splice_tool_rn_inside_side(self):
         # V442 (user: RN = 함체 + 내부): 「코어 접속 (두 케이블)」 한쪽 = RN 내부 (번호 = 포트 순서)
         self.assertTrue(self.build('x',RN_NOLETTERS)['ok'])
@@ -300,6 +309,7 @@ class RnSystemImportTests(unittest.TestCase):
         with tempfile.TemporaryDirectory() as d:
             d=Path(d);(d/'page.html').write_text(self.app.work_view_text(live='T'),encoding='utf-8')
             (d/'ports.json').write_text(json.dumps(W.rn_ports_info(self.s,self.node('가나101-2-6')['id']) | {'where':'전도면','tsv':''},ensure_ascii=False,default=str),encoding='utf-8')
+            (d/'route.json').write_text(json.dumps(W.splice_overview(self.s),ensure_ascii=False,default=str),encoding='utf-8')
             (d/'run.js').write_text(UNDONE_JS,encoding='utf-8')
             r=subprocess.run([node,str(d/'run.js'),str(d)],capture_output=True,text=True,timeout=120,encoding='utf-8')
         if 'SKIPBROWSER' in r.stdout:print('SKIP chromium not available');return
@@ -504,6 +514,16 @@ function check(c,m){if(!c){console.log('FAIL '+m);process.exit(1)}}
   await pg.evaluate(()=>{rnFocus={id:nodes[0].id,port:'U_P1',cid:'7202'};draw()});await pg.keyboard.press('Escape');check(!(await pg.$('g.rn-focus')),'Esc clears the ring');
   // V455: the ring goes away when another facility is pressed
   await pg.evaluate(()=>{rnFocus={id:nodes.find(x=>x.type==='rn').id,port:'U_P1',cid:'7202'};draw();select('node',nodes.find(x=>x.type!=='rn').id)});check(!(await pg.$('g.rn-focus')),'another node clears the ring');
+  // V487: 코어연결도 = RN port box right next to the RN (IN) tied to the cable box (5); no 끊김 boxes in this mode
+  const RT=JSON.parse(fs.readFileSync(path.join(dir,'route.json'),'utf8'));
+  const rb=await pg.evaluate(RT=>{select(null,null);RT.stops=[{node:nodes.find(x=>x.type==='rn').id,cable:cables[0].id,nums:[9]}];route=Object.assign({all:true,view:'before',cable:'',colors:{},ends:[],summary:'',nums:{},bad:[]},RT);draw();
+    const n=nodes.find(x=>x.type==='rn'),bs=[...document.querySelectorAll('g.route-box')].map(g=>({c:g.dataset.cable,t:g.textContent,r:(b=>({x:b.x,y:b.y,width:b.width,height:b.height}))(g.querySelector('rect').getBBox())}));
+    const pb=bs.find(b=>b.c==='PORT:'+n.id),cb=bs.find(b=>b.c===cables[0].id);
+    return {n:[n.x,n.y],pb,cb,stop:!!document.querySelector('g.route-stop'),links:document.querySelectorAll('g.route-boxes line, g.route-boxes path[marker-end], g.route-boxes path[marker-start]').length}},RT);
+  check(rb.pb&&rb.pb.t.includes('IN')&&rb.cb&&rb.cb.t.includes('5')&&!rb.stop,'port box + cable box, no stop box '+JSON.stringify(rb));
+  if(process.env.MAP_SHOT){await pg.evaluate(()=>{const n=nodes.find(x=>x.type==='rn');focusOn(n.x,n.y);draw()});await pg.screenshot({path:process.env.MAP_SHOT})}
+  check(Math.hypot(rb.pb.r.x+rb.pb.r.width/2-rb.n[0],rb.pb.r.y+rb.pb.r.height/2-rb.n[1])<140,'port box right next to the RN '+JSON.stringify(rb));
+  await pg.evaluate(()=>{route=null;draw()});
   check(!errors.length,'page errors: '+errors.join(' | '));
   console.log('ALLOK');await browser.close();
 })();

@@ -1,5 +1,10 @@
 # Telecom Core updater project
 
+- V488 / 261227.14v (user: 코어연결도 보기 때 RN 내부에서 나가는 코어도, 포트 상자는 RN 옆에서 시작; 끊김 코어 번호는 안 보여도 됨).
+  splice_overview adds splices frm='PORT:<RN>' (port=True, names={port_index: label}, pairs [port idx, cable n, bad]).
+  routeBoxes: rbPortCable() = pseudo 150px path from the RN centre perpendicular to the joined cable (right, or up for a horizontal
+  cable) so the port box sits beside the RN; port side text = rnPortName. route.all skips stop (끊김) boxes. rbName() for tips.
+  Checks: check_rn_system_import.py, check_cable_route_numbers.py (all boxes 8 -> 6, no route-stop).
 - V487 / 261227.13v (user 2026-12-27: 작업코어가 아닌데 시스템상 끊김코어로 현황에 나옴 -> 수정): work_view_during_status
   counts a row in 전도면 현황 (bstate) only when it['work'] (core ID on a 철거·절단 cable); 'extra' rows (broken only on 기설)
   get bstate '' -> out of 전도면 and 후도면 현황 (after_status scope follows bstate). Replaces the V321 「현황 = 작업코어 +
