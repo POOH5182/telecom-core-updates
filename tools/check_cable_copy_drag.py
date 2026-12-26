@@ -90,9 +90,10 @@ class CopyDragTests(unittest.TestCase):
         try:
             for cab in (n1,n2):
                 self.assertEqual([str(a.core(cab,n)['core_id'] or '') for n in (1,2,3)],['C1','C2',''],'only ON cores copied')
-            self.assertEqual(str(a.core(self.k2,3)['core_id'] or ''),'C3','OFF core stays on the cut cable')
+            # V493 (user): an OFF 작업코어 has no 내역 in 후도면 cables (comes back when switched ON)
+            self.assertEqual(str(a.core(self.k2,3)['core_id'] or ''),'','OFF core emptied in after (V493)')
             self.assertEqual(str(a.core(self.k2,1)['core_id'] or ''),'','ON core emptied on the cut cable')
-            self.assertTrue(a.splice_for(self.ga,self.k1,3),'OFF core keeps its far-end join on the cut cable')
+            self.assertFalse(a.splice_for(self.ga,self.k1,3),'OFF core join removed in after (V493)')
             self.assertFalse(a.splice_for(self.nn,n2,3),'OFF core not joined at the new facility')
         finally:a.close()
         # V329: a signal is saved on that number only, so switch every end ON

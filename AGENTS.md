@@ -1,5 +1,15 @@
 # Telecom Core updater project
 
+- V493 / 261227.19v (user 2026-12-27: 신호가 OFF인 코어는 후도면에서 볼 때 신호없음/해지로 배치는 되고 케이블에서 내역 자체를 없앰).
+  work_view_off_keys(before,after) = 작업코어 (ID on 철거·절단 cable) whose 전도면 cable numbers have OFF and no ON/안맞음/보류/예외
+  (one end OFF is enough; ON+OFF auto mismatch excluded) + V339 최종확인 OFF-only keys. work_view_off_sync(before,after,clear):
+  후도면 numbers (cores+ports) with those IDs -> emptied, splices removed, old values kept in workflow_state
+  'work_view_off_cleared_v493'; key no longer OFF -> kept numbers put back where still empty, splices re-added when both ends
+  carry the ID. App run_auto: off_sync(False) before auto_new_apply, off_sync(True) after auto/mid (same undo step). Page open:
+  work_view_off_sync_open (read-only work_view_off_sync_needed; skipped while cloud.edit_block()) -> work_view_apply once.
+  work_view_after_status offscope = bsig off OR sig off (halfoff too). work_view_off_clear (V339) now delegates to the sync.
+  전도면 never changed. Check: tools/check_off_after_clear.py (+ updated after_link_mirror, cable_copy_drag, er_test_drawing,
+  new_cable_auto, work_views: OFF 작업코어 no longer stays in 후도면).
 - V492 / 261227.18v (user: 72C 철거케이블을 골랐는데 코어가 없어요). Not a 철거 rule: spT.a/b stayed stale ('' when the node had one
   cable at spReset, or a cable id that no longer exists) while the select showed its first enabled option, so spSlots got no cable.
   spFix(n,list) at the top of spHtml re-picks A/B from the current nodeCables (+RN port), A != B. Check: check_splice_batch

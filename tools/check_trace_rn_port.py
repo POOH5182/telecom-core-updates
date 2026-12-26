@@ -1,4 +1,4 @@
-"""V490 (user 2026-12-27): 현황에서 RN 내부 P1에 이어진 코어를 누르면 경로와 함께 RN 옆에 「P1 → 2번 이음」 표가 나온다
+"""V493 (user 2026-12-27): 현황에서 RN 내부 P1에 이어진 코어를 누르면 경로와 함께 RN 옆에 「P1 → 2번 이음」 표가 나온다
 (V476 포트 표와 같은 모양). Both the field slot trace ('RN / P1') and the older trace ('RN(P1)'). Prints stay ASCII."""
 import json
 import shutil

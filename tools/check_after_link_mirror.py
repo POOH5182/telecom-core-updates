@@ -36,7 +36,7 @@ class AfterLinkMirrorTests(unittest.TestCase):
         s.conn.execute("INSERT OR REPLACE INTO meta VALUES('active_scenario','before')");s.conn.commit()
         self.n1=s.add_node('1',0,0);self.n2=s.add_node('2',300,0);self.n3=s.add_node('3',600,0)
         self.c12=s.add_cable(self.n1,self.n2,'','36C','기설');self.c23=s.add_cable(self.n2,self.n3,'','72C','철거')
-        for i,(cid,det,sig) in enumerate([('111','가','ON'),('222','나','ON'),('333','다','OFF')],1):
+        for i,(cid,det,sig) in enumerate([('111','가','ON'),('222','나','ON'),('333','다','')],1):
             for c in (self.c12,self.c23):
                 r=s.core(c,i);s.update_core(c,i,[cid,det,r['status1'],r['status2'],sig])
             W.work_view_raw_link(s,self.n2,(self.c12,i),(self.c23,i))
@@ -102,7 +102,7 @@ class AfterLinkMirrorTests(unittest.TestCase):
         s=self.app.store
         for i in (1,2,3):
             W.work_view_raw_link(s,self.n3,(self.c23,i),(self.c34,i))
-            r=s.core(self.c23,i);W.field_slot_write(s,(self.c34,i),[r['core_id'],r['detail'],'','','ON' if i<3 else 'OFF'])
+            r=s.core(self.c23,i);W.field_slot_write(s,(self.c34,i),[r['core_id'],r['detail'],'','','ON' if i<3 else ''])
         s.conn.commit()
         a=self.after()
         try:self.assertTrue(W.after_link_fix_plan(s,a),'plan finds the missing after joins')
@@ -112,7 +112,7 @@ class AfterLinkMirrorTests(unittest.TestCase):
         a=self.after()
         try:
             self.assertEqual(ids(a,self.c34),[('111','가'),('222','나'),('333','다')])
-            self.assertEqual([str(x['signal'] or '') for x in a.cores(self.c34)[:3]],['ON','ON','OFF'],'signals follow')
+            self.assertEqual([str(x['signal'] or '') for x in a.cores(self.c34)[:3]],['ON','ON',''],'signals follow')
             self.assertEqual(len(links(a,self.n3)),3)
             self.assertEqual(W.after_link_fix_plan(s,a),[],'nothing left')
             # emptied on purpose afterwards -> not filled again

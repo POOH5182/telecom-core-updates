@@ -121,9 +121,9 @@ class ErDrawing(unittest.TestCase):
         self.confirm([1]);self.assertEqual(self.rows()['ER-01']['bstate'],'done')
         self.ed(op='cable_add',view='during',a=self.N['함체2'],b=self.N['함체3'],status='신설',spec='36C',cable_id='K-23N')
         k5=self.C['K-12'];after=code['Store'](self.folder/'after.sqlite3')
-        try:self.assertEqual(after.core(k5,5)['core_id'],'ER-05')                             # auto OFF done empties nothing in 후도면
+        try:self.assertEqual(after.core(k5,5)['core_id'],'')                                  # V493: OFF 작업코어 -> 후도면 빈 번호
         finally:after.close()
-        print('PASS auto done: same signal+detail completes, ER / different detail do not, release sticks, no after clearing')
+        print('PASS auto done: same signal+detail completes, ER / different detail do not, release sticks, OFF core empty in after')
 
     def test_page(self):
         page=self.app.work_view_text(live='T')

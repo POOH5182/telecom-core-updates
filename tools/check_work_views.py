@@ -58,6 +58,7 @@ class FakeApp:
     work_view_side_store=code['App'].work_view_side_store
     work_view_last_group=code['App'].work_view_last_group
     work_view_link_mirror=code['App'].work_view_link_mirror
+    work_view_off_sync_open=code['App'].work_view_off_sync_open
     def work_view_show_app(self,payload=None):self.shown=getattr(self,'shown',0)+1;return {'ok':True}
     def after(self,ms,fn):self.later=getattr(self,'later',[])+[fn]
     def load_scenario(self,kind):self.switched=kind;return True
@@ -162,8 +163,9 @@ class WorkViewTests(unittest.TestCase):
 class WorkEditTests(WorkViewTests):
     def test_edit_before_file_and_live_after(self):
         app=FakeApp(self.after,'after',self.folder);app.cable_k=self.k
-        # V274: 신호확인필요 철거 cores would be auto-placed on the 신설 cable; OFF keeps this test on the before file only
-        with self.before.action('off'):self.before.conn.execute("UPDATE cores SET signal='off' WHERE cable_id=?",(self.r,))
+        # V274: 신호확인필요 철거 cores would be auto-placed on the 신설 cable; 양단 안맞음 keeps this test on the before file only
+        # (V493: OFF 작업코어 would be emptied in 후도면)
+        with self.before.action('mismatch'):self.before.conn.execute("UPDATE cores SET signal='mismatch' WHERE cable_id=?",(self.r,))
         self.before.close()
         result=app.work_view_edit_core({'view':'before','cable':self.k,'n':5,'id':'X55','detail':'현장 수정'})
         self.assertTrue(result['ok']);self.assertEqual(result['where'],wf.SCENARIO_LABELS['before'])

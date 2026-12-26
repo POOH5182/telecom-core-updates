@@ -40,7 +40,7 @@ def work_view_key(value):
 
 
 def work_view_spread_methods(cores):
-    """V490 (user 2026-12-27: 코어 상태가 코어절체면 같은 코어는 모든 케이블에 똑같이 들어가야 함).
+    """V493 (user 2026-12-27: 코어 상태가 코어절체면 같은 코어는 모든 케이블에 똑같이 들어가야 함).
     The work list only marks the 철거·절단 slots, so a 기설 cable carrying the same core ID showed 「-」.
     Give every row with the same real 코어ID (전도면 or 후도면 ID) the same 절단절체/코어절체.
     절단절체 wins when one ID has both."""
@@ -413,32 +413,134 @@ def work_view_confirm_set(store,keys,on):
 
 
 def work_view_off_clear(after,before,keys):
-    """V339 (user: 양단 OFF면 그 코어가 가는 경로 전부 후도면에서 지워주면 돼): for each
-    최종확인 core ID whose 전도면 signals are OFF (no ON, at least one OFF), every
-    number with that ID in 후도면 becomes an empty core (ID·내역·신호 cleared, its
-    splices removed). Returns the number of cleared numbers."""
-    want=set()
-    for k in keys or ():
-        k=work_view_key(k)
+    """V339 (user: 양단 OFF면 그 코어가 가는 경로 전부 후도면에서 지워주면 돼). V493: the 후도면 is
+    emptied for every OFF work core by work_view_off_sync (kept so it can come back when the
+    signal is no longer OFF); 최종확인 just runs the same sync. Returns the cleared count."""
+    return work_view_off_sync(before,after)['cleared']
+
+
+OFF_CLEARED_KEY='work_view_off_cleared_v493'
+OFF_SYNC_LABEL='신호 OFF 코어 후도면 비우기'
+
+
+def work_view_off_keys(before,after=None):
+    """V493 (user 2026-12-27: 신호가 OFF인 코어는 후도면에서 볼 때 신호없음/해지로 배치는 되고 케이블에서
+    내역 자체를 없앰): core IDs that the 후도면 현황 puts in 「신호없음/해지」 = 작업코어 (코어ID on a
+    철거·절단 cable) whose 전도면 cable numbers carry OFF and no ON, 양단 안맞음, 보류 or 예외
+    (same rule as work_view_during_status sig 'off'; one end OFF is enough)."""
+    if before is None:return set()
+    bst={};ast={}
+    for r in before.conn.execute('SELECT id,status FROM cables'):bst[str(r[0])]=r[1] or ''
+    if after is not None:
+        for r in after.conn.execute('SELECT id,status FROM cables'):ast[str(r[0])]=r[1] or ''
+    has_after=after is not None
+    removed={cid for cid in bst if work_view_role(bst[cid],ast.get(cid) if (has_after and cid in ast) else (None if has_after else bst[cid]),has_after) in WORK_VIEW_REMOVED}
+    sigs={};work=set();slots={}
+    for r in before.conn.execute("SELECT cable_id,core_index,core_id,signal FROM cores WHERE TRIM(COALESCE(core_id,''))<>''"):
+        k=work_view_key(r[2])
         if not k:continue
-        sig=set()
-        for r in before.conn.execute("SELECT core_id,signal FROM cores UNION ALL SELECT core_id,signal FROM ports"):
-            if work_view_key(r[0])==k:sig.add(str(r[1] or '').strip().lower())
-        if 'off' in sig and 'on' not in sig and 'mismatch' not in sig:want.add(k)
-    if not want:return 0
-    slots=[]
-    for r in after.conn.execute("SELECT cable_id,core_index,core_id FROM cores WHERE TRIM(COALESCE(core_id,''))<>''"):
-        if work_view_key(r[2]) in want:slots.append(('cores',str(r[0]),int(r[1])))
-    for r in after.conn.execute("SELECT node_id,port_index,core_id FROM ports WHERE TRIM(COALESCE(core_id,''))<>''"):
-        if work_view_key(r[2]) in want:slots.append(('ports',str(r[0]),int(r[1])))
-    for table,owner,n in slots:
-        if table=='cores':
-            after.conn.execute("UPDATE cores SET core_id='',detail='',status1='',status2='',signal='' WHERE cable_id=? AND core_index=?",(owner,n))
-            after.conn.execute('DELETE FROM splices WHERE (cable1_id=? AND core1_index=?) OR (cable2_id=? AND core2_index=?)',(owner,n,owner,n))
-        else:
-            after.conn.execute("UPDATE ports SET core_id='',detail='',status1='',status2='',signal='' WHERE node_id=? AND port_index=?",(owner,n))
-            after.conn.execute('DELETE FROM splices WHERE (cable1_id=? AND core1_index=?) OR (cable2_id=? AND core2_index=?)',('PORT:'+owner,n,'PORT:'+owner,n))
-    return len(slots)
+        sigs.setdefault(k,set()).add(_during_sig(r[3]))
+        slots.setdefault(k,[]).append((str(r[0]),int(r[1])))
+        if str(r[0]) in removed:work.add(k)
+    # V339: a 최종확인 core whose numbers are only OFF is emptied too (even when not a 작업코어)
+    conf={work_view_key(k) for k in work_view_confirmed(before)}
+    for r in before.conn.execute("SELECT core_id,signal FROM ports WHERE TRIM(COALESCE(core_id,''))<>''"):
+        k=work_view_key(r[0])
+        if k in conf:sigs.setdefault(k,set()).add(_during_sig(r[1]))
+    want={k for k in (work|(conf&set(sigs))) if 'off' in sigs.get(k,()) and not sigs[k]&{'on','mismatch','errcore','exc'}}
+    if want:
+        try:x=work_view_signal_mismatch(before)
+        except Exception:x={}
+        want={k for k in want if not any(sl in x for sl in slots.get(k,()))}
+    return want
+
+
+def _off_cleared(after):
+    try:row=after.conn.execute('SELECT value FROM workflow_state WHERE key=?',(OFF_CLEARED_KEY,)).fetchone()
+    except Exception:row=None
+    try:data=json.loads(row[0]) if row else {}
+    except Exception:data={}
+    return data if isinstance(data,dict) else {}
+
+
+def work_view_off_sync(before,after,clear=True):
+    """V493: keep the 후도면 in step with 전도면 OFF signals. Every 후도면 number (cable or RN port)
+    whose 코어ID is an OFF work core (work_view_off_keys) becomes an empty number (ID·내역·상태·신호
+    cleared, its splices removed); what was there is kept in workflow_state. When the core is
+    no longer OFF (ON, 확인필요, 안맞음, ...) the kept numbers come back where they are still
+    empty, with their splices. 전도면 is never changed. clear=False only puts back (run before the
+    신설 자동 배치 so it sees cores that are ON again; the full run comes after it). Returns dict(cleared, restored)."""
+    out=dict(cleared=0,restored=0)
+    if before is None or after is None:return out
+    want=work_view_off_keys(before,after)
+    data=_off_cleared(after);changed=False
+    def empty(table,owner,n):
+        if table=='cores':row=after.conn.execute('SELECT core_id,detail FROM cores WHERE cable_id=? AND core_index=?',(owner,n)).fetchone()
+        else:row=after.conn.execute('SELECT core_id,detail FROM ports WHERE node_id=? AND port_index=?',(owner,n)).fetchone()
+        return row is not None and not str(row[0] or '').strip() and not str(row[1] or '').strip()
+    def key_at(end,n):
+        if end.startswith('PORT:'):row=after.conn.execute('SELECT core_id FROM ports WHERE node_id=? AND port_index=?',(end[5:],n)).fetchone()
+        else:row=after.conn.execute('SELECT core_id FROM cores WHERE cable_id=? AND core_index=?',(end,n)).fetchone()
+        return work_view_key(row[0]) if row else ''
+    # 1. no longer OFF -> put the kept numbers back (only into numbers that are still empty)
+    for k in [k for k in data if k not in want]:
+        ent=data.pop(k) or {};changed=True
+        for sl in ent.get('slots') or ():
+            try:table,owner,n,vals=sl[0],str(sl[1]),int(sl[2]),list(sl[3])[:5]
+            except Exception:continue
+            if len(vals)<5 or not empty(table,owner,n):continue
+            if table=='cores':after.conn.execute('UPDATE cores SET core_id=?,detail=?,status1=?,status2=?,signal=? WHERE cable_id=? AND core_index=?',(*vals,owner,n))
+            else:after.conn.execute('UPDATE ports SET core_id=?,detail=?,status1=?,status2=?,signal=? WHERE node_id=? AND port_index=?',(*vals,owner,n))
+            out['restored']+=1
+        for sp in ent.get('splices') or ():
+            try:node,c1,i1,c2,i2=str(sp[0]),str(sp[1]),int(sp[2]),str(sp[3]),int(sp[4])
+            except Exception:continue
+            if key_at(c1,i1)!=k or key_at(c2,i2)!=k:continue
+            if not after.conn.execute('SELECT 1 FROM nodes WHERE id=?',(node,)).fetchone():continue
+            after.conn.execute('INSERT OR IGNORE INTO splices VALUES(?,?,?,?,?)',(node,c1,i1,c2,i2))
+    # 2. OFF -> empty every 후도면 number with that ID (kept for 1.)
+    if want and clear:
+        found=[]
+        for r in after.conn.execute("SELECT cable_id,core_index,core_id,detail,status1,status2,signal FROM cores WHERE TRIM(COALESCE(core_id,''))<>''"):
+            k=work_view_key(r[2])
+            if k in want:found.append((k,'cores',str(r[0]),int(r[1]),[str(v or '') for v in r[2:7]]))
+        for r in after.conn.execute("SELECT node_id,port_index,core_id,detail,status1,status2,signal FROM ports WHERE TRIM(COALESCE(core_id,''))<>''"):
+            k=work_view_key(r[2])
+            if k in want:found.append((k,'ports',str(r[0]),int(r[1]),[str(v or '') for v in r[2:7]]))
+        for k,table,owner,n,vals in found:
+            ent=data.setdefault(k,dict(slots=[],splices=[]));changed=True
+            end=owner if table=='cores' else 'PORT:'+owner
+            for sp in after.conn.execute('SELECT node_id,cable1_id,core1_index,cable2_id,core2_index FROM splices WHERE (cable1_id=? AND core1_index=?) OR (cable2_id=? AND core2_index=?)',(end,n,end,n)).fetchall():
+                sp=[str(sp[0]),str(sp[1]),int(sp[2]),str(sp[3]),int(sp[4])]
+                if sp not in ent['splices']:ent['splices'].append(sp)
+            ent['slots']=[x for x in ent['slots'] if not (x[0]==table and str(x[1])==owner and int(x[2])==n)]+[[table,owner,n,vals]]
+            if table=='cores':after.conn.execute("UPDATE cores SET core_id='',detail='',status1='',status2='',signal='' WHERE cable_id=? AND core_index=?",(owner,n))
+            else:after.conn.execute("UPDATE ports SET core_id='',detail='',status1='',status2='',signal='' WHERE node_id=? AND port_index=?",(owner,n))
+            after.conn.execute('DELETE FROM splices WHERE (cable1_id=? AND core1_index=?) OR (cable2_id=? AND core2_index=?)',(end,n,end,n))
+            out['cleared']+=1
+    if changed:
+        after.conn.execute('INSERT INTO workflow_state VALUES(?,?) ON CONFLICT(key) DO UPDATE SET value=excluded.value',(OFF_CLEARED_KEY,json.dumps(data,ensure_ascii=False)))
+    return out
+
+
+def work_view_off_sync_needed(before,after):
+    """V493: read-only check whether work_view_off_sync would change the 후도면 (after only needs .conn)."""
+    if before is None or after is None:return False
+    want=work_view_off_keys(before,after)
+    if any(k not in want for k in _off_cleared(after)):return True
+    if not want:return False
+    for q in ("SELECT core_id FROM cores WHERE TRIM(COALESCE(core_id,''))<>''","SELECT core_id FROM ports WHERE TRIM(COALESCE(core_id,''))<>''"):
+        for r in after.conn.execute(q):
+            if work_view_key(r[0]) in want:return True
+    return False
+
+
+def work_view_off_sync_text(res):
+    if not isinstance(res,dict):return ''
+    parts=[]
+    if res.get('cleared'):parts.append(f"신호 OFF 코어 {res['cleared']}개 후도면 케이블에서 비움")
+    if res.get('restored'):parts.append(f"OFF 풀린 코어 {res['restored']}개 후도면에 되돌림")
+    return ' · '.join(parts)
 
 
 
@@ -854,7 +956,8 @@ def work_view_after_status(before,after,during=None):
         if not it.get('bstate') or not it.get('id'):continue
         k=work_view_key(it['id'])
         if not k:continue
-        (offscope if it.get('bsig')=='off' else scope).append((k,it))
+        # V493 (user: 신호가 OFF인 코어는 후도면에서 신호없음/해지로): 한쪽만 OFF여도 (안맞음 아님) 신호없음/해지 칸
+        (offscope if (it.get('bsig')=='off' or it.get('sig')=='off') else scope).append((k,it))
     empty['total']=len(scope);empty['off']=len(offscope);empty['all']=len(scope)+len(offscope)
     if not scope and not offscope:return empty
     gb=_wv_graph(before,False)
@@ -8387,7 +8490,7 @@ function rnSelTag(){/* V476: RN 옆 포트 표 = 방금/눌러 본 이어진 포
   if(rnFocus)return {node:rnFocus.id,port:rnFocus.port,name:rnPortName(rnFocus.port,rnFocus.id),cid:rnFocus.cid};
   const tp=tracePortTag();if(tp)return tp;
   return null}
-/* V490 (user 2026-12-27: 3060067227 코어가 RN 내부 P1과 연결되어 있는데 그 코어를 눌렀을 때 안 나옴): a core path shown on the map
+/* V493 (user 2026-12-27: 3060067227 코어가 RN 내부 P1과 연결되어 있는데 그 코어를 눌렀을 때 안 나옴): a core path shown on the map
    (현황 목록·케이블 코어 줄·코어 추적) that reaches an RN inner port gets the same green tag right of the RN as a picked port
    (V476 rn-port-tag): 「P1 → 2번 이음」. Read from the trace step ends 「RN이름 / P1」 (현장 실제 접속) or 「RN이름(P1)」. */
 var tracePortMemo={tr:null,v:null};

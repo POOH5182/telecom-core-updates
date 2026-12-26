@@ -69,7 +69,7 @@ class AutoTests(unittest.TestCase):
         self.assertEqual(got[3],'','OFF core is not placed')
         self.assertTrue(self.spliced(self.nm,(self.k1,1),(new,1)));self.assertTrue(self.spliced(self.nb,(new,1),(self.k2,1)))
         self.assertTrue(self.spliced(self.nm,(self.k1,2),(new,2)),'terminal end at B: joined only at M')
-        cut=self.ids(self.x);self.assertEqual((cut[1],cut[2],cut[3]),('','','OFF3'),'moved off the cut cable in 후도면 only')
+        cut=self.ids(self.x);self.assertEqual((cut[1],cut[2],cut[3]),('','',''),'moved off the cut cable in 후도면 only (V493: OFF3 emptied in 후도면)')
         self.assertEqual(self.before.core(self.x,1)['core_id'],'ON1','전도면 never changes')
         rep=r['scene']['auto'];self.assertTrue(rep['on']);self.assertEqual(rep['placed'],3)
         self.assertEqual(rep['slots'].get(f'{new}#1'),'ON1')
@@ -81,11 +81,13 @@ class AutoTests(unittest.TestCase):
         sig(self.before,self.x,2,'off');sig(self.before,self.k1,2,'off')
         r=self.e(op='cable_info',view='before',cable=self.k2,status='기설',spec='12C',cable_id='K2-새이름',lot='')
         got=self.ids(new);self.assertEqual(got[2],'','ON2 turned OFF in 전도면 -> taken back')
-        self.assertEqual(self.ids(self.x)[2],'ON2','cut cable gets it back');self.assertTrue(self.spliced(self.nm,(self.k1,2),(self.x,2)))
+        # V493 (user): an OFF 작업코어 has no 내역 in 후도면 cables -> not on the cut cable either
+        self.assertEqual(self.ids(self.x)[2],'','OFF -> emptied in 후도면');self.assertFalse(self.spliced(self.nm,(self.k1,2),(self.x,2)))
         self.assertIn('되돌림',r['note'])
         # V274: ON on one side + OFF on the other = 양단신호 안맞음 -> stays
         sig(self.before,self.x,2,'on')
         r=self.e(op='auto_new',view='during',what='run');self.assertEqual(self.ids(new)[2],'','ON + OFF -> not placed')
+        self.assertEqual(self.ids(self.x)[2],'ON2','not OFF any more -> back on the cut cable');self.assertTrue(self.spliced(self.nm,(self.k1,2),(self.x,2)))
         sig(self.before,self.k1,2,'')
         r=self.e(op='auto_new',view='during',what='run');self.assertEqual(self.ids(new)[2],'ON2','ON again -> placed again')
         print('PASS before-drawing changes re-plan the placement (OFF -> back, ON -> placed)')
