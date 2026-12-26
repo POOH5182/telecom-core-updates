@@ -1,5 +1,10 @@
 # Telecom Core updater project
 
+- V482 / 261227.08v (user: 「4~5번 2코어 멈춤」 -> 「4,5번코어 총 2C 경로끊김」 + 함체 왼쪽/오른쪽 어디서 끊겼는지). node_core_destinations
+  core in_cable/end_n (slot where the walk stopped); non-도착 groups keyed per (node,state,in_cable) with end_nums. Page: nrNums
+  (runs of 3+ = a~b, else comma list), nrSide(n,cable) = side word from the cable path near the node (|dx|>=|dy| left/right else
+  up/down) + point ~58 along it -> g.nr-cut red ✕ circle (labScale'd); pill 「✕ N번코어 총 NC 경로끊김 · 왼쪽 <cable>에서 끊김」,
+  width from text bbox; legend 「경로끊김 NC」. check_node_dest.
 - V481 / 261227.07v (user 2026-12-26: 후도면 현황에서 코어 눌렀을 때 경로가 도면에 표시되지 않음). Cause: list click traced by core ID
   only (traceRow/blinkCore); 후도면 slots with empty/different 코어ID (new cable joined, not filled) dropped out. Now av rows in
   after view: kpiGoRow(...,noTrace) opens the row, afPathShow(it) draws afPath(it) (rows[].apath cable#n) merged with the ID trace

@@ -54,6 +54,7 @@ class NodeDest(unittest.TestCase):
         r=by[self.r];g={(x['node'],x['state']):x for x in r['groups']}
         self.assertEqual(g[(self.nd,'도착')]['text'],'4~5',r['groups'])
         self.assertEqual(g[(self.nc,'미접속')]['nums'],[1],r['groups'])
+        self.assertEqual((g[(self.nc,'미접속')]['in_cable'],g[(self.nc,'미접속')]['end_nums']),(self.r,[1]),r['groups'])
         self.assertEqual(r['groups'][0]['state'],'도착')
         t=by[self.t];self.assertEqual([(x['node'],x['state']) for x in t['groups']],[(self.nt,'도착')])
         cores={x['n']:x for x in k['cores']}
@@ -126,8 +127,10 @@ function check(c,m){if(!c){console.log('FAIL '+m);process.exit(1)}}
   check(st.flow>=4&&st.arrows>=2,'flowing dashes with arrows: '+JSON.stringify(st));
   check(st.off.includes(E)&&!st.off.includes(R)&&!st.off.includes(Q),'unrelated cable fades: '+JSON.stringify(st.off));
   check(!st.pills.some(p=>p.includes(':도착:')||p.includes('도착')),'no arrive pills (V475): '+JSON.stringify(st.pills));
-  check(st.pills.some(p=>p.startsWith(NC+':미접속:')&&p.includes('멈춤')),'C stop pill: '+JSON.stringify(st.pills));
-  check(st.legendShown&&st.legend.includes('멈춤 1'),'legend: '+st.legend);
+  check(st.pills.some(p=>p.startsWith(NC+':미접속:')&&p.includes('1번코어 총 1C 경로끊김')&&p.includes('왼쪽')),'C stop pill (V481 wording + side): '+JSON.stringify(st.pills));
+  st.cut=await pg.evaluate(()=>[...document.querySelectorAll('#world g.nr-cut')].map(g=>g.dataset.node+':'+g.dataset.cable));
+  check(st.cut.includes(NC+':'+R),'red X on R next to C: '+JSON.stringify(st.cut));
+  check(st.legendShown&&st.legend.includes('경로끊김 1C'),'legend: '+st.legend);
   const fc=await pg.evaluate(()=>{const f=[...document.querySelectorAll('#world .trace-flow')].map(p=>p.getAttribute('stroke'));return [...new Set(f)].length});
   check(fc>=3,'flow lines use the cable colours: '+fc);
   if(process.env.DEST_SHOT){await pg.waitForTimeout(300);await pg.screenshot({path:process.env.DEST_SHOT})}

@@ -185,7 +185,7 @@ def node_core_destinations(store,node_id):
         for seed in seeds:
             row=audit['rows'].get(seed) or {}
             here=[net.title(o) for n,o in net.links.get(seed,()) if str(n)==node_id]
-            cur=seed;at=far;hops=1;seen={(seed,far)};state='도착';end_title='';steps=[(cid,node_id)]
+            cur=seed;at=far;hops=1;seen={(seed,far)};state='도착';end_title='';steps=[(cid,node_id)];end_slot=seed
             while True:
                 nxt=[o for n,o in net.links.get(cur,()) if str(n)==at]
                 if not nxt:
@@ -193,11 +193,11 @@ def node_core_destinations(store,node_id):
                     if node and cable_terminal(node,net.degree[at]):state='도착'
                     elif is_temp(cur):state='임시 끝'
                     else:state='미접속'
-                    end_title=net.title(cur);break
+                    end_title=net.title(cur);end_slot=cur;break
                 o=nxt[0]
-                if o[0] not in net.cables:state='도착';end_title=net.title(o);break
+                if o[0] not in net.cables:state='도착';end_title=net.title(o);end_slot=cur;break
                 at2=other_end(net.cables[o[0]],at)
-                if (o,at2) in seen or hops>400:state='순환';end_title=net.title(o);break
+                if (o,at2) in seen or hops>400:state='순환';end_title=net.title(o);end_slot=cur;break
                 seen.add((o,at2));steps.append((o[0],at));cur=o;at=at2;hops+=1
             core=dict(n=int(seed[1]),id=str(row.get('core_id') or '').strip(),detail=str(row.get('detail') or '').strip(),
                       signal=str(row.get('signal') or ''),here=here,dest=str(at),dest_name=name(at),state=state,end=end_title,hops=hops)
@@ -205,8 +205,11 @@ def node_core_destinations(store,node_id):
             for x,frm in steps:
                 if route.get(x,frm)!=frm:route[x]=''
                 else:route[x]=frm
-            g=groups.setdefault((str(at),state),dict(node=str(at),name=name(at),state=state,nums=[]))
-            g['nums'].append(core['n'])
+            # V481 (user: 경로끊김은 함체 왼쪽에서 끊긴 건지 오른쪽인지): a stop group is per incoming cable, with that cable's numbers
+            core['in_cable']=str(end_slot[0]);core['end_n']=int(end_slot[1])
+            gk=(str(at),state,'' if state=='도착' else core['in_cable'])
+            g=groups.setdefault(gk,dict(node=str(at),name=name(at),state=state,nums=[],in_cable=gk[2],end_nums=[]))
+            g['nums'].append(core['n']);g['end_nums'].append(core['end_n'])
         total+=len(cores)
         gl=sorted(groups.values(),key=lambda g:(g['state']!='도착',-len(g['nums']),g['name']))
         for g in gl:g['count']=len(g['nums']);g['text']=_number_ranges(g['nums'])
