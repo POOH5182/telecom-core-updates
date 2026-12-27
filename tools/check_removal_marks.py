@@ -22,7 +22,7 @@ class RemovalMarks(unittest.TestCase):
         self.assertTrue('removalMarks(c,rr,line).forEach(m=>{' in t or ('const rmk=removalMarks(c,rr,line);' in t and ('rmk.forEach(m=>{' in t or 'rmk.forEach(m=>rmBadge(' in t)),'draw uses the label-aware marks')
         self.assertNotIn('(c.marks||[]).forEach(m=>{',t,'old marks (hidden under label) not drawn directly')
         body=t[t.index('function removalMarks'):t.index('function star(')]
-        for need in ("rr==='철거'||rr==='철거대기'||rr==='절단'",'getTotalLength','getPointAtLength','cableName(c)','cableBadge(c)','Math.floor(L/150)','.filter(free)'):
+        for need in ("rr==='철거'||rr==='철거대기'||rr==='절단'",'getTotalLength','getPointAtLength','cableName(c)','cableBadge(c)','Math.floor(L/(150*k))','.filter(free)'):
             self.assertIn(need,body,need)
         # V517: X/star drawn as round badges (rmBadge); 철거 X black, 철거 대기 gray (V235 colours kept)
         self.assertIn("x:{ink:'#111',edge:null},wait:{ink:'#64748b',edge:null}",t,'X colour unchanged (V235)')

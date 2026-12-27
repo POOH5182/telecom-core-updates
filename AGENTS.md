@@ -18,6 +18,10 @@
   (App.work_view_core_move_preview -> workflow.core_move_preview: before/after of n and to for both ways joins/only, links texts
   '함체 · spec (ID) N번', swap, field, other {name,exists,follow=core_move_mirror_ok}). openMoveMenu loads it (cmPrev), table
   지금(전)→옮긴 후 with .cm-d marks, mode buttons [data-cmm] repaint only, save only via #cmGo (「✔ 이대로 옮기기」). check_core_move.
+## V524 / 261227.50v (user 2026-12-27: X 크기가 다 다름 — 기존 작은 것을 키워야 하는데 큰 부호를 하나 더 추가한 것 같음)
+- Cause: V517 rmFit shrank each mark separately (k, .7k, .5k, world) near facilities -> big + tiny marks on one cable.
+- Now rmFit(svg,k) re-places marks per cable on every fixLabels: rmSpots(c,line,L,s,k) (removalMarks = rmSpots(...,1,1)) avoids the visible spec pill (short spec width, scaled k), badge, end name cards (scaled k), facility symbols (34*max(1,.7k)) with radius MARK_R*s, spacing 150*k. s = first of [k,.7k,.5k] (min 1) where the cable has any spot; ALL marks of that cable use that s; no spot -> no marks (never tiny). Old marks are removed and redrawn (before the transparent hit path). Check: check_removal_badges (same size per cable at every zoom step).
+
 ## V523 / 261227.49v (user 2026-12-27: X 겉 동그라미 없애기, 절단도 똑같이 -> 예시 「나」)
 - rmGlyph draws NO circle: X (±10, stroke 4.6, round) / star(15,6.4) (edge #111 1.6) over the same shape in halo colour RM_HALO '#f6f8fb' (X stroke 10, star stroke 6). RM_BADGE = {x #111, wait #64748b, cut #ff1744, moved #facc15}. MARK_R 17, rmFit radius 17. Legend rmKey scale .58. Positions/count/zoom rules from V517 unchanged. Do not bring back the round badge. Check: check_removal_badges (asserts no el('circle') in rmGlyph).
 

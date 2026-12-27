@@ -6387,14 +6387,18 @@ function removalMarks(c,rr,line){
   if(!(rr==='철거'||rr==='철거대기'||rr==='절단'))return [];
   let L=0;try{L=line.getTotalLength()}catch(e){L=0}
   if(!(L>1))return c.marks||[];
-  const at=t=>{const q=line.getPointAtLength(Math.max(0,Math.min(L,t)));return [q.x,q.y]};
-  const [lx,ly]=c.lab||c.mid||at(L/2),lw=Math.max(48,cableName(c).length*7.2+16),bd=cableBadge(c),bw=bd?bd[0].length*7+14:0;
-  const boxes=[[lx-lw/2,ly-11,lx+lw/2,ly+11]];if(bd)boxes.push([lx-bw/2,ly+13,lx+bw/2,ly+30]);
+  return rmSpots(c,line,L,1,1);
+}
+/* V524: 표시 자리 (s = 표시 배율, k = 이름표·이름 카드 배율). 축소하면 이름표·함체·이름 카드가 커진 만큼 피하고, 간격도 화면 기준 150 */
+function rmSpots(c,line,L,s,k){
+  const at=t=>{const q=line.getPointAtLength(Math.max(0,Math.min(L,t)));return [q.x,q.y]},R=MARK_R*s,sn=Math.max(1,k*.7);
+  const [lx,ly]=c.lab||c.mid||at(L/2),lw=Math.max(40,((c.spec||cableName(c))+(String(c.lot||'').trim()?' ='+String(c.lot).trim()+'=':'')).length*7.6+16)*k,bd=cableBadge(c)  /* V524: 보이는 규격 이름표 넓이 (마우스 댈 때 긴 이름 아님) */,bw=bd?(bd[0].length*7+14)*k:0;
+  const boxes=[[lx-lw/2,ly-11*k,lx+lw/2,ly+11*k]];if(bd)boxes.push([lx-bw/2,ly+13*k,lx+bw/2,ly+30*k]);
   const ends=[N[c.a],N[c.b]].filter(Boolean).map(n=>[n.x,n.y]);
-  /* V517: 끝 함체의 이름 카드 (함체 아래 y+41~69) 위에도 배지를 두지 않음 */
-  [N[c.a],N[c.b]].filter(Boolean).forEach(n=>{const nm=n.name||'',hw=Math.max(60,Math.min(230,nm.length*13+22))/2;boxes.push([n.x-hw,n.y+41,n.x+hw,n.y+71])});
-  const free=([x,y])=>boxes.every(b=>x<b[0]-MARK_R||x>b[2]+MARK_R||y<b[1]-MARK_R||y>b[3]+MARK_R)&&ends.every(e=>Math.hypot(x-e[0],y-e[1])>34+MARK_R);
-  const n=Math.max(1,Math.floor(L/150)),even=Array.from({length:n},(_,k)=>at((k+.5)/n*L)).filter(free);
+  /* V517: 끝 함체의 이름 카드 (함체 아래 y+41~69) 위에도 표시를 두지 않음 */
+  [N[c.a],N[c.b]].filter(Boolean).forEach(n=>{const nm=n.name||'',hw=Math.max(60,Math.min(230,nm.length*13+22))/2*k;boxes.push([n.x-hw,n.y+41,n.x+hw,n.y+41+30*k])});
+  const free=([x,y])=>boxes.every(b=>x<b[0]-R||x>b[2]+R||y<b[1]-R||y>b[3]+R)&&ends.every(e=>Math.hypot(x-e[0],y-e[1])>34*sn+R);
+  const n=Math.max(1,Math.floor(L/(150*k))),even=Array.from({length:n},(_,j)=>at((j+.5)/n*L)).filter(free);
   if(even.length)return even;
   const out=[];let run=null;const step=Math.max(2,L/200);
   for(let t=0;t<=L+step/2;t+=step){const ok=t<=L&&free(at(t));if(ok){if(run===null)run=t}else if(run!==null){out.push(at((run+t-step)/2));run=null}}
@@ -6415,13 +6419,17 @@ function rmGlyph(g,x,y,k,s){const b=RM_BADGE[k]||RM_BADGE.x,f=s||1;
 function rmBadge(parent,x,y,k){const g=el('g',{class:'rm-mark','data-x':x,'data-y':y,'data-k':k},parent);rmGlyph(g,x,y,k);return g}
 function rmKey(k){const g=document.createElementNS('http://www.w3.org/2000/svg','g');rmGlyph(g,10,10,k,.58);return `<svg class="rm-key" width="20" height="20" viewBox="0 0 20 20" style="vertical-align:middle">${g.innerHTML}</svg>`}
 /* 축소: 배지는 케이블 규격 이름표처럼 같은 화면 크기(지름 26). 함체 기호·이름 카드에 닿으면 70%, 50%로 작게, 그래도 닿으면 그 배지만 숨김 */
-function rmFit(svg,k){const M=world.getScreenCTM&&world.getScreenCTM();if(!M)return;const sn=Math.max(1,k*.7),sc=Math.abs(M.a)||1;
-  const sym=[...svg.querySelectorAll('g.lab-node')].map(g=>[M.a*(+g.dataset.x)+M.e,M.d*(+g.dataset.y)+M.f,35*sn*sc]);
-  const cards=[...svg.querySelectorAll('g.lab-n')].map(g=>g.getBoundingClientRect());
-  svg.querySelectorAll('g.rm-mark').forEach(g=>{const x=+g.dataset.x,y=+g.dataset.y,cx=M.a*x+M.e,cy=M.d*y+M.f;g.style.display='';
-    const hits=s=>{const r=17*s*sc;return sym.some(([nx,ny,R])=>Math.hypot(nx-cx,ny-cy)<R+r)||
-      cards.some(b=>Math.hypot(cx-Math.max(b.left,Math.min(cx,b.right)),cy-Math.max(b.top,Math.min(cy,b.bottom)))<r)};
-    const s=[Math.max(1,k),Math.max(1,k*.7),Math.max(1,k*.5)].find(q=>!hits(q));if(s==null){g.style.display='none';return}labScale(g,s)})}
+/* V524 (user: X 크기가 다 다름 — 함체 옆 것만 작아졌음): 표시는 모두 같은 크기 = 케이블 규격 이름표처럼 같은 화면 크기(k).
+   축소할 때마다 그 크기로 들어가는 자리를 다시 찾아 그림 (함체·이름 카드·이름표를 피해서). 짧은 케이블에 그 크기로 들어갈 자리가
+   하나도 없을 때만 그 케이블 표시 전부를 같이 70% → 50%로 줄이고, 그래도 없으면 그 케이블 표시는 숨김 (아주 작게 그리지 않음, 한 케이블 안에서 크기가 섞이지 않음). */
+function rmFit(svg,k){
+  const byCable=new Map();svg.querySelectorAll('g.rm-mark').forEach(g=>{const cg=g.closest('g.cable');if(!cg)return;if(!byCable.has(cg))byCable.set(cg,g.dataset.k);});
+  byCable.forEach((kind,cg)=>{const c=C[cg.dataset.id],line=cg.querySelector('path');if(!c||!line)return;let L=0;try{L=line.getTotalLength()}catch(e){L=0}
+    cg.querySelectorAll('g.rm-mark').forEach(g=>g.remove());if(!(L>1))return;
+    const sc=[...new Set([Math.max(1,k),Math.max(1,k*.7),Math.max(1,k*.5)])];let s=1,pts=[];
+    for(const q of sc){pts=rmSpots(c,line,L,q,k);if(pts.length){s=q;break}}
+    const hit=cg.querySelector('path[stroke="transparent"]');
+    pts.forEach(p=>{const g=rmBadge(cg,p[0],p[1],kind);if(hit)cg.insertBefore(g,hit);labScale(g,s)})})}
 function star(cx,cy,o,i){const p=[];for(let k=0;k<10;k++){const r=k%2?i:o,a=-Math.PI/2+k*Math.PI/5;p.push((cx+Math.cos(a)*r).toFixed(1)+','+(cy+Math.sin(a)*r).toFixed(1))}return p.join(' ')}
 
 /* pan & zoom */

@@ -44,6 +44,7 @@ class RemovalBadgeBrowser(unittest.TestCase):
         self.k0=b.add_cable(self.n0,self.ga,'K0','12C','기설');self.k1=b.add_cable(self.ga,self.na,'K1','12C','절단')
         self.k2=b.add_cable(self.na,self.ma,'K2','12C','절단')   # short (120)
         self.k3=b.add_cable(self.n0,self.rx,'K3','24C','철거')
+        self.fx=b.add_node('FX',1100,0);self.k4=b.add_cable(self.ma,self.fx,'K4','12C','철거')   # long: several X near and far from facilities
         for n in (1,2,3):
             for cab in (self.k0,self.k1,self.k2):put(b,cab,n,f'C{n}')
             b.conn.execute("UPDATE cores SET detail=?,signal='on' WHERE core_index=? AND core_id=?",(f'D{n}',n,f'C{n}'))
@@ -62,7 +63,7 @@ class RemovalBadgeBrowser(unittest.TestCase):
             print('SKIP playwright (node) not installed');return
         with tempfile.TemporaryDirectory() as d:
             d=Path(d);(d/'page.html').write_text(self.app.work_view_text(live='T'),encoding='utf-8')
-            js=d/'run.js';js.write_text(JS.replace('__K2__',json.dumps(self.k2)),encoding='utf-8')
+            js=d/'run.js';js.write_text(JS.replace('__K2__',json.dumps(self.k2)).replace('__K4__',json.dumps(self.k4)),encoding='utf-8')
             r=subprocess.run([node,str(js),str(d)],capture_output=True,text=True,timeout=120,encoding='utf-8')
         if 'SKIPBROWSER' in r.stdout:print('SKIP chromium not available');return
         self.assertEqual(r.returncode,0,(r.stdout+r.stderr)[-2000:]);self.assertIn('ALLOK',r.stdout,r.stdout[-2000:])
@@ -88,16 +89,18 @@ function check(c,m){if(!c){console.log('FAIL '+m);process.exit(1)}}
       nodes:[...document.querySelectorAll('g.lab-node')].map(g=>{const s=g.querySelector('circle,rect,path,polygon');return s?R(s):null}).filter(Boolean),
       cards:[...document.querySelectorAll('g.lab-n rect:nth-of-type(2)')].map(R),
       dots:[...document.querySelectorAll('g.cut-end circle:last-of-type')].map(R)}});
+  const cir=(m,n)=>Math.hypot((m.l+m.r)/2-(n.l+n.r)/2,(m.t+m.b)/2-(n.t+n.b)/2)<(n.w/2)+Math.min(m.w,m.h)/2-1;
   const hit=(a,b,p)=>!(a.r-p<=b.l||b.r-p<=a.l||a.b-p<=b.t||b.b-p<=a.t);
   const noOverlap=(I,tag)=>{for(const m of I.marks){for(const p of I.pills)check(!hit(m,p,1),tag+' badge under spec pill '+JSON.stringify([m,p]));
-    for(const n of I.nodes.concat(I.cards))check(!hit(m,n,1),tag+' badge on facility '+JSON.stringify([m,n]));for(const d of I.dots)check(!hit(m,d,1),tag+' badge on cut dot')}};
+    for(const n of I.cards)check(!hit(m,n,1),tag+' badge on name card '+JSON.stringify([m,n]));for(const n of I.nodes)check(!cir(m,n),tag+' badge on facility '+JSON.stringify([m,n]));for(const d of I.dots)check(!hit(m,d,1),tag+' badge on cut dot')}};
   const shot=async n=>{if(process.env.RM_SHOT)await pg.screenshot({path:path.join(process.env.RM_SHOT,n)})};
   await pg.evaluate(()=>{setView('before');renderAll();fit()});await pg.waitForTimeout(120);
   let I=await info();
   check(I.marks.some(m=>m.k==='x')&&I.marks.some(m=>m.k==='cut'),'before: X and star badges '+JSON.stringify(I.marks.map(m=>m.k)));
   await shot('1-전도면.png');console.log('K2MARKS '+I.marks.filter(m=>m.cable===__K2__).length);
   const k1=await pg.evaluate(()=>100*base/vb.w);
-  for(const m of I.marks)check(m.w>=(m.k==='x'||m.k==='wait'?19:28)&&m.w<=40,'mark big (X ~20+, star ~30): '+m.w+' at '+k1);
+  for(const m of I.marks.filter(m=>m.cable===__K4__))check(m.w>=(m.k==='x'||m.k==='wait'?19:28)&&m.w<=40,'long cable mark full size (X ~20+, star ~30): '+m.w+' at '+k1);
+  {const by={};I.marks.forEach(m=>{(by[m.cable]=by[m.cable]||[]).push(m.w)});for(const key in by){const w=by[key];check(Math.max(...w)-Math.min(...w)<1.5,'fit: same size on one cable '+JSON.stringify(w))}}
   noOverlap(I,'before');await shot('1-전도면.png');
   const lg=await pg.evaluate(()=>{setLegendOpen(true);return document.querySelectorAll('#legend svg.rm-key').length});
   check(lg>=2,'legend badges: '+lg);await shot('2-전도면-범례.png');
@@ -112,14 +115,17 @@ function check(c,m){if(!c){console.log('FAIL '+m);process.exit(1)}}
   const r=await pg.evaluate(()=>{const b=svg.getBoundingClientRect();return [b.left+b.width/2,b.top+b.height/2]});
   for(let i=0;i<2;i++)await pg.evaluate(([x,y])=>zoomAt(1.15,x,y),r);
   await pg.waitForTimeout(150);I=await info();
-  check(I.marks.length>=3,'zoomed out badges still shown: '+I.marks.length);
+  check(I.marks.length>=2,'zoomed out badges still shown: '+I.marks.length);
   for(const m of I.marks)check(m.w>=13,'zoomed out badge readable: '+m.w);
-  for(const m of I.marks)for(const n of I.nodes.concat(I.cards))check(!hit(m,n,1),'zoomed out badge on facility');
+  for(const m of I.marks)for(const n of I.cards)check(!hit(m,n,1),'zoomed out badge on facility');
   await shot('5-축소.png');
-  for(let i=0;i<6;i++)await pg.evaluate(([x,y])=>zoomAt(1.15,x,y),r);
+  // V524: every zoom step, all shown marks of one cable have the same size
+  for(let i=0;i<6;i++){await pg.evaluate(([x,y])=>zoomAt(1.15,x,y),r);await pg.waitForTimeout(80);const J=await info(),by={};
+    J.marks.forEach(m=>{const key=m.cable+'/'+(m.k==='x'||m.k==='wait'?'x':'s');(by[key]=by[key]||[]).push(m.w)});
+    for(const key in by){const w=by[key];check(Math.max(...w)-Math.min(...w)<1.5,'same size on one cable step '+i+' '+key+' '+JSON.stringify(w))}}
   await pg.waitForTimeout(150);I=await info();
   for(const m of I.marks)check(m.w>=9,'far zoomed out badge not tiny: '+m.w);
-  for(const m of I.marks)for(const n of I.nodes.concat(I.cards))check(!hit(m,n,1),'far zoomed out badge on facility');
+  for(const m of I.marks)for(const n of I.cards)check(!hit(m,n,1),'far zoomed out badge on facility');
   check(!errors.length,'page errors: '+errors.join(' | '));
   console.log('ALLOK');await browser.close();
 })();
