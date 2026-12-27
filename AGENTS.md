@@ -1,5 +1,8 @@
 # Telecom Core updater project
 
+- V526 / 261227.52v (user 2026-12-27: 케이블내역에서 코어ID가 3줄 4줄로 나옴 -> 가로로 쭉). Cause: .cid word-break:break-all let the
+  long 코어내역 squeeze the 코어ID column. Cable core table (renderCable, all views) th/td get class cid1 = white-space:nowrap +
+  word-break:normal; .sub tags/errors under the ID still wrap. Keep the cable-table 코어ID on one line. Check: check_core_id_one_line.py (browser).
 - V525 / 261227.51v (user 2026-12-27, TEST 261224: 2-3 절단 끝을 3->4로 옮긴 뒤 3에서 3-4를 이었더니 후도면 3-4 내역 없음).
   Cause: the 전도면 join promoted 111/222 into 3-4 (전도면), the V483 mirror saw both 후도면 numbers empty (the cut 72C's cores
   had moved to the copy) and left it. work_view_mirror_links: both empty and exactly one side 철거·절단 in the target -> the
