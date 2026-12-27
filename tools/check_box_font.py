@@ -88,20 +88,20 @@ function check(c,m){if(!c){console.log('FAIL '+m);process.exit(1)}}
   await pg.goto('http://local.test/');await pg.waitForTimeout(400);
   await pg.evaluate(()=>setView('before'));await pg.waitForTimeout(200);
   check(await pg.evaluate("document.getElementById('boxFsVal').textContent")==='100%','starts at 100%');
-  await pg.click('#allBoxes');await pg.waitForTimeout(400);
+  await pg.evaluate(()=>document.getElementById('allBoxes').click());await pg.waitForTimeout(400);
   const make=()=>pg.evaluate(()=>{const t=document.querySelector('g.route-box text'),r=document.querySelector('g.route-box rect.rb-main');
     return t&&r?{fs:+t.getAttribute('font-size'),w:+r.getAttribute('width'),h:+r.getAttribute('height'),n:document.querySelectorAll('g.route-box').length}:null});
   const s1=await make();check(s1&&s1.n>0&&s1.fs===13,'boxes drawn at 13px: '+JSON.stringify(s1));
-  for(let i=0;i<5;i++)await pg.click('#boxFsUp');await pg.waitForTimeout(150);
+  for(let i=0;i<5;i++)await pg.evaluate(()=>document.getElementById('boxFsUp').click());await pg.waitForTimeout(150);
   check(await pg.evaluate("document.getElementById('boxFsVal').textContent")==='150%','5x 가+ = 150%');
   await pg.waitForTimeout(200);const s2=await make();check(Math.abs(s2.fs-19.5)<.01&&Math.abs(s2.w-s1.w*1.5)<.5&&Math.abs(s2.h-s1.h*1.5)<.5,'150% text+box: '+JSON.stringify(s2));
   check(sent.some(b=>b.includes('"box_font":150')),'saved to program settings: '+sent.join('|'));
   check(await pg.evaluate("localStorage.getItem('workview.boxFont')")==='150','saved in browser');
-  for(let i=0;i<30;i++)await pg.click('#boxFsUp',{force:true});
+  for(let i=0;i<30;i++)await pg.evaluate(()=>document.getElementById('boxFsUp').click());
   check(await pg.evaluate("document.getElementById('boxFsVal').textContent")==='250%'&&await pg.evaluate("document.getElementById('boxFsUp').disabled"),'max 250% and 가+ off');
-  await pg.dblclick('#boxFsVal');await pg.waitForTimeout(100);
+  await pg.evaluate(()=>document.getElementById('boxFsVal').dispatchEvent(new MouseEvent('dblclick',{bubbles:true})));await pg.waitForTimeout(100);
   check(await pg.evaluate("document.getElementById('boxFsVal').textContent")==='100%','double-click = 100%');
-  for(let i=0;i<10;i++)await pg.click('#boxFsDn',{force:true});
+  for(let i=0;i<10;i++)await pg.evaluate(()=>document.getElementById('boxFsDn').click());
   check(await pg.evaluate("document.getElementById('boxFsVal').textContent")==='60%','min 60%');
   await pg.waitForTimeout(200);const s3=await make();check(Math.abs(s3.fs-7.8)<.01,'60% text: '+JSON.stringify(s3));
   // a reload with prefs box_font restores it

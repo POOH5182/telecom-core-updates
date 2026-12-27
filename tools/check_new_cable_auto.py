@@ -208,7 +208,7 @@ function check(c,m){if(!c){console.log('FAIL '+m);process.exit(1)}}
   await pg.route('http://local.test/',r=>r.fulfill({status:200,contentType:'text/html; charset=utf-8',body:html}));
   await pg.goto('http://local.test/');
   await pg.evaluate(()=>{setView('during');sel={kind:null,id:null};renderSide()});
-  await pg.click('#side [data-tab="auto"]');
+  await pg.click('#side [data-grp="more"]');await pg.click('#side [data-tab="auto"]');
   const t=await pg.innerText('#autoBox');
   check(t.includes('넣은 코어')&&t.includes('ON4')&&t.includes('코어 모자람'),'auto tab: '+t.slice(0,400));
   await pg.screenshot({path:path.join(dir,'shot.png')});

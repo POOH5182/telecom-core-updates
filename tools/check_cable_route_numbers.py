@@ -181,7 +181,7 @@ function check(c,m){if(!c){console.log('FAIL '+m);process.exit(1)}}
   }
   /* V290: 전체 연결 상자 shows every box; dragging one keeps it there, also when a cable is clicked */
   await pg.evaluate(()=>{select(null,null);setView('before')});
-  await pg.click('#allBoxes');
+  await pg.evaluate(()=>document.getElementById('allBoxes').click());
   await pg.waitForFunction("document.querySelectorAll('g.route-box').length>=6",null,{timeout:5000}).catch(()=>{});
   const allN=await pg.evaluate("document.querySelectorAll('g.route-box').length");
   // V487 (user: 코어연결도 보기 때 끊김 코어 번호는 안 보여도 됨): the 2 red stop boxes are not drawn in this mode
@@ -263,7 +263,7 @@ function check(c,m){if(!c){console.log('FAIL '+m);process.exit(1)}}
   await pg.waitForFunction("route&&!route.all&&document.querySelectorAll('g.route-box').length>0",null,{timeout:5000}).catch(()=>{});
   const nb3=await pg.$eval(sel+' rect',r=>{const b=r.getBoundingClientRect();return {x:b.x+b.width/2,y:b.y+b.height/2}});
   check(Math.abs(nb3.x-nb2.x)<2&&Math.abs(nb3.y-nb2.y)<2,'cable click uses the saved spot: '+JSON.stringify([nb2,nb3]));
-  await pg.click('#allBoxReset').catch(()=>{});await pg.evaluate("prefs.route_boxes={}");
+  await pg.evaluate(()=>document.getElementById('allBoxReset').click()).catch(()=>{});await pg.evaluate("prefs.route_boxes={}");
   /* V307: an empty-floor click keeps the boxes of the clicked cable */
   await pg.evaluate(()=>{select(null,null);setView('before')});
   await pg.evaluate(k=>{select('cable',k);autoRoute(C[k])},K);

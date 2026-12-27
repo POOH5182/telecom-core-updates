@@ -72,8 +72,8 @@ function check(c,m){if(!c){console.log('FAIL '+m);process.exit(1)}}
   const K=__K__;
   for(const v of ['before','during']){
     await pg.evaluate(([k,v])=>{setView(v);select('cable',k)},[K,v]);await pg.waitForTimeout(300);
-    const cls=await pg.evaluate(()=>{const o={};document.querySelectorAll('#side tbody tr').forEach(t=>o[t.dataset.row]=t.className);return o});
-    const bg=await pg.evaluate(()=>{const o={};document.querySelectorAll('#side tbody tr').forEach(t=>o[t.dataset.row]=getComputedStyle(t.querySelector('td.det')).backgroundColor);return o});
+    const cls=await pg.evaluate(()=>{const o={};document.querySelectorAll('#side tbody tr[data-row]').forEach(t=>o[t.dataset.row]=t.className);return o});
+    const bg=await pg.evaluate(()=>{const o={};document.querySelectorAll('#side tbody tr[data-row]').forEach(t=>o[t.dataset.row]=getComputedStyle(t.querySelector('td.det')).backgroundColor);return o});
     check(/sg-on/.test(cls[1])&&/sg-on/.test(cls[5]),v+' ON rows sg-on: '+JSON.stringify(cls));
     check(/sg-off/.test(cls[2])&&/sg-off/.test(cls[6]),v+' OFF rows sg-off: '+JSON.stringify(cls));
     check(!/sg-/.test(cls[3])&&!/sg-/.test(cls[4]),v+' blank / hold rows plain: '+JSON.stringify(cls));

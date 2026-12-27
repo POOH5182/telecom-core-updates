@@ -77,7 +77,7 @@ function check(c,m){if(!c){console.log('FAIL '+m);process.exit(1)}}
   await pg.goto('http://local.test/');
   await pg.evaluate(()=>{const v=document.querySelector('.upd-veil');if(v)v.remove()});
   // new version: one press -> window with versions + notes
-  await pg.click('#tabUpd');
+  await pg.click('#moreBtn');await pg.click('#tabUpd');
   await pg.waitForSelector('#updDlg #updGo',{timeout:5000});
   let t=await pg.innerText('#updDlg');
   check(t.includes('261212.07v')&&t.includes('261213.02v')&&t.includes('새 버전이 있어요')&&t.includes('업데이트 확인 창이 생겼어요'),'new window: '+t);
@@ -93,18 +93,18 @@ function check(c,m){if(!c){console.log('FAIL '+m);process.exit(1)}}
   check(calls.some(c=>c[0]==='prefs'&&c[1]&&c[1].set&&c[1].set.update_notes),'notes kept for after update');
   await pg.evaluate(()=>document.querySelectorAll('.upd-veil').forEach(v=>v.remove()));
   // no label from the release text -> still no V number
-  mode='nolabel';await pg.click('#tabUpd');
+  mode='nolabel';await pg.click('#moreBtn');await pg.click('#tabUpd');
   await pg.waitForSelector('#updDlg #updGo',{timeout:5000});
   t=await pg.innerText('#updDlg');check(t.includes('새 버전이 있어요')&&!/V2\d\d/.test(t),'no-label window: '+t);
   await pg.evaluate(()=>document.querySelectorAll('.upd-veil').forEach(v=>v.remove()));
   // already latest
-  mode='same';await pg.click('#tabUpd');
+  mode='same';await pg.click('#moreBtn');await pg.click('#tabUpd');
   await pg.waitForSelector('#updDlg #updAgain',{timeout:5000});
   t=await pg.innerText('#updDlg');check(t.includes('최신 버전이에요')&&!t.includes('지금 업데이트'),'latest window: '+t);
   await pg.screenshot({path:path.join(dir,'upd2.png')});
   await pg.click('#updClose');check(!(await pg.$('#updDlg')),'closed');
   // check failed -> reason in the window
-  mode='err';await pg.click('#tabUpd');
+  mode='err';await pg.click('#moreBtn');await pg.click('#tabUpd');
   await pg.waitForSelector('#updDlg #updAgain',{timeout:5000});
   t=await pg.innerText('#updDlg');check(t.includes('확인하지 못했어요')&&t.includes('주소가 없어요'),'error window: '+t);
   await pg.screenshot({path:path.join(dir,'upd3.png')});

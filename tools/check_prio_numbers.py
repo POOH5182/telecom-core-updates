@@ -60,7 +60,7 @@ function check(c,m){if(!c){console.log('FAIL '+m);process.exit(1)}}
   // side list shows the same numbers
   const dots=await pg.$$eval('.prio-box .prio-dot',x=>x.map(e=>e.textContent));check(dots.join()===b.map(x=>x.t).sort().join(),'side dots '+dots);
   // click in order: KS first
-  await pg.click('.prio-box summary');await pg.click('#prioPick');
+  await pg.evaluate(()=>{const d=document.getElementById('nodeMore');if(d){d.open=true;nodeMoreOpen=true}}).then(()=>pg.click('.prio-box summary'));await pg.click('#prioPick');
   b=await info();check(b.every(x=>x.t==='?'),'waiting badges show ? '+JSON.stringify(b));
   await pg.$eval(`g.cable[data-id="${KS}"]`,g=>g.dispatchEvent(new MouseEvent('click',{bubbles:true})));
   b=await info();check(rk(KS)===1&&b.find(x=>x.c===KS).s==='draft','KS1 = 1 (draft) '+JSON.stringify(b));

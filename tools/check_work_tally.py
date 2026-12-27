@@ -145,6 +145,7 @@ function check(c,m){if(!c){console.log('FAIL '+m);process.exit(1)}}
   const c=calls.find(x=>x[0]==='prefs'&&x[1]&&x[1].set&&x[1].set.tally_check);check(c&&c[1].set.tally_check.on===true,'prefs call '+JSON.stringify(calls.slice(-3)));
   // V376: 함체 누르면 함체 창에도 작업집계
   await pg.evaluate(()=>{const n=Object.values(N).find(x=>x.name==='함체 가');select('node',n.id)});
+  await pg.waitForSelector('#nodeMore',{timeout:5000});await pg.evaluate(()=>{nodeMoreOpen=true;document.getElementById('nodeMore').open=true});/* V501: 함체 창 「더보기」 안 */
   await pg.waitForSelector('#ntBox',{timeout:5000});
   t=await pg.innerText('#ntBox');check(t.includes('작업집계')&&t.includes('2코어')&&t.includes('C1'),'node box: '+t.slice(0,600));
   check(t.includes('✅'),'node box shows check from tab: '+t.slice(0,300));

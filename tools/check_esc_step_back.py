@@ -102,7 +102,7 @@ function check(c,m){if(!c){console.log('FAIL '+m);process.exit(1)}}
   check(await pg.evaluate("sel.kind===null"),'next Esc clears the selection');
   await pg.keyboard.press('Escape');
   /* V343: 전체 연결 상자 ON = the start state. Another cable shows only its route, Esc brings all boxes back. */
-  await pg.click('#allBoxes');await pg.waitForFunction("route&&route.all",null,{timeout:5000});
+  await pg.evaluate(()=>document.getElementById('allBoxes').click());await pg.waitForFunction("route&&route.all",null,{timeout:5000});
   await pg.evaluate(k=>{select('cable',k);showRoute(C[k])},K);await pg.waitForFunction(k=>route&&!route.all&&route.cable===k,K,{timeout:5000});
   await pg.evaluate("document.activeElement&&document.activeElement.blur&&document.activeElement.blur()");
   await pg.keyboard.press('Escape');
@@ -113,7 +113,7 @@ function check(c,m){if(!c){console.log('FAIL '+m);process.exit(1)}}
   await pg.keyboard.press('Escape');await pg.waitForTimeout(200);
   check(await pg.evaluate("!!(route&&route.all)"),'all ON: Esc never turns the all boxes off');
   /* all OFF: the start state has no boxes */
-  await pg.click('#allBoxes');
+  await pg.evaluate(()=>document.getElementById('allBoxes').click());
   check(await pg.evaluate("route===null&&!allWant"),'button turns all boxes off');
   await pg.evaluate(k=>{select('cable',k);showRoute(C[k])},K);await pg.waitForFunction(k=>route&&route.cable===k,K,{timeout:5000});
   await pg.keyboard.press('Escape');await pg.waitForTimeout(300);

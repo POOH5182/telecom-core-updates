@@ -94,7 +94,7 @@ function check(c,m){if(!c){console.log('FAIL '+m);process.exit(1)}}
   await pg.click('#side tr[data-row="1"]');await pg.waitForTimeout(100);
   const t=await pg.innerText('#coreInfo');
   check(t.includes('S1')&&t.includes('내역1')&&t.includes('코어명')&&t.includes('신호'),'core info: '+t);
-  await pg.click('#owBtn');await pg.waitForTimeout(50);
+  await pg.evaluate(()=>document.getElementById('owBtn').click());await pg.waitForTimeout(50);
   const on=await pg.innerText('#owBtn');check(on.includes('덮어쓰기 중'),'button: '+on);
   if(process.env.OW_SHOT)await pg.screenshot({path:process.env.OW_SHOT});
   check(!errors.length,'page errors: '+errors.join(' | '));

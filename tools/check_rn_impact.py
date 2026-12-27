@@ -187,6 +187,7 @@ function check(c,m){if(!c){console.log('FAIL '+m);process.exit(1)}}
   check(await pg.locator('g.rn-imp').count()>=2,'map badges for hit RNs');
   check(await pg.locator('path.imp-work').count()>=1,'work cable band');
   await pg.evaluate(id=>select('cable',id),X.k1);await pg.waitForTimeout(400);
+  await pg.evaluate(()=>{const d=document.getElementById('cabMore');if(d)d.open=true});/* V501: 케이블 창 「더보기」 안 */
   check(await pg.isVisible('#side .imp-box'),'impact box in cable panel');
   const sum=await pg.textContent('#impSum');check(/RN 3개 불통/.test(sum)&&/가입자 3명/.test(sum),'summary '+sum);
   check(await pg.locator('circle.imp-ring').count()===3,'rings on 3 RNs');

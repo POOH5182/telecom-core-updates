@@ -1,4 +1,4 @@
-"""V422 함체 창 버튼 자리 (user 2026-12-24).
+"""V422 함체 창 버튼 자리 (user 2026-12-24) · V501: 맨 위 큰 단추 3개 (코어 접속 · 선번조사 입력 · 복사 ▾).
 
 - 밑의 「선번조사결과입력」 버튼 삭제 -> 코어내역 상자 줄에 하나만 (#svOpen)
 - 「코어 접속 (두 케이블)」 = 선번조사결과입력 바로 오른쪽 (#spOpen), 누르면 도구가 열림
@@ -81,9 +81,9 @@ function check(c,m){if(!c){console.log('FAIL '+m);process.exit(1)}}
   await pg.evaluate(nb=>{localStorage.setItem('workCmpOpen','1');setView('before');select('node',nb)},__NB__);
   await pg.waitForSelector('#ncBox tbody tr',{timeout:5000});
   check((await pg.$$('#svOpen')).length===1,'one survey button');
-  check(await pg.$('#ncBox .nc-acts #svOpen'),'survey button in the box row');
-  const order=await pg.$$eval('.nc-acts button',b=>b.map(x=>x.id));
-  check(order.indexOf('spOpen')===order.indexOf('svOpen')+1,'splice right of survey: '+order);
+  check(await pg.$('.node-top #svOpen'),'survey button in the top big buttons (V501)');
+  const order=await pg.$$eval('.node-top > .nt-big',b=>b.map(x=>x.id));
+  check(order.join(',')==='spOpen,svOpen,ntCopy','V501 top buttons = splice · survey · copy: '+order);
   const t=await pg.$$eval('.title-row button',b=>b.map(x=>x.id));
   check(t.indexOf('termBtn')>=0&&t.indexOf('termBtn')+1===t.indexOf('infoBtn'),'terminal left of info: '+t);
   check((await pg.getAttribute('#termBtn','title')).includes('도착'),'terminal tooltip');

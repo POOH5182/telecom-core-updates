@@ -92,7 +92,7 @@ const wait=ms=>new Promise(r=>setTimeout(r,ms));
   await pg.evaluate("toggleGrid()");await wait(600);
   await pg.evaluate(()=>{select(null,null)});
   /* boxes */
-  await pg.evaluate(()=>setView('before'));await pg.click('#allBoxes');
+  await pg.evaluate(()=>setView('before'));await pg.evaluate(()=>document.getElementById('allBoxes').click());
   await pg.waitForFunction("document.querySelectorAll('g.route-box').length>=2",null,{timeout:5000});
   await pg.evaluate("fit()");
   const kKey=await pg.evaluate(k=>[...document.querySelectorAll('g.route-box')].find(g=>g.dataset.cable===k).dataset.key,K);

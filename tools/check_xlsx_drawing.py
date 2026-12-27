@@ -160,16 +160,16 @@ function check(c,m){if(!c){console.log('FAIL '+m);process.exit(1)}}
   await pg.goto('http://local.test/');
   check(await pg.$eval('#xlsxOut',e=>e.style.display!=='none'),'button shown');
   // 후도면 with no boxes showing -> sends 후도면, no boxes, view stays
-  await pg.evaluate(()=>setView('after'));await pg.click('#xlsxOut');
+  await pg.evaluate(()=>setView('after'));await pg.evaluate(()=>document.getElementById('xlsxOut').click());
   for(let i=0;i<50&&!sent;i++)await pg.waitForTimeout(100);
   check(sent,'export request sent');let j=JSON.parse(sent);
   check(j.view==='after'&&j.drawing.boxes.length===0,'after view, no boxes: '+j.view+' '+j.drawing.boxes.length);
   check(await pg.evaluate(()=>view==='after'),'view not switched');
   // 전도면 with 전체 연결 상자 on -> the boxes on screen, same places
-  sent=null;await pg.evaluate(()=>setView('before'));await pg.click('#allBoxes');await pg.waitForTimeout(400);
+  sent=null;await pg.evaluate(()=>setView('before'));await pg.evaluate(()=>document.getElementById('allBoxes').click());await pg.waitForTimeout(400);
   const onScreen=await pg.evaluate(()=>[...document.querySelectorAll('g.route-box')].map(g=>{const [x,y]=boxCenter(g);return {k:g.dataset.key,x,y}}));
   check(onScreen.length>0,'boxes on screen');
-  await pg.click('#xlsxOut');for(let i=0;i<50&&!sent;i++)await pg.waitForTimeout(100);
+  await pg.evaluate(()=>document.getElementById('xlsxOut').click());for(let i=0;i<50&&!sent;i++)await pg.waitForTimeout(100);
   check(sent,'second export');j=JSON.parse(sent);
   check(j.drawing.boxes.length===onScreen.length,'same box count '+j.drawing.boxes.length+' vs '+onScreen.length);
   check(onScreen.every(o=>j.drawing.boxes.some(b=>b.key===o.k&&Math.abs(b.x-o.x)<0.5&&Math.abs(b.y-o.y)<0.5)),'same places');

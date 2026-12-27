@@ -121,6 +121,7 @@ function check(c,m){if(!c){console.log('FAIL '+m);process.exit(1)}}
     if(!admin){check(!vis,'non-admin: button stays hidden');await pg.close();continue}
     check(vis,file+': admin sees the button');
     check((await pg.$eval(btnSel,b=>b.textContent)).includes('1'),file+': pending count 1 on button');
+    if(btnSel==='#tabUsers')await pg.click('#moreBtn');/* V501: ☰ 더보기 메뉴 안 */
     await pg.click(btnSel);await pg.waitForTimeout(400);
     check(await pg.$eval('#usBack',b=>b.classList.contains('on')),file+': panel opens');
     const emails=await pg.$$eval('#usBody .us-row b',b=>b.map(x=>x.textContent));

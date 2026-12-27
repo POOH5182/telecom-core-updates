@@ -1,5 +1,21 @@
 # Telecom Core updater project
 
+- V501 / 261227.27v (user 2026-12-27: 기능이 많아져 단순화 · 손 덜 가게 → 시안 그림 previews/html-시안/화면단순화 보고 「응 해줘」;
+  자동 확정은 이번에 넣지 말 것). Look/layout only, no data rule changed. Header = brand · fname · #views (compact pills) ·
+  .actions (badge, search, #fileIn, #moreBtn ☰ 더보기, #tabQuit ⏻). #moreMenu (hidden, closes on outside mousedown / Esc /
+  item click except .box-fs) holds the old buttons with the SAME ids (#appTabs is now the 도면 group div: tabPick/tabShare/
+  tabUsers; reload, switchKind, copyAll, allBoxes, xlsxOut, boxFs, allBoxReset, fit, helpBtn, .mm-live groups tabTest*/tabUpd/
+  tabIcon shown when LIVE). #strip hidden; #nextBar = renderNextBar() (called from renderHeader and a renderDash wrapper):
+  steps sys/survey/before/after/live (click = fileIn / survey tab / setView) + nextTodo(): issues first (goIssue, 「나중에」 =
+  nextSkip++), else KPI d:undone / a:undone / a:mm, else next step. Side tabs: SIDE_GROUPS todo/input/find/more; head =
+  sideTabsHtml(tabs) (.gtab data-grp + .subtabs with the old .tab data-tab buttons); sideTab 'more' = moreGrid cards.
+  Node panel: nodeTop(n,sp) = #spOpen · #svOpen big buttons (removed from cmpActions) + details#ntCopy (nodeCopyBox);
+  nodeMore(n) details#nodeMore = nodeTallyBox · prioBox · impBox (auto-open while prioDraft/prioPick). midBox/fieldForm/rnBox/
+  tempBtn stay visible. Cable panel: cabRowsShown hides rows with no a/b/ad/bd/m/signal unless picked/hit (cabShowEmpty,
+  localStorage workview.cabEmpty, tr.empty-tgl #cabEmpty); details#cabMore = impBox · phaseRow · pasteForm · side-f.
+  Tools: .tb-x on rn/sub/allLock/gridBtn/cutBtn/owBtn/hint unless active; #tbMore (workview.toolsMore). Legend folded
+  (#lgOpen/#lgClose, workview.legendOpen). Tests clicking moved buttons use JS .click() or open the menu/details first.
+  Check: tools/check_ui_simplify.py.
 - V500 / 261227.26v (user 2026-12-27: rn은 한쪽에서만 신호가 나오면 됨. rn내부쪽엔 신호를 잘 안잼). work_view_rn_side_slots(store) =
   numbers on a cable ending at an RN that are not joined to another cable at that RN (go into a port or stop there). Rows get nb;
   bslots[6] = RN-side flag. work_view_during_status: a core with an RN-side number -> ready = sig on and ANY end/RN-side number ON,

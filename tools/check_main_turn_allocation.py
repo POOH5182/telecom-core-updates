@@ -213,7 +213,7 @@ function check(c,m){if(!c){console.log('FAIL '+m);process.exit(1)}}
   await pg.evaluate(()=>{setView('during');sel={kind:null,id:null};renderSide()});
   check(await pg.evaluate("document.querySelectorAll('.turn-mark').length")===1,'turn mark on the map');
   check(await pg.evaluate("document.querySelectorAll('.main-mark').length")===1,'main mark on the map');
-  await pg.click('#side [data-tab="auto"]');
+  await pg.click('#side [data-grp="more"]');await pg.click('#side [data-tab="auto"]');
   const t=await pg.innerText('#autoBox');
   check(t.includes('메인 케이블')&&t.includes('K1')&&t.includes('틀기 함체')&&t.includes('P'),'auto tab: '+t.slice(0,500));
   await pg.screenshot({path:path.join(dir,'shot.png')});

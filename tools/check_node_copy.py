@@ -118,8 +118,9 @@ function check(c,m){if(!c){console.log('FAIL '+m);process.exit(1)}}
   await pg.evaluate(nb=>select('node',nb),__NB__);
   check(!!(await pg.$('[data-ncopy="current"]'))||!!(await pg.$('[data-ncopy="system"]')),'copy button in node panel');
   await pg.evaluate(nb=>{setView('before');select('node',nb)},__NB__);
-  try{await pg.waitForSelector('[data-ncopy="system"]',{timeout:5000})}catch(e){console.log('FAIL no copy button; errors: '+errors.join(' | ')+' side: '+(await pg.innerHTML('#side')).slice(0,1500));process.exit(1)}
+  try{await pg.waitForSelector('[data-ncopy="system"]',{timeout:5000,state:'attached'})}catch(e){console.log('FAIL no copy button; errors: '+errors.join(' | ')+' side: '+(await pg.innerHTML('#side')).slice(0,1500));process.exit(1)}
   check(!!(await pg.$('[data-ncopy="survey"]')),'survey copy button in 전도면');
+  await pg.click('#ntCopy summary');/* V501: 복사 ▾ 펼치기 */
   await pg.click('[data-ncopy="system"]');
   await pg.waitForFunction(()=>window.__clip,null,{timeout:5000});
   const got=await pg.evaluate(()=>window.__clip);

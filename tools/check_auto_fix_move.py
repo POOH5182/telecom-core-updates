@@ -123,7 +123,7 @@ function check(c,m){if(!c){console.log('FAIL '+m);process.exit(1)}}
   await pg.selectOption('#avSel',{index:1});await pg.click('#avAdd');
   check((await pg.innerText('.via-list')).includes('1.'),'via draft chip');
   await pg.screenshot({path:path.join(dir,'shot.png')});
-  await pg.evaluate(m=>select('node',m),M);await pg.click('.prio-box summary');
+  await pg.evaluate(m=>select('node',m),M);await pg.evaluate(()=>{const d=document.getElementById('nodeMore');if(d){d.open=true;nodeMoreOpen=true}}).then(()=>pg.click('.prio-box summary'));
   const p=await pg.innerText('.prio-box');check(p.includes('KB1')&&p.includes('KS1'),'priority list: '+p);
   await pg.click('.prio-box [data-pd="0"]');
   await pg.screenshot({path:path.join(dir,'shot2.png')});

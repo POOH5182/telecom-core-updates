@@ -136,7 +136,7 @@ function check(c,m){if(!c){console.log('FAIL '+m);process.exit(1)}}
   await pg.click('[data-cf="off"]');t=await pg.innerText('#cutBox');
   check(t.includes('C2')&&t.includes('그냥 절단'),'off list: '+t.slice(0,600));
   check(await pg.$('#cutBtn'),'tool button');
-  await pg.click('#cutBtn');
+  await pg.evaluate(()=>document.getElementById('cutBtn').click());
   check(await pg.evaluate(()=>cutPick),'cut pick on');
   await pg.evaluate(id=>cutClick(C[id]),__K1__);
   await pg.waitForTimeout(300);

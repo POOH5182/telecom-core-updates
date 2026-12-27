@@ -158,7 +158,7 @@ function check(c,m){if(!c){console.log('FAIL '+m);process.exit(1)}}
     r.fulfill({status:200,contentType:'application/json',body:JSON.stringify({ok:true})})});
   await pg.route('http://local.test/',r=>r.fulfill({status:200,contentType:'text/html; charset=utf-8',body:html}));
   await pg.goto('http://local.test/');
-  await pg.evaluate(()=>setView('before'));
+  await pg.evaluate(()=>{cabShowEmpty=true;setView('before')});/* V501: 빈 번호로 옮기려면 「모두 보기」 */
   await pg.evaluate(A=>select('cable',A),A);
   await pg.waitForSelector('#side tr[data-row="1"]');
   check(await pg.getAttribute('#side tr[data-row="1"]','draggable')==='true','row with a core is draggable');
