@@ -1,6 +1,6 @@
 # Telecom Core updater project
 
-- V513 / 261227.39v (user 2026-12-27: 현황 주석 지저분 -> 예시 「가」 + 다른 목록도 똑같이). Display only (counts/judgement unchanged).
+- V514 / 261227.40v (user 2026-12-27: 현황 주석 지저분 -> 예시 「가」 + 다른 목록도 똑같이). Display only (counts/judgement unchanged).
   kpiListBox d:/a: rows (bv, during reasons, av, aoff) -> k2Row: .wc-it.k2 two lines (.k2-1 dot+id+.k2-why, .k2-2 detail; RN rows
   prefix RN name·port; note 「· 사유:」), tooltip = cable·n / detail / state. k2Info(it) -> {g ok|fix|sig|'', c, why}; d:undone and
   a:undone (not 멈춘 함체별) sorted by group (stable) with .k2-grp heads. Mapping: ready/off/exc -> ok; mix, rnport, brkon/sys/bbrk
@@ -9,6 +9,14 @@
   = lvRow (same shape). Top: .of = 「N개 중 M개 끝남」 (old sentence in title); tiles name+number (no 코어 unit); long ready
   err-notes removed (after keeps 「확인 대기 N + 맞는 것 모두 확정」). List title = tile name (old label in title). Chips smaller.
   Check: tools/check_status_list_tidy.py.
+- V513 / 261227.39v (user 2026-12-27: 선번조사 표 케이블 고르는 칸이 칸만큼 크게, 열 추가하면 글 잘림, 남은 자리 쓰기 + 같은 방향 중복 선택 회색
+  + 선번조사 결과 넣을 때 신호여부도). work_views.py svGridHtml: th.dir = grip + label.dsel (two-line .dl: 방향 함체 / sub(c) = cableName,
+  no-ID duplicates get 「N번째」) + transparent select over it + small button.x (`.list button` is width:100% — that is what squeezed the old select).
+  Options used by another column (cables, PORT, SIG) are disabled. Help text = details.sv-help (svHelp keeps open state). svDirs gets 'SIG'
+  at the end (sent as '@@SIG'); SIG cells = input list=svSigList, classes sg-on/off/bad, change -> ON/OFF. Server: BULK_SIGNAL_HEADERS ->
+  column kind 'signal', item['signal'] via work_view_bulk_signal; work_view_survey_signals writes only the row's own slots (V329), blank =
+  unchanged, via field_slot_write/_write_core (history -> bulk undo restores). Preview rows carry slot.signal [old,new], value.signals count.
+  Do not make the 「+ 새 케이블」 in the table yet (user: 나중에). Check: tools/check_survey_signal_header.py; check_node_bulk updated for SIG.
 - V512 / 261227.38v (user 2026-12-27: 전도면 현황에서 RN으로 가는 코어 클릭했더니 가운데 상단에 정보 안 나옴). Cause: #coreCard needs
   traceResult; a core only on an RN port (no cable) never gets one. ccSolo {id,rn,port,det,sig,why} set in rnFocusSet (현황 RN 내부
   안 이어짐 via rnPickFromList, RN 포트 표 unlinked port via rnPortTrace); ccSoloNow() shows it while rnFocus is that port and no

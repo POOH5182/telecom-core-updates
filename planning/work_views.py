@@ -2355,6 +2355,17 @@ def work_view_bulk_slot_ok(store,node_id,slot):
 
 
 BULK_RN_INSIDE_HEADERS=('rn내부','rn내부포트','내부')
+# V513 (user 2026-12-27: 선번조사 결과 넣을 때 신호여부도 같이): 「신호」 열 = 그 줄에 적은 케이블 번호에만 신호 (V329), 빈 칸은 그대로
+BULK_SIGNAL_HEADERS=('@@sig','신호','신호여부','신호유무','signal')
+BULK_SIGNAL_WORDS={'on':'on','o':'on','○':'on','◯':'on','유':'on','있음':'on','있다':'on','신호':'on','1':'on',
+                   'off':'off','x':'off','×':'off','무':'off','없음':'off','없다':'off','0':'off','-':'off'}
+
+
+def work_view_bulk_signal(value):
+    """'ON' / 'o' / '있음' -> 'on', 'OFF' / 'x' / '없음' -> 'off', '' -> '' (그대로), else None."""
+    v=str(value if value is not None else '').strip().replace(' ','').casefold()
+    if not v:return ''
+    return BULK_SIGNAL_WORDS.get(v)
 
 
 def work_view_bulk_parse(store,node_id,table,cable_map=None):
@@ -2371,6 +2382,9 @@ def work_view_bulk_parse(store,node_id,table,cable_map=None):
         if index==1:col['kind']='detail';continue
         if not title:col['kind']='empty';continue
         if title.replace(' ','').casefold() in BULK_INFO_HEADERS:col['kind']='info';continue
+        if title.replace(' ','').casefold() in BULK_SIGNAL_HEADERS:
+            if 'signal' in seen:col['error']=f"{seen['signal']}열과 같은 신호 열이에요.";errors.append(f"1행 {col['col']}열: {col['error']}");continue
+            seen['signal']=col['col'];col.update(kind='signal',title='신호',name='신호');continue
         # V442 (user: RN은 함체에 내부가 하나 더 있을 뿐): RN이면 「RN 내부」 열 (값 = 포트 이름 I_P1·M_P1… 또는 포트 순서 번호)
         if node['type']=='rn' and (title=='@@PORT:'+str(node_id) or title.replace(' ','').casefold() in BULK_RN_INSIDE_HEADERS):
             owner='PORT:'+str(node_id)
@@ -2401,9 +2415,14 @@ def work_view_bulk_parse(store,node_id,table,cable_map=None):
     for row_no,cells in enumerate(rows[1:],2):
         cells=cells+['']*(len(columns)-len(cells))
         if not any(cells):continue
-        item=dict(row=row_no,core_id=cells[0][:120] if cells else '',detail=(cells[1] if len(cells)>1 else '')[:500],slots=[],cells={},error='')
+        item=dict(row=row_no,core_id=cells[0][:120] if cells else '',detail=(cells[1] if len(cells)>1 else '')[:500],slots=[],cells={},error='',signal='')
         problems=[]
         for index,col in enumerate(columns):
+            if col['kind']=='signal' and index<len(cells) and cells[index]:
+                sig=work_view_bulk_signal(cells[index]);item['cells'][col['col']]=cells[index]
+                if sig is None:problems.append(f"신호 '{cells[index]}'은 ON·OFF가 아니에요")
+                else:item['signal']=sig
+                continue
             if col['kind']!='cable' or index>=len(cells) or not cells[index]:continue
             value=cells[index];item['cells'][col['col']]=value
             if not col['cable']:problems.append(f"{col['col']}열 제목의 케이블을 못 찾았어요");continue
@@ -2487,7 +2506,7 @@ def work_view_survey_replace(store,node_id,parsed):
     results=[];new_pairs=set()
     for it in parsed['items']:
         slots=[(str(c),int(n)) for c,n in it['slots']]
-        if len(slots)!=2:results.append(dict(row=it['row'],ok=True,message='한 칸만 · 연결 안 함'));continue
+        if len(slots)!=2:results.append(dict(row=it['row'],ok=True,message='한 칸만 · 신호만' if it.get('signal') else '한 칸만 · 연결 안 함'));continue
         for s in slots:
             if not work_view_bulk_slot_ok(store,node_id,s):raise ValueError(f"{it['row']-1}행: 이 함체의 케이블·코어가 아니에요")
         if slots[0][0]==slots[1][0]:raise ValueError(f"{it['row']-1}행: 같은 케이블끼리는 이을 수 없어요")
@@ -2495,6 +2514,9 @@ def work_view_survey_replace(store,node_id,parsed):
         if store.splice_for(node_id,*slots[0]) or store.splice_for(node_id,*slots[1]):raise ValueError(f"{it['row']-1}행: 이 코어는 표에 없는 다른 케이블과 이어져 있어요. 그 방향 열도 넣으세요")
         work_view_raw_link(store,node_id,*slots);new_pairs.add(k)
         results.append(dict(row=it['row'],ok=True,message='그대로' if k in old_pairs else '연결'))
+    signals=work_view_survey_signals(store,node_id,parsed['items'])
+    for r in results:
+        if signals.get(r['row']):r['signal']=signals[r['row']]
     removed=[]
     for a,b in sorted(old_pairs-new_pairs):
         try:ta=store._slot_title(*a)
@@ -2503,6 +2525,24 @@ def work_view_survey_replace(store,node_id,parsed):
         except Exception:tb=f'{b[1]}번'
         removed.append(dict(a=list(a),b=list(b),text=f'{ta} ↔ {tb}'))
     return results,removed,len(new_pairs-old_pairs)
+
+
+def work_view_survey_signals(store,node_id,items):
+    """V513: 줄의 신호를 그 줄에 적은 번호에만 (V329). Returns {row: [[cable,n,old,new],...]} of changed slots."""
+    out={}
+    for it in items:
+        sig=it.get('signal') or ''
+        if not sig or it.get('error'):continue
+        for cable,n in it['slots']:
+            slot=(str(cable),int(n));row=store.core(*slot)
+            if not work_view_bulk_slot_ok(store,node_id,slot) or not row:continue
+            old=str(row['signal'] or '')
+            if old==sig:continue
+            values=[row[k] for k in ('core_id','detail','status1','status2')]+[sig]
+            if field_slot_mode(store):field_slot_write(store,slot,values)
+            else:store._write_core(*slot,values)
+            out.setdefault(it['row'],[]).append([slot[0],slot[1],old,sig])
+    return out
 
 
 def work_view_survey_preview(store,node_id,table):
@@ -2521,11 +2561,16 @@ def work_view_survey_preview(store,node_id,table):
     for it in parsed['items']:
         res=by_row.get(it['row']) or dict(ok=False,message=it.get('error') or error or '확인 필요')
         if it.get('error'):res=dict(ok=False,message=it['error'])
-        state='error' if not res['ok'] else ('change' if res['message']=='연결' else 'same')
-        cells=[dict(cable=s[0],n=s[1],before=['',''],after=['',''],changed=state=='change') for s in it['slots']]
-        rows.append(dict(row=it['row'],core_id='',detail='',cells=it['cells'],slots=cells,state=state,message=res['message']))
+        sg={(c,n):(o,w) for c,n,o,w in res.get('signal') or []}
+        state='error' if not res['ok'] else ('change' if res['message']=='연결' or sg else 'same')
+        cells=[dict(cable=s[0],n=s[1],before=['',''],after=['',''],changed=res['message']=='연결' or (str(s[0]),int(s[1])) in sg,
+                    signal=list(sg[(str(s[0]),int(s[1]))]) if (str(s[0]),int(s[1])) in sg else None) for s in it['slots']]
+        msg=res['message']
+        if sg:msg=(msg+' · ' if msg and msg not in ('그대로','한 칸만 · 신호만') else '')+f"신호 {len(sg)}칸 → {'ON' if it['signal']=='on' else 'OFF'}"
+        rows.append(dict(row=it['row'],core_id='',detail='',cells=it['cells'],slots=cells,state=state,message=msg,signal=it.get('signal') or ''))
     counts={k:sum(1 for r in rows if r['state']==k) for k in ('change','same','conflict','error')}
     return dict(columns=parsed['columns'],rows=rows,counts=counts,total=work_view_bulk_summary(states),removed=removed,made=made,
+                signals=sum(sum(1 for c in r['slots'] if c.get('signal')) for r in rows),
                 block=error,replace=True,revision=store.data_revision())
 
 
@@ -4688,9 +4733,24 @@ details.bd-more>summary{cursor:pointer;font-size:12.5px;color:var(--ink-2);paddi
 .help td{padding:5px 4px;border-bottom:1px solid #eef2f7}.help td:first-child{white-space:nowrap;width:42%}
 /* V238 엑셀표 일괄 입력 */
 #svBox .if-row small{color:var(--ink-3)}
-#svGrid th.dir{min-width:180px;padding:2px;cursor:grab;background:#eef2ff}#svGrid th.dir.over{box-shadow:inset 3px 0 0 #2563eb}
-#svGrid th.dir select{width:100%;font:600 11.5px var(--font);border:1px solid #c7d2fe;border-radius:4px;padding:2px;background:#fff;color:var(--ink)}
-#svGrid th.dir .dh{display:flex;gap:2px;align-items:center}#svGrid th.dir .grip{color:#94a3b8;cursor:grab;font-size:12px}#svGrid th.dir .x{border:0;background:none;color:#94a3b8;cursor:pointer;padding:0 2px}
+#svGrid th.dir{min-width:150px;padding:3px;cursor:grab;background:#eef2ff;vertical-align:top}#svGrid th.dir.over{box-shadow:inset 3px 0 0 #2563eb}
+#svGrid table{min-width:100%}
+#svGrid{max-height:max(280px,calc(100vh - 300px))}
+/* V513 (user 2026-12-27): 고르기 상자 = 칸 너비 가득, 글은 두 줄(방향 함체 / 규격·케이블ID)로 다 보임. select는 투명하게 위에 얹음 */
+#svGrid th.dir .dh{display:flex;gap:3px;align-items:stretch}#svGrid th.dir .grip{color:#94a3b8;cursor:grab;font-size:12px;flex:none;align-self:center}
+#svGrid th.dir .dsel{position:relative;flex:1 1 auto;min-width:0;display:flex;align-items:center;gap:4px;border:1px solid #c7d2fe;border-radius:5px;background:#fff;padding:3px 6px;cursor:pointer}
+#svGrid th.dir .dsel:hover{border-color:#6366f1}#svGrid th.dir .dsel:focus-within{box-shadow:0 0 0 2px #93c5fd}
+#svGrid th.dir .dl{flex:1 1 auto;min-width:0;display:flex;flex-direction:column;line-height:1.25;text-align:left;white-space:normal;word-break:keep-all;overflow-wrap:anywhere}
+#svGrid th.dir .dl b{font:700 11.5px var(--font);color:var(--ink)}#svGrid th.dir .dl small{font:500 10.5px var(--font);color:#475569}
+#svGrid th.dir .dsel.empty .dl b{color:#2563eb}#svGrid th.dir .dv{flex:none;color:#64748b;font-size:10px}
+#svGrid th.dir select{position:absolute;inset:0;width:100%;height:100%;opacity:0;cursor:pointer;border:0;margin:0;font:12px var(--font)}
+#svGrid th.dir.sig{min-width:104px}#svGrid th.dir.sig .dl b,#svGrid th.dir.sig .dl small{white-space:nowrap}#svGrid td.sig input{text-align:center;font-weight:700;min-width:70px}
+#svGrid td.sig input.sg-on,.bk-table td.sg-on{color:#d00000;background:#fff5f5}#svGrid td.sig input.sg-off,.bk-table td.sg-off{color:#111;background:#f1f5f9}
+#svGrid td.sig input.sg-bad,.bk-table td.sg-bad{color:#c2410c;background:#fff7ed;text-decoration:underline wavy}.bk-table small.sg-ch{display:block;color:#7c3aed;font-weight:600}
+#svGrid th.dir select option:disabled{color:#94a3b8;background:#f1f5f9}
+.list #svGrid th.dir button.x{display:block;flex:none;width:auto;margin:0;padding:0 3px;border:0;background:none;box-shadow:none;transform:none;align-self:center;color:#94a3b8;cursor:pointer;font-size:15px;line-height:1}
+.list #svGrid th.dir button.x:hover{color:#c62828}
+.sv-help{margin:2px 2px 8px}.sv-help summary{cursor:pointer;font-size:11.5px;color:var(--ink-3);padding:2px 0}.sv-help .ed-note{margin:4px 0 0}
 #svGrid th.dir.dragging{opacity:.4}
 #bulkBox textarea{width:100%;box-sizing:border-box;border:1px solid var(--line);border-radius:6px;padding:6px 8px;font:12px/1.4 Consolas,monospace;margin:4px 0 6px;resize:vertical;white-space:pre;overflow:auto}
 .bk-sum{display:flex;flex-wrap:wrap;gap:5px;align-items:center;margin:6px 0}
@@ -9080,7 +9140,7 @@ function rnShow(n){
    V334 (user 2026-12-17): 코어ID·코어명 칸 없음. 열 제목 = 그 함체에서 케이블이 가는 「방향 함체」
    (전도면 케이블마다 한 열, 고를 수 있음), + 열로 더 넣기, 제목을 끌어서 열 순서 바꾸기.
    한 줄에 선번 2개 = 그 두 코어 연결. 어느 보기에서 넣어도 전도면에 저장. */
-let svName='',svNode='',svGrid=[],svDirs=[],svDirNode='',svPrev=null,svLog=null,svLogNode='',svSeq=0,svMsg='',svBad=false;
+let svHelp=false,svName='',svNode='',svGrid=[],svDirs=[],svDirNode='',svPrev=null,svLog=null,svLogNode='',svSeq=0,svMsg='',svBad=false;
 const SV_MIN_R=200;
 function svFind(name){const k=String(name||'').trim().toLowerCase();if(!k)return[];
   return nodes.filter(n=>(n.edit||{}).before&&String(n.name||'').trim().toLowerCase()===k)}
@@ -9093,7 +9153,7 @@ function svDirName(c,n){return ((N[c.a===n.id?c.b:c.a]||{}).name||'끝 미정')+
 function svDirsFor(n){
   // a new 함체 -> one column per cable (direction); same 함체 keeps the user's order / added columns
   if(!n){return}
-  if(svDirNode!==n.id){svDirNode=n.id;svDirs=svCables(n).map(c=>c.id).concat(n.type==='rn'?['PORT:'+n.id]:[]);svGrid=[]}  // V442: RN = 방향들 + RN 내부
+  if(svDirNode!==n.id){svDirNode=n.id;svDirs=svCables(n).map(c=>c.id).concat(n.type==='rn'?['PORT:'+n.id]:[],['SIG']);svGrid=[]}  // V442: RN = 방향들 + RN 내부 · V513: 맨 끝 「신호」 열
   if(!svDirs.length)svDirs=[''];
 }
 function svFill(){const w=Math.max(1,svDirs.length);let lr=0;
@@ -9102,14 +9162,25 @@ function svFill(){const w=Math.max(1,svDirs.length);let lr=0;
   for(let i=0;i<r;i++){svGrid[i]=svGrid[i]||[];for(let j=0;j<w;j++)if(svGrid[i][j]===undefined)svGrid[i][j]='';svGrid[i].length=w}}
 function svGridHtml(n){
   svFill();const list=svCables(n);
-  const opt=(cur)=>`<option value="">방향 고르기</option>`+list.map(c=>`<option value="${esc(c.id)}"${c.id===cur?' selected':''}>${esc(svDirName(c,n))} · ${esc(cableName(c))}</option>`).join('')+(n.type==='rn'?`<option value="PORT:${esc(n.id)}"${cur==='PORT:'+n.id?' selected':''}>🔌 RN 내부 (포트 이름 I_P1·M_P1…)</option>`:'');
-  const head='<tr><th class="rn"></th>'+svDirs.map((d,j)=>`<th class="dir" draggable="true" data-dc="${j}" title="끌어서 열 순서를 바꿔요"><div class="dh"><span class="grip">⠿</span><select data-dir="${j}">${opt(d)}</select>${svDirs.length>1?`<button class="x" data-dx="${j}" title="이 열 빼기">×</button>`:''}</div></th>`).join('')+'</tr>';
-  const body=svGrid.map((r,i)=>`<tr><th class="rn">${i+1}</th>`+r.map((v,j)=>`<td><input data-r="${i}" data-c="${j}" value="${esc(v)}" inputmode="numeric"></td>`).join('')+'</tr>').join('');
-  return `<div class="bd-grid" id="svGrid"><table>${head}${body}</table></div>`}
+  // V513 (user 2026-12-27): 다른 열에서 이미 고른 케이블은 회색(고를 수 없음). 케이블 단위로 막음 (같은 함체로 가는 케이블이 여럿일 수 있음)
+  const used=new Set(svDirs.filter(Boolean)),port='PORT:'+n.id;
+  const sub=c=>{const t=cableName(c);if(c.cable_id)return t;const same=list.filter(x=>svDirName(x,n)===svDirName(c,n)&&cableName(x)===t);return same.length>1?t+' · '+(same.indexOf(c)+1)+'번째':t};
+  const off=(v,cur)=>v!==cur&&used.has(v);
+  const sigOpt=cur=>`<option value="SIG"${cur==='SIG'?' selected':''}${off('SIG',cur)?' disabled':''}>📶 신호 (ON·OFF · 비우면 그대로)${off('SIG',cur)?' (다른 열에서 고름)':''}</option>`;
+  const opt=(cur)=>`<option value="">방향 고르기</option>`+list.map(c=>`<option value="${esc(c.id)}"${c.id===cur?' selected':''}${off(c.id,cur)?' disabled':''}>${esc(svDirName(c,n))} · ${esc(sub(c))}${off(c.id,cur)?' (다른 열에서 고름)':''}</option>`).join('')+(n.type==='rn'?`<option value="${esc(port)}"${cur===port?' selected':''}${off(port,cur)?' disabled':''}>🔌 RN 내부 (포트 이름 I_P1·M_P1…)${off(port,cur)?' (다른 열에서 고름)':''}</option>`:'')+sigOpt(cur);
+  const lab=d=>{if(!d)return['방향 고르기','눌러서 고르기'];if(d===port)return['🔌 RN 내부','포트 이름 I_P1·M_P1…'];if(d==='SIG')return['📶 신호','ON·OFF'];const c=C[d];return c?[svDirName(c,n),sub(c)]:['없는 케이블','다시 고르세요']};
+  const head='<tr><th class="rn"></th>'+svDirs.map((d,j)=>{const l=lab(d);return `<th class="dir${d==='SIG'?' sig':''}" draggable="true" data-dc="${j}" title="끌어서 열 순서를 바꿔요"><div class="dh"><span class="grip">⠿</span><label class="dsel${d?'':' empty'}" title="${esc(l[0]+' · '+l[1])}"><span class="dl"><b>${esc(l[0])}</b><small>${esc(l[1])}</small></span><span class="dv">▾</span><select data-dir="${j}">${opt(d)}</select></label>${svDirs.length>1?`<button class="x" data-dx="${j}" title="이 열 빼기">×</button>`:''}</div></th>`}).join('')+'</tr>';
+  const body=svGrid.map((r,i)=>`<tr><th class="rn">${i+1}</th>`+r.map((v,j)=>svDirs[j]==='SIG'?`<td class="sig"><input data-r="${i}" data-c="${j}" value="${esc(v)}" list="svSigList" class="${svSigCls(v)}" title="ON · OFF (o·x, 있음·없음도 돼요) · 비우면 그 코어 신호 그대로"></td>`:`<td><input data-r="${i}" data-c="${j}" value="${esc(v)}" inputmode="numeric"></td>`).join('')+'</tr>').join('');
+  return `<div class="bd-grid" id="svGrid"><table>${head}${body}</table><datalist id="svSigList"><option value="ON"><option value="OFF"></datalist></div>`}
+/* V513 신호 칸 글자 -> on/off/bad (서버 work_view_bulk_signal 과 같은 말) */
+const SV_SIG={on:['on','o','○','◯','유','있음','있다','신호','1'],off:['off','x','×','무','없음','없다','0','-']};
+function svSig(v){v=String(v||'').replace(/\s/g,'').toLowerCase();if(!v)return'';return SV_SIG.on.includes(v)?'on':SV_SIG.off.includes(v)?'off':'bad'}
+function svSigCls(v){const k=svSig(v);return k?'sg-'+k:''}
+const svSigTxt=v=>(SIGNALS.find(x=>x[0]===(v||''))||['',v])[1];
 /* page table -> server table (A 코어ID · B 코어명 are left empty; '@@id' = exact cable) */
 function svTable(){
   const rows=svGrid.map(r=>r.map(x=>String(x||'').trim()));while(rows.length&&!rows[rows.length-1].some(Boolean))rows.pop();
-  return [['코어ID','코어명',...svDirs.map(d=>d?'@@'+d:'')],...rows.map(r=>['','',...r])]}
+  return [['코어ID','코어명',...svDirs.map(d=>d?'@@'+d:'')],...rows.map(r=>['','',...r])]}  // 'SIG' -> '@@SIG' = 신호 열
 /* V387 (user 2026-12-23): 시스템 엑셀의 「연결 접속점」으로 만든 「임시 X」 함체. 들어가서 확정하면 「임시」가 빠져요
    (같은 이름 함체가 이미 있으면 그 함체로 합쳐요). 그 이름의 표를 넣어도 저절로 확정돼요. */
 function tempBtn(n){
@@ -9469,14 +9540,14 @@ function surveyPanel(){
   const warn=p?p.columns.filter(x=>x.kind==='cable'&&(x.error||x.warn)).map(x=>`<div class="bk-warn${x.error?' bad':''}">${esc(x.title)} 열 · ${esc(x.error||x.warn)}</div>`).join(''):'';
   const log=svLogNode===svNode?svLogHtml():'';
   return `<div class="list" id="svBox">
-   <div class="ed-note" style="margin:4px 2px 8px">현장에서 조사한 선번을 넣어요. 어느 보기에서 넣어도 <b>전도면</b>(지금 현장 상태)에 저장되고, 전+후도면·후도면는 자동으로 따라와요.<br>열 제목 = 이 함체에서 케이블이 <b>가는 방향 함체</b>예요. 한 줄에 두 방향 선번을 쓰면 그 두 코어가 연결돼요.<br>저장하면 이 함체에서 표의 케이블들 연결이 <b>표대로 통째로 바뀌어요</b> (표에 없는 연결은 끊김). 코어ID·내역은 그대로예요.<br>「+ 열」로 열을 더 넣고, 제목(⠿)을 끌어서 순서를 바꿀 수 있어요. 엑셀에서 선번만 복사해 1행 칸에 Ctrl+V 해도 돼요.</div>
+   <details class="sv-help"${svHelp?' open':''}><summary>ⓘ 사용법 (눌러서 펴기)</summary><div class="ed-note">현장에서 조사한 선번을 넣어요. 어느 보기에서 넣어도 <b>전도면</b>(지금 현장 상태)에 저장되고, 전+후도면·후도면는 자동으로 따라와요.<br>열 제목 = 이 함체에서 케이블이 <b>가는 방향 함체</b>예요. 한 줄에 두 방향 선번을 쓰면 그 두 코어가 연결돼요.<br>저장하면 이 함체에서 표의 케이블들 연결이 <b>표대로 통째로 바뀌어요</b> (표에 없는 연결은 끊김). 코어ID·내역은 그대로예요.<br>「+ 열」로 열을 더 넣고, 제목(⠿)을 끌어서 순서를 바꿀 수 있어요. 엑셀에서 선번만 복사해 1행 칸에 Ctrl+V 해도 돼요.<br>다른 열에서 이미 고른 케이블은 목록에서 회색이라 다시 고를 수 없어요.<br><b>📶 신호</b> 열에 ON·OFF를 쓰면 그 줄에 적은 케이블 번호에만 신호가 들어가요. 비운 줄은 신호를 바꾸지 않아요. 되돌리기 하면 신호도 함께 돌아와요.</div></details>
    <div class="if-row"><label>함체 이름</label><div><input data-k="svname" list="svNames" maxlength="60" placeholder="예: 강남1함체" value="${esc(svName)}"><datalist id="svNames">${names.map(x=>`<option value="${esc(x)}">`).join('')}</datalist>${who}</div></div>
    ${n?svGridHtml(n):''}
    ${n?`<div class="bd-gtools"><small>칸을 눌러 바로 고치기 · Enter 아래 칸 · Tab 옆 칸 · 제목 끌기 = 열 순서</small><button class="mini" data-act="svrow">+ 줄</button><button class="mini" data-act="svcolm">+ 열</button></div>`:''}
    ${svMsg?`<div class="bd-msg${svBad?' bad':''}">${esc(svMsg)}</div>`:''}
    ${n?`<div class="ed-b"><span class="ed-msg" data-msg="sv"></span><button class="mini" data-act="svclear">지우기</button><button class="mini primary" data-act="svcheck">미리보기</button></div>`:''}
    ${p?`<div class="bd-prev"><div class="sp-h">미리보기 · 「${esc((N[svNode]||{}).name||svName)}」 · 전도면</div>
-     <div class="bk-sum">${chips}<span class="bk-tot">저장하면 새 연결 ${p.made||0}개 · 끊는 연결 ${(p.removed||[]).length}개 · 코어ID·내역은 그대로</span></div>${warn}
+     <div class="bk-sum">${chips}<span class="bk-tot">저장하면 새 연결 ${p.made||0}개 · 끊는 연결 ${(p.removed||[]).length}개${p.signals?` · 신호 바뀌는 칸 ${p.signals}개`:''} · 코어ID·내역은 그대로</span></div>${warn}
      ${p.block?`<div class="bk-warn bad">${esc(p.block)}</div>`:''}${svRemovedHtml(p,30)}
      <div class="ed-b"><button class="mini" data-act="svshow">표 크게 보기</button><button class="mini primary" data-act="svsave"${svCanSave(p)?'':' disabled'}>표대로 연결 바꾸기</button></div></div>`:''}
    ${log?`<div class="sp-h">이 함체에 넣은 기록 · 하나씩 되돌리기</div>${log}`:''}
@@ -9487,11 +9558,13 @@ function svRemovedHtml(p,max){const r=(p&&p.removed)||[];if(!r.length)return '';
   return `<div class="sp-h" style="color:#c62828">표에 없어서 끊기는 연결 ${r.length}개</div>${r.slice(0,max).map(x=>`<div class="bd-issue error">✂ ${esc(x.text)}</div>`).join('')}${r.length>max?`<div class="bd-issue">… ${r.length-max}개 더 (표 크게 보기)</div>`:''}`}
 function svPrevTable(p){
   // 선번조사결과 미리보기: 코어ID·코어명 칸 없이 방향 열 + 상태 + 내용
-  const cols=p.columns.filter(x=>x.kind==='cable');
+  const cols=p.columns.filter(x=>x.kind==='cable'||x.kind==='signal');
   const head=`<tr><th>행</th><th>상태</th>${cols.map(x=>`<th title="${esc(x.title)}">${esc(x.name||x.title)}${x.error?' ⚠':''}</th>`).join('')}<th>내용</th></tr>`;
   const body=p.rows.map(r=>{const st=BULK_ST[r.state]||['',''];
-    const cell=x=>{const v=(r.cells||{})[x.col];if(v===undefined)return'<td></td>';const s=(r.slots||[]).find(y=>y.cable===x.cable&&String(y.n)===String(parseInt(v,10)));
-      return `<td class="${s&&s.changed&&r.state==='change'?'bk-chg':''}">${esc(v)}${s&&s.before[0]?`<small>${esc(s.before[0])}</small>`:''}</td>`};
+    const cell=x=>{const v=(r.cells||{})[x.col];if(v===undefined)return'<td></td>';
+      if(x.kind==='signal'){const k=svSig(v);return `<td class="${k?'sg-'+k:''}">${k==='on'?'ON':k==='off'?'OFF':esc(v)}</td>`}
+      const s=(r.slots||[]).find(y=>y.cable===x.cable&&String(y.n)===String(parseInt(v,10)));
+      return `<td class="${s&&s.changed&&r.state==='change'?'bk-chg':''}">${esc(v)}${s&&s.before[0]?`<small>${esc(s.before[0])}</small>`:''}${s&&s.signal?`<small class="sg-ch">신호 ${esc(svSigTxt(s.signal[0]))} → ${esc(svSigTxt(s.signal[1]))}</small>`:''}</td>`};
     return `<tr class="bk-${r.state}"><td>${r.row-1}</td><td><span class="bk-chip" style="--c:${st[1]}">${st[0]}</span></td>${cols.map(cell).join('')}<td class="bk-msg">${esc(r.message)}</td></tr>`}).join('');
   return `<table class="bk-table"><thead>${head}</thead><tbody>${body}</tbody></table>`}
 function svShow(){
@@ -9545,6 +9618,11 @@ function bindSurvey(){
     // a paste wider than the table adds columns (방향 고르기)
     const w=Math.max(...svGrid.map(r=>r.length));while(svDirs.length<w)svDirs.push('');
     svPrev=null;if(a1&&svDirs.every(Boolean))svCheck();else renderSide()});
+  grid.addEventListener('input',e=>{const t=e.target;if(t.closest&&t.closest('td.sig'))t.className=svSigCls(t.value)});
+  // 신호 칸: o·x·있음·없음 -> ON·OFF 로 바꿔 보여 줌 (칸을 떠날 때)
+  grid.addEventListener('change',e=>{const t=e.target;if(!(t.closest&&t.closest('td.sig')))return;const k=svSig(t.value);
+    if(k==='on'||k==='off'){t.value=k==='on'?'ON':'OFF';const r=svGrid[+t.dataset.r];if(r)r[+t.dataset.c]=t.value}});
+  const hp=box.querySelector('.sv-help');if(hp)hp.addEventListener('toggle',()=>{svHelp=hp.open});
   grid.querySelectorAll('[data-dir]').forEach(sl=>{sl.addEventListener('keydown',e=>e.stopPropagation());sl.onchange=()=>{svDirs[+sl.dataset.dir]=sl.value;svPrev=null;renderSide()}});
   grid.querySelectorAll('[data-dx]').forEach(b=>b.onclick=()=>{const j=+b.dataset.dx;svFill();svDirs.splice(j,1);svGrid.forEach(r=>r.splice(j,1));svPrev=null;renderSide()});
   // 열 제목을 끌어서 순서 바꾸기
