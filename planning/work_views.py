@@ -4582,6 +4582,25 @@ tbody tr.rsel td.no{box-shadow:inset 3px 0 0 #7c3aed}
 .rsel-bar{position:sticky;top:0;z-index:4;margin:8px 8px 0;padding:7px 10px;border:1.5px solid #7c3aed;border-radius:10px;background:#faf5ff;display:flex;align-items:center;gap:6px;flex-wrap:wrap;font-size:12.5px;box-shadow:0 4px 10px -6px rgba(14,26,47,.35)}
 .rsel-bar .sc-l{font-size:11px;color:#7c3aed;font-weight:700;white-space:nowrap}.rsel-bar .sc-t{flex:1;min-width:120px}.rsel-bar .sc-t b{color:var(--navy)}
 .rsel-bar .rs-b{display:flex;gap:4px;flex-wrap:wrap;width:100%}.rsel-bar .rs-b .mini{flex:none}
+/* V502 (user 2026-12-27: 코어를 누르면 코어 정보를 가운데 위에): #coreCard = 고른 코어 한 장 요약 */
+.core-card{top:12px;left:50%;z-index:5;width:min(560px,calc(100% - 32px));padding:8px 12px 9px;font-size:12.5px;color:var(--ink-1,#0f172a);border-color:#c4b5fd;box-shadow:0 6px 22px rgba(76,29,149,.16)}
+.core-card .cc-h{display:flex;align-items:center;gap:6px;flex-wrap:wrap}
+.core-card .cc-id{font-size:15px;font-weight:800;color:#5b21b6}
+.core-card .cc-det{color:var(--ink-2,#334155);max-width:260px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.core-card .cc-x{margin-left:auto;display:flex;gap:4px}
+.core-card .cc-x button{border:1px solid #e2e8f0;background:#fff;border-radius:8px;padding:1px 7px;cursor:pointer;font:inherit;font-size:12px;color:#475569}
+.core-card .cc-x button:hover{background:#f5f3ff;border-color:#c4b5fd}
+.core-card .cc-ok{font-size:11.5px;font-weight:700;border-radius:999px;padding:1px 8px;color:#fff;background:#16a34a}.core-card .cc-ok.bad{background:#dc2626}
+.core-card .cc-p{margin-top:6px;line-height:1.9;max-height:22vh;overflow:auto}
+.core-card .cc-n{font-weight:700;color:#0f172a}
+.core-card .cc-c{display:inline-block;background:#7c3aed;color:#fff;border-radius:999px;padding:0 8px;margin:0 3px;font-weight:700;font-size:12px;cursor:pointer;line-height:20px}
+.core-card .cc-c:hover{background:#6d28d9}
+.core-card .cc-c.gone{background:#64748b}
+.core-card .cc-ar{color:#7c3aed;font-weight:800;margin:0 4px}
+.core-card .cc-l+.cc-l{border-top:1px dashed #e2e8f0;margin-top:2px;padding-top:2px}
+.core-card .cc-cut{color:#dc2626;font-weight:800;font-size:11.5px}
+.core-card .cc-more{color:#64748b;font-size:11.5px;margin-top:2px}
+.core-card.fold .cc-p,.core-card.fold .cc-more{display:none}
 .phasebar{left:50%;transform:translateX(-50%);bottom:64px;display:flex;gap:4px;align-items:center;padding:5px 8px;border-radius:999px;max-width:calc(100% - 660px);flex-wrap:wrap}
 .phasebar b{font-size:11.5px;color:#6d28d9;margin-right:4px}
 .phasebar .chip.on{background:#7c3aed;border-color:#7c3aed;color:#fff}
@@ -4876,6 +4895,7 @@ header.top .stages{flex-basis:100%;margin:0 -16px -8px}
       <section class="help" id="help"></section>
       <section class="help" id="bulkModal"></section>
       <section class="float phasebar" id="phasebar" style="display:none"></section>
+      <section class="float core-card" id="coreCard" style="display:none"></section>
       <div class="side-grip" id="sideGrip" title="끌어서 오른쪽 칸 넓이 조절 · 두 번 누르면 원래 넓이"></div>
       <button class="side-fold" id="sideFold" title="오른쪽 칸 접기 (\ 키)">▶ 접기</button>
     </main>
@@ -5892,7 +5912,7 @@ function draw(){flowArrowBudget=FLOW_ARROW_MAX;
       msel.clear();nodeClickClear();select('node',n.id)});
     g.addEventListener('contextmenu',e=>openCtx('node',n,e));
   });
-  fieldBadges();routeLabels();traceNums();routeBoxes();prioMarks();stopDots();nodeRouteLabels();
+  fieldBadges();routeLabels();traceNums();coreCard();routeBoxes();prioMarks();stopDots();nodeRouteLabels();
   /* V311 (user: 축소하면 연결상자가 함체 이름을 가림 -> 함체가 제일 위): number boxes go under the 함체 layer */
   {const rb=world.querySelector('g.route-boxes');if(rb)world.insertBefore(rb,gN)}
   /* V456 (user: 「선택한 케이블」 글씨가 제일 위로): 이름표는 모든 층(함체·상자·이름표) 위에 */
@@ -6031,6 +6051,68 @@ function goTraceNum(cid,n){
   /* V346 (user): no automatic signal menu; the row is selected, the 신호 칸 opens it as usual */
   toast(`${cableName(c)} ${n}번 줄로 왔어요`);
 }
+/* V502 (user 2026-12-27: 내가 코어를 클릭하면 코어 정보를 가운데 위에 띄워주면 보기 편할 듯):
+   #coreCard = 지금 보라색으로 보이는 코어 하나 (traceResult) 요약: 코어ID · 내역 · 신호 · 상태 · 이어짐 여부 +
+   지나는 케이블과 번호 (시작 함체 → 케이블 N번 → … → 끝 함체). 케이블 표·현황 목록·함체 창·코어 추적 어디서 눌러도
+   draw()가 같은 카드를 그림. 다른 것을 누르거나 Esc(코어 단계) / ✕ = 경로와 함께 사라짐 (V455 화면 규칙).
+   도구 상자·현황 칸과 겹치지 않게 빈 가운데 위에 놓고, 겹치면 도구 상자 아래로. 「접기」 = 한 줄만 (설정 저장). */
+var coreCardAt=null,coreCardFold=false;try{coreCardFold=localStorage.getItem('workview.coreCardFold')==='1'}catch(e){}
+function ccSide(){return view==='before'?'b':view==='after'?'a':'d'}
+function ccId(r){return view==='during'?(r.a||r.b):view==='before'?r.b:r.a}
+function ccDet(r){return view==='during'?(r.ad||r.bd):view==='before'?r.bd:r.ad}
+function coreCardRow(id){
+  const at=coreCardAt,rowAt=(cid,n)=>(cores[cid]||[]).find(x=>x.n===n);
+  if(at){const r=rowAt(at.cable,at.n);if(r&&(!id||ccId(r)===id))return [at.cable,r]}
+  const st=(((traceResult||{}).groups||[])[0]||{}).paths;
+  for(const step of ((st||[])[0]||[])){if(!step.cable_id||step.n==null)continue;const r=rowAt(step.cable_id,+step.n);if(r&&C[step.cable_id]&&shown(C[step.cable_id])&&ccId(r)===id)return [step.cable_id,r]}
+  if(id)for(const c of cables){if(!shown(c))continue;const r=(cores[c.id]||[]).find(x=>ccId(x)===id);if(r)return [c.id,r]}
+  return [null,null]}
+function coreCardPath(v){
+  const chip=(cid,label,n)=>{const c=C[cid],ok=c&&shown(c);return `<span class="cc-c${ok?'':' gone'}"${ok&&n!=null?` data-ccgo="${esc(cid)}" data-ccn="${esc(String(n))}"`:''} title="${ok?'누르면 이 케이블 코어 줄로 가요':'이 보기에 없는 케이블'}">${esc(label)}${n!=null?' · '+esc(String(n))+'번':''}</span>`};
+  /* 갈래(경로)마다 한 줄: 시작 함체 → 케이블 N번 → … → 끝 함체. 누른 케이블이 있는 갈래가 맨 위, 서로 안 이어진 묶음 사이 = 「끊김」 */
+  const at=coreCardAt&&coreCardAt.cable,gs=(v.groups||[]).slice().sort((a,b)=>{const h=g=>(g.paths||[]).some(p=>p.some(st=>st.cable_id===at))?0:1;return h(a)-h(b)});
+  const lines=[];gs.forEach((g,gi)=>(g.paths||[]).forEach((p,pi)=>{if(p.length)lines.push({p,cut:gi>0&&pi===0})}));
+  if(lines.length){const MAX=4,shownL=lines.slice(0,MAX);
+    const h=shownL.map(L=>{let x=(L.cut?`<span class="cc-cut" title="여기서 앞 경로와 안 이어져 있어요">✂ 끊김</span> `:'')+`<span class="cc-n">${esc(L.p[0].frm||'?')}</span>`;
+      L.p.forEach(st=>{x+=`<span class="cc-ar">→</span>${chip(st.cable_id,st.cable||(C[st.cable_id]?cableName(C[st.cable_id]):'케이블'),st.n)}<span class="cc-ar">→</span><span class="cc-n">${esc(st.to||'?')}</span>`});
+      return `<div class="cc-l">${x}</div>`}).join('');
+    return `<div class="cc-p" id="ccPath">${h}</div>${lines.length>MAX?`<div class="cc-more">갈래 ${lines.length-MAX}개 더 있어요 · 케이블 창 「코어 경로」에서 모두 볼 수 있어요</div>`:''}`}
+  const nm=v.nums||{},ks=Object.keys(nm).filter(k=>C[k]);
+  if(!ks.length)return `<div class="cc-p" id="ccPath"><span class="cc-more">이 보기에 이어진 경로가 없어요</span></div>`;
+  return `<div class="cc-p" id="ccPath">${ks.map(k=>chip(k,cableName(C[k]),(nm[k]||[])[0])).join('<span class="cc-ar">·</span>')}</div>`}
+function coreCard(){try{coreCard0()}catch(e){const b=$('coreCard');if(b)b.style.display='none'}}
+function coreCard0(){
+  const box=$('coreCard');if(!box)return;
+  const busy=rowTrace&&rowTrace.busy,empty=rowTrace&&rowTrace.empty,v=traceResult;
+  if(!busy&&!empty&&!(v&&(v.id||traceId)&&traceSet.size)){box.style.display='none';box.innerHTML='';return}
+  const id=busy||empty?(rowTrace.id||''):(v.id||traceId||''),[cid,r]=coreCardRow(id);
+  const det=r?ccDet(r):'',sg=r?sigShow(r,ccSide()):'',stt=r?stateTag(r.s):'',where=cid&&C[cid]&&r?`${esc(cableName(C[cid]))} ${r.n}번`:'';
+  let tail='';
+  if(empty)tail=`<div class="cc-p"><span class="cc-more">${where} 칸은 이 보기에서 코어ID가 비어 있어요</span></div>`;
+  else if(busy)tail=`<div class="cc-p"><span class="cc-more">경로 찾는 중…</span></div>`;
+  else tail=coreCardPath(v);
+  const ok=!busy&&!empty&&v?`<span class="cc-ok${v.complete?'':' bad'}" title="${v.complete?'한 경로로 끝까지 이어져 있어요':'끊김·갈래 등 확인이 필요해요'}">${v.complete?'이어짐':'확인 필요'}</span>`:'';
+  box.classList.toggle('fold',coreCardFold);
+  box.innerHTML=`<div class="cc-h"><span class="cc-id">${id?esc(id):'빈칸'}</span>${det?`<span class="cc-det" title="${esc(det)}">${esc(det)}</span>`:''}${sg}${stt}${ok}${where&&!empty?`<small style="color:#64748b">${where}</small>`:''}
+    <span class="cc-x"><button id="ccFold" title="${coreCardFold?'케이블·번호 펴기':'한 줄로 접기'}">${coreCardFold?'펴기':'접기'}</button><button id="ccOff" title="코어 선택 끄기 (Esc)">✕</button></span></div>${tail}`;
+  box.style.display='';
+  box.onmousedown=e=>e.stopPropagation();
+  $('ccFold').onclick=e=>{e.stopPropagation();coreCardFold=!coreCardFold;try{localStorage.setItem('workview.coreCardFold',coreCardFold?'1':'0')}catch(x){}coreCard()};
+  $('ccOff').onclick=e=>{e.stopPropagation();editN=null;corePick=null;clearRowTrace();durBlink=false;draw();renderSide()};
+  box.querySelectorAll('[data-ccgo]').forEach(b=>b.onclick=e=>{e.stopPropagation();goTraceNum(b.dataset.ccgo,+b.dataset.ccn)});
+  coreCardPlace()}
+/* 빈 가운데 위: 왼쪽 현황 칸 오른쪽 ~ 캔버스 오른쪽 사이 가운데, 도구 상자와 겹치면 그 아래 */
+function coreCardPlace(){
+  const box=$('coreCard'),cv=$('canvas');if(!box||!cv||box.style.display==='none')return;
+  const R=cv.getBoundingClientRect(),vis=x=>x&&x.style.display!=='none'&&x.offsetParent!==null&&x.getBoundingClientRect().width>0;
+  let L=16,Rt=R.width-16;const d=$('dash');
+  if(vis(d)){const q=d.getBoundingClientRect();if(q.top-R.top<140&&R.width-(q.right-R.left)>420)L=q.right-R.left+12}
+  const w=Math.min(560,Math.max(260,Rt-L));box.style.width=w+'px';box.style.transform='none';
+  const left=Math.max(L,L+(Rt-L-w)/2);box.style.left=left+'px';let top=12;
+  const t=$('tools');
+  if(vis(t)){const q=t.getBoundingClientRect(),ql=q.left-R.left,qr=q.right-R.left;if(qr>left&&ql<left+w&&q.top-R.top<200)top=Math.max(top,q.bottom-R.top+8)}
+  box.style.top=top+'px'}
+window.addEventListener('resize',()=>coreCardPlace());
 function traceNumText(list){const a=list.slice(0,4).join('·');return a+(list.length>4?'…':'')+'번'}
 function traceNums(){
   const nm=traceResult&&traceResult.nums;if(!nm||!traceSet.size)return;
@@ -7121,7 +7203,7 @@ async function runTrace(){dropRoute();
 let rowTrace=null,rowTraceSeq=0;
 /* V307 (user: 코어 하나 클릭 + Shift+클릭 = 그 사이 코어 모두 선택, 경로 표시, 신호 한번에) */
 let rsel=null,rAnchor=null;
-function clearRowTrace(){rowTrace=null;rsel=null;rowTraceSeq++;traceSet=new Set();traceResult=null;routeCore=null;rangeGroups=[];traceOrigin=null}
+function clearRowTrace(){coreCardAt=null;rowTrace=null;rsel=null;rowTraceSeq++;traceSet=new Set();traceResult=null;routeCore=null;rangeGroups=[];traceOrigin=null}
 function rowTraceTarget(r){
   if(view==='during'&&!stage)return r.a?{id:r.a,view:'during'}:{id:r.b||'',view:'before'};
   return {id:idOf(r)||'',view};
@@ -7133,9 +7215,9 @@ function dropBoxPick(){if(routePick||boxSel.size){routePick=null;boxSel.clear();
 async function traceRow(c,n){
   if(!LIVE)return;if(dropBoxPick())draw();routeCore=route&&route.cable===c.id?n:null;const r=(cores[c.id]||[]).find(x=>x.n===n);if(!r)return;
   const t=rowTraceTarget(r),seq=++rowTraceSeq;
-  if(!t.id){rowTrace={cable:c.id,n,id:'',view,empty:true};traceSet=new Set();traceResult=null;draw();refreshRowTrace();return}
+  if(!t.id){rowTrace={cable:c.id,n,id:'',view,empty:true};coreCardAt={cable:c.id,n};traceSet=new Set();traceResult=null;draw();refreshRowTrace();return}
   if(rowTrace&&rowTrace.cable===c.id&&rowTrace.n===n&&rowTrace.id===t.id&&rowTrace.value)return;
-  rowTrace={cable:c.id,n,id:t.id,view,basisView:t.view,busy:true};refreshRowTrace();
+  rowTrace={cable:c.id,n,id:t.id,view,basisView:t.view,busy:true};coreCardAt={cable:c.id,n};refreshRowTrace();coreCard();
   try{const res=await api('trace',{view:t.view,id:t.id});if(seq!==rowTraceSeq)return;
     if(res.ok){rowTrace.value=res.value;traceResult=res.value;traceId=t.id;traceSet=new Set(res.value.cables||[]);
       if(!res.value.found)toast(`「${t.id}」 경로를 찾지 못했어요`);else toast(`「${t.id}」 경로를 보라색으로 표시했어요 · 케이블 ${traceSet.size}개`)}
@@ -7473,7 +7555,7 @@ async function fixGo(it){
   const n=N[it.node];fixHi={node:it.node,key:it.key};clearRowTrace();dropRoute();traceOrigin=C[it.cable]?{cable:it.cable}:null;traceSet=new Set(C[it.cable]?[it.cable]:[]);focusOn(n.x,n.y);draw();renderSide();
   const id=it.fld.id||it.sys.id;if(!id)return;
   try{const r=await api('trace',{view:'before',id});if(!fixHi||fixHi.key!==it.key)return;
-    if(r.ok&&r.value&&r.value.found){traceResult=r.value;traceSet=new Set([...(r.value.cables||[]),...traceSet]);draw();toast(`${it.cable_name} ${it.n}번 · 「${id}」 경로를 보라색으로 표시했어요`)}}
+    if(r.ok&&r.value&&r.value.found){traceResult=r.value;coreCardAt=C[it.cable]?{cable:it.cable,n:it.n}:null;traceSet=new Set([...(r.value.cables||[]),...traceSet]);draw();toast(`${it.cable_name} ${it.n}번 · 「${id}」 경로를 보라색으로 표시했어요`)}}
   catch(e){}}
 async function fixAct(it,a){
   const msg=$('fixMsg');let res=null;
@@ -7645,7 +7727,7 @@ async function cmpTrace(cab,no,tr){
   const seq=++rowTraceSeq;
   try{const res=await api('trace',{view:t.view,id:t.id});if(seq!==rowTraceSeq)return;
     if(!res.ok){toast(res.error||'추적하지 못했어요');return}
-    traceResult=res.value;traceId=t.id;traceSet=new Set(res.value.cables||[]);draw();
+    traceResult=res.value;traceId=t.id;coreCardAt={cable:cab,n:no};traceSet=new Set(res.value.cables||[]);draw();
     toast(res.value.found?`「${t.id}」 경로를 보라색으로 표시했어요 · 케이블 ${traceSet.size}개`:`「${t.id}」 경로를 찾지 못했어요`)}
   catch(e){toast('프로그램과 연결이 끊겼어요')}
 }

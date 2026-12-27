@@ -1,5 +1,13 @@
 # Telecom Core updater project
 
+- V504 / 261227.30v (user 2026-12-27: 코어를 클릭하면 코어 정보를 가운데 위에 띄워주면 보기 편할 듯). section.float.core-card #coreCard in
+  #canvas, drawn by coreCard() at the end of draw() (after traceNums) from traceResult/traceId (+ rowTrace busy/empty) -> every core
+  click path (cable row traceRow, node window cmpTrace, 현황 listPathShow, 코어 추적 tab, fixGo, RN) shows the same card; clearRowTrace
+  / select() of another thing / escStep core step / ✕ (#ccOff) hide it. coreCardAt {cable,n} = clicked slot (set in traceRow, cmpTrace,
+  fixGo; cleared in clearRowTrace) picks the row for 내역·신호(sigShow)·상태(stateTag). Path = every group/path as one line
+  (clicked cable's group first, later groups prefixed 「✂ 끊김」, max 4 lines); .cc-c chips -> goTraceNum. #ccFold = one line
+  (localStorage workview.coreCardFold). coreCardPlace(): centred between #dash right edge and canvas right, moved under #tools
+  when they overlap; re-placed on resize. Check: tools/check_core_card.py.
 - V503 / 261227.29v (user: 「코어 뻗어가는 길 · 전도면 기준 · 끄기」 상자 필요 없음). nodeRouteLabels no longer builds #nrLegend
   (removes a leftover one); routes go off with Esc / empty-floor click / another click. check_node_dest asserts no legend.
 - V502 / 261227.28v (user 2026-12-27: 단계 표시 없애고 「다음 할 일」만): nextSteps() and the .nb-steps step buttons
