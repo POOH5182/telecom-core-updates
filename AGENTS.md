@@ -1,5 +1,13 @@
 # Telecom Core updater project
 
+- V532 / 261227.58v (user 2026-12-27: 「최종완료된 코어의 위치를 바꾸고 싶을 땐 자물쇠 풀어야 가능하게」 + 🔒 on the path). Replaces the
+  V373 "user edit unlocks + notifies" rule. work_view_after_lock_sigs(store) = {key: ((slot,idkey)...), name} of confirmed cores whose
+  single piece == saved path; work_view_after_lock_check(pre,store) raises WorkViewLocked(ValueError) ending "[[lock:k|k]]" when a
+  still-confirmed core's sig changed. work_view_apply: pre_lock before the after-target action, check inside the action (rollback =
+  nothing changed, whole batch refused); 전도면 edits: after side checked (pre_other) -> after part not applied, note carries the tag.
+  Skipped for 작업정책: and OFF_SYNC_LABEL. Detail/signal edits are not in the sig. Undo not guarded (stack order keeps it consistent).
+  JS api() strips [[lock:..]] from error/note and opens lockBox (🔓 자물쇠 풀기 = after_confirm on:false). 🔒: afLockRow(id), trace pill,
+  core card (ccLock), doneCell final, afTag. check_after_endchg_lock test_lock_blocks_until_unlocked.
 - V531 / 261227.57v (user 2026-12-27 first image = cable table 「연결」 미완료). work_view_after_table_sync(data) (called in
   work_view_scene_build right after afterst): for every afterst row, slots in apath with a core ID and da not None get dk 'final'
   (state done) / 'conn' (ready) + da True, or da False + 현황 why; stops['after'] drops ready/done keys. JS doneCell(d,reason,dk)

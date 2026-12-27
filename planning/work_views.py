@@ -943,6 +943,51 @@ def work_view_after_locked_slots(store):
     return out
 
 
+def work_view_after_lock_sigs(store):
+    """V532: {core key: (signature, 코어ID)} of every 후도면 최종완료 core (confirmed, one piece = saved path).
+    signature = the path numbers + the 코어ID on them (내역·신호 are not part of it)."""
+    try:conf=work_view_after_confirmed(store)
+    except Exception:return {}
+    if not conf:return {}
+    try:g=_wv_graph(store,True)
+    except Exception:return {}
+    out={}
+    for k,v in conf.items():
+        if not (isinstance(v,dict) and isinstance(v.get('path'),list) and v['path']):continue
+        p={str(x) for x in v['path']};start=[]
+        for x in p:
+            cid,_,n=x.rpartition('#')
+            try:sl=(cid,int(n))
+            except ValueError:continue
+            if sl in g['vals']:start.append(sl)
+        if not start:continue
+        comp=_wv_comp(g,[min(start)])
+        if {f'{s[0]}#{s[1]}' for s in comp if not s[0].startswith('PORT:')}!=p:continue
+        ids=tuple(sorted((f'{s[0]}#{s[1]}',work_view_key(g['vals'][s][0])) for s in comp))
+        name=next((g['vals'][s][0] for s in sorted(comp) if g['vals'][s][0]),k)
+        out[str(k)]=(ids,name)
+    return out
+
+
+class WorkViewLocked(ValueError):
+    """V532: an edit would move a 후도면 최종완료 core (the user must 자물쇠 풀기 first)."""
+
+
+def work_view_after_lock_check(before_sigs,store):
+    """V532 (user 2026-12-27: 최종완료된 코어의 위치를 바꾸고 싶을 땐 자물쇠 풀어야 가능하게): raise WorkViewLocked
+    when a core that was 최종완료 before the edit (before_sigs) is still confirmed but its path or 코어ID changed.
+    The message names every such core and ends with [[lock:key|key]] (the page shows 「🔓 자물쇠 풀기」)."""
+    if not before_sigs:return
+    conf=work_view_after_confirmed(store)
+    keep=[k for k in before_sigs if k in conf]
+    if not keep:return
+    now=work_view_after_lock_sigs(store)
+    bad=[k for k in keep if k not in now or now[k][0]!=before_sigs[k][0]]
+    if not bad:return
+    names=', '.join(str(before_sigs[k][1]) for k in bad[:6])+(f' 외 {len(bad)-6}개' if len(bad)>6 else '')
+    raise WorkViewLocked(f'🔒 최종완료된 코어예요: {names} · 위치·접속을 바꾸려면 먼저 「자물쇠 풀기」를 누르세요 (아무것도 바꾸지 않았어요) [[lock:'+'|'.join(bad)+']]')
+
+
 def work_view_after_mm(store):
     value=_wv_state_dict(store,AFTER_MM_KEY)
     done=value.get('done') if isinstance(value.get('done'),dict) else {}
@@ -6505,9 +6550,11 @@ function coreCard0(){
   else mid=det?`<span class="cc-det" id="ccDet" title="${canEd?'누르면 내역 고치기':''}">${esc(det)}</span>`:(canEd?`<span class="cc-det none" id="ccDet" title="누르면 내역 입력">내역 없음</span>`:'');
   const cf=E&&E.cf?`<div class="cc-cf" id="ccCf"><span>같은 코어ID <b>${E.cf.same}칸</b>이 이 내역으로 바뀌어요${E.cf.diff?` · 그중 <b>${E.cf.diff}칸</b>은 지금 내역이 달라요`:''}${E.cf.other?` · 경로의 코어ID가 다른 <b>${E.cf.other}칸</b>은 그대로예요`:''} (전도면·후도면 모두)</span><button class="cc-btn go" id="ccSure">바꾸기</button><button class="cc-btn" id="ccNo">취소</button></div>`:'';
   const msg=E&&E.msg?`<div class="cc-msg">${esc(E.msg)}</div>`:'';
-  box.innerHTML=`<div class="cc-h"><span class="cc-id">${id?esc(id):'빈칸'}</span>${mid}${sg}${stt}${ok}${canEd&&!E?'<button class="cc-ed" id="ccEd" title="코어내역 고치기 (같은 코어ID 모든 칸)">✎</button>':''}<button class="cc-off" id="ccOff" title="코어 선택 끄기 (Esc)">✕</button>${cf}${msg}</div>`;
+  const lk=!solo&&!busy&&!empty?afLockRow(id):null,lock=lk?`<span class="cc-ok" style="background:#ecfdf5;color:#166534" title="후도면 최종확인 ${esc(lk.conf||'')} · 위치·접속을 바꾸려면 자물쇠를 풀어야 해요">🔒 최종완료</span>${LIVE?'<button class="cc-btn" id="ccLock" title="자물쇠를 풀면 연결완료(또는 미완료)로 돌아가고 바꿀 수 있어요">🔓 풀기</button>':''}`:'';
+  box.innerHTML=`<div class="cc-h"><span class="cc-id">${id?esc(id):'빈칸'}</span>${mid}${sg}${stt}${ok}${lock}${canEd&&!E?'<button class="cc-ed" id="ccEd" title="코어내역 고치기 (같은 코어ID 모든 칸)">✎</button>':''}<button class="cc-off" id="ccOff" title="코어 선택 끄기 (Esc)">✕</button>${cf}${msg}</div>`;
   box.dataset.cc=id;box.style.display='';
   box.onmousedown=e=>e.stopPropagation();
+  const ccL=$('ccLock');if(ccL)ccL.onclick=e=>{e.stopPropagation();lockOpen1(id)};
   $('ccOff').onclick=e=>{e.stopPropagation();ccEdit=null;editN=null;corePick=null;clearRowTrace();durBlink=false;draw();renderSide()};
   if(canEd&&!E){const go=e=>{e.stopPropagation();ccStart(id,det)};const d=$('ccDet');if(d)d.onclick=go;const b=$('ccEd');if(b)b.onclick=go}
   if(E){const i=$('ccIn');
@@ -6537,7 +6584,7 @@ function traceNums(){
        이름표 자리에 그대로 덮어 그리고 (규격 이름표는 밑에 가려짐), 앞의 점 색 = 신호 (TRACE_SIG_C), 마우스 대면 「신호 ON」.
        누르면 그 케이블 그 번호 줄로 (V340/V346 그대로). 축소해도 같은 크기 (fixLabels, V316). */
     const [x,y]=c.lab||c.mid,lot=String(c.lot||'').trim()?' ='+String(c.lot).trim()+'=':'',spec=(c.spec||cableName(c))+lot,num=traceNumText(list);
-    const sg=traceNumSig(c,list[0]),dot=sg!==null,t=spec+' · '+num,tw=t.length*7.9,w=Math.max(46,tw+(dot?16:0)+20),x1=x-w/2;
+    const lk=afLockRow(traceResult.id||traceId),sg=traceNumSig(c,list[0]),dot=sg!==null,t=(lk?'🔒 ':'')+spec+' · '+num,tw=t.length*7.9,w=Math.max(46,tw+(dot?16:0)+20),x1=x-w/2;
     const g=el('g',{class:'trace-num','data-cable':c.id,'data-x':x,'data-y':y,style:'cursor:pointer'},gT);
     g.addEventListener('mousedown',e=>e.stopPropagation());
     g.addEventListener('click',e=>{e.stopPropagation();goTraceNum(c.id,list[0])});
@@ -7025,10 +7072,10 @@ function offActs(it){
   return `<div class="kl-act af-act"><b>${esc(it.id)}</b><span class="st" style="--c:#64748b">전도면 신호없음${it.conf?' · 최종확인':''}</span><span class="d">연결 안 해도 돼요</span></div>${sl}`}
 function afEnd(it){const e=it.endchg;return e?`끝 함체 ${(e.b||[]).join(', ')||'-'} → ${(e.a||[]).join(', ')||'-'}`:''}
 /* V530 (user 2026-12-27): 후도면 코어 세 단계 = 미완료 → 연결완료 (다 이어짐, 최종확인 전) → 최종완료 (고정) */
-function afTag(it){return it.state==='done'?`<span class="st" style="--c:var(--ok)">최종완료${it.conf?' · '+esc(it.conf):''}</span>`:it.ready?(it.endchg?`<span class="st" style="--c:#15803d">연결완료 · ${esc(afEnd(it))} · 최종확인 필요</span>`:'<span class="st" style="--c:#15803d">연결완료 · 최종확인 대기</span>'):it.again?`<span class="st" style="--c:#b45309" title="${esc((it.again_why||[]).join(' / ')||'최종확인했는데 그 뒤로 연결이 바뀌었어요')}">🔓 다시 확인</span>`:(it.reasons||[]).map(r=>`<span class="st" style="--c:${DUR_C[r]||'#64748b'}">${esc(durName(r))}</span>`).join('')}
+function afTag(it){return it.state==='done'?`<span class="st" style="--c:var(--ok)">🔒 최종완료${it.conf?' · '+esc(it.conf):''}</span>`:it.ready?(it.endchg?`<span class="st" style="--c:#15803d">연결완료 · ${esc(afEnd(it))} · 최종확인 필요</span>`:'<span class="st" style="--c:#15803d">연결완료 · 최종확인 대기</span>'):it.again?`<span class="st" style="--c:#b45309" title="${esc((it.again_why||[]).join(' / ')||'최종확인했는데 그 뒤로 연결이 바뀌었어요')}">🔓 다시 확인</span>`:(it.reasons||[]).map(r=>`<span class="st" style="--c:${DUR_C[r]||'#64748b'}">${esc(durName(r))}</span>`).join('')}
 function afActs(it){
   const mm=it.amark?'<span class="st" style="--c:#9a3412" title="불일치정리에서 「정리완료」를 눌러야 빠져요">불일치정리</span>':'';
-  const btn=!LIVE?'':it.state==='done'?'<button class="mini" id="afGo" data-on="0" title="다시 미완료로 돌려요">확정 풀기</button>':it.ready?`<button class="mini primary" id="afGo" data-on="1" title="연결이 전도면과 같아요 · 완료로 넘기고 지금 경로로 잠가요">${it.again?'다시 최종확인':'최종확인'}</button>`:it.again?'<button class="mini" id="afGo" data-on="0" title="확정을 지우고 보통 미완료로 돌려요">확정 지우기</button>':'';
+  const btn=!LIVE?'':it.state==='done'?'<button class="mini" id="afGo" data-on="0" title="자물쇠를 풀면 연결완료(또는 미완료)로 돌아가고 위치·접속을 바꿀 수 있어요">🔓 자물쇠 풀기</button>':it.ready?`<button class="mini primary" id="afGo" data-on="1" title="연결이 전도면과 같아요 · 완료로 넘기고 지금 경로로 잠가요">${it.again?'다시 최종확인':'최종확인'}</button>`:it.again?'<button class="mini" id="afGo" data-on="0" title="확정을 지우고 보통 미완료로 돌려요">확정 지우기</button>':'';
   const why=((it.again_why||[]).length?`<div class="d" style="padding:2px 4px;color:#b45309">🔓 ${esc(it.again_why.join(' / '))}${it.conf?' (확정 '+esc(it.conf)+')':''}</div>`:'')+((it.why||[]).length?`<div class="d" style="padding:2px 4px">${esc(it.why.join(' / '))}</div>`:'');
   const ends=(it.bterm||[]).length?`<div class="d" style="padding:2px 4px">전도면 양 끝: ${esc(it.bterm.join(' ↔ '))}</div>`:'';
   const sl=(it.aslots||[]).length?`<div class="cf-sl">${it.aslots.map(x=>`<div class="mm-sl"><span>${esc(cableName(C[x[0]]||{}))} ${x[1]}번</span><b>${esc(x[2]||'-')}</b><span class="d">${esc(x[3]||'내역 없음')}</span></div>`).join('')}</div>`:'';
@@ -7071,7 +7118,7 @@ function afUnlockBox(){if(!afUnlocked.length)return '';
     <div class="af-un-list">${afUnlocked.slice(0,30).map(x=>`<div><b>${esc(x.id)}</b> <span class="d">${esc(x.at)}${x.cause?' · '+esc(x.cause):''}</span><br><span class="d">${esc(x.why)}</span></div>`).join('')}${afUnlocked.length>30?`<div class="d">외 ${afUnlocked.length-30}개</div>`:''}</div></div>`}
 async function afSet(it,on){if(busy)return;busy=true;afLocal(it,on);kpiPick=null;renderAll();
   try{const res=await api('edit',{op:'after_confirm',view:'after',keys:[it.id],on,paths:on?{[it.key]:afPath(it)}:undefined});if(!res.ok){toast(res.error||'저장하지 못했어요');busy=false;reload(true);return}
-    applyScene(res.scene);toast(`${it.id} ${on?'후도면 최종확인 → 완료':'확정 풀기 → 미완료'}`)}catch(e){toast('프로그램과 연결이 끊겼어요.')}finally{busy=false;kpiPick=null;renderAll()}}
+    applyScene(res.scene);toast(`${it.id} ${on?'후도면 최종확인 → 🔒 최종완료 (잠김)':'🔓 자물쇠 풀기 → 연결완료/미완료'}`)}catch(e){toast('프로그램과 연결이 끊겼어요.')}finally{busy=false;kpiPick=null;renderAll()}}
 async function amDone(it){if(busy)return;
   if(!it.same&&!window.confirm(`${it.id} 경로의 코어ID·내역이 아직 서로 달라요. 그래도 정리완료할까요?`))return;busy=true;
   try{const res=await api('edit',{op:'after_mm_done',view:'after',key:it.key||it.id,on:true,snap:it.snap||'',slots:(it.slots||[]).map(x=>[x.cable,x.n])});if(!res.ok){toast(res.error||'저장하지 못했어요');return}
@@ -7773,7 +7820,7 @@ function bindList(root){
   root.querySelectorAll('[data-n]').forEach(b=>b.onclick=()=>{const n=N[b.dataset.n];select('node',n.id);focusOn(n.x,n.y)});
 }
 /* V530 (user 2026-12-27): 후도면 케이블 표 「연결」 칸도 현황과 같은 세 단계 (dk: final 최종완료 · conn 연결완료) */
-function doneCell(d,reason,dk){if(dk==='final')return `<span class="done" style="color:var(--ok)" title="${esc(reason||'후도면 최종확인 · 고정')}">최종완료</span>`;if(dk==='conn')return `<span class="done" style="color:#15803d" title="${esc(reason||'다 이어졌어요 · 후도면 현황에서 최종확인')}">연결완료</span>`;return d===true?'<span class="done" style="color:var(--ok)">완료</span>':d===false?`<span class="done" style="color:var(--bad)" title="${esc(reason)}">미완료</span>`:'<span style="color:#cbd5e1">-</span>'}
+function doneCell(d,reason,dk){if(dk==='final')return `<span class="done" style="color:var(--ok)" title="${esc(reason||'후도면 최종확인 · 고정')} · 위치·접속을 바꾸려면 자물쇠를 풀어야 해요">🔒 최종완료</span>`;if(dk==='conn')return `<span class="done" style="color:#15803d" title="${esc(reason||'다 이어졌어요 · 후도면 현황에서 최종확인')}">연결완료</span>`;return d===true?'<span class="done" style="color:var(--ok)">완료</span>':d===false?`<span class="done" style="color:var(--bad)" title="${esc(reason)}">미완료</span>`:'<span style="color:#cbd5e1">-</span>'}
 /* V225 코어 이름표: 시스템과 다름 / 확정 / 임시→실제 */
 function mmSides(){return stage?['after']:view==='before'?['before']:view==='after'?['after']:['before','after']}
 function slotMismatch(c,r,side){return ((D.mismatch||{})[side]||{})[c.id+'#'+r.n]}
@@ -10512,8 +10559,21 @@ async function sceneSoon(){const my=++sceneSeq;sceneWait++;checkingMark(true);
 async function api(name,body){
   if(body!==undefined&&!body.__q&&savePending.size)await saveTail.catch(()=>{});
   const res=await fetch(body===undefined?'/api/'+name:'/api/'+name,{method:body===undefined?'GET':'POST',headers:{'X-Telecom-Token':M.token,'Content-Type':'application/json'},body:body===undefined?undefined:JSON.stringify(body),cache:'no-store'});
-  return res.json();
+  const out=await res.json();
+  /* V532 (user 2026-12-27: 최종완료된 코어의 위치를 바꾸고 싶을 땐 자물쇠 풀어야 가능하게): 막힌 수정 = 「🔒 …」 + 자물쇠 풀기 */
+  try{const m=/ ?\[\[lock:([^\]]*)\]\]/;const hit=(t)=>{const x=m.exec(String(t||''));if(x)lockBox(x[1].split('|').filter(Boolean),String(t).replace(m,''));return x};
+    if(out&&out.error&&hit(out.error))out.error=String(out.error).replace(m,'');
+    for(const v of [out,out&&out.value])if(v&&typeof v==='object')for(const k of ['msg','message','note','text'])if(typeof v[k]==='string'&&m.test(v[k])){hit(v[k]);v[k]=v[k].replace(m,'')}}catch(e){}
+  return out;
 }
+function afLockRow(id){if(view==='before'||!id)return null;const k=String(id).trim().toLowerCase();return ((D&&D.afterst||{}).rows||[]).find(r=>r.state==='done'&&String(r.key||'')===k)||null}
+function lockBox(keys,msg){let b=$('lockBox');if(!b){b=document.createElement('div');b.id='lockBox';b.style.cssText='position:fixed;left:50%;bottom:64px;transform:translateX(-50%);z-index:9999;background:#fff7ed;color:#9a3412;border:2px solid #f97316;border-radius:12px;padding:10px 14px;box-shadow:0 8px 24px rgba(0,0,0,.18);max-width:640px;font-size:13.5px';document.body.appendChild(b)}
+  b.innerHTML=`<div>${esc(msg||'🔒 최종완료된 코어예요')}</div><div style="margin-top:8px;display:flex;gap:6px;justify-content:flex-end">${LIVE?'<button class="mini primary" id="lockOpen">🔓 자물쇠 풀기</button>':''}<button class="mini" id="lockClose">닫기</button></div>`;
+  b.style.display='';b.onmousedown=e=>e.stopPropagation();
+  $('lockClose').onclick=()=>{b.style.display='none'};
+  const o=$('lockOpen');if(o)o.onclick=async()=>{o.disabled=true;try{const r=await api('edit',{op:'after_confirm',view:'after',keys,on:false});b.style.display='none';
+    if(r&&r.ok){toast(`🔓 자물쇠를 풀었어요 (${keys.length}개) · 이제 바꿀 수 있어요 · 다시 최종확인하면 잠겨요`);if(r.scene){applyScene(r.scene);renderAll()}else reload(true)}else toast((r&&r.error)||'풀지 못했어요')}catch(e){toast('풀지 못했어요')}}}
+function lockOpen1(id){const r=afLockRow(id);if(r)lockBox([r.key],`🔒 ${id}: 최종완료된 코어예요 · 위치·접속을 바꾸려면 자물쇠를 푸세요`)}
 /* V373 (user: 확정 후 잠금 + 바뀌면 알림): 최종확인한 코어가 다른 수정으로 「다시 확인」이 되면 어떤 코어가 왜 풀렸는지 알려요 */
 var afUnlocked=[],afCause='';
 function afDoneKeys(){const out=new Set();((D&&D.afterst||{}).rows||[]).forEach(r=>{if(r.state==='done')out.add(r.key)});return out}

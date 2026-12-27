@@ -105,9 +105,44 @@ class AfterEndChangeTests(unittest.TestCase):
         self.assertTrue(y['again'],'moved -> 다시 확인');self.assertNotEqual(y['state'],'done')
         print('PASS the user moving a final core unlocks it (check again)')
 
+    def test_lock_blocks_until_unlocked(self):
+        x=self.rows()['111']
+        self.e(op='after_confirm',view='after',keys=['111'],on=True,paths={x['key']:x['apath']})
+        with self.assertRaises(ValueError) as cm:self.e(op='splice_del',view='after',node=self.n4,cable=self.c34,n=1)
+        msg=str(cm.exception);self.assertIn('[[lock:111]]',msg);self.assertIn('111',msg.split('[[')[0])
+        a=self.a()
+        try:self.assertTrue(a.splice_for(self.n4,self.c34,1),'nothing changed')
+        finally:a.close()
+        self.assertEqual(self.rows()['111']['state'],'done')
+        with self.assertRaises(ValueError):self.e(op='core_clear',view='after',cable=self.c34,ns=[1,2])
+        a=self.a()
+        try:self.assertEqual(a.core(self.c34,2)['core_id'],'222','a mixed batch is refused whole, 222 not cleared either')
+        finally:a.close()
+        self.e(op='splice_del',view='after',node=self.n4,cable=self.c34,n=2)  # 222 is not locked
+        self.e(op='after_confirm',view='after',keys=['111'],on=False)  # 자물쇠 풀기
+        self.assertTrue(self.rows()['111']['ready'],'unlocked -> back to 연결완료')
+        self.e(op='splice_del',view='after',node=self.n4,cable=self.c34,n=1)
+        self.assertFalse(self.rows()['111']['ready'])
+        self.app.work_view_history({'view':'after'})  # Ctrl+Z the unjoin
+        self.assertTrue(self.rows()['111']['ready'])
+        print('PASS a final core cannot be moved until unlocked, mixed batches refused whole, undo consistent')
+
+    def test_detail_edit_allowed_while_locked(self):
+        x=self.rows()['111']
+        self.e(op='after_confirm',view='after',keys=['111'],on=True,paths={x['key']:x['apath']})
+        a=self.a()
+        with a.action('내역'):a.conn.execute("UPDATE cores SET detail='NEW' WHERE cable_id=? AND core_index=1",(self.c34,))
+        a.conn.commit()
+        try:
+            pre={}
+            wf.work_view_after_lock_check(wf.work_view_after_lock_sigs(a),a)
+        finally:a.close()
+        self.assertEqual(self.rows()['111']['state'],'done','detail text does not unlock')
+        print('PASS editing detail text keeps the lock')
+
     def test_page_words(self):
         html=(Path(__file__).resolve().parents[1]/'planning'/'work_views.py').read_text(encoding='utf-8')
-        for w in ('최종완료','연결완료 · 최종확인 대기','연결완료 · 끝 함체 바뀜','function afEndRows','!r.endchg'):
+        for w in ('최종완료','연결완료 · 최종확인 대기','연결완료 · 끝 함체 바뀜','function afEndRows','!r.endchg','function lockBox','자물쇠 풀기','[[lock:'):
             self.assertIn(w,html,w)
         print('PASS page shows the three stage words')
 
