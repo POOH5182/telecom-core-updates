@@ -37,7 +37,7 @@ class ToolsDragTests(unittest.TestCase):
         self.assertNotIn('id="fileIn"',bar,'파일 넣기 moved to the menu')
         menu=page[page.index('<div class="more-menu"'):page.index('</header>')]
         self.assertIn('id="fileIn"',menu)
-        print('PASS page: small make buttons in top bar, floating box gone, 파일 넣기 in menu')
+        print('PASS page: small make buttons in top bar, floating box gone, file-in button in menu')
 
     def test_browser_drag_and_minimize(self):
         node=shutil.which('node')
