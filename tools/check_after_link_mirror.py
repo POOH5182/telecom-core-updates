@@ -153,7 +153,7 @@ class NewCableReplacesRemovedTests(unittest.TestCase):
         self.app=FakeApp(s,'before',self.folder);self.app.work_view_ensure_after()
         self.cn=self.edit(op='cable_add',view='after',a=n123,b=self.n12,spec='12C',status='신설')['result']
         a=self.after()
-        try:self.assertEqual([x[0] for x in ids(a,self.cn)],['111','222','333'],'신설 auto placement at start')
+        try:self.assertEqual([x[0] for x in ids(a,self.cn)],['111','222','333'],'new cable auto placement at start')
         finally:a.close()
         n4=self.edit(op='node_add',view='before',name='42323',type='hamche',x=900,y=0)['result']
         self.cc=self.edit(op='cable_add',view='before',a=self.n12,b=n4,spec='12C',status='기설')['result']
@@ -175,22 +175,22 @@ class NewCableReplacesRemovedTests(unittest.TestCase):
         try:
             self.assertEqual([x[0] for x in ids(a,self.cc)],['111','222','333'],why+': new 기설 cable filled in after')
             self.assertEqual([str(r['signal'] or '') for r in a.cores(self.cc)[:3]],['on']*3,why+': signals')
-            self.assertEqual([x[0] for x in ids(a,self.cn)],['111','222','333'],why+': 신설 keeps its cores')
-            self.assertIn(frozenset({(self.cn,1),(self.cc,1)}),links(a,self.n12),why+': joined to the 신설 cable at 12')
+            self.assertEqual([x[0] for x in ids(a,self.cn)],['111','222','333'],why+': new cable keeps its cores')
+            self.assertIn(frozenset({(self.cn,1),(self.cc,1)}),links(a,self.n12),why+': joined to the new cable at 12')
         finally:a.close()
 
     def test_live_plain(self):
         self.build(False)
         self.edit(op='splice_range',view='before',node=self.n12,left=self.cb,right=self.cc,start=1,end=3)
         self.finish();self.check_after('plain')
-        print('PASS 신설 replaces 철거: new cable after it gets cores in after, 신설 kept')
+        print('PASS new cable replaces removed: cable after it gets cores in after, new cable kept')
 
     def test_live_field_temp_then_real(self):
         self.build(True)
         self.edit(op='splice_range',view='before',node=self.n12,left=self.cb,right=self.cc,start=1,end=3)
         self.assertTrue(str(self.app.store.core(self.cc,1)['core_id']).startswith('임시-'))
         self.finish();self.check_after('field')
-        print('PASS field mode: 임시 join then real IDs typed one by one -> after filled')
+        print('PASS field mode: temp join then real IDs typed one by one -> after filled')
 
     def test_old_broken_drawing(self):
         # play the old version (V498): no after mirror / fix at all while the user works
@@ -205,12 +205,12 @@ class NewCableReplacesRemovedTests(unittest.TestCase):
         s=self.app.store;a=self.after()
         try:
             self.assertEqual([x[0] for x in ids(a,self.cc)],['','',''],'old version left the new cable empty')
-            self.assertEqual([x[0] for x in ids(a,self.cn)],['','',''],'old version: 신설 0코어')
+            self.assertEqual([x[0] for x in ids(a,self.cn)],['','',''],'old version: new cable 0 cores')
             self.assertTrue(W.after_link_fix_plan(s,a))
         finally:a.close()
         r=self.edit(op='after_link_fix',view='before');self.assertIn('후도면',r['result'])
         self.check_after('old drawing')
-        print('PASS old drawing (신설 0코어, empty new cable) fixed on open')
+        print('PASS old drawing (new cable 0 cores, empty next cable) fixed on open')
 
 
 if __name__=='__main__':
