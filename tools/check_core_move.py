@@ -27,6 +27,10 @@ def links(store,node):
     return out
 
 
+class PrevApp(FakeApp):
+    work_view_core_move_preview=code['App'].work_view_core_move_preview
+
+
 class CoreMoveTests(unittest.TestCase):
     def make(self,kind,field=False):
         self.temp=tempfile.TemporaryDirectory();self.folder=Path(self.temp.name)
@@ -45,7 +49,7 @@ class CoreMoveTests(unittest.TestCase):
             s.backup_to(self.folder/'before.sqlite3');b=code['Store'](self.folder/'before.sqlite3')
             b.conn.execute("INSERT OR REPLACE INTO meta VALUES('active_scenario','before')");b.conn.commit();b.close()
         s.close()
-        self.app=FakeApp(code['Store'](path),kind,self.folder)
+        self.app=PrevApp(code['Store'](path),kind,self.folder)
         self.view='before' if kind=='before' else 'after'
 
     def tearDown(self):
@@ -122,6 +126,23 @@ class CoreMoveTests(unittest.TestCase):
         finally:b.close()
         print('PASS before-view move: after drawing follows when its numbers held the same cores')
 
+    def test_preview(self):
+        """V487: 미리보기 = 저장 안 함, 두 번호 전/후 + 접속 + 다른 도면 같이 바뀌는지."""
+        self.make('after')
+        before=links(self.app.store,self.nb)
+        r=self.app.work_view_core_move_preview(dict(view='after',cable=self.a,n=1,to=2));self.assertTrue(r['ok'],r);v=r['value']
+        self.assertEqual(links(self.app.store,self.nb),before,'preview saves nothing');self.assertEqual(self.core(1)['core_id'],'ID1')
+        self.assertTrue(v['swap']);self.assertEqual(v['before']['1']['id'],'ID1');self.assertEqual(v['before']['2']['id'],'ID2')
+        j=v['after']['joins'];o=v['after']['only']
+        self.assertEqual((j['2']['id'],j['1']['id']),('ID1','ID2'))
+        self.assertTrue(any('1번' in x for x in j['2']['links']),j)   # join of old #1 follows to #2
+        self.assertTrue(any('2번' in x for x in o['2']['links']),o)   # detail only: #2 keeps its own join
+        self.assertEqual(v['other']['name'],'전도면');self.assertTrue(v['other']['exists']);self.assertTrue(v['other']['follow'])
+        r=self.app.work_view_core_move_preview(dict(view='after',cable=self.a,n=1,to=20));v=r['value']
+        self.assertFalse(v['swap']);self.assertEqual(v['after']['joins']['1']['id'],'')
+        self.assertIn('core_move_preview',code['WORK_VIEW_READ_ROUTES'])
+        print('PASS preview: read-only, both numbers before/after, joins per way, swap flag, other drawing follows')
+
     def test_page(self):
         page=W.WORK_VIEW_TEMPLATE
         for s in ('function bindCoreDrag(c)','function openMoveMenu(','function coreClear(','coreDeleteKey()','data-eddel','rselDel',"'core_move'","'core_clear'"):
@@ -134,9 +155,10 @@ class CoreMoveTests(unittest.TestCase):
         if not node:print('SKIP node not installed');return
         if subprocess.run([node,'-e',"require('playwright')"],capture_output=True,text=True).returncode:print('SKIP playwright (node) not installed');return
         page=self.app.work_view_text(live='T')
+        pv={f'{a}-{b}':self.app.work_view_core_move_preview(dict(view='before',cable=self.a,n=a,to=b))['value'] for a,b in ((1,20),(2,5))}
         with tempfile.TemporaryDirectory() as d:
             d=Path(d);(d/'page.html').write_text(page,encoding='utf-8')
-            js=d/'run.js';js.write_text(BROWSER_JS.replace('__A__',json.dumps(str(self.a))),encoding='utf-8')
+            js=d/'run.js';js.write_text(BROWSER_JS.replace('__A__',json.dumps(str(self.a))).replace('__PV__',json.dumps(pv,ensure_ascii=False)),encoding='utf-8')
             r=subprocess.run([node,str(js),str(d)],capture_output=True,text=True,timeout=120,encoding='utf-8',env=dict(os.environ))
         if 'SKIPBROWSER' in r.stdout:print('SKIP chromium not available');return
         self.assertEqual(r.returncode,0,(r.stdout+r.stderr)[-1500:])
@@ -152,8 +174,9 @@ function check(c,m){if(!c){console.log('FAIL '+m);process.exit(1)}}
   let browser;try{browser=await chromium.launch()}catch(e){console.log('SKIPBROWSER');return}
   const pg=await browser.newPage({viewport:{width:1500,height:900},deviceScaleFactor:+(process.env.CM_SCALE||1)});const errors=[],dialogs=[];
   pg.on('pageerror',e=>errors.push(String(e)));pg.on('dialog',d=>{dialogs.push(d.message());d.accept()});
-  const A=__A__;const sent=[];
+  const A=__A__,PV=__PV__;const sent=[],prev=[];
   await pg.route('**/api/**',r=>{const u=r.request().url();let body={};try{body=JSON.parse(r.request().postData()||'{}')}catch(e){}
+    if(u.includes('core_move_preview')){prev.push(body);return r.fulfill({status:200,contentType:'application/json',body:JSON.stringify({ok:true,value:PV[body.n+'-'+body.to]})})}
     if(u.endsWith('/api/edit')){sent.push(body);return r.fulfill({status:200,contentType:'application/json',body:JSON.stringify({ok:true,result:body.op==='core_move'?'1번 → 20번 옮김 (접속도 같이)':'1번 코어ID·내역 삭제',where:'전도면'})})}
     r.fulfill({status:200,contentType:'application/json',body:JSON.stringify({ok:true})})});
   await pg.route('http://local.test/',r=>r.fulfill({status:200,contentType:'text/html; charset=utf-8',body:html}));
@@ -167,20 +190,26 @@ function check(c,m){if(!c){console.log('FAIL '+m);process.exit(1)}}
   await pg.evaluate(()=>{const q=n=>document.querySelector('#side tr[data-row="'+n+'"]'),dt=new DataTransfer();
     const ev=(t,el)=>{const b=el.getBoundingClientRect();el.dispatchEvent(new DragEvent(t,{bubbles:true,cancelable:true,dataTransfer:dt,clientX:b.left+20,clientY:b.top+5}))};
     ev('dragstart',q(1));ev('dragover',q(20));ev('drop',q(20));ev('dragend',q(1))});
-  await pg.waitForSelector('#cmMenu',{timeout:3000});
-  const t=await pg.textContent('#cmMenu');check(t.includes('1번 → 20번')&&t.includes('ID1'),'menu text: '+t);
+  await pg.waitForSelector('#cmMenu .cm-t',{timeout:3000});
+  const t=await pg.textContent('#cmMenu');check(t.includes('1번 → 20번')&&t.includes('ID1')&&t.includes('지금')&&t.includes('옮긴 후')&&t.includes('K-02'),'menu text: '+t);
+  check(prev.length===1&&prev[0].n===1&&prev[0].to===20&&prev[0].view==='before','preview asked: '+JSON.stringify(prev));
+  check(await pg.$('#cmMenu .cm-d'),'changed cells marked');
+  // switch way -> preview table changes at once, still nothing saved
+  const j1=await pg.innerHTML('#cmMenu .cm-t');await pg.click('#cmMenu [data-cmm="only"]');const j2=await pg.innerHTML('#cmMenu .cm-t');
+  check(j1!==j2,'detail-only preview differs');check(sent.length===0,'switching way saves nothing');
+  await pg.click('#cmMenu [data-cmm="joins"]');
   if(process.env.CM_SHOT){await pg.screenshot({path:process.env.CM_SHOT})}
-  check(sent.length===0,'nothing sent before choosing');
-  await pg.click('#cmMenu [data-cmj="1"]');
+  check(sent.length===0,'nothing sent before agreeing');
+  await pg.click('#cmGo');
   await pg.waitForFunction(()=>!document.getElementById('cmMenu'));
   await pg.waitForTimeout(200);
   check(sent.length===1&&sent[0].op==='core_move'&&sent[0].n===1&&sent[0].to===20&&sent[0].joins===true&&sent[0].view==='before'&&sent[0].cable===A,'move body: '+JSON.stringify(sent));
   // Esc closes the menu without sending
   // nearby rows: a real mouse drag
   await pg.evaluate(()=>document.querySelector('#side tr[data-row="2"]').scrollIntoView({block:'center'}));
-  await pg.dragAndDrop('#side tr[data-row="2"] td.cid','#side tr[data-row="5"] td.cid');await pg.waitForSelector('#cmMenu',{timeout:3000});
+  await pg.dragAndDrop('#side tr[data-row="2"] td.cid','#side tr[data-row="5"] td.cid');await pg.waitForSelector('#cmMenu .cm-t',{timeout:3000});
   check((await pg.textContent('#cmMenu')).includes('2번 → 5번'),'real drag menu: '+(await pg.textContent('#cmMenu')));
-  check((await pg.textContent('#cmMenu')).includes('자리 바꿈'),'swap explained');
+  check((await pg.textContent('#cmMenu')).includes('자리를 바꿔요'),'swap explained');
   await pg.keyboard.press('Escape');check(!(await pg.$('#cmMenu'))&&sent.length===1,'Esc cancels');
   // pick row 2 -> delete button
   await pg.click('#side tr[data-row="2"] td.det');await pg.waitForSelector('[data-eddel]');

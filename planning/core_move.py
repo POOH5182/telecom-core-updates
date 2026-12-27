@@ -81,3 +81,43 @@ def core_clear_numbers(values,size=999):
         except (TypeError,ValueError):continue
         if 1<=n<=size and n not in out:out.append(n)
     return out[:999]
+
+
+def _core_move_cable_name(store,cid):
+    row=store.cable(str(cid))
+    if row is None:return str(cid)
+    spec=str(row['spec'] or '');name=str(row['cable_id'] or '').strip()
+    return f'{spec} ({name})' if name else spec or str(cid)
+
+
+def core_move_links(store,cable,n):
+    """Joins of cable#n as short texts: '함체 B · 24C (K-02) 1번'."""
+    out=[]
+    for r in store.conn.execute('SELECT node_id,cable1_id,core1_index,cable2_id,core2_index FROM splices WHERE (cable1_id=? AND core1_index=?) OR (cable2_id=? AND core2_index=?)',(cable,n,cable,n)).fetchall():
+        node=store.node(str(r[0]));nname=str(node['name']) if node is not None else str(r[0])
+        oc,on=(r[3],r[4]) if (str(r[1]),int(r[2]))==(str(cable),int(n)) else (r[1],r[2])
+        out.append(f'{nname} · {_core_move_cable_name(store,oc)} {int(on)}번')
+    return sorted(out)
+
+
+def core_move_preview(store,cable,n,to,other=None,other_name=''):
+    """V487 (user: 옮길 땐 전 내역과 바꿀 내역 알려주고 최종 동의): read-only before/after of both
+    numbers for both ways (접속도 같이 / 내역만) + whether the other drawing follows."""
+    cable=str(cable);n=int(n);to=int(to)
+    core_move_slots(store,cable,n,to)
+    a=core_move_values(store,cable,n);b=core_move_values(store,cable,to)
+    if not (a[0] or a[1]):raise ValueError(f'{n}번에는 옮길 코어ID·내역이 없어요.')
+    la=core_move_links(store,cable,n);lb=core_move_links(store,cable,to)
+    swap=bool(b[0] or b[1]);field=field_slot_mode(store)
+    def slot(v,links):return dict(id=v[0],detail=v[1],signal=v[4],links=list(links))
+    empty=['','','','','']
+    def after(joins):
+        if joins:return {str(n):slot(b if swap else empty,lb),str(to):slot(a,la)}
+        nv=list(b if swap else empty)
+        temp=field and not nv[0] and bool(la)
+        if temp:nv[0]='임시코어 (새 번호)'
+        return {str(n):slot(nv,la),str(to):slot(a,lb)}
+    follow=bool(other is not None and core_move_mirror_ok(other,cable,n,to,a,b))
+    return dict(cable=cable,cable_name=_core_move_cable_name(store,cable),n=n,to=to,swap=swap,field=field,
+                before={str(n):slot(a,la),str(to):slot(b,lb)},after={'joins':after(True),'only':after(False)},
+                other=dict(name=other_name,exists=other is not None,follow=follow))

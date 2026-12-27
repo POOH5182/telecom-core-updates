@@ -4639,7 +4639,7 @@ tbody tr.rsel td{background:#dbeafe}td.sigc{cursor:pointer}td.sigc:hover{backgro
 tr.cm-dragging td{opacity:.45}tr.cm-drop td{background:#dbeafe!important;box-shadow:inset 0 2px 0 #2563eb,inset 0 -2px 0 #2563eb}
 .cmmenu{position:fixed;z-index:61;background:#fff;border:1.5px solid #2563eb;border-radius:10px;padding:8px;box-shadow:0 10px 24px -8px rgba(14,26,47,.45);display:flex;flex-direction:column;gap:6px;width:330px;font-size:12.5px}
 .cmmenu .cm-h{font-size:12.5px;color:#1e3a8a;font-weight:700}.cmmenu .cm-s{background:#f8fafc;border:1px solid var(--line-2);border-radius:7px;padding:5px 7px;line-height:1.45}
-.cmmenu .cm-s.pick{border-color:#2563eb;background:#eff6ff}.cmmenu .cm-b{display:flex;gap:5px;flex-wrap:wrap}.cmmenu small{color:#64748b;line-height:1.4}
+.cmmenu .cm-s.pick{border-color:#2563eb;background:#eff6ff}.cmmenu{width:460px;max-height:86vh;overflow:auto}.cmmenu .cm-t{width:100%;border-collapse:collapse}.cmmenu .cm-t th{font-size:11px;color:#64748b;text-align:left;padding:2px 4px}.cmmenu .cm-t td{vertical-align:top;padding:5px 4px;border-top:1px solid var(--line-2)}.cmmenu .cm-t td.no{font-weight:700;white-space:nowrap}.cmmenu .cm-t td.ar{color:#2563eb;font-weight:700}.cmmenu .cm-after{background:#f8fafc}.cmmenu .cm-l{font-size:11px;color:#475569;margin-top:2px}.cmmenu .cm-d{background:#fef08a;border-radius:3px;padding:0 2px}.cmmenu .cm-warn{background:#fff7ed;border:1px solid #fdba74;color:#9a3412;border-radius:7px;padding:4px 7px}.cmmenu .cm-o{font-size:11.5px;color:#334155}.cmmenu .cm-mode button.on,.cmmenu .cm-r.on{background:#dbeafe;border-color:#2563eb;font-weight:700}.cmmenu .cm-r{border:1px solid var(--line-2);border-radius:7px;padding:3px 7px;cursor:pointer}.cmmenu .cm-go{justify-content:flex-end}.cmmenu .cm-b{display:flex;gap:5px;flex-wrap:wrap}.cmmenu small{color:#64748b;line-height:1.4}
 /* V425 우클릭 메뉴 (함체 종류·케이블 상태 바꾸기) */
 .ctxmenu{position:fixed;z-index:70;background:#fff;border:1.5px solid #2f5fc4;border-radius:10px;padding:6px;box-shadow:0 10px 24px -8px rgba(14,26,47,.45);min-width:190px;font-size:12.5px;user-select:none}
 .ctxmenu .cm-h{font-size:12px;color:#0e1a2f;font-weight:700;padding:3px 6px 5px;border-bottom:1px solid var(--line-2);margin-bottom:4px;max-width:260px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
@@ -10144,22 +10144,47 @@ function bindCoreDrag(c){
     tr.addEventListener('drop',e=>{if(!cmDrag||cmDrag.cable!==c.id||cmDrag.n===n)return;e.preventDefault();const from=cmDrag.n;cmDrag=null;cmClean();openMoveMenu(c,from,n,e.clientX,e.clientY)});
   })}
 function closeMoveMenu(){const m=$('cmMenu');if(m){m.remove();return true}return false}
+/* V487 (user: 옮길 땐 전 내역과 바꿀 내역 알려주고 최종 동의 필요): 놓으면 미리보기 창 (core_move_preview, 저장 안 함).
+   두 번호의 지금 → 옮긴 후 (코어ID·내역·신호·접속), 자리 바꿈·다른 도면 같이 바뀌는지 표시. 「접속도 같이 / 내역만」을 바꾸면
+   미리보기도 바로 바뀌고, 「✔ 이대로 옮기기」를 눌러야만 저장. 취소·Esc·바깥 누르기 = 아무것도 안 바뀜. */
+let cmPrev=null;
+function cmSlotHtml(v,o,opt){if(!v)return '';const d=k=>o&&String(v[k]||'')!==String(o[k]||'');
+  const sig=v.signal?(SIGNALS.find(x=>x[0]===v.signal)||[v.signal,v.signal])[1]:'';
+  const id=v.id?`<b${d('id')?' class="cm-d"':''}>${esc(v.id)}</b>`:`<span class="d${d('id')?' cm-d':''}">빈 칸</span>`;
+  const det=v.detail?`<span${d('detail')?' class="cm-d"':''}>${esc(v.detail)}</span>`:(v.id?`<span class="d${d('detail')?' cm-d':''}">내역 없음</span>`:'');
+  const lk=(v.links||[]).length?(v.links.map(esc).join('<br>')):'<span class="d">접속 없음</span>',lkd=o&&JSON.stringify(v.links||[])!==JSON.stringify(o.links||[]);
+  return `<div class="cm-v">${id}${det?' · '+det:''}${sig?` · <span${d('signal')?' class="cm-d"':''}>신호 ${esc(sig)}</span>`:(d('signal')?' · <span class="cm-d">신호 확인필요</span>':'')}</div><div class="cm-l${lkd?' cm-d':''}">🔗 ${lk}</div>`}
 function openMoveMenu(c,from,to,x,y){
   closeMoveMenu();const rows=cores[c.id]||[],ra=rows.find(r=>r.n===from),rb=rows.find(r=>r.n===to);if(!ra||!rb)return;
   const sides=cmSides(c).filter(s=>cmHas(ra,s));if(!sides.length){toast(`${from}번에는 옮길 코어ID·내역이 없어요`);return}
-  let pick=sides.find(s=>s.v===(view==='before'?'before':'after'))||sides[0];
+  let pick=sides.find(s=>s.v===(view==='before'?'before':'after'))||sides[0],mode='joins',seq=0;cmPrev=null;
   const m=document.createElement('div');m.className='cmmenu';m.id='cmMenu';
-  const paint=()=>{m.innerHTML=`<div class="cm-h">${from}번 → ${to}번 옮기기 · ${esc(cableName(c))}</div>
-    ${sides.map(s=>`<label class="cm-s${s===pick?' pick':''}">${sides.length>1?`<input type="radio" name="cmSide" value="${s.v}"${s===pick?' checked':''}> `:''}<b>${esc(s.name)}</b> ${from}번 ${cmVal(ra,s)} → ${to}번<br>${cmHas(rb,s)?`<span style="color:#b45309">${to}번에 있던 ${cmVal(rb,s)} → ${from}번 (서로 자리 바꿈)</span>`:`<span class="d">${to}번은 빈 칸 · ${from}번은 비워져요</span>`}</label>`).join('')}
-    <div class="cm-b"><button class="mini primary" data-cmj="1" title="코어ID·내역·신호와 함께 양쪽 함체 접속도 새 번호로 따라가요 (경로가 그대로 이어져요)">접속도 같이 옮기기</button><button class="mini" data-cmj="0" title="코어ID·내역·신호만 옮기고, 함체 접속은 원래 번호에 남겨요">내역만 옮기기</button><button class="mini" data-cmx="1">취소 (Esc)</button></div>
-    <small>접속도 같이 = 이어진 상대 코어도 ${to}번으로 따라와요 · 내역만 = 접속은 번호에 그대로 · Ctrl+Z 한 번으로 되돌려요</small>`;
-    m.querySelectorAll('input[name=cmSide]').forEach(i=>i.onchange=()=>{pick=sides.find(s=>s.v===i.value)||pick;paint()});
+  const place=()=>{const w=m.offsetWidth,h=m.offsetHeight;m.style.left=Math.max(4,Math.min(innerWidth-w-4,x-w/2))+'px';m.style.top=Math.max(4,Math.min(innerHeight-h-4,y+8))+'px'};
+  const load=async()=>{const my=++seq;cmPrev=null;paint();
+    try{const res=await api('core_move_preview',{view:pick.v,cable:c.id,n:from,to});if(my!==seq||!$('cmMenu'))return;
+      cmPrev=res.ok?res.value:{error:res.error||'미리보기를 만들지 못했어요'}}catch(e){if(my!==seq)return;cmPrev={error:'프로그램과 연결이 끊겼어요'}}
+    paint()};
+  const paint=()=>{const p=cmPrev;let body;
+    if(!p)body='<div class="d" style="padding:10px">미리보기 불러오는 중…</div>';
+    else if(p.error)body=`<div class="badtxt" style="padding:8px">${esc(p.error)}</div>`;
+    else{const af=p.after[mode],nums=[String(from),String(to)];
+      body=`${p.swap?`<div class="cm-warn">⇄ ${to}번에 다른 코어가 있어서 <b>서로 자리를 바꿔요</b></div>`:''}
+      <table class="cm-t"><thead><tr><th></th><th>지금 (전)</th><th></th><th>옮긴 후</th></tr></thead><tbody>${nums.map(k=>`<tr><td class="no">${k}번</td><td>${cmSlotHtml(p.before[k])}</td><td class="ar">→</td><td class="cm-after">${cmSlotHtml(af[k],p.before[k])}</td></tr>`).join('')}</tbody></table>
+      <div class="cm-o">${p.other.exists?(p.other.follow?`⚠ <b>${esc(p.other.name)}도 같이 바뀌어요</b> (두 번호 내역이 같아서)`:`${esc(p.other.name)}는 안 바뀌어요 (두 번호 내역이 달라요)`):`${esc(p.other.name||'다른 도면')}은 아직 없어요`} · 저장: <b>${esc(p.basis)}</b></div>`}
+    m.innerHTML=`<div class="cm-h">${from}번 → ${to}번 옮기기 · ${esc(cableName(c))}</div>
+      ${sides.length>1?`<div class="cm-b">${sides.map(s=>`<label class="cm-r${s===pick?' on':''}"><input type="radio" name="cmSide" value="${s.v}"${s===pick?' checked':''}> ${esc(s.name)}</label>`).join('')}</div>`:''}
+      <div class="cm-b cm-mode"><button class="mini${mode==='joins'?' on':''}" data-cmm="joins" title="코어ID·내역·신호와 함께 양쪽 함체 접속도 새 번호로 따라가요 (경로가 그대로 이어져요)">접속도 같이 옮기기</button><button class="mini${mode==='only'?' on':''}" data-cmm="only" title="코어ID·내역·신호만 옮기고, 함체 접속은 원래 번호에 남겨요">내역만 옮기기</button></div>
+      ${body}
+      <div class="cm-b cm-go"><button class="mini primary" id="cmGo"${p&&!p.error?'':' disabled'}>✔ 이대로 옮기기</button><button class="mini" data-cmx="1">취소 (Esc)</button></div>
+      <small>바뀌는 칸은 노란색이에요 · 「이대로 옮기기」를 눌러야 저장돼요 · 저장 뒤에도 Ctrl+Z 한 번으로 되돌려요</small>`;
+    m.querySelectorAll('input[name=cmSide]').forEach(i=>i.onchange=()=>{pick=sides.find(s=>s.v===i.value)||pick;load()});
+    m.querySelectorAll('[data-cmm]').forEach(b=>b.onclick=()=>{mode=b.dataset.cmm;paint()});
     m.querySelector('[data-cmx]').onclick=()=>closeMoveMenu();
-    m.querySelectorAll('[data-cmj]').forEach(b=>b.onclick=async()=>{if(cmBusy())return;const joins=b.dataset.cmj==='1';closeMoveMenu();
+    const go=m.querySelector('#cmGo');if(go)go.onclick=async()=>{if(!cmPrev||cmPrev.error||cmBusy())return;const joins=mode==='joins';closeMoveMenu();
       const res=await edit('core_move',{view:pick.v,cable:c.id,n:from,to,joins},`${from}번 → ${to}번 옮김`);
-      if(res&&res.ok&&C[c.id]&&sel.kind==='cable'&&sel.id===c.id){rsel=null;editN=to;rAnchor={cable:c.id,n:to};renderCable(C[c.id])}})};
-  paint();document.body.appendChild(m);const w=m.offsetWidth,h=m.offsetHeight;
-  m.style.left=Math.max(4,Math.min(innerWidth-w-4,x-w/2))+'px';m.style.top=Math.max(4,Math.min(innerHeight-h-4,y+8))+'px';
+      if(res&&res.ok&&C[c.id]&&sel.kind==='cable'&&sel.id===c.id){rsel=null;editN=to;rAnchor={cable:c.id,n:to};renderCable(C[c.id])}};
+    if(m.isConnected)place()};
+  document.body.appendChild(m);load();
 }
 document.addEventListener('mousedown',e=>{const m=$('cmMenu');if(m&&!m.contains(e.target))closeMoveMenu()},true);
 document.addEventListener('keydown',e=>{if(e.key==='Escape'&&closeMoveMenu()){e.stopPropagation();e.preventDefault()}},true);

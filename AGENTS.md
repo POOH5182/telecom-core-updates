@@ -1,5 +1,9 @@
 # Telecom Core updater project
 
+- V520 / 261227.46v (user 2026-12-27: 옮길땐 전 내역과 바꿀내역 알려주고 최종동의필요). Read route core_move_preview
+  (App.work_view_core_move_preview -> workflow.core_move_preview: before/after of n and to for both ways joins/only, links texts
+  '함체 · spec (ID) N번', swap, field, other {name,exists,follow=core_move_mirror_ok}). openMoveMenu loads it (cmPrev), table
+  지금(전)→옮긴 후 with .cm-d marks, mode buttons [data-cmm] repaint only, save only via #cmGo (「✔ 이대로 옮기기」). check_core_move.
 ## V519 / 261227.45v (user 2026-12-27: 케이블 강조는 다 똑같은 식으로 = mockup 3 everywhere)
 - cableBand(c,g,cls) (after traceDark) = cableStyle(c).color band (TRACE_C glowW/glowOp). Used for route-glow (cable click + 코어연결도
   route.all), nr-glow (함체 코어 길, one band, flow traceDark), rb-cable-hi (box pick; pressed band x1.15, onward x.8; flow traceDark), route-pick
