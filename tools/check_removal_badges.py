@@ -1,4 +1,4 @@
-"""V517: 철거 X / 절단 별 = 동그라미 배지 (user 2026-12-27: 별표가 너무 작음 -> 예시 「나」).
+"""V517/V523: 철거 X / 절단 별 크게 (V523 user 2026-12-27: 동그라미 없이 X·별만 크게 + 바탕색 여백).
 
 - 철거 = gray badge + bold X, 절단 = light red badge + red star, 옮긴 절단 = light yellow badge + yellow star.
 - About 26px on screen at 100%; zoomed out it keeps ~70% screen size like facility symbols,
@@ -23,11 +23,14 @@ def join(store,node,a,b):
 class RemovalBadgeSource(unittest.TestCase):
     def test_source(self):
         t=wf.work_view_document(dict(nodes=[],cables=[],cores={},issues={},counts={},bounds=[0,0,100,100]),dict(name='t',version='x'))
-        for need in ('function rmBadge(parent,x,y,k)','function rmGlyph(','function rmKey(k)','function rmFit(svg,k)','rmFit(svg,k);',
-                     "rmBadge(g,m[0],m[1],rr==='철거대기'?'wait':rr==='절단'?(mv?'moved':'cut'):'x')",'const MARK_R=16;',
+        for need in ('function rmBadge(parent,x,y,k)','function rmGlyph(','function rmKey(k)','function rmFit(svg,k)','const RM_HALO=','rmFit(svg,k);',
+                     "rmBadge(g,m[0],m[1],rr==='철거대기'?'wait':rr==='절단'?(mv?'moved':'cut'):'x')",'const MARK_R=17;',
                      "'철거 '+rmKey('x')","'절단 '+rmKey('cut')","'옮긴 절단 '+rmKey('moved')"):
             self.assertIn(need,t,need)
         self.assertNotIn("'옮긴 절단 노란★'",t)
+        body=t[t.index('function rmGlyph('):t.index('function rmBadge(')]
+        self.assertNotIn("el('circle'",body,'V523: no circle around X / star')
+        self.assertNotIn('bg:',t[t.index('const RM_BADGE='):t.index('function rmGlyph(')])
         print('PASS removal badge source')
 
 
@@ -94,7 +97,7 @@ function check(c,m){if(!c){console.log('FAIL '+m);process.exit(1)}}
   check(I.marks.some(m=>m.k==='x')&&I.marks.some(m=>m.k==='cut'),'before: X and star badges '+JSON.stringify(I.marks.map(m=>m.k)));
   await shot('1-전도면.png');console.log('K2MARKS '+I.marks.filter(m=>m.cable===__K2__).length);
   const k1=await pg.evaluate(()=>100*base/vb.w);
-  for(const m of I.marks)check(m.w>=24&&m.w<=40,'badge about 26px: '+m.w+' at '+k1);
+  for(const m of I.marks)check(m.w>=(m.k==='x'||m.k==='wait'?19:28)&&m.w<=40,'mark big (X ~20+, star ~30): '+m.w+' at '+k1);
   noOverlap(I,'before');await shot('1-전도면.png');
   const lg=await pg.evaluate(()=>{setLegendOpen(true);return document.querySelectorAll('#legend svg.rm-key').length});
   check(lg>=2,'legend badges: '+lg);await shot('2-전도면-범례.png');
@@ -110,12 +113,12 @@ function check(c,m){if(!c){console.log('FAIL '+m);process.exit(1)}}
   for(let i=0;i<2;i++)await pg.evaluate(([x,y])=>zoomAt(1.15,x,y),r);
   await pg.waitForTimeout(150);I=await info();
   check(I.marks.length>=3,'zoomed out badges still shown: '+I.marks.length);
-  for(const m of I.marks)check(m.w>=17,'zoomed out badge readable: '+m.w);
+  for(const m of I.marks)check(m.w>=13,'zoomed out badge readable: '+m.w);
   for(const m of I.marks)for(const n of I.nodes.concat(I.cards))check(!hit(m,n,1),'zoomed out badge on facility');
   await shot('5-축소.png');
   for(let i=0;i<6;i++)await pg.evaluate(([x,y])=>zoomAt(1.15,x,y),r);
   await pg.waitForTimeout(150);I=await info();
-  for(const m of I.marks)check(m.w>=12,'far zoomed out badge not tiny: '+m.w);
+  for(const m of I.marks)check(m.w>=9,'far zoomed out badge not tiny: '+m.w);
   for(const m of I.marks)for(const n of I.nodes.concat(I.cards))check(!hit(m,n,1),'far zoomed out badge on facility');
   check(!errors.length,'page errors: '+errors.join(' | '));
   console.log('ALLOK');await browser.close();

@@ -18,6 +18,9 @@
   (App.work_view_core_move_preview -> workflow.core_move_preview: before/after of n and to for both ways joins/only, links texts
   '함체 · spec (ID) N번', swap, field, other {name,exists,follow=core_move_mirror_ok}). openMoveMenu loads it (cmPrev), table
   지금(전)→옮긴 후 with .cm-d marks, mode buttons [data-cmm] repaint only, save only via #cmGo (「✔ 이대로 옮기기」). check_core_move.
+## V523 / 261227.49v (user 2026-12-27: X 겉 동그라미 없애기, 절단도 똑같이 -> 예시 「나」)
+- rmGlyph draws NO circle: X (±10, stroke 4.6, round) / star(15,6.4) (edge #111 1.6) over the same shape in halo colour RM_HALO '#f6f8fb' (X stroke 10, star stroke 6). RM_BADGE = {x #111, wait #64748b, cut #ff1744, moved #facc15}. MARK_R 17, rmFit radius 17. Legend rmKey scale .58. Positions/count/zoom rules from V517 unchanged. Do not bring back the round badge. Check: check_removal_badges (asserts no el('circle') in rmGlyph).
+
 ## V519 / 261227.45v (user 2026-12-27: 케이블 강조는 다 똑같은 식으로 = mockup 3 everywhere)
 - cableBand(c,g,cls) (after traceDark) = cableStyle(c).color band (TRACE_C glowW/glowOp). Used for route-glow (cable click + 코어연결도
   route.all), nr-glow (함체 코어 길, one band, flow traceDark), rb-cable-hi (box pick; pressed band x1.15, onward x.8; flow traceDark), route-pick

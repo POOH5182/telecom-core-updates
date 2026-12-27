@@ -25,7 +25,7 @@ class RemovalMarks(unittest.TestCase):
         for need in ("rr==='철거'||rr==='철거대기'||rr==='절단'",'getTotalLength','getPointAtLength','cableName(c)','cableBadge(c)','Math.floor(L/150)','.filter(free)'):
             self.assertIn(need,body,need)
         # V517: X/star drawn as round badges (rmBadge); 철거 X black, 철거 대기 gray (V235 colours kept)
-        self.assertIn("x:{bg:'#d1d5db',ring:'#111',ink:'#111'},wait:{bg:'#f1f5f9',ring:'#64748b',ink:'#64748b'}",t,'X colour unchanged (V235)')
+        self.assertIn("x:{ink:'#111',edge:null},wait:{ink:'#64748b',edge:null}",t,'X colour unchanged (V235)')
 
     def test_new_cable_dashed_during(self):
         t=page()

@@ -37,7 +37,7 @@ class DesignTests(unittest.TestCase):
         t=page()
         self.assertIn("fill:open?'#fff':lc",t,'status-filled cable label pill')
         self.assertIn("'stroke-dasharray':open?'4 3':null",t,'removed/cut labels stay dashed in 전+후도면')
-        for mark in ("el('polygon',{points:star(x,y,","'#ff1744'","wait:{bg:'#f1f5f9',ring:'#64748b',ink:'#64748b'}"):self.assertIn(mark,t)  # V517 badges
+        for mark in ("const pts=star(x,y,15*f,6.4*f)","'#ff1744'","wait:{ink:'#64748b',edge:null}"):self.assertIn(mark,t)  # V517 badges
         self.assertIn("y:n.y+72",t,'route end labels sit under the name card')
         print('PASS cable label pills and cut/removed marks unchanged')
 

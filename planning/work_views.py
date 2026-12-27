@@ -6382,7 +6382,7 @@ function traceNumSig(c,n){
    showed no X. Keep the regular 150 spacing, skip marks under the label/badge or
    the facility symbols, and if none is left put one in each free stretch between
    a facility and the label (like the program drawing). */
-const MARK_R=16;  /* V517: 동그라미 배지 반지름 13 + 흰 테두리 */
+const MARK_R=17;  /* V523: ★ 반지름 15 + 여백 */
 function removalMarks(c,rr,line){
   if(!(rr==='철거'||rr==='철거대기'||rr==='절단'))return [];
   let L=0;try{L=line.getTotalLength()}catch(e){L=0}
@@ -6400,24 +6400,26 @@ function removalMarks(c,rr,line){
   for(let t=0;t<=L+step/2;t+=step){const ok=t<=L&&free(at(t));if(ok){if(run===null)run=t}else if(run!==null){out.push(at((run+t-step)/2));run=null}}
   return out;
 }
-/* V517 (user 2026-12-27: 철거 표시 별표가 너무 작음 → 예시 「나」 동그라미 배지): 철거 ✕·절단 ★를 지름 26 동그라미 안에.
-   철거 = 회색 바탕 + 굵은 검은 ✕ (철거 대기 = 연회색 ✕), 절단 = 연붉은 바탕 + 빨간 ★, 옮긴 절단 = 연노랑 바탕 + 노란 ★.
-   흰 테두리로 선 위에서도 또렷하고, 축소하면 함체 기호처럼 화면 크기를 지켜요 (fixLabels → rmFit). 범례도 같은 그림 (rmKey). */
-const RM_BADGE={x:{bg:'#d1d5db',ring:'#111',ink:'#111'},wait:{bg:'#f1f5f9',ring:'#64748b',ink:'#64748b'},
-  cut:{bg:'#fee2e2',ring:'#ff1744',ink:'#ff1744',edge:'#7f1d1d'},moved:{bg:'#fef9c3',ring:'#ca8a04',ink:'#facc15',edge:'#854d0e'}};
+/* V517 철거·절단 표시 크게 → V523: 동그라미 배지는 뺌 (아래). 철거 = 굵은 검은 ✕ (철거 대기 = 회색 ✕), 절단 = 빨간 ★, 옮긴 절단 = 노란 ★.
+   바탕색 여백으로 선 위에서도 또렷하고, 축소하면 함체 기호처럼 화면 크기를 지켜요 (fixLabels → rmFit). 범례도 같은 그림 (rmKey). */
+const RM_BADGE={x:{ink:'#111',edge:null},wait:{ink:'#64748b',edge:null},cut:{ink:'#ff1744',edge:'#111'},moved:{ink:'#facc15',edge:'#111'}};
+/* V523 (user 2026-12-27: X 겉 동그라미 없애기 → 예시 「나」): 동그라미 바탕·테두리 없이 ✕(약 28)·★(약 30)만 크게, 둘레는 도면 바탕색 여백(halo)으로 선 위에서도 또렷 */
+const RM_HALO='#f6f8fb';
 function rmGlyph(g,x,y,k,s){const b=RM_BADGE[k]||RM_BADGE.x,f=s||1;
-  el('circle',{cx:x,cy:y,r:13*f,fill:b.bg,stroke:'#fff','stroke-width':2.5*f},g);
-  el('circle',{cx:x,cy:y,r:11.6*f,fill:'none',stroke:b.ring,'stroke-width':1.6*f},g);
-  if(k==='x'||k==='wait'){const d=5.6*f;el('path',{d:`M ${x-d} ${y-d} L ${x+d} ${y+d} M ${x-d} ${y+d} L ${x+d} ${y-d}`,fill:'none',stroke:b.ink,'stroke-width':3.4*f,'stroke-linecap':'round'},g)}
-  else el('polygon',{points:star(x,y,8.6*f,3.8*f),fill:b.ink,stroke:b.edge,'stroke-width':1.1*f,'stroke-linejoin':'round'},g)}
+  if(k==='x'||k==='wait'){const d=10*f,p=`M ${x-d} ${y-d} L ${x+d} ${y+d} M ${x-d} ${y+d} L ${x+d} ${y-d}`;
+    el('path',{d:p,fill:'none',stroke:RM_HALO,'stroke-width':10*f,'stroke-linecap':'round'},g);
+    el('path',{d:p,fill:'none',stroke:b.ink,'stroke-width':4.6*f,'stroke-linecap':'round'},g)}
+  else{const pts=star(x,y,15*f,6.4*f);
+    el('polygon',{points:pts,fill:RM_HALO,stroke:RM_HALO,'stroke-width':6*f,'stroke-linejoin':'round'},g);
+    el('polygon',{points:pts,fill:b.ink,stroke:b.edge,'stroke-width':1.6*f,'stroke-linejoin':'round'},g)}}
 function rmBadge(parent,x,y,k){const g=el('g',{class:'rm-mark','data-x':x,'data-y':y,'data-k':k},parent);rmGlyph(g,x,y,k);return g}
-function rmKey(k){const g=document.createElementNS('http://www.w3.org/2000/svg','g');rmGlyph(g,10,10,k,.72);return `<svg class="rm-key" width="20" height="20" viewBox="0 0 20 20" style="vertical-align:middle">${g.innerHTML}</svg>`}
+function rmKey(k){const g=document.createElementNS('http://www.w3.org/2000/svg','g');rmGlyph(g,10,10,k,.58);return `<svg class="rm-key" width="20" height="20" viewBox="0 0 20 20" style="vertical-align:middle">${g.innerHTML}</svg>`}
 /* 축소: 배지는 케이블 규격 이름표처럼 같은 화면 크기(지름 26). 함체 기호·이름 카드에 닿으면 70%, 50%로 작게, 그래도 닿으면 그 배지만 숨김 */
 function rmFit(svg,k){const M=world.getScreenCTM&&world.getScreenCTM();if(!M)return;const sn=Math.max(1,k*.7),sc=Math.abs(M.a)||1;
   const sym=[...svg.querySelectorAll('g.lab-node')].map(g=>[M.a*(+g.dataset.x)+M.e,M.d*(+g.dataset.y)+M.f,35*sn*sc]);
   const cards=[...svg.querySelectorAll('g.lab-n')].map(g=>g.getBoundingClientRect());
   svg.querySelectorAll('g.rm-mark').forEach(g=>{const x=+g.dataset.x,y=+g.dataset.y,cx=M.a*x+M.e,cy=M.d*y+M.f;g.style.display='';
-    const hits=s=>{const r=15*s*sc;return sym.some(([nx,ny,R])=>Math.hypot(nx-cx,ny-cy)<R+r)||
+    const hits=s=>{const r=17*s*sc;return sym.some(([nx,ny,R])=>Math.hypot(nx-cx,ny-cy)<R+r)||
       cards.some(b=>Math.hypot(cx-Math.max(b.left,Math.min(cx,b.right)),cy-Math.max(b.top,Math.min(cy,b.bottom)))<r)};
     const s=[Math.max(1,k),Math.max(1,k*.7),Math.max(1,k*.5)].find(q=>!hits(q));if(s==null){g.style.display='none';return}labScale(g,s)})}
 function star(cx,cy,o,i){const p=[];for(let k=0;k<10;k++){const r=k%2?i:o,a=-Math.PI/2+k*Math.PI/5;p.push((cx+Math.cos(a)*r).toFixed(1)+','+(cy+Math.sin(a)*r).toFixed(1))}return p.join(' ')}
