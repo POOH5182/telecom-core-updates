@@ -6113,7 +6113,12 @@ function coreCard(){try{coreCard0()}catch(e){const b=$('coreCard');if(b)b.style.
    내역은 자르지 않고 끝까지 (길면 다음 줄로). 내역 글자나 ✎ 누르면 그 자리에서 고치기 → Enter 저장 · Esc 취소.
    저장 = 「코어내역 일괄」과 같은 detail_bulk (같은 코어ID 모든 칸 · 전도면·후도면 · 원래 내역 보관 · 기록 · Ctrl+Z 한 번).
    같은 코어ID 칸 중 내역이 다른 칸이 있거나, 경로에 코어ID가 다른 칸이 있으면 먼저 「몇 칸 바뀌는지」 보여 주고 한 번 더 누르면 저장. */
-var ccEdit=null;
+var ccEdit=null,ccSolo=null;
+/* V512 (user: 전도면 현황에서 RN으로 가는 코어 클릭했더니 가운데 상단에 정보 안 나옴): 케이블 경로가 없는 코어 (RN 포트에만 있음, RN 내부 안 이어짐)
+   = rnFocus의 그 포트 코어로 카드 (코어ID · 내역(RN 포트 표) · 신호 · 「RN 내부 안 이어짐」/「케이블과 안 이어짐」 + 내역 고치기). rnFocus가 꺼지면 같이 사라짐. */
+function ccSoloNow(){const q=ccSolo;if(traceResult&&traceSet.size||!q||!rnFocus||rnFocus.id!==q.rn||rnFocus.port!==q.port||!q.id)return null;
+  const i=rnInfoNode===q.rn&&rnInfo?rnInfo:null,row=i?(i.rows||[]).concat(i.out||[]).find(x=>x.port===q.port&&(x.core_id||'')===q.id):null;
+  return {id:q.id,det:row?String(row.detail||''):q.det,sig:q.sig,why:q.why||(row&&!row.link?'케이블과 안 이어짐':''),where:(N[q.rn]?N[q.rn].name+' · ':'')+(typeof rnPortName==='function'?rnPortName(q.port,q.rn):q.port)}}
 function ccCount(id,newDet,oldDet){
   let same=0,diff=0,other=0;
   cables.forEach(c=>{if(!shown(c))return;(cores[c.id]||[]).forEach(r=>{const x=ccId(r);if(x!==id)return;const d=ccDet(r)||'';if(d===newDet)return;same++;if(d!==(oldDet||''))diff++})});
@@ -6128,17 +6133,18 @@ async function ccSave(force){
   const n=ccCount(e.id,val,e.old);
   if(!force&&(n.diff||n.other)){e.cf=n;coreCard();return}
   const res=await edit('detail_bulk',{view,items:[[e.id,val]]},`「${e.id}」 내역을 바꿨어요 · 같은 코어ID 모든 칸 · Ctrl+Z로 되돌려요`);
-  if(res&&res.ok){if(ccEdit===e)ccEdit=null;coreCard()}
+  if(res&&res.ok){if(ccEdit===e)ccEdit=null;coreCard();const q=ccSolo;if(q&&rnFocus&&rnFocus.id===q.rn){try{const x=await api('rn_ports',{view,node:q.rn});if(x.ok&&x.value){rnInfo=x.value;rnInfoNode=q.rn;coreCard();if(sel.kind==='node'&&sel.id===q.rn&&N[q.rn])renderSide()}}catch(er){}}}
   else if(ccEdit===e){e.cf=null;e.msg=(res&&res.error)||'저장하지 못했어요';coreCard()}}
 function coreCard0(){
   const box=$('coreCard');if(!box)return;
   const busy=rowTrace&&rowTrace.busy,empty=rowTrace&&rowTrace.empty,v=traceResult;
-  if(!busy&&!empty&&!(v&&(v.id||traceId)&&traceSet.size)){ccEdit=null;box.style.display='none';box.innerHTML='';return}
-  const id=busy||empty?(rowTrace.id||''):(v.id||traceId||''),[,r]=coreCardRow(id);
+  const solo=!busy&&!empty?ccSoloNow():null;
+  if(!busy&&!empty&&!solo&&!(v&&(v.id||traceId)&&traceSet.size)){ccEdit=null;box.style.display='none';box.innerHTML='';return}
+  const id=solo?solo.id:busy||empty?(rowTrace.id||''):(v.id||traceId||''),[,r]=solo?[null,null]:coreCardRow(id);
   if(ccEdit&&ccEdit.id!==id)ccEdit=null;
   const live=$('ccIn');if(ccEdit&&live){ccEdit.val=live.value;if(!ccEdit.cf&&!ccEdit.msg&&box.dataset.cc===id&&box.style.display!=='none'){coreCardPlace();return}}
-  const det=r?ccDet(r):'',sg=r?sigShow(r,ccSide()):'',stt=r?stateTag(r.s):'';
-  const ok=empty?'<span class="cc-wait">코어ID가 비어 있어요</span>':busy?'<span class="cc-wait">찾는 중…</span>':v?`<span class="cc-ok${v.complete?'':' bad'}" title="${v.complete?'한 경로로 끝까지 이어져 있어요':'끊김·갈래 등 확인이 필요해요'}">${v.complete?'이어짐':'확인 필요'}</span>`:'';
+  const det=solo?solo.det:r?ccDet(r):'',sg=solo?sigTag(solo.sig):r?sigShow(r,ccSide()):'',stt=r?stateTag(r.s):'';
+  const ok=solo?`<span class="cc-ok bad" title="${esc(solo.where)}">${esc(solo.why||'케이블 경로 없음')}</span><small style="color:#64748b">${esc(solo.where)}</small>`:empty?'<span class="cc-wait">코어ID가 비어 있어요</span>':busy?'<span class="cc-wait">찾는 중…</span>':v?`<span class="cc-ok${v.complete?'':' bad'}" title="${v.complete?'한 경로로 끝까지 이어져 있어요':'끊김·갈래 등 확인이 필요해요'}">${v.complete?'이어짐':'확인 필요'}</span>`:'';
   const canEd=LIVE&&id&&!busy&&!empty,E=ccEdit;
   let mid;
   if(E)mid=`<input class="cc-in" id="ccIn" value="${esc(E.val)}" placeholder="코어내역 입력 · Enter 저장 · Esc 취소" maxlength="500"><button class="cc-btn go" id="ccSave" title="저장 (Enter)">저장</button><button class="cc-btn" id="ccCancel" title="취소 (Esc)">취소</button>`;
@@ -8788,8 +8794,10 @@ async function rnPickFromList(it,i,stay){const n=N[it.rn];if(!n)return;if(!nodeS
   rnFix=row&&row.core_id&&!row.link?n.id+'|'+row.port:'';renderSide();
   if(rnFix)rnFixShow(n,row.port,row.core_id,stay);
   const t=document.querySelector(rnFix?'#rnCmp .rn-fix':`#rnCmp tr[data-rnp="${CSS.escape(it.rnport||'')}"]`)||$('rnCmp');
-  if(t){t.scrollIntoView({block:'nearest'});const tr=document.querySelector(`#rnCmp tr[data-rnp="${CSS.escape(it.rnport||'')}"]`);if(tr)tr.classList.add('nc-on')}}
+  if(t){t.scrollIntoView({block:'nearest'});const tr=document.querySelector(`#rnCmp tr[data-rnp="${CSS.escape(it.rnport||'')}"]`);if(tr)tr.classList.add('nc-on')}
+  coreCard()}
 function rnFocusSet(it,stay){const n=N[it.rn];if(!n)return;rnFocus={id:n.id,port:it.rnport||'',cid:it.id||''};
+  ccSolo=it.id?{id:it.id,rn:n.id,port:it.rnport||'',det:it.detail||'',sig:it.bsig||'',why:it.rnwhy||''}:null;
   if(!nodeShown(n))setView('before');
   const r=svg.getBoundingClientRect(),px=(n.x-vb.x)/vb.w*r.width,py=(n.y-vb.y)/vb.h*r.height;
   if(!stay&&(px<40||py<60||px>r.width-380||py>r.height-40))focusOn(n.x,n.y);
@@ -8886,7 +8894,7 @@ async function rnPortTrace(n,port,tr){
   if(!r.core_id){toast(`${rnPortName(port,n.id)} 포트는 코어ID가 없어서 경로를 볼 수 없어요`);return}
   document.querySelectorAll('#ncBox tr.nc-on').forEach(x=>x.classList.remove('nc-on'));if(tr)tr.classList.add('nc-on');
   clearRowTrace();durBlink=false;rnFocus=null;rnJust=null;
-  if(!r.link){rnFocusSet({rn:n.id,rnport:port,id:r.core_id});toast(`${rnPortName(port,n.id)} · 케이블과 안 이어져서 이 RN에서 멈춰요`);return}
+  if(!r.link){rnFocusSet({rn:n.id,rnport:port,id:r.core_id,detail:r.detail||""});toast(`${rnPortName(port,n.id)} · 케이블과 안 이어져서 이 RN에서 멈춰요`);return}
   /* V460 (user: 배정이 끝난 포트를 누르면 「IN → 2번」을 도면에 다시): 이어진 케이블 위에 초록 「✔ IN → 2번 이음」 */
   rnJust=r.link_at&&C[r.link_at[0]]?{cable:r.link_at[0],node:n.id,port,n:r.link_at[1],text:`${rnPortName(port,n.id)} → ${r.link_at[1]}번`}:null;
   draw();const seq=++rowTraceSeq;

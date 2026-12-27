@@ -2,7 +2,8 @@
 V506 (user: 첫번째줄 빼곤 다 없어도 됨, 경로는 안 보여줘도 돼): 한 줄만 = 코어ID·내역·신호·상태·이어짐 + 작은 X.
 V511 (user: 어디서든 코어 누르고 코어내역 수정 쉽게 + 코어내역 완전히 보이게): 내역은 자르지 않음(길면 다음 줄),
 내역/✎ 누르면 그 자리에서 고치기 (Enter 저장 · Esc 취소) = detail_bulk (같은 코어ID 모든 칸, 전·후도면, Ctrl+Z 한 번),
-내역이 다른 칸·코어ID가 다른 칸이 있으면 먼저 몇 칸 바뀌는지 보여 줌. 케이블 표·함체 창·현황 목록 어디서 눌러도 같고,
+내역이 다른 칸·코어ID가 다른 칸이 있으면 먼저 몇 칸 바뀌는지 보여 줌.
+V512 (user: 현황에서 RN으로 가는 코어 눌렀더니 카드 안 나옴): 케이블 경로 없는 RN 포트 코어도 카드 (rnFocus 따라감) + 내역 고치기. 케이블 표·함체 창·현황 목록 어디서 눌러도 같고,
 다른 케이블 누르기 / Esc / X = 사라짐. 도구 상자·현황 칸과 겹치지 않는다. Prints stay ASCII (Windows console)."""
 import json
 import shutil
@@ -40,7 +41,7 @@ class CoreCard(unittest.TestCase):
         self.assertTrue(value.get('found'),value)
         with tempfile.TemporaryDirectory() as d:
             d=Path(d);(d/'page.html').write_text(page,encoding='utf-8')
-            js=d/'run.js';js.write_text(BROWSER_JS.replace('__K__',json.dumps(str(self.k))).replace('__R__',json.dumps(str(self.r))).replace('__V__',json.dumps(value,ensure_ascii=False)),encoding='utf-8')
+            js=d/'run.js';js.write_text(BROWSER_JS.replace('__K__',json.dumps(str(self.k))).replace('__R__',json.dumps(str(self.r))).replace('__NB__',json.dumps(str(self.nb))).replace('__V__',json.dumps(value,ensure_ascii=False)),encoding='utf-8')
             r=subprocess.run([node,str(js),str(d)],capture_output=True,text=True,timeout=120,encoding='utf-8')
         if 'SKIPBROWSER' in r.stdout:print('SKIP chromium not available');return
         self.assertEqual(r.returncode,0,(r.stdout+r.stderr)[-1500:])
@@ -121,6 +122,23 @@ function check(c,m){if(!c){console.log('FAIL '+m);process.exit(1)}}
   await pg.click('#ccOff');
   st=await pg.evaluate(()=>({on:$('coreCard').style.display!=='none',ts:traceSet.size}));
   check(!st.on&&st.ts===0,'X clears card and path: '+JSON.stringify(st));
+  // RN port core with no cable path (현황 RN 내부 안 이어짐 / RN 포트 표): card from rnFocus
+  await pg.evaluate(()=>{clearRowTrace();draw()});
+  await pg.evaluate(NB=>{select('node',NB);rnFocusSet({rn:NB,rnport:'I_P1',id:'RN-X',detail:'RN-DET',rnwhy:'RN 내부 안 이어짐'},true)},__NB__);
+  st=await card();check(st.on&&st.t.includes('RN-X')&&st.t.includes('RN-DET')&&st.t.includes('RN 내부 안 이어짐'),'RN-only core card: '+JSON.stringify(st));
+  await pg.evaluate(NB=>{rnInfo={rows:[{port:'I_P1',core_id:'RN-X',detail:'FROM-TABLE',link:''}],out:[]};rnInfoNode=NB;coreCard()},__NB__);
+  st=await card();check(st.t.includes('FROM-TABLE'),'RN card detail from port table: '+JSON.stringify(st));
+  edits.length=0;await pg.click('#ccDet');await pg.fill('#ccIn','RN-NEW');await pg.keyboard.press('Enter');
+  await pg.waitForFunction(()=>!busy,null,{timeout:5000});
+  check(edits.length===1&&JSON.stringify(edits[0].items)===JSON.stringify([['RN-X','RN-NEW']]),'RN card saves via detail_bulk: '+JSON.stringify(edits));
+  await pg.click('#ccCancel');
+  await pg.evaluate(()=>{document.activeElement&&document.activeElement.blur()});
+  await pg.keyboard.press('Escape');
+  check(!(await card()).on,'Esc (RN focus off) hides RN card');
+  await pg.evaluate(NB=>{rnFocusSet({rn:NB,rnport:'I_P1',id:'RN-X',detail:'RN-DET'},true)},__NB__);
+  check((await card()).on,'RN card again');
+  await pg.evaluate(R=>select('cable',R),R);
+  check(!(await card()).on,'other click hides RN card');
   // empty slot
   await pg.evaluate(K=>traceRow(C[K],1),K);
   st=await card();check(st.on&&st.t.includes('빈칸'),'empty slot card: '+JSON.stringify(st));

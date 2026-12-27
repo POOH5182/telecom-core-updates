@@ -1,5 +1,10 @@
 # Telecom Core updater project
 
+- V512 / 261227.38v (user 2026-12-27: 전도면 현황에서 RN으로 가는 코어 클릭했더니 가운데 상단에 정보 안 나옴). Cause: #coreCard needs
+  traceResult; a core only on an RN port (no cable) never gets one. ccSolo {id,rn,port,det,sig,why} set in rnFocusSet (현황 RN 내부
+  안 이어짐 via rnPickFromList, RN 포트 표 unlinked port via rnPortTrace); ccSoloNow() shows it while rnFocus is that port and no
+  trace (detail from rnInfo row when loaded); red pill why/「케이블과 안 이어짐」 + RN name·port. Edit works (detail_bulk covers
+  ports); after save rn_ports is re-read. Hides with rnFocus (select/Esc). Check: tools/check_core_card.py.
 - V511 / 261227.37v (user 2026-12-27: 코어 자체를 어디에서든 누르고 코어내역 수정 쉽게 + 코어내역 완전히 보이게 (코어 카드)).
   #coreCard .cc-h wraps; .cc-det white-space normal (never ellipsis; long text wraps). Click #ccDet / ✎ #ccEd (LIVE, id) ->
   ccStart: input #ccIn + 저장/취소 (Enter/Esc stopPropagation, Esc keeps the core path). ccSave -> ccCount(id,new,old) over shown
