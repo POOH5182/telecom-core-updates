@@ -1,5 +1,12 @@
 # Telecom Core updater project
 
+- V499 / 261227.25v (user 2026-12-27: 44 -기설- 123 -철거(+후도면 신설)- 12 뒤에 함체 42323·기설 12C 만들고 직결·신호 -> 후도면 새 케이블
+  배정 해제 3, 신설 0코어). Cause: V483 mirror looked for the 철거 cable slot in 후도면, but auto_new had moved the ID to the 신설 cable
+  (철거 slot empty) -> skipped; 임시 joins typed to real IDs later were never mirrored either. work_view_mirror_links now swaps a 철거·절단
+  side for the unjoined non-removed slot at that node carrying the ID (holder); 임시 IDs never copied. after_link_fix_plan is slot-level
+  (기설 after slot empty, no splice anywhere, before real ID, not in fixed list) and work_view_apply runs workflow.after_link_fix on the
+  후도면 after every non-light 전도면 edit (before run_auto, own action), so 신설 auto placement then keeps the cores. Old drawings fixed
+  on page open (op after_link_fix). Check: tools/check_after_link_mirror.py (NewCableReplacesRemovedTests).
 - V498 / 261227.24v (user 2026-12-27: 절단 3코어 철거3코어 이런거 없애줘): cableBadge(c) no longer returns the count pills
   「철거/절단 N코어」 (전도면), 「옮긴 절단 N코어」 and 「신설 N코어」 (후도면); movedCut -> null. Kept: 차수 단계 badges, 철거 대기,
   절체 N, ● 끝 옮기기 필요 / 절단 · 옮기기 전. Do not re-add. Check: check_no_core_count_badge.py.

@@ -9,6 +9,9 @@
 - 후도면 보기에서 이은 건 전도면으로 안 감
 - 예전 버전에서 전도면에만 이은 도면: 열 때 한 번 후도면에도 이음 (신호도), 다시 비우면 또 채우지 않음
 - 페이지가 열릴 때 한 번 부르는 코드가 있음
+- V484 (user 2026-12-27): 철거 케이블 자리에 신설 케이블이 있는 후도면 (44 -기설- 123 -철거/신설- 12) 에서 12 뒤에 함체·기설
+  케이블을 새로 만들고 직결 -> 후도면 새 기설 케이블에 코어ID·신호, 신설 케이블은 자동 배치 그대로. 현장 모드에서 임시코어로
+  이어진 뒤 실제 코어ID를 하나씩 넣어도 같음. 예전 버전이 남긴 도면 (신설 0코어, 새 기설 빈 칸)도 열 때 고쳐짐
 Prints ASCII only."""
 import tempfile
 import unittest
@@ -130,6 +133,84 @@ class AfterLinkMirrorTests(unittest.TestCase):
         src=Path(__file__).resolve().parents[1].joinpath('app','telecom_core_app.pyw').read_text(encoding='utf-8')
         self.assertIn("data['after_link_fix']=len(workflow.after_link_fix_plan(before,after))",src)
         print('PASS page asks for the fix once when the count is > 0')
+
+
+class NewCableReplacesRemovedTests(unittest.TestCase):
+    """V484: 44 -기설- 123 -철거 (+후도면 신설)- 12, then 12 -기설- 42323 made in 전도면 and 직결."""
+    def build(self,field):
+        self.temp=tempfile.TemporaryDirectory();self.folder=Path(self.temp.name)
+        s=S(self.folder/'before.sqlite3')
+        s.conn.execute("INSERT OR REPLACE INTO meta VALUES('active_scenario','before')")
+        if field:s.conn.execute("INSERT OR REPLACE INTO meta VALUES('field_identity_policy',?)",(W.FIELD_SLOT_POLICY,))
+        s.conn.commit()
+        n44=s.add_node('44',0,0);n123=s.add_node('123',300,0);self.n12=s.add_node('12',600,0)
+        ca=s.add_cable(n44,n123,'','12C','기설');self.cb=s.add_cable(n123,self.n12,'','12C','철거')
+        for i,cid in enumerate(['111','222','333'],1):
+            for c in (ca,self.cb):
+                r=s.core(c,i);s.update_core(c,i,[cid,'D'+cid,r['status1'],r['status2'],'on'])
+            W.work_view_raw_link(s,n123,(ca,i),(self.cb,i))
+        s.conn.commit()
+        self.app=FakeApp(s,'before',self.folder);self.app.work_view_ensure_after()
+        self.cn=self.edit(op='cable_add',view='after',a=n123,b=self.n12,spec='12C',status='신설')['result']
+        a=self.after()
+        try:self.assertEqual([x[0] for x in ids(a,self.cn)],['111','222','333'],'신설 auto placement at start')
+        finally:a.close()
+        n4=self.edit(op='node_add',view='before',name='42323',type='hamche',x=900,y=0)['result']
+        self.cc=self.edit(op='cable_add',view='before',a=self.n12,b=n4,spec='12C',status='기설')['result']
+
+    def tearDown(self):
+        self.app.store.close();self.temp.cleanup()
+
+    def edit(self,**kw):
+        r=self.app.work_view_edit(kw);self.assertTrue(r.get('ok'),r);return r
+
+    def after(self):return S(self.folder/'after.sqlite3')
+
+    def finish(self):
+        for i,cid in enumerate(['111','222','333'],1):self.app.work_view_edit_core(dict(view='before',cable=self.cc,n=i,id=cid,detail='D'+cid))
+        for i in (1,2,3):self.edit(op='core_signal',view='before',cable=self.cc,n=i,signal='on')
+
+    def check_after(self,why):
+        a=self.after()
+        try:
+            self.assertEqual([x[0] for x in ids(a,self.cc)],['111','222','333'],why+': new 기설 cable filled in after')
+            self.assertEqual([str(r['signal'] or '') for r in a.cores(self.cc)[:3]],['on']*3,why+': signals')
+            self.assertEqual([x[0] for x in ids(a,self.cn)],['111','222','333'],why+': 신설 keeps its cores')
+            self.assertIn(frozenset({(self.cn,1),(self.cc,1)}),links(a,self.n12),why+': joined to the 신설 cable at 12')
+        finally:a.close()
+
+    def test_live_plain(self):
+        self.build(False)
+        self.edit(op='splice_range',view='before',node=self.n12,left=self.cb,right=self.cc,start=1,end=3)
+        self.finish();self.check_after('plain')
+        print('PASS 신설 replaces 철거: new cable after it gets cores in after, 신설 kept')
+
+    def test_live_field_temp_then_real(self):
+        self.build(True)
+        self.edit(op='splice_range',view='before',node=self.n12,left=self.cb,right=self.cc,start=1,end=3)
+        self.assertTrue(str(self.app.store.core(self.cc,1)['core_id']).startswith('임시-'))
+        self.finish();self.check_after('field')
+        print('PASS field mode: 임시 join then real IDs typed one by one -> after filled')
+
+    def test_old_broken_drawing(self):
+        # play the old version (V498): no after mirror / fix at all while the user works
+        keep=(W.after_link_fix,W.work_view_mirror_new_links)
+        def skip(*a,**k):raise W.WorkViewSkip('old')
+        W.after_link_fix=lambda *a,**k:0;W.work_view_mirror_new_links=skip
+        try:
+            self.build(True)
+            self.edit(op='splice_range',view='before',node=self.n12,left=self.cb,right=self.cc,start=1,end=3)
+            self.finish()
+        finally:W.after_link_fix,W.work_view_mirror_new_links=keep
+        s=self.app.store;a=self.after()
+        try:
+            self.assertEqual([x[0] for x in ids(a,self.cc)],['','',''],'old version left the new cable empty')
+            self.assertEqual([x[0] for x in ids(a,self.cn)],['','',''],'old version: 신설 0코어')
+            self.assertTrue(W.after_link_fix_plan(s,a))
+        finally:a.close()
+        r=self.edit(op='after_link_fix',view='before');self.assertIn('후도면',r['result'])
+        self.check_after('old drawing')
+        print('PASS old drawing (신설 0코어, empty new cable) fixed on open')
 
 
 if __name__=='__main__':

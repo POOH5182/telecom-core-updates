@@ -4021,39 +4021,59 @@ def work_view_links_at(store,node):
 
 def work_view_mirror_links(source,target,items,dry=False):
     """Copy the 전도면 (source) splices items [(node,a,b)] into the 후도면 (target).
-    A pair is joined in the target only when both numbers exist there, neither is
-    joined at that 함체 yet, and their 코어ID agree: both the same, or one empty and the
-    other the 코어ID the 전도면 has on both. The empty number takes the 코어ID and the
-    전도면 내역·신호 of that number. Runs again while it fills numbers (a chain of new
-    cables). Returns the slots filled or joined [(cable,n), ...]. dry: write nothing, one
-    pass (what the first pass would join)."""
-    def real(v):v=str(v or '').strip();return v
+    Each side is the same number in the 후도면, except when that cable is 철거·절단 there
+    and another cable at the 함체 carries the 코어ID unjoined (V484: the 신설 cable that
+    took the core over, user 2026-12-27) - then that number is used. A pair is joined
+    only when neither number is joined at that 함체 yet and their 코어ID agree: both the
+    same, or one empty and the other the 코어ID the 전도면 has on both (임시 IDs are not
+    copied). The empty number takes the 코어ID and the 전도면 내역·신호 of that number.
+    Runs again while it fills numbers (a chain of new cables). Returns the slots filled
+    or joined [(cable,n), ...]. dry: write nothing, one pass."""
+    def real(v):return str(v or '').strip()
+    def gone(cid):
+        row=target.cable(cid);return bool(row) and str(row['status'] or '') in WORK_VIEW_REMOVED
+    def holder(node,core_id,skip):
+        # an unjoined number at node (cable not 철거·절단) that carries core_id in the 후도면
+        key=core_id.casefold()
+        for c in target.cables():
+            cid=str(c['id'])
+            if cid in skip or node not in (c['n1id'],c['n2id']) or str(c['status'] or '') in WORK_VIEW_REMOVED:continue
+            for r in target.cores(cid):
+                if real(r['core_id']).casefold()==key and not target.splice_for(node,cid,int(r['core_index'])):return (cid,int(r['core_index']))
+        return None
     done=[];todo=[(str(n),(str(a[0]),int(a[1])),(str(b[0]),int(b[1]))) for n,a,b in items]
     for _ in range(12):
         left=[];progress=False
         for node,a,b in todo:
             if not target.node(node):continue
-            sa,sb=source.core(*a),source.core(*b);ta,tb=target.core(*a),target.core(*b)
-            if not (sa and sb and ta and tb):continue
-            if target.splice_for(node,*a) or target.splice_for(node,*b):continue
-            ia,ib=real(ta['core_id']),real(tb['core_id']);ja,jb=real(sa['core_id']),real(sb['core_id'])
-            if not ja or ja.casefold()!=jb.casefold():continue
+            sa,sb=source.core(*a),source.core(*b)
+            if not (sa and sb):continue
+            ja,jb=real(sa['core_id']),real(sb['core_id'])
+            if not ja or ja.casefold()!=jb.casefold() or ja.startswith('임시-'):continue
+            pa,pb=a,b
+            if gone(a[0]):pa=holder(node,ja,{a[0],b[0]}) or a
+            if gone(b[0]):pb=holder(node,ja,{a[0],b[0],pa[0]}) or b
+            if pa[0]==pb[0]:continue
+            ta,tb=target.core(*pa),target.core(*pb)
+            if not (ta and tb):continue
+            if target.splice_for(node,*pa) or target.splice_for(node,*pb):continue
+            ia,ib=real(ta['core_id']),real(tb['core_id'])
             if ia and ib:
                 if ia.casefold()!=ib.casefold():continue
-                if dry:done+=[a,b];continue
+                if dry:done+=[pa,pb];continue
             elif not ia and not ib:
                 left.append((node,a,b));continue
             else:
                 have=ia or ib
                 if have.casefold()!=ja.casefold():continue
-                empty,src=(a,sa) if not ia else (b,sb)
+                empty,src=(pa,sa if pa==a else sb) if not ia else (pb,sb if pb==b else sa)
                 row=target.core(*empty)
                 if str(row['detail'] or '').strip():continue
-                if dry:done+=[a,b];continue
+                if dry:done+=[pa,pb];continue
                 field_slot_write(target,empty,[have,str(src['detail'] or '').strip(),str(row['status1'] or ''),str(row['status2'] or ''),
                                                str(row['signal'] or '').strip() or str(src['signal'] or '').strip()])
                 done.append(empty)
-            work_view_raw_link(target,node,a,b);done+=[a,b];progress=True
+            work_view_raw_link(target,node,pa,pb);done+=[pa,pb];progress=True
         todo=left
         if dry or not progress or not todo:break
     return list(dict.fromkeys(done))
@@ -4076,22 +4096,27 @@ def _after_link_fixed(store):
 
 
 def after_link_fix_plan(before,after,check=True):
-    """Splices made in 전도면 before V480 that never reached 후도면: 기설 cables in both
-    drawings with no 코어ID at all in 후도면 but some in 전도면 -> the 전도면 splices at their ends.
-    Numbers fixed once are remembered and never filled again (so a 후도면 emptied on purpose stays empty)."""
+    """전도면 joins that never reached 후도면 (made before V480, or a 임시코어 typed to a real ID
+    after the join, V484): a number of a 기설 cable that is empty and joined nowhere in 후도면,
+    while 전도면 has a real 코어ID there -> the 전도면 splices at that number. Numbers fixed
+    once are remembered and never filled again (a 후도면 number emptied on purpose stays empty)."""
     if before is None or after is None:return []
-    fixed=set(_after_link_fixed(after))
-    empty=set()
-    for c in after.cables():
-        cid=str(c['id'])
-        if str(c['status'] or '')!='기설' or not before.cable(cid):continue
-        if any(str(r['core_id'] or '').strip() for r in after.cores(cid)):continue
-        if any(str(r['core_id'] or '').strip() and not str(r['core_id']).strip().startswith('임시-') for r in before.cores(cid)):empty.add(cid)
-    if not empty:return []
-    items=[]
+    fixed=set(_after_link_fixed(after));ok={};items=[]
+    def want(x):
+        if x in ok:return ok[x]
+        res=False
+        if f'{x[0]}#{x[1]}' not in fixed:
+            c=after.cable(x[0])
+            if c and str(c['status'] or '')=='기설':
+                ta,sa=after.core(*x),before.core(*x)
+                jid=str((sa['core_id'] if sa else '') or '').strip()
+                if ta is not None and jid and not jid.startswith('임시-') and not str(ta['core_id'] or '').strip() and not str(ta['detail'] or '').strip():
+                    res=not after.conn.execute('SELECT 1 FROM splices WHERE (cable1_id=? AND core1_index=?) OR (cable2_id=? AND core2_index=?) LIMIT 1',(x[0],x[1],x[0],x[1])).fetchone()
+        ok[x]=res;return res
     for r in before.conn.execute('SELECT node_id,cable1_id,core1_index,cable2_id,core2_index FROM splices'):
         a=(str(r[1]),int(r[2]));b=(str(r[3]),int(r[4]))
-        if (a[0] in empty and f'{a[0]}#{a[1]}' not in fixed) or (b[0] in empty and f'{b[0]}#{b[1]}' not in fixed):items.append((str(r[0]),a,b))
+        if want(a) or want(b):items.append((str(r[0]),a,b))
+    if not items:return []
     # only when something would really be joined (read-only first pass)
     if check and not work_view_mirror_links(before,after,items,dry=True):return []
     return items
