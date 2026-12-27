@@ -218,4 +218,4 @@ tools/check_cut_end_after.py | 후도면 절단 케이블 표시·철거 쪽 끝
 tools/check_no_core_count_badge.py | 케이블 이름표 아래 「철거·절단·옮긴 절단·신설 N코어」 글자 없음(다른 표시는 그대로) 검증 | 1
 tools/check_rn_one_side.py | RN까지 가는 코어는 한쪽 신호(ON/OFF)만으로 최종확인 대기·자동 완료, 한쪽/확인필요 표시 없음, 일반 함체는 양쪽 필요, ON+OFF 안맞음 유지 검증 | 1
 tools/check_ui_simplify.py | 화면 단순화: 위쪽 한 줄+☰ 더보기 메뉴(단추 id 그대로), 다음 할 일 한 줄, 오른쪽 탭 4개 묶음, 함체 창 큰 단추 3개+더보기, 케이블 창 빈 코어 숨김, 도구 상자·범례 접기 검증 | 3
-tools/check_core_card.py | 코어 누르면 가운데 위 코어 카드 한 줄(코어ID·내역·신호·상태·이어짐, 경로·케이블 줄 없음), 표·함체 창 같음, 다른 것/Esc/X면 사라짐, 현황 칸·도구 상자와 안 겹침 검증 | 2
+tools/check_core_card.py | 코어 카드: 가운데 위 한 줄(내역 끝까지·길면 줄바꿈), 표·함체 창 같음, 다른 것/Esc/X면 사라짐, 내역·✎로 바로 고치기(Enter/Esc, 다른 칸 수 먼저 보여 줌, detail_bulk·Ctrl+Z) 검증 | 3

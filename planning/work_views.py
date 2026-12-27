@@ -4611,10 +4611,18 @@ tbody tr.rsel td.no{box-shadow:inset 3px 0 0 #7c3aed}
 .rsel-bar .rs-b{display:flex;gap:4px;flex-wrap:wrap;width:100%}.rsel-bar .rs-b .mini{flex:none}
 /* V502 (user 2026-12-27: 코어를 누르면 코어 정보를 가운데 위에): #coreCard = 고른 코어 한 장 요약 */
 .core-card{top:12px;left:50%;z-index:5;padding:7px 8px 7px 12px;font-size:12.5px;color:var(--ink-1,#0f172a);border-color:#c4b5fd;box-shadow:0 6px 22px rgba(76,29,149,.16)}
-.core-card .cc-h{display:flex;align-items:center;gap:6px;flex-wrap:nowrap;white-space:nowrap}
-.core-card .cc-h>*{flex:none}
+.core-card .cc-h{display:flex;align-items:center;gap:6px;flex-wrap:wrap;row-gap:4px}
+.core-card .cc-h>*{flex:none;white-space:nowrap}
 .core-card .cc-id{font-size:15px;font-weight:800;color:#5b21b6}
-.core-card .cc-det{flex:0 1 auto!important;min-width:40px;color:var(--ink-2,#334155);overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.core-card .cc-det{flex:0 1 auto!important;min-width:80px;color:var(--ink-2,#334155);white-space:normal!important;overflow-wrap:anywhere;word-break:keep-all;line-height:1.45;cursor:text;border-radius:6px;padding:1px 3px;margin:0 -3px}
+.core-card .cc-det:hover{background:#f5f3ff}
+.core-card .cc-det.none{color:#94a3b8;font-style:italic}
+.core-card .cc-ed,.core-card .cc-btn{border:1px solid #e2e8f0;background:#fff;border-radius:7px;padding:0 7px;cursor:pointer;font:inherit;font-size:12px;line-height:20px;color:#475569}
+.core-card .cc-ed:hover,.core-card .cc-btn:hover{background:#f5f3ff;border-color:#c4b5fd}
+.core-card .cc-btn.go{background:#7c3aed;border-color:#7c3aed;color:#fff}
+.core-card .cc-in{flex:1 1 320px!important;min-width:200px;font:inherit;font-size:13px;padding:3px 7px;border:1.5px solid #7c3aed;border-radius:7px;outline:none}
+.core-card .cc-cf{flex:1 1 100%!important;white-space:normal!important;font-size:12px;color:#9a3412;background:#fff7ed;border:1px solid #fed7aa;border-radius:8px;padding:4px 8px;display:flex;gap:6px;align-items:center;flex-wrap:wrap}
+.core-card .cc-msg{flex:1 1 100%!important;white-space:normal!important;font-size:12px;color:#b91c1c}
 .core-card .cc-wait{color:#64748b;font-size:12px}
 .core-card .cc-ok{font-size:11.5px;font-weight:700;border-radius:999px;padding:1px 8px;color:#fff;background:#16a34a}.core-card .cc-ok.bad{background:#dc2626}
 .core-card .cc-off{margin-left:4px;border:0;background:transparent;border-radius:6px;padding:0 5px;cursor:pointer;font:inherit;font-size:13px;line-height:20px;color:#94a3b8}
@@ -6101,17 +6109,53 @@ function coreCardRow(id){
   if(id)for(const c of cables){if(!shown(c))continue;const r=(cores[c.id]||[]).find(x=>ccId(x)===id);if(r)return [c.id,r]}
   return [null,null]}
 function coreCard(){try{coreCard0()}catch(e){const b=$('coreCard');if(b)b.style.display='none'}}
+/* V511 (user 2026-12-27: 코어 자체를 아무거나 어디에서든 누르고 코어내역 수정 쉽게 + 코어내역 완전히 보이게):
+   내역은 자르지 않고 끝까지 (길면 다음 줄로). 내역 글자나 ✎ 누르면 그 자리에서 고치기 → Enter 저장 · Esc 취소.
+   저장 = 「코어내역 일괄」과 같은 detail_bulk (같은 코어ID 모든 칸 · 전도면·후도면 · 원래 내역 보관 · 기록 · Ctrl+Z 한 번).
+   같은 코어ID 칸 중 내역이 다른 칸이 있거나, 경로에 코어ID가 다른 칸이 있으면 먼저 「몇 칸 바뀌는지」 보여 주고 한 번 더 누르면 저장. */
+var ccEdit=null;
+function ccCount(id,newDet,oldDet){
+  let same=0,diff=0,other=0;
+  cables.forEach(c=>{if(!shown(c))return;(cores[c.id]||[]).forEach(r=>{const x=ccId(r);if(x!==id)return;const d=ccDet(r)||'';if(d===newDet)return;same++;if(d!==(oldDet||''))diff++})});
+  const nm=(traceResult&&traceResult.nums)||{};
+  Object.keys(nm).forEach(cid=>{if(!C[cid]||!shown(C[cid]))return;(nm[cid]||[]).forEach(n=>{const r=(cores[cid]||[]).find(x=>x.n===n);if(r&&ccId(r)&&ccId(r)!==id)other++})});
+  return {same,diff,other}}
+function ccStart(id,det){if(!LIVE||!id)return;ccEdit={id,old:det||'',val:det||'',cf:null,msg:''};coreCard();const i=$('ccIn');if(i){i.focus();i.select()}}
+function ccCancel(){ccEdit=null;coreCard()}
+async function ccSave(force){
+  const e=ccEdit;if(!e)return;const val=String(($('ccIn')||{}).value??e.val).replace(/[\r\n\t]+/g,' ').trim();e.val=val;
+  if(val===e.old){ccCancel();return}
+  const n=ccCount(e.id,val,e.old);
+  if(!force&&(n.diff||n.other)){e.cf=n;coreCard();return}
+  const res=await edit('detail_bulk',{view,items:[[e.id,val]]},`「${e.id}」 내역을 바꿨어요 · 같은 코어ID 모든 칸 · Ctrl+Z로 되돌려요`);
+  if(res&&res.ok){if(ccEdit===e)ccEdit=null;coreCard()}
+  else if(ccEdit===e){e.cf=null;e.msg=(res&&res.error)||'저장하지 못했어요';coreCard()}}
 function coreCard0(){
   const box=$('coreCard');if(!box)return;
   const busy=rowTrace&&rowTrace.busy,empty=rowTrace&&rowTrace.empty,v=traceResult;
-  if(!busy&&!empty&&!(v&&(v.id||traceId)&&traceSet.size)){box.style.display='none';box.innerHTML='';return}
+  if(!busy&&!empty&&!(v&&(v.id||traceId)&&traceSet.size)){ccEdit=null;box.style.display='none';box.innerHTML='';return}
   const id=busy||empty?(rowTrace.id||''):(v.id||traceId||''),[,r]=coreCardRow(id);
+  if(ccEdit&&ccEdit.id!==id)ccEdit=null;
+  const live=$('ccIn');if(ccEdit&&live){ccEdit.val=live.value;if(!ccEdit.cf&&!ccEdit.msg&&box.dataset.cc===id&&box.style.display!=='none'){coreCardPlace();return}}
   const det=r?ccDet(r):'',sg=r?sigShow(r,ccSide()):'',stt=r?stateTag(r.s):'';
   const ok=empty?'<span class="cc-wait">코어ID가 비어 있어요</span>':busy?'<span class="cc-wait">찾는 중…</span>':v?`<span class="cc-ok${v.complete?'':' bad'}" title="${v.complete?'한 경로로 끝까지 이어져 있어요':'끊김·갈래 등 확인이 필요해요'}">${v.complete?'이어짐':'확인 필요'}</span>`:'';
-  box.innerHTML=`<div class="cc-h"><span class="cc-id">${id?esc(id):'빈칸'}</span>${det?`<span class="cc-det" title="${esc(det)}">${esc(det)}</span>`:''}${sg}${stt}${ok}<button class="cc-off" id="ccOff" title="코어 선택 끄기 (Esc)">✕</button></div>`;
-  box.style.display='';
+  const canEd=LIVE&&id&&!busy&&!empty,E=ccEdit;
+  let mid;
+  if(E)mid=`<input class="cc-in" id="ccIn" value="${esc(E.val)}" placeholder="코어내역 입력 · Enter 저장 · Esc 취소" maxlength="500"><button class="cc-btn go" id="ccSave" title="저장 (Enter)">저장</button><button class="cc-btn" id="ccCancel" title="취소 (Esc)">취소</button>`;
+  else mid=det?`<span class="cc-det" id="ccDet" title="${canEd?'누르면 내역 고치기':''}">${esc(det)}</span>`:(canEd?`<span class="cc-det none" id="ccDet" title="누르면 내역 입력">내역 없음</span>`:'');
+  const cf=E&&E.cf?`<div class="cc-cf" id="ccCf"><span>같은 코어ID <b>${E.cf.same}칸</b>이 이 내역으로 바뀌어요${E.cf.diff?` · 그중 <b>${E.cf.diff}칸</b>은 지금 내역이 달라요`:''}${E.cf.other?` · 경로의 코어ID가 다른 <b>${E.cf.other}칸</b>은 그대로예요`:''} (전도면·후도면 모두)</span><button class="cc-btn go" id="ccSure">바꾸기</button><button class="cc-btn" id="ccNo">취소</button></div>`:'';
+  const msg=E&&E.msg?`<div class="cc-msg">${esc(E.msg)}</div>`:'';
+  box.innerHTML=`<div class="cc-h"><span class="cc-id">${id?esc(id):'빈칸'}</span>${mid}${sg}${stt}${ok}${canEd&&!E?'<button class="cc-ed" id="ccEd" title="코어내역 고치기 (같은 코어ID 모든 칸)">✎</button>':''}<button class="cc-off" id="ccOff" title="코어 선택 끄기 (Esc)">✕</button>${cf}${msg}</div>`;
+  box.dataset.cc=id;box.style.display='';
   box.onmousedown=e=>e.stopPropagation();
-  $('ccOff').onclick=e=>{e.stopPropagation();editN=null;corePick=null;clearRowTrace();durBlink=false;draw();renderSide()};
+  $('ccOff').onclick=e=>{e.stopPropagation();ccEdit=null;editN=null;corePick=null;clearRowTrace();durBlink=false;draw();renderSide()};
+  if(canEd&&!E){const go=e=>{e.stopPropagation();ccStart(id,det)};const d=$('ccDet');if(d)d.onclick=go;const b=$('ccEd');if(b)b.onclick=go}
+  if(E){const i=$('ccIn');
+    i.addEventListener('input',()=>{E.val=i.value;if(E.cf||E.msg){E.cf=null;E.msg='';coreCard()}});
+    i.addEventListener('keydown',e=>{if(e.key==='Enter'){e.preventDefault();e.stopPropagation();ccSave(!!E.cf)}else if(e.key==='Escape'){e.preventDefault();e.stopPropagation();ccCancel()}});
+    $('ccSave').onclick=e=>{e.stopPropagation();ccSave(!!E.cf)};$('ccCancel').onclick=e=>{e.stopPropagation();ccCancel()};
+    const y=$('ccSure');if(y)y.onclick=e=>{e.stopPropagation();ccSave(true)};const no=$('ccNo');if(no)no.onclick=e=>{e.stopPropagation();ccCancel()};
+    if(document.activeElement===document.body||!document.activeElement||document.activeElement.id==='ccIn'||E.cf){i.focus();const L=i.value.length;try{i.setSelectionRange(L,L)}catch(x){}}}
   coreCardPlace()}
 function coreCardPlace(){
   const box=$('coreCard'),cv=$('canvas');if(!box||!cv||box.style.display==='none')return;

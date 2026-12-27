@@ -1,5 +1,12 @@
 # Telecom Core updater project
 
+- V511 / 261227.37v (user 2026-12-27: 코어 자체를 어디에서든 누르고 코어내역 수정 쉽게 + 코어내역 완전히 보이게 (코어 카드)).
+  #coreCard .cc-h wraps; .cc-det white-space normal (never ellipsis; long text wraps). Click #ccDet / ✎ #ccEd (LIVE, id) ->
+  ccStart: input #ccIn + 저장/취소 (Enter/Esc stopPropagation, Esc keeps the core path). ccSave -> ccCount(id,new,old) over shown
+  cables (same id slots changing, of which detail != old, + path slots in traceResult.nums with another core ID); diff/other > 0
+  -> #ccCf confirm (counts) then #ccSure; save = edit('detail_bulk',{items:[[id,new]]}) (same op as 코어내역 일괄: every slot +
+  RN ports, both drawings, orig kept, log, one Ctrl+Z). coreCard0 skips re-render while editing (draw() keeps typed text);
+  error -> .cc-msg. Check: tools/check_core_card.py (CoreCardSave).
 - V510 / 261227.36v (user: 철거 RN과 신설 RN 짝 맺으니 철거 RN에 ⚠3). Cause: scene rn_bad = rn_port_problems(after) then before;
   after's 신설 자동 배치 (V374 RN 교체 routes) removes the 철거 cable splices incl. the old RN port joins in 후도면 (intended), before kept
   them, but the after entry stayed because before had no entry. Now after results drop RNs whose scene role is 철거. work_view_rn_ports

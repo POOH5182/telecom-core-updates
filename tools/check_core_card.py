@@ -1,5 +1,8 @@
 """V504 (user 2026-12-27): 코어를 누르면 그 코어 정보를 도면 가운데 위 #coreCard에 띄운다.
-V506 (user: 첫번째줄 빼곤 다 없어도 됨, 경로는 안 보여줘도 돼): 한 줄만 = 코어ID·내역·신호·상태·이어짐 + 작은 X, 내역은 길게. 케이블 표·함체 창·현황 목록 어디서 눌러도 같고,
+V506 (user: 첫번째줄 빼곤 다 없어도 됨, 경로는 안 보여줘도 돼): 한 줄만 = 코어ID·내역·신호·상태·이어짐 + 작은 X.
+V511 (user: 어디서든 코어 누르고 코어내역 수정 쉽게 + 코어내역 완전히 보이게): 내역은 자르지 않음(길면 다음 줄),
+내역/✎ 누르면 그 자리에서 고치기 (Enter 저장 · Esc 취소) = detail_bulk (같은 코어ID 모든 칸, 전·후도면, Ctrl+Z 한 번),
+내역이 다른 칸·코어ID가 다른 칸이 있으면 먼저 몇 칸 바뀌는지 보여 줌. 케이블 표·함체 창·현황 목록 어디서 눌러도 같고,
 다른 케이블 누르기 / Esc / X = 사라짐. 도구 상자·현황 칸과 겹치지 않는다. Prints stay ASCII (Windows console)."""
 import json
 import shutil
@@ -10,6 +13,8 @@ from pathlib import Path
 
 from check_field_survey import code
 from check_work_views import FakeApp,put
+import check_detail_bulk as _db
+LONG=_db.LONG
 
 
 class CoreCard(unittest.TestCase):
@@ -51,8 +56,9 @@ function check(c,m){if(!c){console.log('FAIL '+m);process.exit(1)}}
   let browser;try{browser=await chromium.launch()}catch(e){console.log('SKIPBROWSER');return}
   const pg=await browser.newPage({viewport:{width:1500,height:900}});const errors=[];
   pg.on('pageerror',e=>errors.push(String(e)));
-  const V=__V__,K=__K__,R=__R__;
-  await pg.route('**/api/**',r=>{const u=r.request().url();
+  const V=__V__,K=__K__,R=__R__,edits=[];
+  await pg.route('**/api/**',r=>{const u=r.request().url();let b={};try{b=JSON.parse(r.request().postData()||'{}')}catch(e){}
+    if(u.includes('/api/edit')){edits.push(b);r.fulfill({status:200,contentType:'application/json',body:JSON.stringify({ok:false,error:'MOCK-SAVED'})});return}
     r.fulfill({status:200,contentType:'application/json',body:JSON.stringify(u.includes('trace')?{ok:true,value:V}:{ok:true})})});
   await pg.route('http://local.test/',r=>r.fulfill({status:200,contentType:'text/html; charset=utf-8',body:html}));
   await pg.goto('http://local.test/');
@@ -64,8 +70,34 @@ function check(c,m){if(!c){console.log('FAIL '+m);process.exit(1)}}
   await pg.waitForFunction(()=>traceSet.size>0&&rowTrace&&!rowTrace.busy,null,{timeout:5000});
   st=await card();
   check(st.on&&st.t.includes('P-1')&&st.t.includes('CARD-DETAIL'),'card shows id + detail: '+JSON.stringify(st));
-  check(st.extra===0&&st.h<44&&!st.t.includes('5번')&&!st.t.includes('MDF'),'one line only, no path/cables/fold: '+JSON.stringify(st));
-  check(st.dw>300,'long detail gets more room: '+JSON.stringify(st));
+  check(st.extra===0&&!st.t.includes('5번')&&!st.t.includes('MDF'),'no path/cables/fold: '+JSON.stringify(st));
+  check(st.dw>300&&st.t.includes('KLMNOPQRST'),'long detail gets more room and is shown in full: '+JSON.stringify(st));
+  st=await pg.evaluate(()=>{const d=$('ccDet');return {cut:d.scrollWidth>d.clientWidth+1,ws:getComputedStyle(d).whiteSpace,te:getComputedStyle(d).textOverflow}});
+  check(!st.cut&&st.ws==='normal','detail not cut off: '+JSON.stringify(st));
+  // narrow window: detail wraps to more lines instead of …
+  await pg.setViewportSize({width:1000,height:900});await pg.evaluate(()=>coreCardPlace());
+  st=await pg.evaluate(()=>{const d=$('ccDet');return {cut:d.scrollWidth>d.clientWidth+1,h:d.getBoundingClientRect().height,t:d.textContent}});
+  check(!st.cut&&st.h>25&&st.t.endsWith('KLMNOPQRST'),'narrow: detail wraps in full: '+JSON.stringify(st));
+  await pg.setViewportSize({width:1500,height:900});await pg.evaluate(()=>coreCardPlace());
+  // edit in place: click detail -> input, Esc cancels and keeps the core path
+  await pg.click('#ccDet');
+  check(await pg.evaluate(()=>!!$('ccIn')&&document.activeElement===$('ccIn')),'click detail opens focused input');
+  await pg.keyboard.press('Escape');
+  st=await pg.evaluate(()=>({in:!!$('ccIn'),on:$('coreCard').style.display!=='none',ts:traceSet.size}));
+  check(!st.in&&st.on&&st.ts>0,'Esc in input cancels edit only: '+JSON.stringify(st));
+  // ✎ -> type -> redraw keeps typed text -> Enter: path has a slot with a different detail -> confirm count first
+  edits.length=0;
+  await pg.click('#ccEd');await pg.fill('#ccIn','NEW-DET');
+  await pg.evaluate(()=>draw());
+  check(await pg.evaluate(()=>$('ccIn')&&$('ccIn').value==='NEW-DET'),'redraw keeps typed text');
+  await pg.keyboard.press('Enter');
+  st=await pg.evaluate(()=>({cf:$('ccCf')?$('ccCf').textContent:'',n:0}));
+  check(st.cf.includes('2칸')&&st.cf.includes('1칸')&&edits.length===0,'confirm shows counts before saving: '+JSON.stringify(st)+' '+edits.length);
+  await pg.click('#ccSure');
+  await pg.waitForFunction(()=>!busy,null,{timeout:5000});
+  check(edits.length===1&&edits[0].op==='detail_bulk'&&JSON.stringify(edits[0].items)===JSON.stringify([['P-1','NEW-DET']]),'saves via detail_bulk: '+JSON.stringify(edits));
+  check(await pg.evaluate(()=>$('coreCard').textContent.includes('MOCK-SAVED')),'server message shown in card');
+  await pg.click('#ccCancel');
   // no overlap with tools/dash, sits in top area
   const ov=await pg.evaluate(()=>{const b=$('coreCard').getBoundingClientRect(),cv=$('canvas').getBoundingClientRect(),hit=x=>{if(!x||x.style.display==='none'||!x.offsetParent)return false;const q=x.getBoundingClientRect();return q.width>0&&q.left<b.right&&q.right>b.left&&q.top<b.bottom&&q.bottom>b.top};
     $('tools').style.display='';coreCardPlace();const b2=$('coreCard').getBoundingClientRect(),q=$('tools').getBoundingClientRect();
@@ -96,6 +128,27 @@ function check(c,m){if(!c){console.log('FAIL '+m);process.exit(1)}}
   console.log('ALLOK');await browser.close();
 })().catch(e=>{console.log('FAIL '+e);process.exit(1)});
 """
+
+class CoreCardSave(_db.DetailBulkTests):
+    """The card saves through detail_bulk: one core ID, every slot, both drawings, one Ctrl+Z."""
+    def test_apply_both_drawings_keep_original_and_undo(self):pass
+    def test_nothing_changed_and_restore_original(self):pass
+    def test_system_compare_sees_short_as_original(self):pass
+    def test_page_has_tab(self):pass
+    def test_browser_tab(self):pass
+
+    def test_card_save_and_ctrl_z(self):
+        b0,a0=self.details('before'),self.details('after')
+        res=self.app.work_view_edit(dict(op='detail_bulk',view='before',items=[['C2','짧은 내역']]))
+        self.assertTrue(res['ok'],res)
+        for side in ('before','after'):
+            d=self.details(side)
+            self.assertEqual(d[(str(self.k1),2)],'짧은 내역');self.assertEqual(d[(str(self.k2),2)],'짧은 내역')
+            self.assertEqual(d[(str(self.k1),1)],f'C1 {LONG}','other core IDs untouched')
+        self.app.work_view_history({'view':'before'})
+        self.assertEqual(self.details('before'),b0,'one Ctrl+Z restores 전도면')
+        print('PASS card save = detail_bulk on every slot of the core ID in both drawings, Ctrl+Z restores')
+
 
 if __name__=='__main__':
     unittest.main()
