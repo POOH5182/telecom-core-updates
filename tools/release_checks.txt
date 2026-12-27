@@ -224,3 +224,4 @@ tools/check_status_list_tidy.py | 현황 목록 깔끔하게(위쪽 「N개 중 
 tools/check_signal_colors.py | 신호 색 한 표(SIG_C): ON 초록·OFF 회색·확인필요 노랑, 코어 표·도면 점·현황 같은 색 검증 | 1
 tools/check_box_rn_port.py | 연결도 RN 포트 상자(IN·P1~P2) 누르면 RN 창+포트 줄 강조, 케이블 상자 파랑 강조, Esc 해제 검증 | 2
 tools/check_removal_badges.py | 철거 X·절단 별 동그라미 배지(지름 26·옮긴 절단 노랑), 짧은 케이블 이름표·함체·이름 카드·절단 끝과 안 겹침, 축소해도 보임, 범례 같은 그림 검증 | 4
+tools/check_trace_own_color.py | 코어 경로 = 케이블 본래 색 띠 + 같은 색 진한 점선, 나머지 더 흐리게, 이름표·P1 배지 남색, 보라색 없음 검증 | 2

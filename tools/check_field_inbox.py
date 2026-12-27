@@ -150,7 +150,7 @@ function check(c,m){if(!c){console.log('FAIL '+m);process.exit(1)}}
   await pg.click(`[data-fxg="${idx}"]`);
   await pg.waitForTimeout(300);
   check(calls.some(c=>c[0]==='trace'&&c[1].view==='before'),'jump traces in before view: '+JSON.stringify(calls));
-  check(await pg.evaluate("[...document.querySelectorAll('path')].filter(p=>p.getAttribute('stroke')==='#a855f7').length")>=1,'purple glow');
+  check(await pg.evaluate("[...document.querySelectorAll('path')].filter(p=>p.classList.contains('trace-glow')).length")>=1,'purple glow');
   check(await pg.evaluate("view")==='before','before view');
   check(!!(await pg.$('.fx-it.on')),'item highlighted');
   await pg.screenshot({path:path.join(dir,'shot2.png')});

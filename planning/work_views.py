@@ -4530,7 +4530,7 @@ body.cresizing{cursor:nwse-resize;user-select:none}
 .toast{left:50%;bottom:16px;transform:translateX(-50%);padding:8px 14px;font-size:12px;display:none;background:var(--navy);color:#fff;border-color:var(--navy)}
 .cable{cursor:pointer}
 .cable.dim{opacity:.15}
-.cable.route-off{opacity:.28}.cable.rn-pick-off{filter:grayscale(1);opacity:.3}
+.cable.route-off{opacity:.28}.cable.route-off.trace-off{opacity:.14}.cable.rn-pick-off{filter:grayscale(1);opacity:.3}
 .node{cursor:pointer}
 .node.dim{opacity:.3}
 .side{background:var(--paper);border-left:1px solid var(--line);box-shadow:-8px 0 24px -16px rgba(14,26,47,.25);position:relative;z-index:1;display:flex;flex-direction:column;min-height:0}
@@ -4656,10 +4656,10 @@ tbody tr.rsel td.no{box-shadow:inset 4px 0 0 #1e3a8a}
 .rsel-bar .sc-l{font-size:11px;color:#1e40af;font-weight:700;white-space:nowrap}.rsel-bar .sc-t{flex:1;min-width:120px}.rsel-bar .sc-t b{color:var(--navy)}
 .rsel-bar .rs-b{display:flex;gap:4px;flex-wrap:wrap;width:100%}.rsel-bar .rs-b .mini{flex:none}
 /* V502 (user 2026-12-27: 코어를 누르면 코어 정보를 가운데 위에): #coreCard = 고른 코어 한 장 요약 */
-.core-card{top:12px;left:50%;z-index:5;padding:7px 8px 7px 12px;font-size:12.5px;color:var(--ink-1,#0f172a);border-color:#c4b5fd;box-shadow:0 6px 22px rgba(76,29,149,.16)}
+.core-card{top:12px;left:50%;z-index:5;padding:7px 8px 7px 12px;font-size:12.5px;color:var(--ink-1,#0f172a);border-color:#1e293b;box-shadow:0 6px 22px rgba(15,23,42,.16)}
 .core-card .cc-h{display:flex;align-items:center;gap:6px;flex-wrap:wrap;row-gap:4px}
 .core-card .cc-h>*{flex:none;white-space:nowrap}
-.core-card .cc-id{font-size:15px;font-weight:800;color:#5b21b6}
+.core-card .cc-id{font-size:15px;font-weight:800;color:#1e293b}
 .core-card .cc-det{flex:0 1 auto!important;min-width:80px;color:var(--ink-2,#334155);white-space:normal!important;overflow-wrap:anywhere;word-break:keep-all;line-height:1.45;cursor:text;border-radius:6px;padding:1px 3px;margin:0 -3px}
 .core-card .cc-det:hover{background:#f5f3ff}
 .core-card .cc-det.none{color:#94a3b8;font-style:italic}
@@ -5125,8 +5125,12 @@ function traceFlowMid(c,g,line,col,L){
 /* V516 (user 2026-12-27: 노랑·보라·주황·자홍 강조가 촌스러움 → 예시 「가」 파랑 하나로): 강조 색 = 이 표 하나.
    진한 파랑 = 누른 것·코어 경로, 옅은 파랑 = 이어진 짝·이어지는 쪽, 관계없는 것 = 회색으로 흐리게. 신호 점 색(SIG_C)은 그대로. */
 var HL_C={dark:'#1e3a8a',strong:'#1d4ed8',soft:'#60a5fa',glow:'#3b82f6',bg:'#dbeafe',bg2:'#eff6ff',text:'#1e3a8a',text2:'#2563eb'};
-var TRACE_C={line:'#7c3aed',glow:'#a855f7',glowOp:.22,pill:'#7c3aed'};  // 코어 경로 색 (사용자가 시안 보고 고르는 중 · 2026-12-27)
-function traceFlow(c,g,line,from,col){col=col||TRACE_C.line;
+/* V517 (user 2026-12-27, 시안 3번 「케이블 본래 색 살리기」): 코어 경로 = 그 케이블의 규격 색 띠(옅게) + 같은 색 진한 흐르는 점선·화살표,
+   경로 케이블 선은 조금 굵게, 나머지 케이블은 더 흐리게 (trace-off), 이름표 「● 12C · 1번」·RN 「P1」 배지 = 남색. 보라색 없음. 신호 점 색은 그대로. */
+var TRACE_C={glowOp:.32,glowW:26,pill:'#1e293b',fade:.14};
+function traceDark(hex,f){const m=/^#?([0-9a-f]{6})$/i.exec(String(hex||''));if(!m)return '#1e293b';const n=parseInt(m[1],16);
+  return '#'+[n>>16,n>>8&255,n&255].map(x=>Math.round(x*(f||.55)).toString(16).padStart(2,'0')).join('')}
+function traceFlow(c,g,line,from,col){col=col||TRACE_C.pill;
   let dir=0,L=0;try{L=line.getTotalLength()}catch(e){}
   if(from==='mid'&&L>0)return traceFlowMid(c,g,line,col,L);
   const f=from!=null&&from!==0&&N[from];
@@ -5867,13 +5871,14 @@ function draw(){flowArrowBudget=FLOW_ARROW_MAX;
       /* V413: 함체 경로 on screen fades the other cables */
       !!(nrOn&&!nodeRoute.by[c.id]);
     const pickMe=rnPickCable()===c.id,pickOff=!!rnPickCable()&&!pickMe;  // V461 (user: 철거·점선 케이블도 같은 주황 — 진하게, 점선 없이) V455/V456: 「선택한 케이블」은 흐려지지 않고, 고르는 동안 다른 케이블은 회색
-    const g=el('g',{class:'cable'+(dim&&!pickMe?' dim':'')+((rOff||pickOff)&&!dim&&!pickMe?' route-off':'')+(pickOff?' rn-pick-off':''),'data-id':c.id},gC);
+    const g=el('g',{class:'cable'+(dim&&!pickMe?' dim':'')+((rOff||pickOff)&&!dim&&!pickMe?' route-off':'')+(rOff&&traceSet.size&&!traceSet.has(c.id)?' trace-off':'')+(pickOff?' rn-pick-off':''),'data-id':c.id},gC);
     const hasBad=(cores[c.id]||[]).some(r=>bad.has(c.id+'#'+r.n));
     if(hasBad)el('path',{d:c.d,fill:'none',stroke:'#ff1744','stroke-width':16,'stroke-opacity':.28},g);
     /* V464 (user: 실시간으로 작업하는 곳 체크): 「🚧 작업 중」 케이블 = 굵은 노랑·검정 띠 */
     if(impMarked('cable',c.id)){el('path',{d:c.d,class:'imp-work',fill:'none',stroke:'#facc15','stroke-width':22,'stroke-opacity':.85,'stroke-linecap':'round'},g);el('path',{d:c.d,class:'imp-work',fill:'none',stroke:'#111827','stroke-width':22,'stroke-opacity':.55,'stroke-dasharray':'10 10'},g)}
     if(corePick&&corePick.list.includes(c.id))el('path',{d:c.d,class:'route-pick',fill:'none',stroke:'#ea580c','stroke-width':20,'stroke-opacity':.55,'stroke-linecap':'round'},g);
-    if(traceSet.has(c.id))el('path',{d:c.d,class:'trace-glow',fill:'none',stroke:TRACE_C.glow,'stroke-width':26,'stroke-opacity':TRACE_C.glowOp,'stroke-linecap':'round'},g);
+    const trOn=traceSet.has(c.id);
+    if(trOn)el('path',{d:c.d,class:'trace-glow',fill:'none',stroke:st.color,'stroke-width':TRACE_C.glowW,'stroke-opacity':TRACE_C.glowOp,'stroke-linecap':'round'},g);
     /* V455 (user: RN 포트에 이을 케이블이 도면에서 잘 안 보임 → 「선택한 케이블」 표시): 굵은 주황 띠 + 이름표 */
     if(rnPickCable()===c.id){el('path',{d:c.d,class:'rn-pick-glow',fill:'none',stroke:'#f59e0b','stroke-width':30,'stroke-opacity':.55,'stroke-linecap':'round'},g);
 }
@@ -5887,8 +5892,8 @@ function draw(){flowArrowBudget=FLOW_ARROW_MAX;
     if(query&&hits.has('c:'+c.id))el('path',{d:c.d,fill:'none',stroke:'#ffd54f','stroke-width':16,'stroke-opacity':.8},g);
     const mv=movedCut(c),rr=mv?'절단':roleOf(c);
     el('path',{d:c.d,fill:'none',stroke:'#fff','stroke-width':(on?st.w+2:st.w)+4,'stroke-opacity':view==='during'&&rr==='신설'?1:.85,'stroke-linecap':'round','stroke-linejoin':'round'},g);
-    const line=el('path',{d:c.d,fill:'none',stroke:pickMe?'#ea580c':on?'#00a843':st.color,'stroke-width':pickMe?st.w+4:on?st.w+2:st.w,'stroke-dasharray':pickMe?null:st.dash,'stroke-opacity':pickMe?1:st.op,'stroke-linecap':st.cap||'round','stroke-linejoin':'round'},g);
-    if(traceSet.has(c.id))traceFlow(c,g,line,tDirs[c.id]);
+    const line=el('path',{d:c.d,fill:'none',stroke:pickMe?'#ea580c':on?'#00a843':st.color,'stroke-width':pickMe?st.w+4:on?st.w+2:st.w+(trOn?2:0),'stroke-dasharray':pickMe?null:st.dash,'stroke-opacity':pickMe?1:st.op,'stroke-linecap':st.cap||'round','stroke-linejoin':'round'},g);
+    if(trOn)traceFlow(c,g,line,tDirs[c.id],traceDark(st.color));
     if(rFlow)traceFlow(c,g,line,routeFrom()[c.id],route.colors[c.id]);
     if(nrOn&&!pickMe)nodeRouteFlow(c,g,line);
     const rmk=removalMarks(c,rr,line);

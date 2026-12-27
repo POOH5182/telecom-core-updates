@@ -78,7 +78,7 @@ function check(c,m){if(!c){console.log('FAIL '+m);process.exit(1)}}
     await route.fulfill({status:200,contentType:'application/json',body:JSON.stringify(res)})});
   await pg.route('http://local.test/',r=>r.fulfill({status:200,contentType:'text/html; charset=utf-8',body:html}));
   await pg.goto('http://local.test/');
-  const glow=()=>pg.evaluate("[...document.querySelectorAll('path')].filter(p=>p.getAttribute('stroke')==='#a855f7').length");
+  const glow=()=>pg.evaluate("[...document.querySelectorAll('path')].filter(p=>p.classList.contains('trace-glow')).length");
   const K=__K__;await pg.evaluate(k=>{setView('during');select('cable',k)},K);
   /* 1) core click with the edit box input focused: one Esc = no path, no edit box, cable still selected */
   await pg.click('tr[data-row=\"1\"]');await pg.waitForSelector('#rowTraceBox',{state:'attached',timeout:5000});

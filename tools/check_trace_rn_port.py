@@ -73,7 +73,7 @@ function check(c,m){if(!c){console.log('FAIL '+m);process.exit(1)}}
   /* V506 (user, 예시 1번): 보라색 「P1」 배지가 케이블 K가 RN에 닿는 자리(RN 위쪽 선 위)에, RN 오른쪽 초록 표는 없음 */
   const pin=await pg.evaluate(()=>{const g=document.querySelector('#world g.rn-port-pin');if(!g)return null;const rn=nodes.find(x=>x.type==='rn'),m=/translate\(([-\d.]+) ([-\d.]+)\)/.exec(g.getAttribute('transform')||'');
     return {x:m?+m[1]:NaN,y:m?+m[2]:NaN,rx:rn.x,ry:rn.y,fill:g.querySelector('rect').getAttribute('fill'),text:g.querySelector('text').textContent,green:!!document.querySelector('#world g.rn-port-tag:not(.rn-port-pin)')}});
-  check(pin&&pin.text==='P1'&&pin.fill==='#7c3aed'&&!pin.green&&Math.abs(pin.x-pin.rx)<2&&pin.y<pin.ry-30&&pin.y>pin.ry-90,'purple P1 pin where the cable meets the RN: '+JSON.stringify(pin));
+  check(pin&&pin.text==='P1'&&pin.fill==='#1e293b'&&!pin.green&&Math.abs(pin.x-pin.rx)<2&&pin.y<pin.ry-30&&pin.y>pin.ry-90,'navy P1 pin (V517) where the cable meets the RN: '+JSON.stringify(pin));
   check(await pg.evaluate(()=>[...document.querySelectorAll('g.trace-num text')].some(t=>t.textContent.endsWith('2번'))),'cable pill shows 2번');
   if(process.env.RNPIN_SHOT){await pg.evaluate(()=>{const rn=nodes.find(x=>x.type==='rn');focusOn(rn.x,rn.y-150)});await pg.waitForTimeout(200);await pg.screenshot({path:process.env.RNPIN_SHOT})}
   if(other>=0){await pg.click(`#dash [data-kl="${other}"]`);await pg.waitForFunction(()=>traceSet.size>0&&traceId==='11490404',null,{timeout:5000});await pg.waitForTimeout(150);

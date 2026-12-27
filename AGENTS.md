@@ -1,5 +1,11 @@
 # Telecom Core updater project
 
+## V518 / 261227.44v (user 2026-12-27 picked mockup 3 「케이블 본래 색 살리기」 for the core path; V517 was another thread's 철거·절단 badges)
+- var TRACE_C {glowOp .32, glowW 26, pill #1e293b, fade .14} + traceDark(hex,f=.55). Trace band (path.trace-glow) stroke = cableStyle(c).color,
+  flowing dashes/arrows = traceDark(that colour), traced line +2 px, non-traced cables get .trace-off (opacity .14). Pill 「● 12C · N번」, RN
+  rn-port-pin and core card border/ID = #1e293b. No purple on the core path any more (cable-click route colours from the server unchanged).
+  Checks: tools/check_trace_own_color.py; glow counts in check_esc_step_back / check_field_inbox / check_work_view_row_trace now use .trace-glow.
+
 ## V517 / 261227.43v (user 2026-12-27: 케이블 철거표시 별표가 너무 작음 -> 예시 「나」 동그라미 배지)
 - removal/cut marks = `rmBadge(g,x,y,k)` (g.rm-mark data-x/y/k; k = x 철거 | wait 철거대기 | cut 절단 | moved 옮긴 절단) drawn by rmGlyph with RM_BADGE colours: circle r13 + white 2.5 halo + ring, X (±5.6, w3.4) or star(8.6,3.8). V235 colours kept (철거 X #111, 철거대기 #64748b, moved star #facc15).
 - removalMarks: MARK_R 16, also avoids both end facilities' name cards (y+41..71). fixLabels calls rmFit(svg,k) after placeRnPins: badge scale max(1,k) (same screen size as spec pills), then k*.7, k*.5 if it touches a facility symbol/name card (screen coords), else hidden; hidden marks skipped in label obstacles.
