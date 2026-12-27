@@ -1,5 +1,11 @@
 # Telecom Core updater project
 
+- V500 / 261227.26v (user 2026-12-27: rn은 한쪽에서만 신호가 나오면 됨. rn내부쪽엔 신호를 잘 안잼). work_view_rn_side_slots(store) =
+  numbers on a cable ending at an RN that are not joined to another cable at that RN (go into a port or stop there). Rows get nb;
+  bslots[6] = RN-side flag. work_view_during_status: a core with an RN-side number -> ready = sig on and ANY end/RN-side number ON,
+  offready = sig off and any OFF (ON+OFF still mismatch; ER/brkon rules unchanged, so RN without port stays 미완료). V425 auto 완료
+  follows. work_view_signal_mismatch: groups with a PORT or RN-side member get no half ('wait'/'part') marks. Ordinary 함체 cores
+  still need both ends. Check: tools/check_rn_one_side.py.
 - V499 / 261227.25v (user 2026-12-27: 44 -기설- 123 -철거(+후도면 신설)- 12 뒤에 함체 42323·기설 12C 만들고 직결·신호 -> 후도면 새 케이블
   배정 해제 3, 신설 0코어). Cause: V483 mirror looked for the 철거 cable slot in 후도면, but auto_new had moved the ID to the 신설 cable
   (철거 slot empty) -> skipped; 임시 joins typed to real IDs later were never mirrored either. work_view_mirror_links now swaps a 철거·절단

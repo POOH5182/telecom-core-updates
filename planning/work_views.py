@@ -174,6 +174,8 @@ def work_view_data(before,after,work=None):
         for r in before.conn.execute('SELECT cable1_id,core1_index,cable2_id,core2_index FROM splices'):
             for x in ((str(r[0]),int(r[1])),(str(r[2]),int(r[3]))):deg_before[x]=deg_before.get(x,0)+1
     except Exception:pass
+    # V500: RN 쪽 번호 (RN에서 다른 케이블과 안 이어지고 포트로 들어가거나 멈춤) -> 한쪽 신호만 있어도 됨
+    rn_before=work_view_rn_side_slots(before)
     # V285 (user): 완전히 연결 안 된 코어 = 신호 「시스템상 끊김」 (자동, 신호확인필요일 때만)
     try:brk_before=work_view_breaks(before)
     except Exception:brk_before=[]
@@ -231,7 +233,7 @@ def work_view_data(before,after,work=None):
                                sb=str(b.get('signal') or '') if bc else '',sa=str(a.get('signal') or '') if (has_after and ac) else str(b.get('signal') or ''),
                                xb=x_before.get(slot,'') if bc else '',kb=(sys_before.get(slot,'') if bc and not str(b.get('signal') or '').strip() else ''),ks=(sys_before.get(slot,'') if bc else ''),kx=bool(bc) and slot in b_stops,xa=x_after.get(slot,'') if (ac or not has_after) else '',
                                xd=(x_before.get(slot,'') if (role in WORK_VIEW_REMOVED or not (has_after and ac)) else x_after.get(slot,'')),
-                               hb=h_before.get(slot,'') if bc else '',jb=deg_before.get(slot,0) if bc else 0,ha=h_after.get(slot,'') if (ac or not has_after) else '',
+                               hb=h_before.get(slot,'') if bc else '',jb=deg_before.get(slot,0) if bc else 0,nb=bool(bc) and slot in rn_before,ha=h_after.get(slot,'') if (ac or not has_after) else '',
                                hd=(h_before.get(slot,'') if (role in WORK_VIEW_REMOVED or not (has_after and ac)) else h_after.get(slot,'')),
                                s=work_view_state(role,bid,aid),m=methods.get(slot,''),db=db,rb=rb,da=da,ra=ra,
                                eb=b_errors.get(slot,'') if bc else '',ea=a_errors.get(slot,'') if (has_after and ac) else '',
@@ -545,6 +547,33 @@ def work_view_off_sync_text(res):
 
 
 
+def work_view_rn_side_slots(store):
+    """V500 (user 2026-12-27: RN은 한쪽에서만 신호가 나오면 됨, RN 내부 쪽엔 신호를 잘 안 잼):
+    {(cable id, 번호)} of numbers on a cable that ends at an RN where that number is not joined to
+    another cable at the RN (it goes into an RN port or stops there) = the RN side of the core.
+    A core with such a number needs a signal on one side only. Read-only."""
+    out=set()
+    if store is None:return out
+    try:
+        rn={str(r[0]) for r in store.conn.execute("SELECT id FROM nodes WHERE type='rn'")}
+        if not rn:return out
+        at={}
+        for r in store.conn.execute('SELECT id,n1id,n2id FROM cables'):
+            ns=[x for x in {str(r[1] or ''),str(r[2] or '')} if x in rn]
+            if ns:at[str(r[0])]=ns
+        if not at:return out
+        through=set()
+        for r in store.conn.execute('SELECT node_id,cable1_id,core1_index,cable2_id,core2_index FROM splices'):
+            node=str(r[0] or '');a=str(r[1]);b=str(r[3])
+            if node not in rn or a.startswith('PORT:') or b.startswith('PORT:'):continue
+            through.add((node,a,int(r[2])));through.add((node,b,int(r[4])))
+        for r in store.conn.execute('SELECT cable_id,core_index FROM cores'):
+            cid=str(r[0]);n=int(r[1])
+            if any((node,cid,n) not in through for node in at.get(cid,())):out.add((cid,n))
+    except Exception:return set()
+    return out
+
+
 def _wv_open_stops(store):
     """V425: numbers with a 코어ID whose cable end at a 함체 is not joined there although that
     함체 is not an end (2+ cables, or an RN; a 함체 marked 끝단 counts as an end). Signal is not
@@ -586,7 +615,7 @@ def work_view_during_status(nodes,cables,cores,exc_notes=None,confirmed=None,rel
         for r in cores.get(c['id'],()):
             kb=work_view_key(r.get('b'));ka=work_view_key(r.get('a'))
             if kb and c.get('in_before'):
-                bslots.setdefault(kb,[]).append([c['id'],r['n'],str(r.get('bd') or ''),_during_sig(r.get('sb')),(r.get('hb') or [''])[0] if isinstance(r.get('hb'),(list,tuple)) else '',int(r.get('jb') or 0)])
+                bslots.setdefault(kb,[]).append([c['id'],r['n'],str(r.get('bd') or ''),_during_sig(r.get('sb')),(r.get('hb') or [''])[0] if isinstance(r.get('hb'),(list,tuple)) else '',int(r.get('jb') or 0),int(bool(r.get('nb')))])
                 sigs.setdefault(kb,set()).add(_during_sig(r.get('sb')))
                 if r.get('xb'):xb[kb]=r['xb']
                 if r.get('kb'):sysb.setdefault(kb,r['kb'])
@@ -719,6 +748,14 @@ def work_view_during_status(nodes,cables,cores,exc_notes=None,confirmed=None,rel
         ready=sig=='on' and bool(sl) and all(x[3]=='on' for x in ends)
         # V380 (user): 신호없음도 양쪽 끝이 모두 OFF로 확인돼야 최종확인 대기 (한쪽만 OFF = 'halfoff').
         offready=sig=='off' and bool(sl) and all(x[3]=='off' for x in ends)
+        # V500 (user 2026-12-27: RN은 한쪽에서만 신호가 나오면 됨, RN 내부 쪽엔 신호를 잘 안 잼): a core that reaches an RN
+        # (one of its numbers goes into the RN port / stops at the RN) needs the signal on ONE side only — any end or the
+        # RN-side number measured is enough (ON+OFF is still 양단 안맞음, sig 'mismatch').
+        if any(len(x)>6 and x[6] for x in sl):
+            meas=ends+[x for x in sl if len(x)>6 and x[6] and x not in ends]
+            ready=sig=='on' and any(x[3]=='on' for x in meas)
+            offready=sig=='off' and any(x[3]=='off' for x in meas)
+        it['brn']=any(len(x)>6 and x[6] for x in sl)
         bsig=('ready' if ready else 'off' if offready else 'halfoff' if sig=='off' else 'exc' if sig=='exc' else 'hold' if sig=='errcore' else 'mix' if sig=='mismatch'
               else 'sys' if sig=='' and (it.get('extra') or it.get('sys')) else 'chk' if sig=='' else 'half' if sig=='on' else 'undone')
         # V423 (user 2026-12-24: ER 코어 = 함체 1·2·3·4 중 1·2(·3)만 지나고 가운데 함체에서 멈춘 코어 (시스템상 끊김)):
@@ -1184,6 +1221,7 @@ def work_view_signal_mismatch(store,live_only=False,system=None,half=None):
         for r in store.conn.execute("SELECT node_id,port_index,core_id,signal FROM ports"):
             slots[('PORT:'+str(r[0]),int(r[1]))]=(str(r[2] or '').strip(),str(r[3] or '').strip().lower())
         links=[((str(r[0]),int(r[1])),(str(r[2]),int(r[3]))) for r in store.conn.execute('SELECT cable1_id,core1_index,cable2_id,core2_index FROM splices')]
+        rn_side=work_view_rn_side_slots(store) if half is not None else set()
         titles={str(r[0]):(str(r[1] or '').strip() or str(r[2] or '케이블')) for r in store.conn.execute('SELECT id,cable_id,spec FROM cables')}
     except Exception:return found
     parent={}
@@ -1214,7 +1252,10 @@ def work_view_signal_mismatch(store,live_only=False,system=None,half=None):
             # V326: ON on one side, the others not entered yet -> 신호확인필요 there.
             # V339 (user: off는 동일하게 안 뜸): OFF on one side works the same way.
             sv='on' if 'on' in signals else 'off';SV=sv.upper()
-            if half is not None:
+            # V500 (user: RN은 한쪽에서만 신호가 나오면 됨): a core reaching an RN (RN port or RN-side number) has
+            # no 「한쪽」/「확인필요」 marks — one measured side is enough.
+            if half is not None and any(m[0].startswith('PORT:') or m in rn_side for m in members):pass
+            elif half is not None:
                 # V341 (user: 양쪽 신호가 같은데 「한쪽」이 남음): only path ends count (0~1 splice
                 # links, like 최종확인 대기); a blank number in the middle of the path is ignored
                 blank=[m for m in members if not m[0].startswith('PORT:') and slots[m][1] in ('','unknown','확인필요') and deg.get(m,0)<2]
