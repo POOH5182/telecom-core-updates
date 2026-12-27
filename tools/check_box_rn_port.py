@@ -89,10 +89,10 @@ function check(c,m){if(!c){console.log('FAIL '+m);process.exit(1)}}
   await pg.evaluate(k=>pickBox(k),ck);await pg.waitForTimeout(150);
   const s2=await pg.evaluate(()=>({sel:sel.kind+':'+sel.id,rb:rnBoxPorts,hit:document.querySelectorAll('#side tr.boxhit').length,
     bg:(document.querySelector('#side tr.boxhit td')?getComputedStyle(document.querySelector('#side tr.boxhit td')).backgroundColor:''),
-    glow:[...document.querySelectorAll('g.route-pick-cable path.rb-cable-hi')].map(p=>p.getAttribute('stroke'))}));
+    glow:[...document.querySelectorAll('g.route-pick-cable path.rb-cable-hi')].map(p=>p.getAttribute('stroke')),own:cableStyle(C[sel.id]).color}));
   check(s2.sel==='cable:'+A.k&&!s2.rb&&s2.hit===2,'cable box opens the cable, RN rows cleared: '+JSON.stringify(s2));
   check(s2.bg==='rgb(219, 234, 254)','box rows light blue (not yellow): '+s2.bg);
-  check(s2.glow.includes('#1d4ed8'),'pressed cable glow blue: '+JSON.stringify(s2.glow));
+  check(s2.glow.length&&s2.glow.every(x=>x===s2.own),'pressed cable band = cable own colour (V519): '+JSON.stringify(s2.glow));
   /* back to the port box, then Esc clears pick + row highlight */
   await pg.evaluate(k=>pickBox(k),pk);await pg.waitForTimeout(150);
   check(await pg.evaluate(()=>document.querySelectorAll('#rnCmp tr.nc-on').length)===2,'port rows again');

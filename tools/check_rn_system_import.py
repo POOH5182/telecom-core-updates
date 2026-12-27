@@ -568,16 +568,16 @@ function check(c,m){if(!c){console.log('FAIL '+m);process.exit(1)}}
   const tg=await pg.evaluate(()=>[(document.querySelector('.rn-port-tag.pick')||{}).textContent||'',(document.querySelector('.rn-pick-lab')||{}).textContent||'']);
   check(tg[0].startsWith('P1')&&tg[0].includes('8번')&&tg[1]==='','port tag next to the RN (P1 -> 8), no cable label '+JSON.stringify(tg));
   // V455: chosen row is yellow, whole side scrolls so 배정 can be reached
-  check(await pg.$eval('#rnCmp tr.rn-fix-on',t=>getComputedStyle(t.cells[2]).backgroundColor==='rgb(253, 224, 71)'&&t.dataset.rfn.endsWith('|8')),'chosen row yellow');
+  check(await pg.$eval('#rnCmp tr.rn-fix-on',t=>getComputedStyle(t.cells[2]).backgroundColor==='rgb(219, 234, 254)'&&t.dataset.rfn.endsWith('|8')),'chosen row light blue (V519)');
   check(await pg.evaluate(()=>{const g=document.querySelector('.rn-pick-glow').parentElement;return !g.classList.contains('dim')&&!g.classList.contains('route-off')}),'chosen cable not faded');
   // V456: label on top of every layer, chosen line orange, other cables gray while choosing
   check(await pg.evaluate(()=>{const w=document.querySelector('.rn-pick-lab'),t=document.querySelector('.rn-port-tag');return !w&&t&&t.parentElement.lastElementChild===t}),'labels on top');
-  check(await pg.evaluate(()=>[...document.querySelector('.rn-pick-glow').parentElement.querySelectorAll('path')].some(p=>p.getAttribute('stroke')==='#ea580c')),'chosen line orange');
+  check(await pg.evaluate(()=>[...document.querySelector('.rn-pick-glow').parentElement.querySelectorAll('path')].some(p=>p.getAttribute('stroke')===cableStyle(C[rnPickCable()]).color&&!p.classList.length&&+p.getAttribute('stroke-width')>=cableStyle(C[rnPickCable()]).w+4)),'chosen line = own colour, thicker (V519)');
   check(await pg.evaluate(()=>{const id=rnPickCable();return [...document.querySelectorAll('g.cable[data-id]')].filter(g=>g.dataset.id!==id).every(g=>g.classList.contains('rn-pick-off'))&&!document.querySelector(`g.lab-c[data-cid="${id}"]`).classList.contains('route-off')}),'others gray, chosen label not faded');
   // V461 (user: 어떤 케이블은 주황, 어떤 건 회색 -> 주황으로 통일): chosen line solid orange, full opacity, no dashes, no other colours on top
   check(await pg.evaluate(()=>{const id=rnPickCable(),C0=cables.find(x=>x.id===id);C0.role='철거';C0.state='철거';draw();const g=document.querySelector(`g.cable[data-id="${id}"]`);
-    const ln=[...g.querySelectorAll('path')].find(p=>p.getAttribute('stroke')==='#ea580c');const cs=getComputedStyle(g);
-    return ln&&ln.getAttribute('stroke-opacity')==='1'&&!ln.getAttribute('stroke-dasharray')&&cs.opacity==='1'&&cs.filter==='none'}),'chosen cable stays solid orange even when removed');
+    const ln=[...g.querySelectorAll('path')].find(p=>!p.classList.length&&p.getAttribute('stroke')===cableStyle(C0).color);const cs=getComputedStyle(g);
+    return ln&&ln.getAttribute('stroke-opacity')==='1'&&!ln.getAttribute('stroke-dasharray')&&cs.opacity==='1'&&cs.filter==='none'}),'chosen cable stays solid (own colour) even when removed');
   check(await pg.evaluate(()=>{const s=document.getElementById('side');return getComputedStyle(s).overflowY==='auto'}),'side scrolls');
   await pg.evaluate(()=>document.querySelector('#rnCmp [data-rfgo]').scrollIntoView({block:'nearest'}));
   check(await pg.evaluate(()=>document.querySelector('#rnCmp [data-rfgo]').getBoundingClientRect().bottom<=innerHeight),'assign button reachable');

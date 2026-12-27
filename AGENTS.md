@@ -1,5 +1,14 @@
 # Telecom Core updater project
 
+## V519 / 261227.45v (user 2026-12-27: 케이블 강조는 다 똑같은 식으로 = mockup 3 everywhere)
+- cableBand(c,g,cls) (after traceDark) = cableStyle(c).color band (TRACE_C glowW/glowOp). Used for route-glow (cable click + 코어연결도
+  route.all), nr-glow (함체 코어 길, one band, flow traceDark), rb-cable-hi (box pick; pressed band x1.15, onward x.8; flow traceDark), route-pick
+  (경로 지정), rn-pick-glow (RN 포트 케이블 고르기; line own colour +4, no dash), sel-glow (selected cable, label navy), hit-glow (찾기).
+  Line = st.color always, +2 when highlighted. g.cable.route-off (not labels) opacity .14. Box tags rb-cable-tag navy. nr-pill swatch = stopped
+  cable own colour. route.colors from the server only decide membership now. Unchanged on purpose: hasBad red, 작업 중 stripes, live-work
+  orange/green, signal colours, 연결도 box blue (HL_C). tr.rn-fix-on light blue. Checks updated: node_dest, rn_system_import, box_rn_port,
+  trace_flow; new tools/check_cable_band_unify.py.
+
 ## V518 / 261227.44v (user 2026-12-27 picked mockup 3 「케이블 본래 색 살리기」 for the core path; V517 was another thread's 철거·절단 badges)
 - var TRACE_C {glowOp .32, glowW 26, pill #1e293b, fade .14} + traceDark(hex,f=.55). Trace band (path.trace-glow) stroke = cableStyle(c).color,
   flowing dashes/arrows = traceDark(that colour), traced line +2 px, non-traced cables get .trace-off (opacity .14). Pill 「● 12C · N번」, RN

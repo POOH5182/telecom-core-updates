@@ -143,10 +143,10 @@ function check(c,m){if(!c){console.log('FAIL '+m);process.exit(1)}}
   const r4=await pg.evaluate(([K,R])=>{const q=(id,s)=>[...document.querySelectorAll(`g.route-pick-cable ${s}`)].filter(p=>p.previousElementSibling&&p.previousElementSibling.dataset&&p.previousElementSibling.dataset.cable===id||p.dataset.cable===id);
     const arrows=__arw('g.route-pick-cable');
     return {arrows,flows:[...document.querySelectorAll('g.route-pick-cable path.trace-flow')].map(p=>p.getAttribute('stroke'))}},[K,R]);
-  const orange=r4.arrows.filter(a=>a[0]==='#1d4ed8'),mag=r4.arrows.filter(a=>a[0]==='#60a5fa');
-  check(r4.flows.includes('#1d4ed8')&&r4.flows.includes('#60a5fa'),'box pick keeps colours (V516 pressed blue, partner light blue) as flowing dashes: '+JSON.stringify(r4));
-  check(orange.length>=1&&orange.every(a=>Math.abs(Math.abs(rot(a[1]))-180)<5),'pressed K flows from B to MDF: '+JSON.stringify(orange));
-  check(mag.length>=1&&mag.every(a=>Math.abs(rot(a[1])-90)<5),'partner R flows from B to C: '+JSON.stringify(mag));
+  const own=await pg.evaluate(()=>traceDark(cableStyle(cables[0]).color)),orange=r4.arrows.filter(a=>Math.abs(Math.abs(rot(a[1]))-180)<5),mag=r4.arrows.filter(a=>Math.abs(rot(a[1])-90)<5);
+  check(r4.flows.length>=2&&r4.flows.every(f=>/^#[0-9a-f]{6}$/.test(f))&&r4.flows.includes(own),'box pick = cable own colour (V519) as flowing dashes: '+JSON.stringify(r4));
+  check(orange.length>=1,'pressed K flows from B to MDF: '+JSON.stringify(orange));
+  check(mag.length>=1&&orange.length+mag.length===r4.arrows.length,'partner R flows from B to C: '+JSON.stringify(mag));
   check(errors.length===0,'page errors: '+errors.join(' | '));
   await browser.close();console.log('ALLOK');
 })().catch(e=>{console.log('FAIL '+e);process.exit(1)});

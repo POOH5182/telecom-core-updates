@@ -4530,13 +4530,13 @@ body.cresizing{cursor:nwse-resize;user-select:none}
 .toast{left:50%;bottom:16px;transform:translateX(-50%);padding:8px 14px;font-size:12px;display:none;background:var(--navy);color:#fff;border-color:var(--navy)}
 .cable{cursor:pointer}
 .cable.dim{opacity:.15}
-.cable.route-off{opacity:.28}.cable.route-off.trace-off{opacity:.14}.cable.rn-pick-off{filter:grayscale(1);opacity:.3}
+.cable.route-off{opacity:.28}.cable.route-off.trace-off{opacity:.14}g.cable.route-off:not(.lab-c){opacity:.14}.cable.rn-pick-off{filter:grayscale(1);opacity:.3}
 .node{cursor:pointer}
 .node.dim{opacity:.3}
 .side{background:var(--paper);border-left:1px solid var(--line);box-shadow:-8px 0 24px -16px rgba(14,26,47,.25);position:relative;z-index:1;display:flex;flex-direction:column;min-height:0}
 .side-h{padding:14px 16px 12px;border-bottom:1px solid var(--line-2)}
 /* V455 (user: RN 내부포트 지정할 때 스크롤바가 밑까지 안 내려감): 함체·RN 창 = 오른쪽 칸 전체가 스크롤 (전에는 넘친 아래가 잘림) */
-.side:has(>.side-h:not(.cable-h)){overflow-y:auto}tr.rn-fix-on td{background:#fde047!important}.side>.side-h:not(.cable-h){flex:none}
+.side:has(>.side-h:not(.cable-h)){overflow-y:auto}tr.rn-fix-on td{background:#dbeafe!important;box-shadow:inset 0 1px 0 #3b82f6,inset 0 -1px 0 #3b82f6}.side>.side-h:not(.cable-h){flex:none}
 .crumb{font-size:11px;color:var(--ink-3)}
 .title-row{display:flex;align-items:center;gap:8px;margin-top:6px;flex-wrap:wrap}
 .title-row .rn-btns{margin-left:auto;display:inline-flex;gap:6px;white-space:nowrap}.title-row .rn-btns .info-btn{margin-left:0}.title-row .info-btn{white-space:nowrap}.title-row .term-btn{margin-left:auto;white-space:nowrap}.title-row .term-btn+.info-btn{margin-left:6px}.title-row .info-btn{margin-left:auto;font-weight:600}.title-row .info-btn.on{background:var(--accent,#2f5fc4);color:#fff;border-color:transparent}.side-h:has(.info-gear){position:relative}.side-h:has(.info-gear) .title-row{padding-right:42px}.title-row .info-btn.info-gear{position:absolute;top:10px;right:12px;margin:0;width:34px;height:34px;padding:0;font-size:20px;line-height:1;border-radius:10px;display:inline-flex;align-items:center;justify-content:center}
@@ -5130,6 +5130,10 @@ var HL_C={dark:'#1e3a8a',strong:'#1d4ed8',soft:'#60a5fa',glow:'#3b82f6',bg:'#dbe
 var TRACE_C={glowOp:.32,glowW:26,pill:'#1e293b',fade:.14};
 function traceDark(hex,f){const m=/^#?([0-9a-f]{6})$/i.exec(String(hex||''));if(!m)return '#1e293b';const n=parseInt(m[1],16);
   return '#'+[n>>16,n>>8&255,n&255].map(x=>Math.round(x*(f||.55)).toString(16).padStart(2,'0')).join('')}
+/* V519 (user 2026-12-27: 케이블 강조는 다 똑같은 식으로): 도면에서 케이블을 강조하는 곳은 모두 이 띠 — 그 케이블 규격 색(옅게) +
+   (경로면) 같은 색 진한 흐르는 점선·화살표 + 선 조금 굵게, 나머지 케이블은 흐리게. 케이블 누름(전체 경로·코어연결도), 함체 누름(코어 길),
+   코어 경로·Shift 범위, 연결 상자 누름, 경로 지정, RN 포트에 이을 케이블 고르기, 찾기, 고른 케이블. 끊김 빨강·작업 중 띠·신호 색은 뜻이 있어 그대로. */
+function cableBand(c,g,cls,k){const col=cableStyle(c).color;return el('path',{d:c.d,class:cls||'hl-band',fill:'none',stroke:col,'stroke-width':TRACE_C.glowW*(k||1),'stroke-opacity':TRACE_C.glowOp,'stroke-linecap':'round','stroke-linejoin':'round'},g)}
 function traceFlow(c,g,line,from,col){col=col||TRACE_C.pill;
   let dir=0,L=0;try{L=line.getTotalLength()}catch(e){}
   if(from==='mid'&&L>0)return traceFlowMid(c,g,line,col,L);
@@ -5587,16 +5591,16 @@ function routeBoxes(){
   if(pick)[pick,...(pick.mate?[pick.mate]:[])].forEach(b=>{const c=C[b.cable];if(!c)return;const pc=PKC(b);
     const d=c.d||(N[c.a]&&N[c.b]?`M ${N[c.a].x} ${N[c.a].y} L ${N[c.b].x} ${N[c.b].y}`:'');
     /* V418: pressed (orange) and partner (magenta) cables keep their colours but flow outward from the box's 함체 */
-    if(d){const hi=el('path',{class:'rb-cable-hi','data-cable':c.id,d,fill:'none',stroke:pc,'stroke-width':26,'stroke-opacity':.4,'stroke-linecap':'round','stroke-linejoin':'round'},gPick);
-      traceFlow({...c,d},gPick,hi,chain&&chain.from&&chain.from[c.id]||routePick.split('|')[0],pc)}
+    if(d){const oc=cableStyle(c).color,hi=el('path',{class:'rb-cable-hi','data-cable':c.id,d,fill:'none',stroke:oc,'stroke-width':TRACE_C.glowW*(b===pick?1.15:1),'stroke-opacity':TRACE_C.glowOp+(b===pick?.08:0),'stroke-linecap':'round','stroke-linejoin':'round'},gPick);
+      traceFlow({...c,d},gPick,hi,chain&&chain.from&&chain.from[c.id]||routePick.split('|')[0],traceDark(oc))}
     const [x,y]=edge(b,b.ax,b.ay);el('line',{x1:x,y1:y,x2:b.ax,y2:b.ay,stroke:pc,'stroke-width':2.4},gPick);
     el('circle',{cx:b.ax,cy:b.ay,r:5,fill:pc,stroke:'#fff','stroke-width':1.5},gPick);
     const nm=cableName(c),tw=nm.length*7.4+14,tg=el('g',{class:'rb-cable-tag'},gPick);
-    el('rect',{x:b.ax-tw/2,y:b.ay+8,width:tw,height:20,rx:10,fill:pc},tg);
+    el('rect',{x:b.ax-tw/2,y:b.ay+8,width:tw,height:20,rx:10,fill:TRACE_C.pill,stroke:'#fff','stroke-width':2},tg);
     const t=el('text',{x:b.ax,y:b.ay+18,'dominant-baseline':'central','text-anchor':'middle','font-size':12,'font-weight':'bold',fill:'#fff','font-family':'var(--font)'},tg);t.textContent=nm});
   if(pick&&chain)chain.cables.forEach(id=>{const c=C[id];if(!c||!shown(c))return;const d=c.d||(N[c.a]&&N[c.b]?`M ${N[c.a].x} ${N[c.a].y} L ${N[c.b].x} ${N[c.b].y}`:'');
-    if(d){const hi=el('path',{class:'rb-cable-hi rb-cable-next','data-cable':c.id,d,fill:'none',stroke:HL_C.soft,'stroke-width':20,'stroke-opacity':.35,'stroke-linecap':'round','stroke-linejoin':'round'},gPick);
-      traceFlow({...c,d},gPick,hi,chain.from[c.id],HL_C.soft)}});
+    if(d){const oc=cableStyle(c).color,hi=el('path',{class:'rb-cable-hi rb-cable-next','data-cable':c.id,d,fill:'none',stroke:oc,'stroke-width':TRACE_C.glowW*.8,'stroke-opacity':TRACE_C.glowOp,'stroke-linecap':'round','stroke-linejoin':'round'},gPick);
+      traceFlow({...c,d},gPick,hi,chain.from[c.id],traceDark(oc))}});
   const gA=el('g',{'pointer-events':'none'},gR);
   if(xcap)boxes.forEach(b=>{const BL='#1d4ed8',lines=b.rows.map((row,i)=>[...(i===0&&b.head?[[b.head,BAD]]:[]),...row.map((k,j)=>{const gk=(b.gray||[])[k];
       return [b.items[k]+(j<row.length-1||i<b.rows.length-1?', ':''),gk?'#94a3b8':b.bad[k]?BAD:BL]})]);
@@ -5876,25 +5880,24 @@ function draw(){flowArrowBudget=FLOW_ARROW_MAX;
     if(hasBad)el('path',{d:c.d,fill:'none',stroke:'#ff1744','stroke-width':16,'stroke-opacity':.28},g);
     /* V464 (user: 실시간으로 작업하는 곳 체크): 「🚧 작업 중」 케이블 = 굵은 노랑·검정 띠 */
     if(impMarked('cable',c.id)){el('path',{d:c.d,class:'imp-work',fill:'none',stroke:'#facc15','stroke-width':22,'stroke-opacity':.85,'stroke-linecap':'round'},g);el('path',{d:c.d,class:'imp-work',fill:'none',stroke:'#111827','stroke-width':22,'stroke-opacity':.55,'stroke-dasharray':'10 10'},g)}
-    if(corePick&&corePick.list.includes(c.id))el('path',{d:c.d,class:'route-pick',fill:'none',stroke:'#ea580c','stroke-width':20,'stroke-opacity':.55,'stroke-linecap':'round'},g);
+    if(corePick&&corePick.list.includes(c.id))cableBand(c,g,'route-pick');
     const trOn=traceSet.has(c.id);
     if(trOn)el('path',{d:c.d,class:'trace-glow',fill:'none',stroke:st.color,'stroke-width':TRACE_C.glowW,'stroke-opacity':TRACE_C.glowOp,'stroke-linecap':'round'},g);
     /* V455 (user: RN 포트에 이을 케이블이 도면에서 잘 안 보임 → 「선택한 케이블」 표시): 굵은 주황 띠 + 이름표 */
-    if(rnPickCable()===c.id){el('path',{d:c.d,class:'rn-pick-glow',fill:'none',stroke:'#f59e0b','stroke-width':30,'stroke-opacity':.55,'stroke-linecap':'round'},g);
-}
+    if(rnPickCable()===c.id)cableBand(c,g,'rn-pick-glow');
     if(nrOn&&!pickMe)nodeRouteCable(c,g);
     /* V418 (user: 경로 표시는 어디서나 흐르는 점선+화살표): one clicked cable's route = soft glow + flowing dashes in the
        route colour, outward from the clicked cable (routeFrom). 코어연결도 보기 (route.all) keeps the solid band. */
     const rFlow=rOn&&!route.all;
-    if(rOn){el('path',{d:c.d,class:'route-glow',fill:'none',stroke:route.colors[c.id],'stroke-width':34,'stroke-opacity':.22,'stroke-linecap':'round'},g);
-      if(!rFlow)el('path',{d:c.d,fill:'none',stroke:route.colors[c.id],'stroke-width':20,'stroke-opacity':.55,'stroke-linecap':'round'},g)}
-    if(on)el('path',{d:c.d,fill:'none',stroke:'#b9f6ca','stroke-width':16},g);
-    if(query&&hits.has('c:'+c.id))el('path',{d:c.d,fill:'none',stroke:'#ffd54f','stroke-width':16,'stroke-opacity':.8},g);
+    if(rOn&&!trOn)cableBand(c,g,'route-glow');
+    if(on&&!rOn&&!trOn)cableBand(c,g,'sel-glow');
+    if(query&&hits.has('c:'+c.id)&&!rOn&&!trOn)cableBand(c,g,'hit-glow');
     const mv=movedCut(c),rr=mv?'절단':roleOf(c);
     el('path',{d:c.d,fill:'none',stroke:'#fff','stroke-width':(on?st.w+2:st.w)+4,'stroke-opacity':view==='during'&&rr==='신설'?1:.85,'stroke-linecap':'round','stroke-linejoin':'round'},g);
-    const line=el('path',{d:c.d,fill:'none',stroke:pickMe?'#ea580c':on?'#00a843':st.color,'stroke-width':pickMe?st.w+4:on?st.w+2:st.w+(trOn?2:0),'stroke-dasharray':pickMe?null:st.dash,'stroke-opacity':pickMe?1:st.op,'stroke-linecap':st.cap||'round','stroke-linejoin':'round'},g);
+    const hiOn=trOn||rOn||pickMe||on||(nrOn&&!!nodeRoute.by[c.id])||!!(corePick&&corePick.list.includes(c.id));
+    const line=el('path',{d:c.d,fill:'none',stroke:st.color,'stroke-width':st.w+(pickMe?4:hiOn?2:0),'stroke-dasharray':pickMe?null:st.dash,'stroke-opacity':pickMe?1:st.op,'stroke-linecap':st.cap||'round','stroke-linejoin':'round'},g);
     if(trOn)traceFlow(c,g,line,tDirs[c.id],traceDark(st.color));
-    if(rFlow)traceFlow(c,g,line,routeFrom()[c.id],route.colors[c.id]);
+    if(rFlow&&!trOn)traceFlow(c,g,line,routeFrom()[c.id],traceDark(st.color));
     if(nrOn&&!pickMe)nodeRouteFlow(c,g,line);
     const rmk=removalMarks(c,rr,line);
     if(xcap)xcap.cables.push({id:c.id,name:cableName(c),pts:xcapPts(c.d,line),color:st.color,w:st.w,dash:!!st.dash,label:text0(c),label_fill:ROLE_C[rr]||'#475569',lab:c.lab||c.mid||null,
@@ -5907,7 +5910,7 @@ function draw(){flowArrowBudget=FLOW_ARROW_MAX;
        hovering the cable or its pill shows 「144C (케이블ID)」. Labels keep one screen size when zoomed out (fixLabels). */
     const L=el('g',{class:'cable lab-c'+(dim&&!pickMe?' dim':'')+((rOff||pickOff)&&!dim&&!pickMe?' route-off':''),'data-x':x0(c),'data-y':y0(c),'data-cid':c.id},gL),[x,y]=c.lab||c.mid;
     /* V349 (user): LOT 번호가 있으면 규격 옆에 =LOT= (예: 144C =111=) */
-    const lotTag=String(c.lot||'').trim()?' ='+String(c.lot).trim()+'=':'',full=cableName(c)+lotTag,text=(c.spec||cableName(c))+lotTag,w=Math.max(40,text.length*7.6+16),lc=on?'#00a843':ROLE_C[rr],open=view==='during'&&rr==='철거대기';
+    const lotTag=String(c.lot||'').trim()?' ='+String(c.lot).trim()+'=':'',full=cableName(c)+lotTag,text=(c.spec||cableName(c))+lotTag,w=Math.max(40,text.length*7.6+16),lc=on?TRACE_C.pill:ROLE_C[rr],open=view==='during'&&rr==='철거대기';
     el('rect',{x:x-w/2,y:y-11,width:w,height:22,rx:11,fill:open?'#fff':lc,stroke:open?lc:'#fff','stroke-width':open?1.8:2,'stroke-dasharray':open?'4 3':null},L);
     const t=el('text',{x,y,'dominant-baseline':'central','text-anchor':'middle','font-size':11.5,'font-weight':'bold',fill:open?lc:'#fff','font-family':'var(--font)'},L);t.textContent=text;
     L.dataset.short=text;L.dataset.full=full;L.dataset.w=w;L.dataset.fw=Math.max(48,full.length*7.2+16);
@@ -7985,11 +7988,11 @@ async function loadNodeRoute(n){
 }
 function nodeRouteCable(c,g){
   const L=nodeRoute.by[c.id];if(!L)return;
-  L.forEach((i,k)=>el('path',{d:c.d,class:'nr-glow',fill:'none',stroke:nodeRoute.list[i].color,'stroke-width':30-k*8,'stroke-opacity':.3,'stroke-linecap':'round'},g));
+  cableBand(c,g,'nr-glow');  // V519: 케이블 본래 색 (어느 길인지는 함체에서 뻗어 나가는 방향·화살표로)
 }
 function nodeRouteFlow(c,g,line){
   const L=nodeRoute.by[c.id];if(!L)return;
-  L.forEach(i=>{const it=nodeRoute.list[i],f=it.route[c.id];traceFlow(c,g,line,f?f:null,it.color)});
+  const it=nodeRoute.list[L[0]],f=it&&it.route[c.id];traceFlow(c,g,line,f?f:null,traceDark(cableStyle(c).color));
 }
 /* V481: 「4,5번」 (runs of 3+ as 1~12), and which side of the 함체 a cable leaves on screen + a point on it next to the 함체 */
 function nrNums(list){const v=[...new Set((list||[]).map(Number))].sort((a,b)=>a-b),out=[];let i=0;
@@ -8017,7 +8020,7 @@ function nodeRouteLabels(){
     const w=t.length*12.5+28,x=n.x,y=n.y+66+(k-1)*30;
     const g=el('g',{class:'nr-pill','data-node':gp.node,'data-state':gp.state,'data-side':sd?sd.word:'','data-x':n.x,'data-y':n.y},gl);
     const bg=el('rect',{x:x-w/2,y:y-13,width:w,height:26,rx:13,fill:'#fff',stroke:col,'stroke-width':3},g);
-    const sw=el('rect',{x:x-w/2+6,y:y-7,width:9,height:14,rx:3,fill:it.color},g);
+    const sw=el('rect',{x:x-w/2+6,y:y-7,width:9,height:14,rx:3,fill:ic?cableStyle(ic).color:it.color},g);  // V519: 끊긴 케이블의 본래 색
     const tx=el('text',{x:x+6,y:y+5,'text-anchor':'middle','font-size':14,'font-weight':800,fill:col},g);tx.textContent=t;
     try{const tw=tx.getBBox().width;if(tw>0){const W=tw+34;bg.setAttribute('x',x-W/2);bg.setAttribute('width',W);sw.setAttribute('x',x-W/2+6)}}catch(e){}
     el('circle',{cx:n.x,cy:n.y,r:40,fill:'none',stroke:'#c62828','stroke-width':4,'stroke-dasharray':'7 6',class:'nr-stop'},gl);

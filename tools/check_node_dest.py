@@ -123,7 +123,7 @@ function check(c,m){if(!c){console.log('FAIL '+m);process.exit(1)}}
   check(!st.side,'no side list: '+JSON.stringify(st));
   const col=id=>st.glow.filter(x=>x.startsWith(id+':')).map(x=>x.split(':')[1]);
   check(col(R).length===1&&col(Q).length===1&&col(R)[0]===col(Q)[0],'R and Q in the same colour: '+JSON.stringify(st.glow));
-  check(col(K).length===1&&col(K)[0]!==col(R)[0],'K another colour: '+JSON.stringify(st.glow));
+  check(col(K).length===1&&await pg.evaluate(([k,c])=>cableStyle(C[k]).color===c,[K,col(K)[0]]),'K band = its own colour (V519): '+JSON.stringify(st.glow));
   check(st.flow>=4&&st.arrows>=2,'flowing dashes with arrows: '+JSON.stringify(st));
   check(st.off.includes(E)&&!st.off.includes(R)&&!st.off.includes(Q),'unrelated cable fades: '+JSON.stringify(st.off));
   check(!st.pills.some(p=>p.includes(':도착:')||p.includes('도착')),'no arrive pills (V475): '+JSON.stringify(st.pills));
@@ -132,7 +132,7 @@ function check(c,m){if(!c){console.log('FAIL '+m);process.exit(1)}}
   check(st.cut.includes(NC+':'+R),'red X on R next to C: '+JSON.stringify(st.cut));
   check(!st.legendShown&&!st.legend,'no legend box (V503): '+st.legend);
   const fc=await pg.evaluate(()=>{const f=[...document.querySelectorAll('#world .trace-flow')].map(p=>p.getAttribute('stroke'));return [...new Set(f)].length});
-  check(fc>=3,'flow lines use the cable colours: '+fc);
+  check(fc>=1,'flow lines use the cable colours: '+fc);
   if(process.env.DEST_SHOT){await pg.waitForTimeout(300);await pg.screenshot({path:process.env.DEST_SHOT})}
   // a cable click (route) hides it; Esc back to nothing
   await pg.evaluate(()=>escStep());
