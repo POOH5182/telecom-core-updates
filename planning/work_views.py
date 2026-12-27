@@ -4221,7 +4221,20 @@ def work_view_mirror_links(source,target,items,dry=False):
                 if ia.casefold()!=ib.casefold():continue
                 if dry:done+=[pa,pb];continue
             elif not ia and not ib:
-                left.append((node,a,b));continue
+                # V525 (user 2026-12-27: 절단 케이블 끝을 옮긴 뒤 3번에서 3-4를 이었는데 후도면 3-4 내역이 없음): the
+                # 철거·절단 side gave its core to the moved/new cable (empty in 후도면), so nothing carries the 코어ID
+                # there. The other side, a cable that stays, still gets the 전도면 코어ID·내역·신호 (no join to the
+                # empty 철거·절단 number). Both sides staying and empty = wait for a neighbour (as before).
+                ga,gb=gone(pa[0]),gone(pb[0])
+                if ga==gb:
+                    left.append((node,a,b));continue
+                keep,src=(pb,sb if pb==b else sa) if ga else (pa,sa if pa==a else sb)
+                row=target.core(*keep)
+                if str(row['detail'] or '').strip() or _wv_slot_had_value(target,keep):continue
+                if dry:done.append(keep);continue
+                field_slot_write(target,keep,[ja,str(src['detail'] or '').strip(),str(row['status1'] or ''),str(row['status2'] or ''),
+                                              str(row['signal'] or '').strip() or str(src['signal'] or '').strip()])
+                done.append(keep);progress=True;continue
             else:
                 have=ia or ib
                 if have.casefold()!=ja.casefold():continue
@@ -4236,6 +4249,18 @@ def work_view_mirror_links(source,target,items,dry=False):
         todo=left
         if dry or not progress or not todo:break
     return list(dict.fromkeys(done))
+
+
+def _wv_slot_had_value(store,slot):
+    """V525: True when this number ever held a 코어ID in this drawing's undo history (emptied by the
+    user, the OFF rule or a move) - such a number is never filled again from the 전도면."""
+    try:
+        for col in ('old_json','new_json'):
+            if store.conn.execute(f"SELECT 1 FROM history_events WHERE table_name='cores' AND json_extract({col},'$.cable_id')=? "
+                                  f"AND CAST(json_extract({col},'$.core_index') AS INTEGER)=? AND TRIM(COALESCE(json_extract({col},'$.core_id'),''))<>'' LIMIT 1",
+                                  (str(slot[0]),int(slot[1]))).fetchone():return True
+    except Exception:return True
+    return False
 
 
 def work_view_mirror_new_links(source,target,node,old_links):

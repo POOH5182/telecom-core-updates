@@ -1,5 +1,12 @@
 # Telecom Core updater project
 
+- V525 / 261227.51v (user 2026-12-27, TEST 261224: 2-3 절단 끝을 3->4로 옮긴 뒤 3에서 3-4를 이었더니 후도면 3-4 내역 없음).
+  Cause: the 전도면 join promoted 111/222 into 3-4 (전도면), the V483 mirror saw both 후도면 numbers empty (the cut 72C's cores
+  had moved to the copy) and left it. work_view_mirror_links: both empty and exactly one side 철거·절단 in the target -> the
+  staying side gets the 전도면 코어ID·내역·신호, no join to the empty cut number; skipped when the number has a 내역 or
+  _wv_slot_had_value (history_events ever held a 코어ID there = emptied by user/rule/move). Same branch drives after_link_fix
+  on page open, so drawings already broken are filled once. OFF cores are emptied afterwards by V493 off_sync (run_auto).
+  The copy and 3-4 stay unjoined at 4 (미완료 「같은 코어ID 경로가 2개로 끊어짐」) until 코어 접속. Check: check_cut_moved_join_after.py.
 - V522 / 261227.48v (user 2026-12-27 「1번해줘」 = 전도면 최종확인도 끝단 바뀌면 다시 확인, like 후도면 V373). work_view_core_paths(store[,keys])
   = {key: {path: sorted "cable#n" of every cores row with that ID, ends: sorted 함체 names where a number has no splice (PORT: joins =
   end)}}. work_view_confirm_set(on) stores path+ends (re-confirm with a new path rewrites the entry). work_view_during_status(...,paths)
