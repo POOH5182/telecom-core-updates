@@ -4269,6 +4269,32 @@ def work_view_set_node_type(store,node_id,new_type,new_kind=''):
     return plan
 
 
+def work_view_resize_loss(store,cable_key,new_spec):
+    """V508 (user: 케이블 오른쪽 클릭으로 규격도): what shrinking a cable to new_spec removes in this file
+    (nothing is written). dict(ids=[(n, 코어ID or 내역)], splices=N) or None when the cable is not here."""
+    c=store.cable(cable_key)
+    if not c:return None
+    spec=str(new_spec or '').strip().upper()
+    try:size=1 if spec in ('드랍','DROP') else int(spec.replace('C',''))
+    except ValueError:return None
+    ids=[(int(r['core_index']),str(r['core_id'] or '').strip() or str(r['detail'] or '').strip()) for r in store.conn.execute(
+        'SELECT core_index,core_id,detail FROM cores WHERE cable_id=? AND core_index>? ORDER BY core_index',(cable_key,size))
+         if str(r['core_id'] or '').strip() or str(r['detail'] or '').strip()]
+    sp=int(store.conn.execute('SELECT COUNT(*) FROM splices WHERE (cable1_id=? AND core1_index>?) OR (cable2_id=? AND core2_index>?)',(cable_key,size,cable_key,size)).fetchone()[0])
+    return dict(ids=ids,splices=sp,size=size)
+
+
+def work_view_resize_warning(name,old_spec,new_spec,losses):
+    lines=[]
+    for side,l in losses:
+        if not l or not (l['ids'] or l['splices']):continue
+        shown=', '.join(f"{n}번 {v}" for n,v in l['ids'][:6])+(f" 외 {len(l['ids'])-6}개" if len(l['ids'])>6 else '')
+        lines.append(f"· {SCENARIO_LABELS.get(side,side)}: 코어 {len(l['ids'])}개"+(f" ({shown})" if shown else '')+(f" · 접속 {l['splices']}개" if l['splices'] else ''))
+    if not lines:return None
+    return (f"케이블 {name}을(를) {old_spec} → {new_spec}(으)로 줄이면 {next(l['size'] for _,l in losses if l)+1}번부터 아래가 지워져요.\n"+'\n'.join(lines)+
+            "\n(Ctrl+Z 한 번으로 되돌릴 수 있어요.)\n그래도 줄일까요?")
+
+
 def work_view_document(scene,meta):
     import html as _html
     data=dict(scene,meta=meta)
@@ -4577,6 +4603,7 @@ tr.cm-dragging td{opacity:.45}tr.cm-drop td{background:#dbeafe!important;box-sha
 .ctxmenu button:hover{background:#eef4ff;border-color:#2f5fc4}
 .ctxmenu button.on{background:#dbeafe;border-color:#2f5fc4;font-weight:700;cursor:default}
 .ctxmenu button.wide{display:block;width:100%;text-align:left;margin-top:4px}
+.ctxmenu button.pick{background:#dbeafe;border-color:#2f5fc4;font-weight:700}
 .ctxmenu .cm-n{font-size:10.5px;color:#64748b;padding:2px 6px 0;max-width:260px}
 tbody tr.rsel td.no{box-shadow:inset 3px 0 0 #7c3aed}
 .rsel-bar{position:sticky;top:0;z-index:4;margin:8px 8px 0;padding:7px 10px;border:1.5px solid #7c3aed;border-radius:10px;background:#faf5ff;display:flex;align-items:center;gap:6px;flex-wrap:wrap;font-size:12.5px;box-shadow:0 4px 10px -6px rgba(14,26,47,.35)}
@@ -5901,7 +5928,7 @@ function draw(){flowArrowBudget=FLOW_ARROW_MAX;
     g.addEventListener('mousedown',e=>{if(!LIVE||tool!=='select'||e.button!==0||e.shiftKey)return;e.stopPropagation();
       nodeDrag={id:n.id,sx:e.clientX,sy:e.clientY,moved:false,group:msel.has(n.id)&&msel.size>1?[...msel]:[n.id]}});
     g.addEventListener('click',e=>{e.stopPropagation();if(justDragged){justDragged=false;return}
-      if(LIVE&&tool==='cable')return pickCableEnd(n);
+      if(LIVE&&tool==='cable')return pickCableEnd(n,e);
       /* V421 (user: 케이블 눌렀다가 함체를 누르니 함체 정보도 경로도 안 나옴): an end 함체 of the cable route used to
          switch the cable panel to that end (V201); a 함체 click now always opens the 함체 (ends stay clickable in the panel). */
       /* V293 (user: 함체 하나 집고 Ctrl 누르고 다른 거 집으면 다수 선택): Ctrl+클릭 = Shift+클릭 (더하기·빼기) */
@@ -7891,15 +7918,19 @@ async function endNodeDrag(e){
   else sendMove({op:'nodes_move',view:v,items,light:true},label+` 시설 ${items.length}개를 옮겼어요`);
 }
 async function addNodeAt(e){
+  /* V508 (user: 함체나 다른 것도 처음 만들 때 메뉴에서 눌러서): 이름 묻는 창 대신 그 자리 메뉴 */
+  if(typeof newNodeMenu==='function')return newNodeMenu(e);
   const p=worldPoint(e),label={hamche:'함체',rn:'RN',sub:'가입자'}[tool];
   const name=(window.prompt(`새 ${label} 이름 (${targetName()}에 만들어요)`,'')||'').trim();if(!name)return;
   const res=await edit('node_add',{name,type:tool,x:wvCoord(snapV(p.x)),y:wvCoord(snapV(p.y))},`${label} 「${name}」을 만들었어요`);
   if(res&&res.ok){tool='select';svg.style.cursor='';renderTools();select('node',res.result)}
 }
-function pickCableEnd(n){
+function pickCableEnd(n,e){
   if(!cableStart){cableStart=n.id;renderTools();return}
   if(cableStart===n.id){cableStart=null;renderTools();return}
   newCable={a:cableStart,b:n.id};cableStart=null;renderTools();sel={kind:null,id:null};draw();renderNewCable();
+  /* V508 (user: 케이블 처음 그릴 때도 우클릭 메뉴처럼 눌러서 만들기): 두 번째 시설 자리에 메뉴 */
+  if(e&&typeof newCableMenu==='function')newCableMenu(e.clientX,e.clientY);
 }
 function sizeOptions(cur){const list=(M.sizes||[]).slice();if(cur&&!list.includes(cur))list.unshift(cur);return list.map(x=>`<option${x===cur?' selected':''}>${esc(x)}</option>`).join('')}
 function statusButtons(cur){return (M.statuses||['기설','신설','철거','절단']).map(x=>`<button type="button" class="st-btn${x===cur?' on':''}" data-st="${esc(x)}" style="--c:${ROLE_C[x]}">${esc(x)}</button>`).join('')}
@@ -9529,13 +9560,16 @@ function openCtx(kind,x,e){
     const cur=nodeKindNow(x);
     m.innerHTML=`<div class="cm-h">${esc(x.name||'')} · ${esc(x.type_label||'시설')}</div><div class="cm-s">종류 바꾸기</div><div class="cm-row">${CTX_KINDS.map(k=>{const on=k[0]===cur[0]&&k[1]===cur[1];return `<button data-ckt="${k[0]}" data-ckk="${k[1]}" class="${on?'on':''}">${on?'✓ ':''}${k[2]}</button>`}).join('')}</div>${stRow}<button class="wide" data-cinfo="1">✎ 시설 정보 고치기…</button>`;
   }else{
-    m.innerHTML=`<div class="cm-h">케이블 ${esc(cableName(x)||v.spec||'')}</div>${stRow}<button class="wide" data-cinfo="1">✎ 케이블 정보 고치기…</button>`;
+    /* V508 (user: 케이블 오른쪽 클릭으로 규격도) */
+    const szRow=`<div class="cm-s">규격</div><div class="cm-row">${ctxSizes(v.spec).map(z=>`<button data-csz="${esc(z)}" class="${z===v.spec?'on':''}">${z===v.spec?'✓ ':''}${esc(z)}</button>`).join('')}</div>`;
+    m.innerHTML=`<div class="cm-h">케이블 ${esc(cableName(x)||v.spec||'')}</div>${stRow}${szRow}<button class="wide" data-cinfo="1">✎ 케이블 정보 고치기…</button>`;
   }
   document.body.appendChild(m);const w=m.offsetWidth,h=m.offsetHeight;
   m.style.left=Math.max(4,Math.min(innerWidth-w-4,e.clientX))+'px';m.style.top=Math.max(4,Math.min(innerHeight-h-4,e.clientY))+'px';
   m.addEventListener('contextmenu',ev=>ev.preventDefault());
   m.querySelectorAll('[data-ckt]').forEach(b=>b.onclick=ev=>{ev.stopPropagation();if(b.classList.contains('on'))return;closeCtx();ctxNodeType(x,b.dataset.ckt,b.dataset.ckk,b.textContent.trim())});
   m.querySelectorAll('[data-cst]').forEach(b=>b.onclick=ev=>{ev.stopPropagation();if(b.classList.contains('on'))return;closeCtx();ctxStatus(kind,x,b.dataset.cst)});
+  m.querySelectorAll('[data-csz]').forEach(b=>b.onclick=ev=>{ev.stopPropagation();if(b.classList.contains('on'))return;closeCtx();ctxSize(x,b.dataset.csz)});
   m.querySelector('[data-cinfo]').onclick=ev=>{ev.stopPropagation();closeCtx();select(kind,x.id);infoFoldOnSwitch();infoOpen=true;renderSide();const f=$('infoBox');if(f)f.scrollIntoView({block:'start'})};
 }
 async function ctxNodeType(n,type,kind,label){
@@ -9554,6 +9588,58 @@ async function ctxStatus(kind,x,status){
   else{const body={node:x.id,name:x.temp?String(v.name||'').replace(/^임시\s*/,''):v.name,status};await edit('node_info',body,`「${x.name}」 상태 → ${status}`)}
 }
 document.addEventListener('mousedown',e=>{const m=$('ctxMenu');if(m&&!m.contains(e.target))closeCtx()},true);
+/* V508 (user 2026-12-27: 케이블 우클릭에 규격도, 케이블·함체 처음 만들 때도 이 메뉴에서 눌러서 만들기) */
+function ctxSizes(cur){const l=(M.sizes||['12C','36C','72C','144C','288C']).slice();if(cur&&!l.includes(cur))l.unshift(cur);return l}
+async function ctxSize(x,spec){
+  const v=(x.edit||{})[target()];if(!v)return;
+  const body={cable:x.id,status:v.status,spec,cable_id:v.cable_id,lot:v.lot,ask:1},done=`케이블 ${cableName(x)} → ${spec}`;
+  let res=await edit('cable_info',body,done);
+  if(res&&!res.ok&&res.confirm){if(!window.confirm(res.confirm))return;res=await edit('cable_info',Object.assign(body,{confirm:true}),done)}
+}
+function placeMenu(m,cx,cy){document.body.appendChild(m);const w=m.offsetWidth,h=m.offsetHeight;
+  m.style.left=Math.max(4,Math.min(innerWidth-w-4,cx))+'px';m.style.top=Math.max(4,Math.min(innerHeight-h-4,cy))+'px';m.addEventListener('contextmenu',ev=>ev.preventDefault())}
+/* 새 케이블: 두 시설을 누르면 그 자리에 메뉴 → 상태 고르고 규격을 누르면 바로 만들어요 */
+function newCableMenu(cx,cy){
+  closeCtx();const a=N[newCable.a]||{},b=N[newCable.b]||{};let status=view==='before'?'기설':'신설';
+  const m=document.createElement('div');m.className='ctxmenu';m.id='ctxMenu';
+  const sts=M.statuses||['기설','신설','철거','절단'];
+  const paint=()=>{m.querySelectorAll('[data-nst]').forEach(q=>{const on=q.dataset.nst===status;q.classList.toggle('pick',on);q.textContent=(on?'✓ ':'')+q.dataset.nst})};
+  m.innerHTML=`<div class="cm-h">새 케이블 · ${esc(a.name||'')} ↔ ${esc(b.name||'')}</div><div class="cm-s">상태</div><div class="cm-row">${sts.map(z=>`<button data-nst="${esc(z)}" style="color:${ROLE_C[z]||'#0e1a2f'}">${esc(z)}</button>`).join('')}</div>
+    <div class="cm-s">규격 · 누르면 바로 만들어요 (${status==='신설'?'후도면':targetName()})</div><div class="cm-row">${ctxSizes('').map(z=>`<button data-nsz="${esc(z)}">${esc(z)}</button>`).join('')}</div>
+    <button class="wide" data-nmore="1">✎ 케이블 ID·LOT도 넣기…</button><button class="wide" data-ncancel="1">취소</button>`;
+  placeMenu(m,cx,cy);paint();
+  m.querySelectorAll('[data-nst]').forEach(q=>q.onclick=ev=>{ev.stopPropagation();status=q.dataset.nst;paint()});
+  m.querySelectorAll('[data-nsz]').forEach(q=>q.onclick=async ev=>{ev.stopPropagation();const nc=newCable;if(!nc)return;closeCtx();
+    const res=await edit('cable_add',{a:nc.a,b:nc.b,status,spec:q.dataset.nsz,cable_id:'',lot:''},`${status} ${q.dataset.nsz} 케이블을 만들었어요`);
+    if(res&&res.ok){newCable=null;tool='select';svg.style.cursor='';renderTools();if(C[res.result]&&shown(C[res.result]))select('cable',res.result);else renderSide()}});
+  m.querySelector('[data-nmore]').onclick=ev=>{ev.stopPropagation();closeCtx();renderNewCable()};
+  m.querySelector('[data-ncancel]').onclick=ev=>{ev.stopPropagation();closeCtx();newCable=null;renderSide()};
+}
+/* 새 시설: 놓을 자리를 누르면 그 자리에 메뉴 → 이름 쓰고 종류를 누르면 바로 만들어요 (Enter = 고른 도구 종류) */
+function autoNodeName(label){const used=new Set(nodes.map(n=>String(n.name||'')));let i=1;while(used.has(label+i))i++;return label+i}
+function newNodeMenu(e){
+  closeCtx();const p=worldPoint(e),x=wvCoord(snapV(p.x)),y=wvCoord(snapV(p.y));
+  const first={hamche:0,rn:1,sub:2}[tool]||0,lab0=CTX_KINDS[first][2];
+  const sts=view==='before'?['기설','철거']:[];let status=sts[0]||'';
+  const m=document.createElement('div');m.className='ctxmenu';m.id='ctxMenu';
+  m.innerHTML=`<div class="cm-h">새 시설 · ${view==='before'?'전도면':'후도면(신설)'}에 만들어요</div>
+    <div class="cm-s">이름</div><div class="cm-row"><input data-nnm="1" value="${esc(autoNodeName(lab0))}" style="flex:1;min-width:150px;font:inherit;padding:4px 6px;border:1px solid var(--line);border-radius:6px"></div>
+    ${sts.length?`<div class="cm-s">상태</div><div class="cm-row">${sts.map(z=>`<button data-nst="${z}" style="color:${ROLE_C[z]||'#0e1a2f'}">${z}</button>`).join('')}</div>`:''}
+    <div class="cm-s">종류 · 누르면 바로 만들어요</div><div class="cm-row">${CTX_KINDS.map((k,i)=>`<button data-nkd="${i}"${i===first?' class="pick"':''}>${k[2]}</button>`).join('')}</div>
+    <button class="wide" data-ncancel="1">취소</button>`;
+  placeMenu(m,e.clientX,e.clientY);
+  const inp=m.querySelector('[data-nnm]'),paint=()=>m.querySelectorAll('[data-nst]').forEach(q=>{const on=q.dataset.nst===status;q.classList.toggle('pick',on);q.textContent=(on?'✓ ':'')+q.dataset.nst});paint();
+  let typed=false;inp.addEventListener('input',()=>{typed=true});
+  const make=async i=>{const k=CTX_KINDS[i];let name=inp.value.trim();if(!typed||!name)name=name&&typed?name:autoNodeName(k[2]);closeCtx();
+    const body={name,type:k[0],kind:k[1],x,y};if(status)body.status=status;
+    const res=await edit('node_add',body,`${k[2]} 「${name}」을 만들었어요`);
+    if(res&&res.ok){tool='select';svg.style.cursor='';renderTools();select('node',res.result)}};
+  m.querySelectorAll('[data-nst]').forEach(q=>q.onclick=ev=>{ev.stopPropagation();status=q.dataset.nst;paint()});
+  m.querySelectorAll('[data-nkd]').forEach(q=>{q.onclick=ev=>{ev.stopPropagation();make(+q.dataset.nkd)};q.onmouseenter=()=>{if(!typed)inp.value=autoNodeName(CTX_KINDS[+q.dataset.nkd][2])}});
+  inp.addEventListener('keydown',ev=>{ev.stopPropagation();if(ev.key==='Enter'){ev.preventDefault();make(first)}else if(ev.key==='Escape')closeCtx()});
+  m.querySelector('[data-ncancel]').onclick=ev=>{ev.stopPropagation();closeCtx()};
+  setTimeout(()=>{inp.focus();inp.select()},0);
+}
 document.addEventListener('keydown',e=>{if(e.key==='Escape'&&closeCtx()){e.stopPropagation();e.preventDefault()}},true);
 window.addEventListener('blur',()=>closeCtx());
 document.addEventListener('wheel',()=>closeCtx(),{capture:true,passive:true});

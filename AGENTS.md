@@ -1,5 +1,11 @@
 # Telecom Core updater project
 
+- V509 / 261227.35v (user 2026-12-27: 케이블 우클릭에 규격도, 케이블·함체 처음 그릴 때도 그 메뉴로 클릭해서). work_views.py: cable ctx
+  szRow (data-csz, M.sizes) -> ctxSize = cable_info + ask:1; pyw cable_info with ask and no confirm returns confirm from
+  workflow.work_view_resize_warning (cores with ID/내역 + splices past the new size, both files). newCableMenu (pickCableEnd(n,e)
+  2nd click; data-nst status, data-nsz size = cable_add at once; old side form still rendered for ID/LOT). addNodeAt -> newNodeMenu
+  (name prefilled autoNodeName, before view status 기설/철거, data-nkd kind = node_add type+kind+status at once, Enter = tool kind).
+  node_add takes optional kind (subscriber kind) and status. Check: check_node_type_menu (server + browser).
 ## V508 / 261227.34v (user 2026-12-27: 「이 도구 없어도 됨 … 케이블 함체 등등 만들 수 있게 조그만한게」 + 「파일넣기도 더보기로」)
 - Floating tools box (V355 drag/minimize, V501 ⋯ 더) is gone. `#tools` (class top-tools) sits in header right after `#views`: 5 small `button[data-t]` (TOOL_SHORT labels). Shortcuts unchanged.
 - `#allLock #gridBtn #cutBtn(not 후도면) #owBtn(전도면 only)` are rendered by renderTools into ☰ 더보기 「도구」 (`#mmToolBtns`), same ids. `#fileIn` moved into the menu 「도면」 group (drag-drop stays).

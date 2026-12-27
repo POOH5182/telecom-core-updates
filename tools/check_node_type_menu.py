@@ -105,6 +105,23 @@ class NodeTypeMenu(Base):
         self.assertEqual(self.before.cable(self.k2)['status'],'철거')
         print('PASS cable status from the menu saves like the info form (both drawings)')
 
+    def test_size_and_new_menus_server(self):
+        # V508: shrink asks first when cores/joins go away (both drawings), grow does not ask
+        r=self.e(op='cable_info',view='before',cable=self.k1,status='기설',spec='36C',cable_id='K1',lot='',ask=1)
+        self.assertTrue(r['ok'],r);self.assertEqual(self.before.cable(self.k1)['spec'],'36C')
+        self.before.conn.execute("UPDATE cores SET core_id='Z-30' WHERE cable_id=? AND core_index=30",(self.k1,));self.before.conn.commit()
+        r=self.e(op='cable_info',view='before',cable=self.k1,status='기설',spec='12C',cable_id='K1',lot='',ask=1)
+        self.assertFalse(r['ok']);self.assertIn('30번 Z-30',r['confirm'])
+        self.assertEqual(self.before.cable(self.k1)['spec'],'36C','nothing changed before yes')
+        r=self.e(op='cable_info',view='before',cable=self.k1,status='기설',spec='12C',cable_id='K1',lot='',ask=1,confirm=True)
+        self.assertTrue(r['ok']);self.assertEqual(self.before.cable(self.k1)['spec'],'12C')
+        # node_add with kind + status
+        r=self.e(op='node_add',view='before',name='I1',type='sub',kind='ijp',status='철거',x=100,y=400)
+        n=scene_node(r,r['result']);self.assertEqual((n['type_label'],n['edit']['before']['status']),('IJP','철거'))
+        r=self.e(op='node_add',view='before',name='H9',type='hamche',x=200,y=400)
+        self.assertEqual(scene_node(r,r['result'])['edit']['before']['status'],'기설','old body still works')
+        print('PASS shrink asks first (cores listed), node_add takes kind+status, old body unchanged')
+
     def test_page(self):
         # V461: an open end (끝 미정) is drawn as its kind (함체 here; IJP after a change), never a 「?」 circle
         a=self.after()
@@ -122,7 +139,7 @@ class NodeTypeMenu(Base):
             d=Path(d);(d/'page.html').write_text(page,encoding='utf-8')
             js=d/'run.js';js.write_text(BROWSER_JS.replace('__X__',json.dumps(self.nx)).replace('__K__',json.dumps(self.k2)),encoding='utf-8')
             r=subprocess.run([node,str(js),str(d)],capture_output=True,text=True,timeout=120,encoding='utf-8')
-            for name in ('node','cable'):
+            for name in ('node','cable','newcable','newnode'):
                 if os.environ.get('CTX_SHOT') and (d/f'{name}.png').exists():shutil.copy(d/f'{name}.png',os.environ['CTX_SHOT']+f'-{name}.png')
         if 'SKIPBROWSER' in r.stdout:print('SKIP chromium not available');return
         self.assertEqual(r.returncode,0,(r.stdout+r.stderr)[-1500:]);self.assertIn('ALLOK',r.stdout,r.stdout[-1500:])
@@ -181,6 +198,30 @@ function check(c,m){if(!c){console.log('FAIL '+m);process.exit(1)}}
   const tri=await pg.evaluate(x=>{const n=N[x];n.type='sub';n.v=Object.assign({},n.v,{shape:'triangle',fill:'#0000ff',outline:'#000000',text:''});n.poly='0,0 10,10 20,0';n.x+=200;draw();
     return [n.x,n.y,[...document.querySelectorAll('#map polygon')].map(p=>p.getAttribute('points').trim().split(/\s+/).map(q=>q.split(',').map(Number)))]},X);
   check(tri[2].some(pts=>pts.length===3&&Math.abs(pts[0][0]-tri[0])<1&&Math.abs(pts[0][1]-(tri[1]-32))<1),'triangle drawn at the facility spot '+JSON.stringify(tri));
+  // V508: size row on the cable menu
+  await pg.mouse.click(bx.x+bx.width/2,bx.y+bx.height/2,{button:'right'});await pg.waitForTimeout(150);
+  const sz=await pg.$$eval('#ctxMenu [data-csz]',b=>b.map(x=>x.textContent.trim()));
+  check(sz.some(z=>z.includes('✓')&&z.includes('12C'))&&sz.includes('36C')&&sz.includes('288C'),'size row '+sz);
+  await pg.click('#ctxMenu [data-csz="36C"]');await pg.waitForTimeout(300);
+  b=sent.filter(x=>x.op==='cable_info').pop();check(b&&b.spec==='36C'&&b.ask===1&&b.cable===K,'size body '+JSON.stringify(b));
+  // V508: new cable = click two facilities -> menu -> pick a size
+  const pos=id=>pg.evaluate(x=>{const n=N[x];const p=svg.createSVGPoint();p.x=n.x;p.y=n.y;const q=p.matrixTransform(world.getScreenCTM());return [q.x,q.y]},id);
+  const ids=await pg.evaluate(()=>nodes.map(n=>n.id));
+  await pg.evaluate(()=>{tool='cable'});
+  const p1=await pos(ids[0]),p2=await pos(ids[2]);
+  await pg.mouse.click(p1[0],p1[1]);await pg.waitForTimeout(100);await pg.mouse.click(p2[0],p2[1]);await pg.waitForTimeout(200);
+  check(await pg.$('#ctxMenu [data-nsz]'),'new cable menu');
+  await pg.screenshot({path:path.join(dir,'newcable.png')});
+  await pg.click('#ctxMenu [data-nst="철거"]');await pg.click('#ctxMenu [data-nsz="72C"]');await pg.waitForTimeout(300);
+  b=sent.filter(x=>x.op==='cable_add').pop();check(b&&b.spec==='72C'&&b.status==='철거'&&b.a===ids[0]&&b.b===ids[2],'cable_add body '+JSON.stringify(b));
+  // V508: new facility = click a spot -> menu -> pick a kind
+  await pg.evaluate(()=>{tool='hamche'});
+  await pg.mouse.click(p1[0]+40,p1[1]+260);await pg.waitForTimeout(200);
+  check(await pg.$('#ctxMenu [data-nkd]'),'new node menu');
+  check((await pg.$eval('#ctxMenu [data-nnm]',e=>e.value)).startsWith('함체'),'auto name');
+  await pg.screenshot({path:path.join(dir,'newnode.png')});
+  await pg.click('#ctxMenu [data-nkd="4"]');await pg.waitForTimeout(300);
+  b=sent.filter(x=>x.op==='node_add').pop();check(b&&b.type==='sub'&&b.kind==='ijp'&&b.name==='IJP1'&&b.status==='기설','node_add body '+JSON.stringify(b));
   check(!errors.length,'page errors: '+errors.join(' | '));
   console.log('ALLOK');await browser.close();
 })();
