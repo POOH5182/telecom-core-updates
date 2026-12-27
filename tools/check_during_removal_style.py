@@ -22,7 +22,7 @@ class DuringRemovalStyle(unittest.TestCase):
         self.assertIn("if(r==='철거')return {color:'#424242',dash:null,w:4,op:1}",d)
         self.assertIn("if(r==='절단')return {color:'#d32f2f',dash:null,w:4,op:1}",d)
         self.assertNotIn("'14 9'",t,'old dashed 철거 line in 전+후도면')
-        self.assertIn("stroke:rr==='철거대기'?'#64748b':'#111'",t,'X marks same black as 전도면')
+        self.assertIn("x:{bg:'#d1d5db',ring:'#111',ink:'#111'},wait:{bg:'#f1f5f9',ring:'#64748b',ink:'#64748b'}",t,'X marks same black as 전도면 (V517 badges)')
         self.assertIn("open=view==='during'&&rr==='철거대기'",t,'label pill filled like 전도면')
         self.assertNotIn('철거·절단 (점선)',t,'legend')
         self.assertIn("if(r==='철거대기')return {color:'#64748b',dash:'6 6'",t,'stage 철거 대기 unchanged')
