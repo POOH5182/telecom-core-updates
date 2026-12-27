@@ -307,8 +307,10 @@ def _mid_far_join(after,roles,nid,follow):
     if far==nid:return 0
     live=lambda cid:cid in A['cables'] and roles.get(cid) not in WORK_VIEW_REMOVED
     done=0
+    try:fixed=work_view_after_locked_slots(after)  # V530: 후도면 최종완료 코어는 그대로
+    except NameError:fixed=set()
     for (cid,k),row in sorted(A['slots'].items(),key=lambda kv:(str(kv[0][0]),kv[0][1])):
-        if cid!=follow:continue
+        if cid!=follow or (cid,k) in fixed:continue
         X=str(row.get('core_id') or '').strip();key=_auto_key(X)
         if not key or X.startswith('임시-'):continue
         if A['links'].get((nid,(cid,k))) is None:continue        # only numbers joined in the 중접함체
@@ -317,7 +319,7 @@ def _mid_far_join(after,roles,nid,follow):
         twins=[n for (c2,n),r2 in A['slots'].items() if c2==follow and n!=k and _auto_key(r2.get('core_id'))==key and A['links'].get((far,(c2,n))) is not None]
         if len(twins)==1:
             n=twins[0];other=A['links'][(far,(follow,n))]
-            if A['links'].get((nid,(follow,n))) is not None:continue  # that number is used in the 중접함체 too
+            if A['links'].get((nid,(follow,n))) is not None or (follow,n) in fixed or tuple(other) in fixed:continue  # that number is used in the 중접함체 too
             after.conn.execute('DELETE FROM splices WHERE node_id=? AND ((cable1_id=? AND core1_index=?) OR (cable2_id=? AND core2_index=?))',(far,follow,n,follow,n))
             _mid_clear_stale(after,roles,far,(follow,k));_mid_clear_stale(after,roles,far,other)
             x,y=sorted([(follow,k),other])
@@ -335,7 +337,7 @@ def _mid_far_join(after,roles,nid,follow):
             o=A['links'].get((far,(c2,n)))
             if o is not None and live(o[0]):continue
             cands.append(((c2,n),o))
-        if len(cands)!=1:continue
+        if len(cands)!=1 or cands[0][0] in fixed:continue
         (slot,o)=cands[0]
         _mid_clear_stale(after,roles,far,slot);_mid_clear_stale(after,roles,far,(follow,k))
         x,y=sorted([(follow,k),slot])
@@ -353,18 +355,23 @@ def mid_apply(before,after,nodes=None,force=False):
     if not targets:return dict(joined=0,temps=0,skipped=0,nodes=0)
     A=auto_new_load(after);roles=_mid_roles(before,A);owned=_mid_owned(after);A=_mid_live(A,roles)
     temps=set(st['temps']);joined=0;made=0;skipped=0;moved=0;far=0;previous=getattr(after,'_same_number_only',False)
+    # V530: 후도면 최종완료 코어의 번호는 다시 잇기·자리 바꾸기에서 빼요
+    try:fixed=work_view_after_locked_slots(after)
+    except NameError:fixed=set()
+    def hit(*slots):return bool(fixed) and any(tuple(x) in fixed for x in slots)
     for nid in targets:
         if nid not in A['nodes']:continue
         pairs,_,_=mid_pairs(A,roles,nid,marks[nid].get('pairs'))
         for _ in range(50):
             swaps=0;touched=set()
             for n,a,b,why,m in _mid_plan_node(A,nid,pairs,owned,force,roles):
-                if why!='swap' or {(b[0],m),(b[0],n)}&touched:continue
+                if why!='swap' or {(b[0],m),(b[0],n)}&touched or hit((b[0],m),(b[0],n)):continue
                 if _mid_swap(after,b[0],m,n):swaps+=1;moved+=1;touched|={(b[0],m),(b[0],n)}
             if not swaps:break
             A=_mid_live(auto_new_load(after),roles)
         for n,a,b,why,m in _mid_plan_node(A,nid,pairs,owned,force,roles):
             if why in ('done','swap'):continue
+            if hit(a,b):skipped+=1;continue
             if why=='route':joined+=_mid_raw_join(after,roles,nid,a,b);continue
             if why:skipped+=1;continue
             empty=not str(A['slots'][a].get('core_id') or '').strip() and not str(A['slots'][b].get('core_id') or '').strip()

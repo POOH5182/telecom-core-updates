@@ -1,5 +1,13 @@
 # Telecom Core updater project
 
+- V530 / 261227.56v (user 2026-12-27: 「연결완료 상태에서 최종완료처리까지 돼야 내가 코어배정한 게 픽스돼서 안 움직이게」, 「픽스한 거에서
+  움직이면 다시 완료상태나 미완료상태로」). work_view_after_status 'dest' branch: no split and _wv_real_ends(ga,terma,termb) (every
+  후도면 end = 전도면 end, rn/sub, terminal_marked, or <=1 live cable there; >=2 ends) -> ready=True + row['endchg']={b,a} + why
+  「연결완료 · 끝 함체 X → Y · 최종확인 필요」; else 'dest' as before; RN swap miss clears endchg. JS: afTag 최종완료 / 연결완료,
+  afReadyRows excludes endchg (no bulk confirm), afEndRows group 「연결완료 · 끝 함체 바뀜」, k2 ok group label in a:undone.
+  work_view_after_locked_slots(store): slots (+ports) of confirmed cores whose current single piece == saved path. Skipped by
+  work_view_copy_autojoin, work_view_mirror_links (after_link_fix/V499/V525), mid_apply + _mid_far_join, rn_port_autojoin.
+  auto_new already keeps them (auto_after_locked). User edits still move them -> again. check_after_endchg_lock.
 - V529 / 261227.55v (user 2026-12-27: 작업중 표시 원래 주황 -> 다시 주황 + 작업중 표시와 글자 겹침). LV_ON_C back to #f97316 (node ring,
   node badge, cable 🔧 badge); own-colour band + white/green ✓ 작업 끝 unchanged. Node live ring = g.lv-node (local coords, translate+scale),
   node badge = g.lv-node.lv-nb in the top g.lv-badges layer; lvPlace sets both to scale max(1,labK*.7) = same as the node group (sn).

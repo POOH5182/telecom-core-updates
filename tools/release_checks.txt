@@ -232,3 +232,4 @@ tools/check_cut_moved_join_after.py | 절단 케이블 끝 옮긴 뒤 전도면�
 tools/check_core_id_one_line.py | 케이블 코어 표 코어ID 한 줄(전·후·전+후도면, 긴 코어내역이어도 안 쪼개짐) 검증 | 2
 tools/check_auto_keeps_user_join.py | 신설 자동 배치가 사용자가 직접 이은 접속 번호를 지킴(다시 배치해도 그 번호, 자동 배치로 고치기로 옮겨진 코어 복구, 처음 배치는 양쪽 접속) 검증 | 1
 tools/check_copy_autojoin.py | 끝 옮긴 절단 케이블 양쪽 함체에서 같은 코어ID 한 곳이면 자동 잇기, 끊긴 도면은 열 때 한 번, 직접 푼 접속·후보 2개는 그대로, Ctrl+Z 한 번 검증 | 2
+tools/check_after_endchg_lock.py | 후도면 끝 함체만 바뀐 코어 = 연결완료 → 최종확인하면 최종완료, 가운데서 멈춘 코어는 미완료, 최종완료 코어는 자동 잇기가 안 바꿈, 직접 옮기면 다시 확인 검증 | 2

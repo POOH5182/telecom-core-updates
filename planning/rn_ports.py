@@ -548,6 +548,8 @@ def rn_port_autojoin(store):
         nid=str(p['node_id']);idx=int(p['port_index'])
         if (nid,'PORT:'+nid,idx) not in linked:open_ports.setdefault(nid,[]).append((idx,p['core_id']))
     joined=0
+    try:fixed=work_view_after_locked_slots(store)  # V530: 후도면 최종완료 코어는 자동으로 안 이어요
+    except NameError:fixed=set()
     for nid,ports in open_ports.items():
         have={work_view_key(r['core_id']) for c in rn_node_cables(store,nid) for r in store.conn.execute("SELECT core_id FROM cores WHERE cable_id=? AND COALESCE(core_id,'')<>''",(c['id'],))}
         extra=rn_node_extra(store.node(nid))
@@ -556,6 +558,7 @@ def rn_port_autojoin(store):
             if work_view_key(core_id) not in have:continue
             state,slot,_=rn_join_plan(store,nid,idx,core_id)
             if state!='join' or {f'PORT:{nid}::{idx}',f'{slot[0]}::{int(slot[1])}'}&cut:continue
+            if ('PORT:'+nid,idx) in fixed or (str(slot[0]),int(slot[1])) in fixed:continue
             try:store.connect(nid,('PORT:'+nid,idx),slot);joined+=1
             except (ValueError,sqlite3.Error):pass
     return joined
