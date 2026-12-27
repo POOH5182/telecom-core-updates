@@ -34,12 +34,18 @@ jobs:
     if: github.event_name != 'workflow_run' || github.event.workflow_run.conclusion == 'success'
     runs-on: ubuntu-latest
     timeout-minutes: 5
+    # 첫 서버 IP가 카카오에 막히는 일이 잦다. 알림(notify/refresh)은 이 작업을 실패로 표시하지 않고
+    # 아래 kakao-retry(macOS)가 이어서 보낸다. 둘 다 실패해야 빨간 ✗.
+    outputs:
+      result: ${{ steps.send.outcome }}
     steps:
       - name: 코드 가져오기
         uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
         with:
           persist-credentials: false
       - name: 카톡 보내기
+        id: send
+        continue-on-error: ${{ github.event.inputs.mode != 'connect' }}
         env:
           KAKAO_REST_KEY: ${{ secrets.KAKAO_REST_KEY }}
           KAKAO_CLIENT_SECRET: ${{ secrets.KAKAO_CLIENT_SECRET }}
@@ -61,7 +67,7 @@ jobs:
   kakao-retry:
     # 첫 서버 IP가 카카오에 막혔을 때 다른 서버(macOS)에서 한 번 더
     needs: kakao
-    if: failure() && github.event.inputs.mode != 'connect'
+    if: always() && needs.kakao.outputs.result == 'failure' && github.event.inputs.mode != 'connect'
     runs-on: macos-latest
     timeout-minutes: 5
     steps:
