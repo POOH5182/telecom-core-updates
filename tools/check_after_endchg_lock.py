@@ -48,7 +48,7 @@ class AfterEndChangeTests(unittest.TestCase):
         self.assertIn('연결완료',x['why'][0]);self.assertEqual(x['state'],'undone','not final before 최종확인')
         self.e(op='after_confirm',view='after',keys=['111'],on=True,paths={x['key']:x['apath']})
         self.assertEqual(self.rows()['111']['state'],'done','최종확인 -> 최종완료')
-        print('PASS end changed but all joined = connected, 최종확인 makes it final')
+        print('PASS end changed but all joined = connected, final confirm makes it final')
 
     def test_stop_in_middle_stays_undone(self):
         a=self.a()
@@ -97,7 +97,7 @@ class AfterEndChangeTests(unittest.TestCase):
         html=(Path(__file__).resolve().parents[1]/'planning'/'work_views.py').read_text(encoding='utf-8')
         for w in ('최종완료','연결완료 · 최종확인 대기','연결완료 · 끝 함체 바뀜','function afEndRows','!r.endchg'):
             self.assertIn(w,html,w)
-        print('PASS page shows 미완료 / 연결완료 / 최종완료 words')
+        print('PASS page shows the three stage words')
 
 
 if __name__=='__main__':
