@@ -203,7 +203,7 @@ class OpenEndPass(unittest.TestCase):
         self.assertEqual(it['bsig'],'sys',it);self.assertFalse(it['bbrk'],it)
         src=Path(wf.__file__).read_text(encoding='utf-8')
         for part in ("function kSubs(it){const k=kSub(it);return it.bv&&it.bbrk&&k!=='sys'","all.forEach(it=>kSubs(it).forEach(",
-                     "allItems.filter(it=>kSubs(it).some(k=>onlyNow.includes(k)))","bbrk:!!it.bbrk",">시스템상 끊김</span>':''}"):
+                     "allItems.filter(it=>kSubs(it).some(k=>onlyNow.includes(k)))","bbrk:!!it.bbrk","brk=it.bbrk?' · 끊김':''"):
             self.assertIn(part,src)
         print('PASS broken core keeps the system-break tag and filter next to one-side OFF/ON')
 
