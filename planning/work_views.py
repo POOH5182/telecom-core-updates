@@ -1108,6 +1108,34 @@ def _wv_real_ends(g,terma,termb):
     return True
 
 
+def work_view_after_table_sync(data):
+    """V530 (user 2026-12-27: 1-2-4-3으로 바꿨는데 케이블 표 「연결」이 미완료 + 2·4번 빨간 점): the 후도면 cable table
+    「연결」 cell and the red stop dots follow the 후도면 현황 (work_view_after_status) for its cores: 최종완료 (dk
+    final), 연결완료 (dk conn), 미완료 (da False + the 현황 reason). The old 완료 check counted the 절단 cable still
+    standing at 3 (3 = 가운데 함체) and a leftover join to an empty 절단 number; the 현황 judges the end by its
+    place (후도면에서 케이블 하나만 남은 함체 = 끝). Numbers outside the 현황 keep the old check. In place."""
+    st=data.get('afterst') or {};cores=data.get('cores') or {}
+    stops=(data.get('stops') or {}).get('after')
+    if not isinstance(stops,dict):stops=None
+    changed=0
+    for row in st.get('rows') or ():
+        stage='final' if row.get('state')=='done' else 'conn' if row.get('ready') else ''
+        if stage:why=('후도면 최종확인 · 고정'+(f" ({row.get('conf')})" if row.get('conf') else '')) if stage=='final' else ' / '.join(row.get('why') or []) or '다 이어졌어요 · 최종확인 대기'
+        else:why=' / '.join((row.get('again_why') or [])+(row.get('why') or []))[:200]
+        for x in row.get('apath') or ():
+            cid,_,n=str(x).rpartition('#')
+            try:n=int(n)
+            except ValueError:continue
+            rows=cores.get(cid) or []
+            r=rows[n-1] if 0<n<=len(rows) and rows[n-1].get('n')==n else next((y for y in rows if y.get('n')==n),None)
+            if r is None or not r.get('a') or r.get('da') is None:continue
+            if stage:r['da']=True;r['dk']=stage;r['ra']=why[:200]
+            elif why:r['da']=False;r['dk']='';r['ra']=why
+            changed+=1
+        if stage and stops is not None:stops.pop(row.get('key'),None)
+    return changed
+
+
 def work_view_after_status(before,after,during=None):
     """V354 후도면 현황 rows. V362 (user): 대상 = 전도면 작업코어 전부 (전도면 현황과 같은 코어).
     전도면 신호없음(OFF) 코어는 연결 안 해도 되는 코어 -> 「신호없음/해지」 칸 (offrows, 전도면 케이블·번호·내역만)."""
@@ -7744,7 +7772,8 @@ function bindList(root){
   root.querySelectorAll('[data-c]').forEach(b=>b.onclick=()=>{const c=C[b.dataset.c];select('cable',c.id,[...hitCores].filter(k=>k.startsWith(c.id+'#')));if(c.mid)focusOn(c.mid[0],c.mid[1])});
   root.querySelectorAll('[data-n]').forEach(b=>b.onclick=()=>{const n=N[b.dataset.n];select('node',n.id);focusOn(n.x,n.y)});
 }
-function doneCell(d,reason){return d===true?'<span class="done" style="color:var(--ok)">완료</span>':d===false?`<span class="done" style="color:var(--bad)" title="${esc(reason)}">미완료</span>`:'<span style="color:#cbd5e1">-</span>'}
+/* V530 (user 2026-12-27): 후도면 케이블 표 「연결」 칸도 현황과 같은 세 단계 (dk: final 최종완료 · conn 연결완료) */
+function doneCell(d,reason,dk){if(dk==='final')return `<span class="done" style="color:var(--ok)" title="${esc(reason||'후도면 최종확인 · 고정')}">최종완료</span>`;if(dk==='conn')return `<span class="done" style="color:#15803d" title="${esc(reason||'다 이어졌어요 · 후도면 현황에서 최종확인')}">연결완료</span>`;return d===true?'<span class="done" style="color:var(--ok)">완료</span>':d===false?`<span class="done" style="color:var(--bad)" title="${esc(reason)}">미완료</span>`:'<span style="color:#cbd5e1">-</span>'}
 /* V225 코어 이름표: 시스템과 다름 / 확정 / 임시→실제 */
 function mmSides(){return stage?['after']:view==='before'?['before']:view==='after'?['after']:['before','after']}
 function slotMismatch(c,r,side){return ((D.mismatch||{})[side]||{})[c.id+'#'+r.n]}
@@ -7883,12 +7912,12 @@ function renderCable(c){
       const pair=same?esc(r.a):(r.b||r.a)?`${r.b?esc(r.b):'<span style="color:#cbd5e1">빈칸</span>'}<span class="arrow">→</span>${r.a?esc(r.a):(c.role==='철거'||c.role==='절단')?'<s>철거</s>':'<span style="color:#cbd5e1">빈칸</span>'}`:dash;
       const err=[r.eb&&('전도면: '+r.eb),r.ea&&('후도면: '+r.ea)].filter(Boolean).join(' / ');
       const det=(r.bd&&r.ad&&r.bd!==r.ad&&!same)?`${esc(r.bd)}<span class="arrow">→</span>${esc(r.ad)}`:(r.ad||r.bd)?esc(r.ad||r.bd):dash;
-      return `<tr data-row="${r.n}" class="${cls(k)}${sgc(r,'d')}"><td class="no">${r.n}</td><td>${fiber(r.n)}</td><td class="sigc" title="눌러서 신호 바꾸기">${sigCell(r,'d')}</td><td>${stateTag(r.s)}${r.m?`<span class="sub" style="color:${METHOD_C[r.m]}">${esc(r.m)}</span>`:''}</td><td class="cid cid1">${pair}${(r.ph||[]).map(p=>`<span class="ph-tag">${esc(p)}</span>`).join('')}${slotTags(c,r)}${saveMark(c,r)}${err?`<span class="sub badtxt">${esc(err)}</span>`:''}</td><td class="det">${det}</td><td>${doneCell(r.da,r.ra)}</td></tr>`}).join('');
+      return `<tr data-row="${r.n}" class="${cls(k)}${sgc(r,'d')}"><td class="no">${r.n}</td><td>${fiber(r.n)}</td><td class="sigc" title="눌러서 신호 바꾸기">${sigCell(r,'d')}</td><td>${stateTag(r.s)}${r.m?`<span class="sub" style="color:${METHOD_C[r.m]}">${esc(r.m)}</span>`:''}</td><td class="cid cid1">${pair}${(r.ph||[]).map(p=>`<span class="ph-tag">${esc(p)}</span>`).join('')}${slotTags(c,r)}${saveMark(c,r)}${err?`<span class="sub badtxt">${esc(err)}</span>`:''}</td><td class="det">${det}</td><td>${doneCell(r.da,r.ra,r.dk)}</td></tr>`}).join('');
   }else{
     const b=view==='before';
     body=rows.map(r=>{const k=c.id+'#'+r.n,id=b?r.b:r.a,det=b?r.bd:r.ad,err=b?r.eb:r.ea;
       const tag=b?(r.m?`<span class="st" style="--c:${METHOD_C[r.m]}">${esc(r.m)}</span>`:(r.s==='코어절체'?`<span class="st ghost" style="--c:#7c3aed">후: ${esc(r.a||'빈칸')}</span>`:'')):(stateTag(r.s)+(r.s==='코어절체'?`<span class="sub">전: ${esc(r.b)}</span>`:''));
-      return `<tr data-row="${r.n}" class="${cls(k)}${sgc(r,b?'b':'a')}"><td class="no">${r.n}</td><td>${fiber(r.n)}</td><td class="sigc" title="눌러서 신호 바꾸기">${sigCell(r,b?'b':'a')}</td><td>${tag||dash}</td><td class="cid cid1">${id?esc(id):dash}${(r.ph||[]).map(p=>`<span class="ph-tag">${esc(p)}</span>`).join('')}${slotTags(c,r)}${saveMark(c,r)}${err?`<span class="sub badtxt">${esc(err)}</span>`:''}</td><td class="det">${det?esc(det):dash}</td><td>${b?doneCell(r.db,r.rb):doneCell(r.da,r.ra)}</td></tr>`}).join('');
+      return `<tr data-row="${r.n}" class="${cls(k)}${sgc(r,b?'b':'a')}"><td class="no">${r.n}</td><td>${fiber(r.n)}</td><td class="sigc" title="눌러서 신호 바꾸기">${sigCell(r,b?'b':'a')}</td><td>${tag||dash}</td><td class="cid cid1">${id?esc(id):dash}${(r.ph||[]).map(p=>`<span class="ph-tag">${esc(p)}</span>`).join('')}${slotTags(c,r)}${saveMark(c,r)}${err?`<span class="sub badtxt">${esc(err)}</span>`:''}</td><td class="det">${det?esc(det):dash}</td><td>${b?doneCell(r.db,r.rb):doneCell(r.da,r.ra,r.dk)}</td></tr>`}).join('');
   }
   $('side').innerHTML=`<div class="side-h cable-h" data-cable="${esc(c.id)}"><div class="crumb">케이블 · ${esc(ends(c))}</div>
    <div class="title-row"><h2>${esc(cableName(c))}</h2><span class="pill" style="--c:${ROLE_C[c.role]}">${esc(c.role)}</span>${movedCut(c)?'<span class="pill" style="--c:#ca8a04" title="전+후도면에서 절단 케이블 끝을 Ctrl+끌어 옮긴 케이블이에요 (전+후도면에는 절단 모양 + 노란 ★)">옮긴 절단</span>':''}${(c.phases||[]).map(p=>`<span class="pill" style="--c:#7c3aed">${esc(p)}</span>`).join('')}${autoMarksOn()&&isMain(c.id)?`<span class="pill" style="--c:${AUTO_MAIN_C}" title="자동 배치 때 이 케이블 코어를 먼저 넣고 번호를 지켜요">★ 메인</span>`:autoMarksOn()&&isAutoMain(c.id)?'<span class="pill" style="--c:#94a3b8" title="메인을 따로 안 정해서 가장 큰 용량 케이블을 메인으로 봐요">자동 메인</span>':''}${((D.field||{}).cables||{})[c.id]?`<span class="pill" style="--c:#b91c1c" title="시스템(임시도면)과 비교">${esc(D.field.cables[c.id])}</span>`:''}${tgRow(workTgl('cable',c))}${infoBtn('cable')}</div>

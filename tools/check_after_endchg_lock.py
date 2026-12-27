@@ -6,7 +6,8 @@ User (2026-12-27): 1-2-3-4, 2-3 절단 -> 1-2-4-3. Every number joined but 111/2
 - all joined, only the end 함체 changed (ends at a real end spot) -> ready + endchg (연결완료 · 끝 함체 4 -> 3)
 - 최종확인 -> 최종완료 (done); a core that stops in the middle (the cable goes on) stays 미완료 (dest)
 - 최종완료 numbers are left alone by automatic joins (work_view_after_locked_slots)
-- the user's own edit moves it -> 「다시 확인」, and the lock is gone."""
+- the user's own edit moves it -> 「다시 확인」, and the lock is gone.
+- the 후도면 cable table 「연결」 and the red stop dots show the same stage (work_view_after_table_sync)."""
 import tempfile
 import unittest
 from pathlib import Path
@@ -49,6 +50,17 @@ class AfterEndChangeTests(unittest.TestCase):
         self.e(op='after_confirm',view='after',keys=['111'],on=True,paths={x['key']:x['apath']})
         self.assertEqual(self.rows()['111']['state'],'done','최종확인 -> 최종완료')
         print('PASS end changed but all joined = connected, final confirm makes it final')
+
+    def test_cable_table_and_dots_follow_status(self):
+        sc=self.app.work_view_live_scene()
+        r=sc['cores'][self.c34][0]
+        self.assertEqual((r['a'],r['da'],r.get('dk')),('111',True,'conn'),r.get('ra'))
+        self.assertNotIn('111',(sc.get('stops') or {}).get('after',{}),'no red stop dot for a connected core')
+        x=self.rows()['111']
+        self.e(op='after_confirm',view='after',keys=['111'],on=True,paths={x['key']:x['apath']})
+        sc=self.app.work_view_live_scene()
+        self.assertEqual(sc['cores'][self.new][0].get('dk'),'final');self.assertEqual(sc['cores'][self.c34][1].get('dk'),'conn')
+        print('PASS cable table and red dots show the same stage as the status list')
 
     def test_stop_in_middle_stays_undone(self):
         a=self.a()

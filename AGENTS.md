@@ -1,5 +1,10 @@
 # Telecom Core updater project
 
+- V531 / 261227.57v (user 2026-12-27 first image = cable table 「연결」 미완료). work_view_after_table_sync(data) (called in
+  work_view_scene_build right after afterst): for every afterst row, slots in apath with a core ID and da not None get dk 'final'
+  (state done) / 'conn' (ready) + da True, or da False + 현황 why; stops['after'] drops ready/done keys. JS doneCell(d,reason,dk)
+  shows 최종완료/연결완료. Old completion_report untouched (it keeps retired cut cables in degree -> 3 = transit, and flags the leftover
+  join to an empty cut number) — numbers outside afterst keep it. check_after_endchg_lock test_cable_table_and_dots_follow_status.
 - V530 / 261227.56v (user 2026-12-27: 「연결완료 상태에서 최종완료처리까지 돼야 내가 코어배정한 게 픽스돼서 안 움직이게」, 「픽스한 거에서
   움직이면 다시 완료상태나 미완료상태로」). work_view_after_status 'dest' branch: no split and _wv_real_ends(ga,terma,termb) (every
   후도면 end = 전도면 end, rn/sub, terminal_marked, or <=1 live cable there; >=2 ends) -> ready=True + row['endchg']={b,a} + why
