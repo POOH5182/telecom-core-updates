@@ -130,14 +130,14 @@ function check(c,m){if(!c){console.log('FAIL '+m);process.exit(1)}}
   check(st.pills.some(p=>p.startsWith(NC+':미접속:')&&p.includes('1번코어 총 1C 경로끊김')&&p.includes('왼쪽')),'C stop pill (V481 wording + side): '+JSON.stringify(st.pills));
   st.cut=await pg.evaluate(()=>[...document.querySelectorAll('#world g.nr-cut')].map(g=>g.dataset.node+':'+g.dataset.cable));
   check(st.cut.includes(NC+':'+R),'red X on R next to C: '+JSON.stringify(st.cut));
-  check(st.legendShown&&st.legend.includes('경로끊김 1C'),'legend: '+st.legend);
+  check(!st.legendShown&&!st.legend,'no legend box (V503): '+st.legend);
   const fc=await pg.evaluate(()=>{const f=[...document.querySelectorAll('#world .trace-flow')].map(p=>p.getAttribute('stroke'));return [...new Set(f)].length});
   check(fc>=3,'flow lines use the cable colours: '+fc);
   if(process.env.DEST_SHOT){await pg.waitForTimeout(300);await pg.screenshot({path:process.env.DEST_SHOT})}
   // a cable click (route) hides it; Esc back to nothing
   await pg.evaluate(()=>escStep());
-  st=await pg.evaluate(()=>({k:sel.kind,p:document.querySelectorAll('#world .nr-glow').length,lg:document.getElementById('nrLegend').style.display}));
-  check(!st.k&&st.p===0&&st.lg==='none','Esc clears the node and its routes: '+JSON.stringify(st));
+  st=await pg.evaluate(()=>({k:sel.kind,p:document.querySelectorAll('#world .nr-glow').length,lg:0}));
+  check(!st.k&&st.p===0,'Esc clears the node and its routes: '+JSON.stringify(st));
   // Ctrl+click two nodes = no routes
   await pg.evaluate(NB=>select('node',NB),NB);
   await pg.waitForFunction(()=>document.querySelectorAll('#world .nr-glow').length>0,null,{timeout:5000});
@@ -172,9 +172,9 @@ function check(c,m){if(!c){console.log('FAIL '+m);process.exit(1)}}
   await clickNode(NR);await shownFor(NR,'RN click shows its routes');
   st=await pg.evaluate(()=>[...document.querySelectorAll('#world g.cable .nr-glow')].map(p=>p.closest('g.cable').dataset.id));
   check(st.includes(K),'RN route runs on to K (toward MDF): '+JSON.stringify(st));
-  // 끄기
-  await pg.click('#nrOff');
-  st=await pg.evaluate(()=>document.querySelectorAll('#world .nr-glow').length+document.querySelectorAll('#world .nr-glow').length);check(st===0,'off button: '+st);
+  // V503: no 끄기 button any more — an empty-floor click turns the routes off
+  await pg.evaluate(()=>select(null,null));
+  st=await pg.evaluate(()=>document.querySelectorAll('#world .nr-glow').length);check(st===0,'empty click clears routes: '+st);
   check(calls>=1,'node_dest asked: '+calls);
   check(!errors.length,'errors: '+errors.join('|'));
   console.log('ALLOK');await browser.close();

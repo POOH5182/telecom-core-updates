@@ -1,5 +1,7 @@
 # Telecom Core updater project
 
+- V503 / 261227.29v (user: 「코어 뻗어가는 길 · 전도면 기준 · 끄기」 상자 필요 없음). nodeRouteLabels no longer builds #nrLegend
+  (removes a leftover one); routes go off with Esc / empty-floor click / another click. check_node_dest asserts no legend.
 - V502 / 261227.28v (user 2026-12-27: 단계 표시 없애고 「다음 할 일」만): nextSteps() and the .nb-steps step buttons
   (data-nbs) removed from #nextBar; renderNextBar = nextTodo text + #nbGo + #nbLater only. Do not re-add the steps.
   Check: check_ui_simplify.py (no [data-nbs]).

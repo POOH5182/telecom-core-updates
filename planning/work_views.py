@@ -7720,14 +7720,9 @@ function nodeRouteLabels(){
       el('circle',{cx:sd.x,cy:sd.y,r:12,fill:'#fff',stroke:col,'stroke-width':3.5},m);
       el('path',{d:`M ${sd.x-6} ${sd.y-6} L ${sd.x+6} ${sd.y+6} M ${sd.x-6} ${sd.y+6} L ${sd.x+6} ${sd.y-6}`,stroke:col,'stroke-width':3.5,'stroke-linecap':'round'},m)}
   }));
-  const host=$('canvas');let b=box;
-  if(!b){b=document.createElement('section');b.className='float nr-legend';b.id='nrLegend';host.appendChild(b)}
-  const nd=N[nodeRoute.node]||{};
-  b.style.display='';
-  b.innerHTML=`<div class="nr-h"><b>${esc(nd.name||'')}</b> 코어 뻗어가는 길 <small>${esc(nodeRoute.basis)} 기준</small><button class="mini" id="nrOff" title="도면 경로 끄기 (다른 함체를 누르면 다시 보여요)">끄기</button></div>`+
-    (nodeRoute.list.length?nodeRoute.list.map(it=>{const a=it.groups.filter(g=>g.state==='도착').reduce((s,g)=>s+g.count,0),st=it.groups.filter(g=>g.state!=='도착'&&g.state!=='임시 끝').reduce((s,g)=>s+g.count,0);
-      const c=C[it.cable];return `<div class="nr-row"><i style="background:${it.color}"></i><span>${esc(c?cableName(c):it.label)} <small>→ ${esc(it.far_name)} 쪽</small></span><em>${it.used}코어${a?' · 도착 '+a:''}${st?` · <b style="color:#c62828">경로끊김 ${st}C</b>`:''}</em></div>`}).join(''):'<div class="nr-row">사용 중인 코어가 있는 케이블이 없어요</div>');
-  $('nrOff').onclick=()=>{nodeRouteOff=nodeRoute.node;draw()};
+  /* V503 (user: 「코어 뻗어가는 길 · 전도면 기준 · 끄기」 상자는 필요 없음): no legend box; the routes go off with Esc,
+     an empty-floor click or another click. */
+  if(box)box.remove();
 }
 /* V210 drawing tools: move / add facility / add cable / cable and facility info / delete */
 let tool='select',nodeDrag=null,justDragged=false,cableStart=null,newCable=null;
