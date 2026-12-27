@@ -132,6 +132,7 @@ class AfterLinkMirrorTests(unittest.TestCase):
         self.assertIn("edit('after_link_fix'",page);self.assertIn('D.after_link_fix>0',page)
         src=Path(__file__).resolve().parents[1].joinpath('app','telecom_core_app.pyw').read_text(encoding='utf-8')
         self.assertIn("data['after_link_fix']=len(workflow.after_link_fix_plan(before,after))",src)
+        self.assertIn("after_link_fix=data.get('after_link_fix',0)",src,'V522: the count reaches the page data')
         print('PASS page asks for the fix once when the count is > 0')
 
 

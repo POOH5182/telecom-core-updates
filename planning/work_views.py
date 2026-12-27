@@ -267,7 +267,7 @@ def work_view_data(before,after,work=None):
         stops['after']=work_view_stop_map(after,work_view_stop_points(after,a_slots,skip_removed=True),a_ids) if has_after else stops['before']
     except Exception:stops={}
     return dict(has_after=has_after,nodes=nodes,cables=cables,cores=cores,issues=issues,splices=splices,cut=cut,tally=tally,stops=stops,
-                counts=work_view_counts(cables,cores,work,issues),during=work_view_rn_undone(before,work_view_during_status(nodes,cables,cores,work_view_exc_notes(before),work_view_confirmed(before),work_view_auto_released(before))))
+                counts=work_view_counts(cables,cores,work,issues),during=work_view_rn_undone(before,work_view_during_status(nodes,cables,cores,work_view_exc_notes(before),work_view_confirmed(before),work_view_auto_released(before),work_view_core_paths(before))))
 
 
 def work_view_rn_undone(before,during):
@@ -396,6 +396,64 @@ def work_view_auto_released(store):
     except Exception:return {}
 
 
+def work_view_core_paths(store,keys=None):
+    """V522: {core key: {path: ["cable#n", ...] sorted, ends: [함체 이름, ...]}} of the 전도면 drawing.
+    path = every cable number carrying that 코어ID; ends = 함체 where a number of it has no splice
+    (RN port joins count as an end at the RN). Names are for showing only; the path is compared."""
+    if store is None:return {}
+    want={work_view_key(k) for k in keys} if keys is not None else None
+    slots={}
+    for r in store.conn.execute('SELECT cable_id,core_index,core_id FROM cores'):
+        k=work_view_key(r[2])
+        if not k or (want is not None and k not in want):continue
+        slots.setdefault(k,[]).append((str(r[0]),int(r[1])))
+    if not slots:return {}
+    joined=set()
+    for r in store.conn.execute('SELECT node_id,cable1_id,core1_index,cable2_id,core2_index FROM splices'):
+        a=(str(r[1]),int(r[2]));b=(str(r[3]),int(r[4]))
+        if a[0].startswith('PORT:') or b[0].startswith('PORT:'):continue
+        joined.add((str(r[0]),a));joined.add((str(r[0]),b))
+    cab={};names={}
+    def cable(cid):
+        if cid not in cab:
+            row=store.cable(cid);cab[cid]=(str(row['n1id'] or ''),str(row['n2id'] or '')) if row else ('','')
+        return cab[cid]
+    def name(nid):
+        if nid not in names:
+            row=store.node(nid);names[nid]=str(row['name'] or '') if row else ''
+        return names[nid]
+    out={}
+    for k,sl in slots.items():
+        ends=[]
+        for slot in sl:
+            for nid in cable(slot[0]):
+                if nid and (nid,slot) not in joined:
+                    nm=name(nid) or nid
+                    if nm not in ends:ends.append(nm)
+        out[k]=dict(path=sorted(f'{c}#{n}' for c,n in sl),ends=sorted(ends))
+    return out
+
+
+def work_view_confirm_paths_fill(store):
+    """V522: 최종확인 saved before V522 has no path -> keep today's path as the base (once),
+    so updating does not undo every 완료. Returns how many were filled."""
+    data=work_view_confirmed(store)
+    miss=[k for k,v in data.items() if not (isinstance(v,dict) and isinstance(v.get('path'),list))]
+    if not miss:return 0
+    cur=work_view_core_paths(store,miss)
+    for k in miss:
+        v=data[k] if isinstance(data[k],dict) else {}
+        p=cur.get(k) or {}
+        data[k]=dict(v,path=p.get('path') or [],ends=p.get('ends') or [])
+    store.conn.execute('INSERT INTO workflow_state VALUES(?,?) ON CONFLICT(key) DO UPDATE SET value=excluded.value',(CONFIRM_KEY,json.dumps(data,ensure_ascii=False)))
+    return len(miss)
+
+
+def work_view_confirm_missing_paths(store):
+    try:return sum(1 for v in work_view_confirmed(store).values() if not (isinstance(v,dict) and isinstance(v.get('path'),list)))
+    except Exception:return 0
+
+
 def work_view_confirm_set(store,keys,on):
     """V306: 최종확인 (on) / 확정 풀기 (off) of core IDs (keys = work_view_key). Returns a short result text.
     V425: 확정 풀기 also keeps the core out of 자동 완료 (until 최종확인 is pressed again)."""
@@ -403,10 +461,15 @@ def work_view_confirm_set(store,keys,on):
     if not keys:raise ValueError('코어를 다시 고르세요.')
     data=work_view_confirmed(store);changed=0
     rel=work_view_auto_released(store);rel0=len(rel)
+    # V522: 최종확인 = that moment's path (cable numbers) + ends; pressing it again on a 「다시 확인」 core stores the new path
+    cur=work_view_core_paths(store,keys) if on else {}
     for k in keys:
         if on:
             rel.pop(k,None)
-            if k not in data:data[k]=dict(at=datetime.now().strftime('%Y-%m-%d %H:%M'));changed+=1
+            p=cur.get(k) or {};path=p.get('path') or [];ends=p.get('ends') or []
+            old=data.get(k)
+            if not isinstance(old,dict) or old.get('path')!=path:
+                data[k]=dict(at=datetime.now().strftime('%Y-%m-%d %H:%M'),path=path,ends=ends);changed+=1
         else:
             if k not in rel:rel[k]=dict(at=datetime.now().strftime('%Y-%m-%d %H:%M'));changed+=0 if k in data else 1
             if data.pop(k,None) is not None:changed+=1
@@ -602,7 +665,7 @@ def _wv_open_stops(store):
     except Exception:return set()
     return out
 
-def work_view_during_status(nodes,cables,cores,exc_notes=None,confirmed=None,released=None):
+def work_view_during_status(nodes,cables,cores,exc_notes=None,confirmed=None,released=None,paths=None):
     """V276 전+후도면 현황. Work cores = core IDs on 철거·절단 cables (전도면) plus cores of
     기설 cables touching a 철거 함체. Signal comes from 전도면 (same ID anywhere).
     OFF -> 신호없음 (not counted in %). Others are 완료 or 미완료 with reasons
@@ -781,6 +844,16 @@ def work_view_during_status(nodes,cables,cores,exc_notes=None,confirmed=None,rel
             it['bconf']='자동';it['bstate']='done';bdone+=1
             if bsig=='off':boffc+=1
             continue
+        # V522 (user 2026-12-27 「끝단이 바뀌면 다시 확인받기」): 최종확인 때 저장한 경로(케이블·번호)와 지금 경로가
+        # 다르면 완료가 풀려 미완료 「다시 확인」 (전 끝단 → 지금 끝단). 자동 완료 규칙은 그대로.
+        old=conf.get(key) if key else None
+        if isinstance(old,dict) and isinstance(old.get('path'),list) and paths is not None:
+            cur=paths.get(key) or {}
+            if list(old['path'])!=list(cur.get('path') or []):
+                it['bagain']=True;it['bwas']=list(old.get('ends') or []);it['bnow']=list(cur.get('ends') or [])
+                it['bstate']='undone'
+                if bsig in ('ready','off','exc'):bready+=1
+                continue
         if bsig in ('ready','off','exc') and key and key in conf:
             # V380 (user): 양쪽 OFF 신호없음도 미완료에서 최종확인하면 완료 (신호없음 칸 없앰, 완료 안에서 「신호없음」으로 따로 보기).
             it['bconf']=str((conf.get(key) or {}).get('at') or '')
@@ -6440,6 +6513,12 @@ async function fixAfterLinks(){if(!LIVE||linkFixTried||!(D.after_link_fix>0))ret
   if(busy||!openJoinTried&&D.open_joins>0||!pairsTried&&D.open_pairs>0){setTimeout(fixAfterLinks,1500);return}linkFixTried=true;
   const res=await edit('after_link_fix',{},'전도면에서 이은 코어를 후도면에도 이었어요',document.createElement('span'));if(res&&res.ok&&typeof res.result==='string')toast(res.result+' · 후도면 저장')}
 if(LIVE)setTimeout(fixAfterLinks,1700);
+/* V522: 예전에 최종확인한 코어는 지금 경로를 기준으로 한 번 저장 (업데이트했다고 완료가 풀리지 않게) */
+let confFillTried=false;
+async function fillConfirmPaths(){if(!LIVE||confFillTried||!(D.bconf_fill>0))return;
+  if(busy){setTimeout(fillConfirmPaths,1500);return}confFillTried=true;
+  const res=await api('edit',{op:'confirm_path_fill',view:'before'});if(res&&res.ok&&res.scene){applyScene(res.scene);renderAll()}}
+if(LIVE)setTimeout(fillConfirmPaths,2100);
 /* V434: 「📂 파일 넣기」 = 예전 표로 만들기 화면 (파일 고르기·끌어다 놓기·칸에 붙여 넣기·결과·오류·되돌리기) */
 function openBuild(){if(view!=='before')setView('before');sel={kind:null,id:null};sideTab='build';if(document.body.classList.contains('side-off'))setSideOff(false);renderSide();
   const sd=$('side');if(sd)sd.scrollTop=0}
@@ -7014,7 +7093,7 @@ function kpiCollect(key){
     if(seen[k]){seen[k].slots.push({cable:c.id,n:x.n});return}out.push(seen[k]={id:x.a,cable:c.id,n:x.n,slots:[{cable:c.id,n:x.n}],text:x.ra||'미완료',trace:{id:x.a,view:'after'}})})})}
   else if(key.startsWith('d:')){const want=key.slice(2),bv=view==='before';
     ((D.during||{}).rows||[]).forEach(it=>{const st=bv?it.bstate:it.state;if(bv&&!st)return;/* V321: 전도면 보류·예외·신호없음 칸 = 그 상태(bsig), 완료·미완료 = bstate */const hit=bv&&(want==='hold'||want==='exc')?it.bsig===want:bv&&want==='off'?(st==='done'&&it.bsig==='off'):bv&&want==='done'?(st==='done'&&it.bsig!=='off'):st===want;/* V435 (user): 전도면 신호없음/해지 칸 = 완료된(최종확인·자동) 양쪽 OFF 코어, 완료 칸에서는 빠짐 *//* V354: 신호없음 칸 = 최종확인한 OFF (bstate off) */if(want.startsWith('r:')?!(it.reasons||[]).includes(want.slice(2)):!hit)return;
-      out.push({id:it.id||'(코어 없음)',cable:it.cable,n:it.n,detail:it.detail||'',reasons:bv?[]:(it.reasons||[]),cables:it.cables||[],state:st,bv,bsub:it.bsub||'',bsig:it.bsig||'',bbrk:!!it.bbrk,bslots:it.bslots||[],bsame:it.bsame!==false,bconf:it.bconf||'',sys:it.sys||'',rn:it.rn||'',rnport:it.rnport||'',rnwhy:it.rnwhy||'',note:it.note||'',nkey:it.nkey||'',side:it.side==='a'?'after':'before',
+      out.push({id:it.id||'(코어 없음)',cable:it.cable,n:it.n,detail:it.detail||'',reasons:bv?[]:(it.reasons||[]),cables:it.cables||[],state:st,bv,bsub:it.bsub||'',bsig:it.bsig||'',bbrk:!!it.bbrk,bslots:it.bslots||[],bsame:it.bsame!==false,bconf:it.bconf||'',bagain:!!it.bagain,bwas:it.bwas||[],bnow:it.bnow||[],sys:it.sys||'',rn:it.rn||'',rnport:it.rnport||'',rnwhy:it.rnwhy||'',note:it.note||'',nkey:it.nkey||'',side:it.side==='a'?'after':'before',
         text:(it.reasons||[]).map(durName).join(', ')+((it.why||[]).length?' · '+it.why.join(' / '):''),trace:it.id?{id:it.id,view:view==='before'?'before':'during'}:null})})}
   else if(key==='a:done'||key==='a:undone'){const want=key.slice(2);((D.afterst||{}).rows||[]).forEach(it=>{if(it.state!==want)return;
     out.push({id:it.id,key:it.key,cable:it.acable||it.cable,n:it.an||it.n,detail:it.detail||'',av:true,state:it.state,ready:!!it.ready,again:!!it.again,reasons:it.reasons||[],why:it.why||[],conf:it.conf||'',bdone:!!it.bdone,amark:!!it.mm,aslots:it.aslots||[],apath:it.apath||[],again_why:it.again_why||[],bterm:it.bterm||[],
@@ -7076,6 +7155,8 @@ function k2Info(it){
     if(it.again)return k2Fix('다시 확인');return k2Dur(it,(it.reasons||[])[0]||'wait')}
   if(it.bv){const s=it.bsig||'',brk=it.bbrk?' · 끊김':'';
     if(kpiSel==='d:off')return k2Off(it,true);
+    /* V522 (user 「끝단이 바뀌면 다시 확인받기」): 최종확인 뒤 경로가 바뀐 코어 */
+    if(it.bagain&&it.state!=='done'){const w='다시 확인 · '+((it.bwas||[]).join(',')||'-')+' → '+((it.bnow||[]).join(',')||'-');return (s==='ready'||s==='off'||s==='exc')?{g:'ok',c:K2_C.ok,why:w}:k2Fix(w)}
     if(it.state==='done')return s==='exc'?{g:'',c:K2_C.exc,why:'예외'}:{g:'',c:K2_C.ok,why:s==='ready'&&!it.bsame?'내역 다름':'',wc:'#c2410c'};
     if(s==='ready')return {g:'ok',c:K2_C.ok,why:'확인 대기'+(it.bsame?'':' · 내역 다름')+brk};
     if(s==='off')return {g:'ok',c:K2_C.ok,why:'양쪽 OFF · 확인 대기'};
@@ -7096,7 +7177,7 @@ function k2Head(list,i){if(!k2Grouped())return '';const g=k2Info(list[i]).g;if(!
 function k2Where(it){const cb=C[it.cable];if(cb)return cableName(cb)+(it.n?' '+it.n+'번':'');const b=(it.bslots||[])[0];if(b)return (b[2]||'')+' '+b[1]+'번';return ''}
 function k2Row(it,i){const f=k2Info(it),rn=!it.cable&&it.rn&&N[it.rn]?`${N[it.rn].name} · ${rnPortName(it.rnport,it.rn)}`:'',where=k2Where(it);
   const tag=it.bv?((KSUB_T[it.bsig]||[])[0]||''):it.av?((it.reasons||[]).map(durName).join(', ')):(it.reasons||[]).map(durName).join(', ');
-  const tip=[where||rn,it.detail||'내역 없음',it.note?'예외 사유: '+it.note:'',f.why||tag,it.text&&it.text!==f.why?it.text:''].filter(Boolean).join('\n');
+  const tip=[where||rn,it.detail||'내역 없음',it.note?'예외 사유: '+it.note:'',it.bagain?'끝단 바뀜: '+((it.bwas||[]).join(', ')||'-')+' → '+((it.bnow||[]).join(', ')||'-'):'',f.why||tag,it.text&&it.text!==f.why?it.text:''].filter(Boolean).join('\n');
   return `<button class="wc-it k2${kpiPick===i?' on':''}" data-kl="${i}" title="${esc(tip)}"><span class="k2-1"><i class="k2-dot" style="--c:${f.c}"></i><span class="t">${esc(it.id)}</span>${f.why?`<span class="k2-why" style="--c:${f.wc||f.c}">${esc(f.why)}</span>`:''}</span><span class="k2-2">${rn?`<b class="rn-where">${esc(rn)}</b> · `:''}${esc(it.detail||'내역 없음')}${it.note?` <span class="exc-why">· 사유: ${esc(it.note)}</span>`:''}</span></button>`}
 function kpiListBox(){
   if(!kpiSel)return '';const allItems=kpiCollect(kpiSel),onlyRaw=/^[da]:/.test(kpiSel)?(kpiOnly[kpiSel+'|'+view]||[]):[],onlyNow=onlyRaw.filter(k=>allItems.some(it=>kSubs(it).includes(k)));

@@ -1,5 +1,14 @@
 # Telecom Core updater project
 
+- V522 / 261227.48v (user 2026-12-27 「1번해줘」 = 전도면 최종확인도 끝단 바뀌면 다시 확인, like 후도면 V373). work_view_core_paths(store[,keys])
+  = {key: {path: sorted "cable#n" of every cores row with that ID, ends: sorted 함체 names where a number has no splice (PORT: joins =
+  end)}}. work_view_confirm_set(on) stores path+ends (re-confirm with a new path rewrites the entry). work_view_during_status(...,paths)
+  (caller passes work_view_core_paths(before)): key in conf with a saved path != current -> bagain/bwas/bnow, bstate undone, bready+1
+  when bsig ready/off/exc; auto 완료 rule untouched (it only applies to keys not in conf). Old entries without path: never 'again';
+  scene bconf_fill = count, page fillConfirmPaths -> op confirm_path_fill (work_view_confirm_paths_fill, light) once. JS k2Info: bagain ->
+  ok group (ready/off/exc) or fix group, why 「다시 확인 · was → now」; tooltip 「끝단 바뀜」. Rename/move = same path.
+  ALSO: the page data dict at the end of work_view_scene_build lists keys explicitly - V483's after_link_fix was missing there (page-open
+  fix never ran); now after_link_fix and bconf_fill are passed. New scene keys must be added to that dict. Check: check_final_confirm_path.py.
 - V521 / 261227.47v (user 2026-12-27 "2번": 실시간 작업 주황 띠도 본래 색 띠 + 배지). drawLive cable item = cableBand(c,g,'lv-cglow on|done')
   (+ on: path.lv-cflow stroke traceDark(own), dash 14 12). Badges only tell states apart: LV_ON_C navy 「🔧 작업 중」, LV_DONE_C
   white/green 「✓ 작업 끝」 (lvCableBadge -> g.lv-badges). lvPlace(k) runs at the END of fixLabels (after label moves): scores spots
