@@ -91,7 +91,7 @@ class AfterEndChangeTests(unittest.TestCase):
         finally:a.close()
         y=self.rows()['111']
         self.assertTrue(y['again'],'moved -> 다시 확인');self.assertNotEqual(y['state'],'done')
-        print('PASS the user moving a final core unlocks it (다시 확인)')
+        print('PASS the user moving a final core unlocks it (check again)')
 
     def test_page_words(self):
         html=(Path(__file__).resolve().parents[1]/'planning'/'work_views.py').read_text(encoding='utf-8')
