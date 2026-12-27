@@ -359,7 +359,8 @@ class RnSystemImportTests(unittest.TestCase):
 
     def test_page_marks(self):
         html=W.WORK_VIEW_TEMPLATE
-        for mark in ('function fiRnName','FI_RN_LINE','rn-id','RN 파일이에요','v.rn.line','function rnPickFromList','info-gear','link_at','${rnHeadChips(n)}${termBtn(n)}','function rnHeadChips','function rnLinkBox','rn_port_link','function rnHitExplain','rnNolink','function rnNumOptions','replace:other?1:0','rn-bad','rnStop','function rnGoPort','rnport:[','function spIsPort','RN 내부 (포트)','spLoadPorts(n)','function rnFocusSet','rn-focus','rn-where','RN 내부 (포트 이름','function rnSubPorts','rn-subs','function rnFixHtml','function rnFixNums','function rnFixShow','function rnPickCable','rn-pick-lab','rn-fix-on','rn-pick-off','function rnSelTag','rn-port-tag','ncCopyTop','rnCmpCopy','function rnHasS'):self.assertIn(mark,html)
+        for mark in ('function fiRnName','FI_RN_LINE','rn-id','RN 파일이에요','v.rn.line','function rnPickFromList','info-gear','link_at','${rnHeadChips(n)}${termBtn(n)}','function rnHeadChips','function rnLinkBox','rn_port_link','function rnHitExplain','rnNolink','function rnNumOptions','replace:other?1:0','rn-bad','rnStop','function rnGoPort','rnport:[','function spIsPort','RN 내부 (포트)','spLoadPorts(n)','function rnFocusSet','rn-focus','rn-where','RN 내부 (포트 이름','function rnSubPorts','rn-subs','function rnFixHtml','function rnFixNums','function rnFixShow','function rnPickCable','rn-fix-on','rn-pick-off','function rnSelTag','rn-port-tag','ncCopyTop','rnCmpCopy','function rnHasS'):self.assertIn(mark,html)
+        self.assertNotIn('rn-pick-lab',html)  # V497: no 「선택한 케이블」 text on the map
 
     def test_browser_names_rn(self):
         import check_file_import as FI
@@ -560,17 +561,17 @@ function check(c,m){if(!c){console.log('FAIL '+m);process.exit(1)}}
   const nums=await pg.$$eval('#rnCmp .rn-fix-nums tbody tr',x=>x.map(t=>t.innerText.replace(/\s+/g,' ')));
   check(nums.length===12&&nums[4].includes('7201')&&nums[7].includes('빈 번호'),'number list '+JSON.stringify(nums).slice(0,400));
   const ts=await pg.evaluate(()=>[rnPickCable(),!!rnFocus,document.querySelectorAll('.rn-pick-glow').length,(document.querySelector('.rn-pick-lab')||{}).textContent]);
-  check(ts[0]&&ts[1]&&ts[2]===1&&String(ts[3]).includes('선택한 케이블'),'map shows the chosen cable '+JSON.stringify(ts));
+  check(ts[0]&&ts[1]&&ts[2]===1&&ts[3]===undefined,'map shows the chosen cable (orange band, no 선택한 케이블 text V497) '+JSON.stringify(ts));
   check(await pg.$eval('#rnCmp [data-rfgo]',b=>b.disabled),'assign waits for a number');
   if(process.env.FIX_SHOT)await (await pg.$('#rnCmp')).screenshot({path:process.env.FIX_SHOT});
   await pg.click('#rnCmp [data-rfn$="|8"]');check((await pg.innerText('#rnCmp .rn-fix-pick')).includes('8번'),'picked 8');
   const tg=await pg.evaluate(()=>[(document.querySelector('.rn-port-tag.pick')||{}).textContent||'',(document.querySelector('.rn-pick-lab')||{}).textContent||'']);
-  check(tg[0].startsWith('P1')&&tg[0].includes('8번')&&!tg[1].includes('P1'),'port tag next to the RN (P1 -> 8), cable label only 선택한 케이블 '+JSON.stringify(tg));
+  check(tg[0].startsWith('P1')&&tg[0].includes('8번')&&tg[1]==='','port tag next to the RN (P1 -> 8), no cable label '+JSON.stringify(tg));
   // V455: chosen row is yellow, whole side scrolls so 배정 can be reached
   check(await pg.$eval('#rnCmp tr.rn-fix-on',t=>getComputedStyle(t.cells[2]).backgroundColor==='rgb(253, 224, 71)'&&t.dataset.rfn.endsWith('|8')),'chosen row yellow');
   check(await pg.evaluate(()=>{const g=document.querySelector('.rn-pick-glow').parentElement;return !g.classList.contains('dim')&&!g.classList.contains('route-off')}),'chosen cable not faded');
   // V456: label on top of every layer, chosen line orange, other cables gray while choosing
-  check(await pg.evaluate(()=>{const w=document.querySelector('.rn-pick-lab'),t=document.querySelector('.rn-port-tag');return w&&t&&w.nextElementSibling===t&&t.parentElement.lastElementChild===t}),'labels on top');
+  check(await pg.evaluate(()=>{const w=document.querySelector('.rn-pick-lab'),t=document.querySelector('.rn-port-tag');return !w&&t&&t.parentElement.lastElementChild===t}),'labels on top');
   check(await pg.evaluate(()=>[...document.querySelector('.rn-pick-glow').parentElement.querySelectorAll('path')].some(p=>p.getAttribute('stroke')==='#ea580c')),'chosen line orange');
   check(await pg.evaluate(()=>{const id=rnPickCable();return [...document.querySelectorAll('g.cable[data-id]')].filter(g=>g.dataset.id!==id).every(g=>g.classList.contains('rn-pick-off'))&&!document.querySelector(`g.lab-c[data-cid="${id}"]`).classList.contains('route-off')}),'others gray, chosen label not faded');
   // V461 (user: 어떤 케이블은 주황, 어떤 건 회색 -> 주황으로 통일): chosen line solid orange, full opacity, no dashes, no other colours on top

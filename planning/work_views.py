@@ -5731,9 +5731,7 @@ function draw(){flowArrowBudget=FLOW_ARROW_MAX;
   /* V456 (user: 빈 코어를 누르면 IN에서 2번으로 간 것을 도면에서 알 수 있게): 고른 번호 = 「선택한 케이블 · IN → 2번」, 배정 뒤 = 초록 「✔ IN → 2번 이음」 */
   /* V476 (user: RN 옆에 어떤 포트를 골랐는지 잘 보이게 — 케이블에 「P1 → 2번」을 쓰는 게 아니라): 케이블 위엔 「📍 선택한 케이블」만,
      고른 포트는 RN 바로 오른쪽 큰 표 (고르는 중 주황 · 이어진 포트 초록, 번호를 골랐거나 이어졌으면 「→ N번」 작게) */
-  {const pc=!rnJust&&C[rnPickCable()],m=pc&&shown(pc)&&(pc.lab||pc.mid);if(m){const pg=el('g',{class:'rn-pick-lab'},world),t='📍 선택한 케이블',w=t.length*11+22;
-    el('rect',{x:m[0]-w/2,y:m[1]-46,width:w,height:24,rx:12,fill:'#ea580c',stroke:'#fff','stroke-width':2},pg);
-    const tt=el('text',{x:m[0],y:m[1]-34,'dominant-baseline':'central','text-anchor':'middle','font-size':12.5,'font-weight':'bold',fill:'#fff','font-family':'var(--font)'},pg);tt.textContent=t}}
+  /* V497 (user: 「선택한 케이블」 글자 표시 안 해도 됨): 케이블 위 이름표 뺌 — 주황 띠·RN 옆 포트 표는 그대로 */
   {const tg=rnSelTag(),n=tg&&N[tg.node];if(n&&nodeShown(n)){const x=n.x+50,y=n.y-18,big=tg.name,small=tg.num?` → ${tg.num}번${tg.done?' 이음':''}`:'';
     const w=big.length*13+small.length*8.5+26,fill=tg.done?'#15803d':tg.pick?'#ea580c':'#be123c';
     const pg=el('g',{class:'rn-port-tag'+(tg.done?' done':tg.pick?' pick':'')},world);

@@ -1,5 +1,8 @@
 # Telecom Core updater project
 
+- V497 / 261227.23v (user 2026-12-27: 선택한 케이블 표시 글자 표시 안 해도 됨): removed the g.rn-pick-lab 「📍 선택한 케이블」 pill
+  drawn above the chosen RN cable. Orange band (.rn-pick-glow), other cables gray and rn-port-tag next to the RN stay. Do not
+  re-add it. check_rn_system_import.py expects no .rn-pick-lab.
 - V496 / 261227.22v (user): node title row = termBtn(n) -> tgRow(workTgl + termBtn + midSet/midUnset + turnBtn) toggle buttons
   (.tg-btn, .on = filled color, short labels 작업중·끝단함체·중접함체·트는함체; ids kept: impMark/termBtn/midSet|midUnset/turnBtn).
   Cable title row gets tgRow(workTgl). impBox no longer has the work button; bindWorkTgl -> rn_work. midBox returns '' when not mid
