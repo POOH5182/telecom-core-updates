@@ -19,12 +19,13 @@ class RemovalMarks(unittest.TestCase):
         t=page()
         self.assertIn('function removalMarks(c,rr,line)',t)
         # V384: draw keeps the marks in rmk (also sent to the 엑셀 도형 export) before drawing them
-        self.assertTrue('removalMarks(c,rr,line).forEach(m=>{' in t or ('const rmk=removalMarks(c,rr,line);' in t and 'rmk.forEach(m=>{' in t),'draw uses the label-aware marks')
+        self.assertTrue('removalMarks(c,rr,line).forEach(m=>{' in t or ('const rmk=removalMarks(c,rr,line);' in t and ('rmk.forEach(m=>{' in t or 'rmk.forEach(m=>rmBadge(' in t)),'draw uses the label-aware marks')
         self.assertNotIn('(c.marks||[]).forEach(m=>{',t,'old marks (hidden under label) not drawn directly')
         body=t[t.index('function removalMarks'):t.index('function star(')]
         for need in ("rr==='철거'||rr==='철거대기'||rr==='절단'",'getTotalLength','getPointAtLength','cableName(c)','cableBadge(c)','Math.floor(L/150)','.filter(free)'):
             self.assertIn(need,body,need)
-        self.assertIn("stroke:rr==='철거대기'?'#64748b':'#111'",t,'X colour unchanged (V235)')
+        # V517: X/star drawn as round badges (rmBadge); 철거 X black, 철거 대기 gray (V235 colours kept)
+        self.assertIn("x:{bg:'#d1d5db',ring:'#111',ink:'#111'},wait:{bg:'#f1f5f9',ring:'#64748b',ink:'#64748b'}",t,'X colour unchanged (V235)')
 
     def test_new_cable_dashed_during(self):
         t=page()

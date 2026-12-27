@@ -1,5 +1,10 @@
 # Telecom Core updater project
 
+## V517 / 261227.43v (user 2026-12-27: 케이블 철거표시 별표가 너무 작음 -> 예시 「나」 동그라미 배지)
+- removal/cut marks = `rmBadge(g,x,y,k)` (g.rm-mark data-x/y/k; k = x 철거 | wait 철거대기 | cut 절단 | moved 옮긴 절단) drawn by rmGlyph with RM_BADGE colours: circle r13 + white 2.5 halo + ring, X (±5.6, w3.4) or star(8.6,3.8). V235 colours kept (철거 X #111, 철거대기 #64748b, moved star #facc15).
+- removalMarks: MARK_R 16, also avoids both end facilities' name cards (y+41..71). fixLabels calls rmFit(svg,k) after placeRnPins: badge scale max(1,k) (same screen size as spec pills), then k*.7, k*.5 if it touches a facility symbol/name card (screen coords), else hidden; hidden marks skipped in label obstacles.
+- Legend uses rmKey(k) inline svg (철거/절단/옮긴 절단/철거 대기). xcap (엑셀 도형) mark data unchanged. Check: tools/check_removal_badges.py (browser); check_removal_marks updated.
+
 ## V516 / 261227.42v (user 2026-12-27: 연결도 RN 포트 상자 누르면 RN 내부 안 보임 + 노랑·보라·주황 강조 촌스러움 → 예시 「가」 파랑)
 - work_views.py pickBox: a box whose cable is 'PORT:<RN id>' -> pickBoxPort(k): sel = that RN directly (route/boxes kept, like the cable
   branch), cmpOpen forced on, rnBoxPorts={node,ports:Set(labels)} from boxPortLabels (splice.names[port index]); rnCmpHtml marks those rows

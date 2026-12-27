@@ -5894,10 +5894,7 @@ function draw(){flowArrowBudget=FLOW_ARROW_MAX;
     const rmk=removalMarks(c,rr,line);
     if(xcap)xcap.cables.push({id:c.id,name:cableName(c),pts:xcapPts(c.d,line),color:st.color,w:st.w,dash:!!st.dash,label:text0(c),label_fill:ROLE_C[rr]||'#475569',lab:c.lab||c.mid||null,
       mark:rr==='철거'||rr==='철거대기'?'x':rr==='절단'?'star':'',mark_fill:rr==='철거대기'?'#64748b':rr==='절단'?(mv?'#facc15':'#ff1744'):'#111111',marks:rmk.map(m=>[m[0],m[1]])});
-    rmk.forEach(m=>{
-      if(rr==='철거'||rr==='철거대기')el('path',{d:`M ${m[0]-9} ${m[1]-9} L ${m[0]+9} ${m[1]+9} M ${m[0]-9} ${m[1]+9} L ${m[0]+9} ${m[1]-9}`,class:'rm-mark',fill:'none',stroke:rr==='철거대기'?'#64748b':'#111','stroke-width':3},g);
-      else if(rr==='절단')el('polygon',{points:star(m[0],m[1],12,5.5),class:'rm-mark',fill:mv?'#facc15':'#ff1744',stroke:'#111','stroke-width':2},g);
-    });
+    rmk.forEach(m=>rmBadge(g,m[0],m[1],rr==='철거대기'?'wait':rr==='절단'?(mv?'moved':'cut'):'x'));
     el('path',{d:c.d,fill:'none',stroke:'transparent','stroke-width':22},g);
     g.addEventListener('click',e=>{e.stopPropagation();if(cutPick&&cutClick(c))return;if(corePick&&pickRouteCable(c))return;if(prioPick&&pickPrioCable(c))return;select('cable',c.id);autoRoute(c)});
     g.addEventListener('contextmenu',e=>openCtx('cable',c,e));
@@ -6109,6 +6106,7 @@ function fixLabels(){
   /* V316: cables on the traced core path keep their pill (never hidden) and the purple 「N번」 badge scales the same */
   svg.querySelectorAll('g.trace-num').forEach(g=>labScale(g,k));
   placeRnPins(k);
+  rmFit(svg,k);
   svg.querySelectorAll('g.prio-num').forEach(g=>labScale(g,k));
   svg.querySelectorAll('g.nr-pill').forEach(g=>labScale(g,k));
   svg.querySelectorAll('g.nr-cut').forEach(g=>labScale(g,k));
@@ -6126,7 +6124,7 @@ function fixLabels(){
   const scrBox=(x0,y0,x1,y1)=>({left:M.a*x0+M.e,right:M.a*x1+M.e,top:M.d*y0+M.f,bottom:M.d*y1+M.f});
   const obs=[];nodesG.forEach(g=>{const x=+g.dataset.x,y=+g.dataset.y,R=35*sn;if(M)obs.push(scrBox(x-R,y-R,x+R,y+R));
     const NG=g.querySelector('g.lab-n');if(NG)obs.push(NG.getBoundingClientRect())});
-  svg.querySelectorAll('.rm-mark').forEach(e=>obs.push(e.getBoundingClientRect()));
+  svg.querySelectorAll('.rm-mark').forEach(e=>{if(e.style.display!=='none')obs.push(e.getBoundingClientRect())});
   const moves=[];
   labs.forEach(L=>{if(L.classList.contains('lab-hover'))return;
     const x=+L.dataset.x,y=+L.dataset.y,b0=L._bb||(L._bb=L.getBBox());
@@ -6301,7 +6299,7 @@ function traceNumSig(c,n){
    showed no X. Keep the regular 150 spacing, skip marks under the label/badge or
    the facility symbols, and if none is left put one in each free stretch between
    a facility and the label (like the program drawing). */
-const MARK_R=13;
+const MARK_R=16;  /* V517: 동그라미 배지 반지름 13 + 흰 테두리 */
 function removalMarks(c,rr,line){
   if(!(rr==='철거'||rr==='철거대기'||rr==='절단'))return [];
   let L=0;try{L=line.getTotalLength()}catch(e){L=0}
@@ -6310,6 +6308,8 @@ function removalMarks(c,rr,line){
   const [lx,ly]=c.lab||c.mid||at(L/2),lw=Math.max(48,cableName(c).length*7.2+16),bd=cableBadge(c),bw=bd?bd[0].length*7+14:0;
   const boxes=[[lx-lw/2,ly-11,lx+lw/2,ly+11]];if(bd)boxes.push([lx-bw/2,ly+13,lx+bw/2,ly+30]);
   const ends=[N[c.a],N[c.b]].filter(Boolean).map(n=>[n.x,n.y]);
+  /* V517: 끝 함체의 이름 카드 (함체 아래 y+41~69) 위에도 배지를 두지 않음 */
+  [N[c.a],N[c.b]].filter(Boolean).forEach(n=>{const nm=n.name||'',hw=Math.max(60,Math.min(230,nm.length*13+22))/2;boxes.push([n.x-hw,n.y+41,n.x+hw,n.y+71])});
   const free=([x,y])=>boxes.every(b=>x<b[0]-MARK_R||x>b[2]+MARK_R||y<b[1]-MARK_R||y>b[3]+MARK_R)&&ends.every(e=>Math.hypot(x-e[0],y-e[1])>34+MARK_R);
   const n=Math.max(1,Math.floor(L/150)),even=Array.from({length:n},(_,k)=>at((k+.5)/n*L)).filter(free);
   if(even.length)return even;
@@ -6317,6 +6317,26 @@ function removalMarks(c,rr,line){
   for(let t=0;t<=L+step/2;t+=step){const ok=t<=L&&free(at(t));if(ok){if(run===null)run=t}else if(run!==null){out.push(at((run+t-step)/2));run=null}}
   return out;
 }
+/* V517 (user 2026-12-27: 철거 표시 별표가 너무 작음 → 예시 「나」 동그라미 배지): 철거 ✕·절단 ★를 지름 26 동그라미 안에.
+   철거 = 회색 바탕 + 굵은 검은 ✕ (철거 대기 = 연회색 ✕), 절단 = 연붉은 바탕 + 빨간 ★, 옮긴 절단 = 연노랑 바탕 + 노란 ★.
+   흰 테두리로 선 위에서도 또렷하고, 축소하면 함체 기호처럼 화면 크기를 지켜요 (fixLabels → rmFit). 범례도 같은 그림 (rmKey). */
+const RM_BADGE={x:{bg:'#d1d5db',ring:'#111',ink:'#111'},wait:{bg:'#f1f5f9',ring:'#64748b',ink:'#64748b'},
+  cut:{bg:'#fee2e2',ring:'#ff1744',ink:'#ff1744',edge:'#7f1d1d'},moved:{bg:'#fef9c3',ring:'#ca8a04',ink:'#facc15',edge:'#854d0e'}};
+function rmGlyph(g,x,y,k,s){const b=RM_BADGE[k]||RM_BADGE.x,f=s||1;
+  el('circle',{cx:x,cy:y,r:13*f,fill:b.bg,stroke:'#fff','stroke-width':2.5*f},g);
+  el('circle',{cx:x,cy:y,r:11.6*f,fill:'none',stroke:b.ring,'stroke-width':1.6*f},g);
+  if(k==='x'||k==='wait'){const d=5.6*f;el('path',{d:`M ${x-d} ${y-d} L ${x+d} ${y+d} M ${x-d} ${y+d} L ${x+d} ${y-d}`,fill:'none',stroke:b.ink,'stroke-width':3.4*f,'stroke-linecap':'round'},g)}
+  else el('polygon',{points:star(x,y,8.6*f,3.8*f),fill:b.ink,stroke:b.edge,'stroke-width':1.1*f,'stroke-linejoin':'round'},g)}
+function rmBadge(parent,x,y,k){const g=el('g',{class:'rm-mark','data-x':x,'data-y':y,'data-k':k},parent);rmGlyph(g,x,y,k);return g}
+function rmKey(k){const g=document.createElementNS('http://www.w3.org/2000/svg','g');rmGlyph(g,10,10,k,.72);return `<svg class="rm-key" width="20" height="20" viewBox="0 0 20 20" style="vertical-align:middle">${g.innerHTML}</svg>`}
+/* 축소: 배지는 케이블 규격 이름표처럼 같은 화면 크기(지름 26). 함체 기호·이름 카드에 닿으면 70%, 50%로 작게, 그래도 닿으면 그 배지만 숨김 */
+function rmFit(svg,k){const M=world.getScreenCTM&&world.getScreenCTM();if(!M)return;const sn=Math.max(1,k*.7),sc=Math.abs(M.a)||1;
+  const sym=[...svg.querySelectorAll('g.lab-node')].map(g=>[M.a*(+g.dataset.x)+M.e,M.d*(+g.dataset.y)+M.f,35*sn*sc]);
+  const cards=[...svg.querySelectorAll('g.lab-n')].map(g=>g.getBoundingClientRect());
+  svg.querySelectorAll('g.rm-mark').forEach(g=>{const x=+g.dataset.x,y=+g.dataset.y,cx=M.a*x+M.e,cy=M.d*y+M.f;g.style.display='';
+    const hits=s=>{const r=15*s*sc;return sym.some(([nx,ny,R])=>Math.hypot(nx-cx,ny-cy)<R+r)||
+      cards.some(b=>Math.hypot(cx-Math.max(b.left,Math.min(cx,b.right)),cy-Math.max(b.top,Math.min(cy,b.bottom)))<r)};
+    const s=[Math.max(1,k),Math.max(1,k*.7),Math.max(1,k*.5)].find(q=>!hits(q));if(s==null){g.style.display='none';return}labScale(g,s)})}
 function star(cx,cy,o,i){const p=[];for(let k=0;k<10;k++){const r=k%2?i:o,a=-Math.PI/2+k*Math.PI/5;p.push((cx+Math.cos(a)*r).toFixed(1)+','+(cy+Math.sin(a)*r).toFixed(1))}return p.join(' ')}
 
 /* pan & zoom */
@@ -7135,13 +7155,13 @@ function renderLegend(){
   const lg=$('legend');lg.classList.toggle('lg-closed',!legendOpen);
   if(!legendOpen){lg.innerHTML='<button class="mini lg-open" id="lgOpen" title="선 색 · 칸 상태 · 끊김 표시 보기">범례 ▾</button>';$('lgOpen').onclick=()=>setLegendOpen(true);return}
   const line=(c,dash,w)=>`<svg width="28" height="10"><line x1="1" y1="5" x2="27" y2="5" stroke="${c}" stroke-width="${w||4}" stroke-linecap="round"${dash?` stroke-dasharray="${dash}"`:''}/></svg>`;
-  const items={before:[['#1565c0',null,'기설'],['#424242',null,'철거 ×'],['#d32f2f',null,'절단 ★']],
-    during:[['#1565c0',null,'기설'],['#424242',null,'철거 ×'],['#d32f2f',null,'절단 ★'],['#f59e0b',NEW_DASH,'신설 (점선)',6]],
+  const items={before:[['#1565c0',null,'기설'],['#424242',null,'철거 '+rmKey('x')],['#d32f2f',null,'절단 '+rmKey('cut')]],
+    during:[['#1565c0',null,'기설'],['#424242',null,'철거 '+rmKey('x')],['#d32f2f',null,'절단 '+rmKey('cut')],['#f59e0b',NEW_DASH,'신설 (점선)',6]],
     after:[['#1565c0',null,'기설'],['#f59e0b',NEW_DASH,'신설 (점선)',6]]}[view];
-  if(stage&&!stage.final)items.push(['#64748b','6 6','철거 대기 (마지막에 철거)']);
-  if(view!=='before'&&cables.some(movedCut))items.push(['#d32f2f',null,'옮긴 절단 노란★']);
+  if(stage&&!stage.final)items.push(['#64748b','6 6','철거 대기 (마지막에 철거) '+rmKey('wait')]);
+  if(view!=='before'&&cables.some(movedCut))items.push(['#d32f2f',null,'옮긴 절단 '+rmKey('moved')]);
   const tog=`<button class="mini lg-tog" id="lgColor" title="선 색을 규격별 / 상태별로 바꿔요">색: ${colorMode==='spec'?'규격별':'상태별'} ⇄</button>`;
-  const specItems=SPEC_C.map(t=>`<span class="sw">${line(t[1])}${t[2]}</span>`).join('')+`<span class="sw" style="color:var(--ink-3)">· 철거 × · 절단 ★${view==='before'?'':' · 신설 굵은 점선'}</span>`;
+  const specItems=SPEC_C.map(t=>`<span class="sw">${line(t[1])}${t[2]}</span>`).join('')+`<span class="sw" style="color:var(--ink-3)">· 철거 ${rmKey('x')} · 절단 ${rmKey('cut')}${view!=='before'&&cables.some(movedCut)?' · 옮긴 절단 '+rmKey('moved'):''}${view==='before'?'':' · 신설 굵은 점선'}</span>`;
   $('legend').innerHTML=tog+'<span class="grp">선</span>'+(colorMode==='spec'?specItems:items.map(x=>`<span class="sw">${line(x[0],x[1],x[3])}${x[2]}</span>`).join(''))+
    `<span class="grp">· 칸 상태</span>`+['유지','코어절체','신규배정','해제'].map(s=>`<span class="sw"><span class="st" style="--c:${STATE_C[s]}">${STATE_T[s]}</span></span>`).join('')+
    `<span class="sw" style="color:var(--bad)">■ 빨간 줄 = 이 보기 안의 충돌</span>`+(view!=='after'?`<span class="sw"><span class="brk-key">끊김</span> 함체에서 끊긴 코어</span>`:'');
