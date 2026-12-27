@@ -6142,6 +6142,8 @@ function fixLabels(){
     const spot=M&&labSpot(L,k,M,obs,keep,hit);
     if(spot)keep.push(spot.box);moves.push([L,spot])});
   moves.forEach(([L,spot])=>{if(spot)labPlace(L,spot.s,spot.x,spot.y);else L.style.display='none'});
+  /* V520: 실시간 작업 배지는 이름표가 자리 잡은 뒤에 (실제 이름표 자리를 피함) */
+  if(typeof lvPlace==='function')try{lvPlace(k)}catch(e){}
 }
 /* V398: place pill L (scale s) with its centre at drawing point (px,py) */
 function labPlace(L,s,px,py){const x=+L.dataset.x,y=+L.dataset.y;L.setAttribute('transform',`translate(${px} ${py}) scale(${s}) translate(${-x} ${-y})`)}
@@ -10469,8 +10471,8 @@ function bindLvActs(it){const a=$('lvAct');if(!a)return;
 const setViewLiveBase=setView;setView=function(v){if(v==='live'){liveW=true;v='after'}else liveW=false;setViewLiveBase(v)};
 const renderDashLiveBase=renderDash;renderDash=function(){renderDashLiveBase();if(lvOn())bindLiveDash()};
 /* 도면: 작업 중 = 주황 굵은 띠(깜빡임 없음) + 흐르는 점선 + 「🔧 작업 중」, 작업 끝 = 초록 */
-function lvBadge(g,x,y,t,col,k){const w=(t.length*13+22)*k,h=26*k;el('rect',{x:x-w/2,y:y-h/2,width:w,height:h,rx:h/2,fill:col,stroke:'#fff','stroke-width':2*k},g);
-  const tx=el('text',{x,y,'dominant-baseline':'central','text-anchor':'middle','font-size':14*k,'font-weight':'bold',fill:'#fff','font-family':'var(--font)'},g);tx.textContent=t}
+function lvBadge(g,x,y,t,col,k){const w=(t.length*13+22)*k,h=26*k,wh=col===LV_DONE_C;el('rect',{x:x-w/2,y:y-h/2,width:w,height:h,rx:h/2,fill:wh?'#fff':col,stroke:wh?col:'#fff','stroke-width':(wh?2.6:2)*k},g);
+  const tx=el('text',{x,y,'dominant-baseline':'central','text-anchor':'middle','font-size':14*k,'font-weight':'bold',fill:wh?col:'#fff','font-family':'var(--font)'},g);tx.textContent=t}
 function lvFadeApply(){const its=lvData().items||[];if(!liveFade||!its.length)return;
   const cs=new Set(),ns=new Set();its.forEach(x=>{if(x.kind==='cable'){cs.add(x.id);const c=C[x.id];if(c){ns.add(c.a);ns.add(c.b)}}else ns.add(x.id)});
   ((lvData().rows)||[]).forEach(r=>{if(!(r.hit||[]).length)return;(r.apath||[]).forEach(t=>{const id=String(t).split('#')[0];cs.add(id);const c=C[id];if(c){ns.add(c.a);ns.add(c.b)}})});
@@ -10481,17 +10483,59 @@ function lvFadeApply(){const its=lvData().items||[];if(!liveFade||!its.length)re
 function lvDrawPlan(g,x,k){const col='#64748b',t='📅 예정';
   if(x.kind==='cable'){const c=C[x.id];if(!c||!shown(c)||!c.d)return;el('path',{d:c.d,fill:'none',stroke:col,'stroke-width':14,'stroke-opacity':.35,'stroke-dasharray':'10 10','stroke-linecap':'round'},g);if(c.mid)lvBadge(g,c.mid[0],c.mid[1]-28*k,t,col,k)}
   else{const n=N[x.id];if(!n||!nodeShown(n))return;const r=30*k;el('circle',{cx:n.x,cy:n.y,r:r*1.3,class:'lv-plan',fill:'none',stroke:col,'stroke-width':4*k,'stroke-dasharray':'8 8'},g);lvBadge(g,n.x,n.y-r*1.3-18*k,t,col,k)}}
+const LV_ON_C='#1e293b',LV_DONE_C='#15803d';
+function lvCableBadge(c,t,on){const L=world.querySelector('g.lv-badges')||el('g',{class:'lv-badges','pointer-events':'none'},world);
+  const g=el('g',{class:'lv-badge '+(on?'on':'done'),'data-cable':c.id},L),w=t.length*12.5+24,h=26;g.dataset.w=w;
+  el('rect',{x:-w/2,y:-h/2,width:w,height:h,rx:h/2,fill:on?LV_ON_C:'#fff',stroke:on?'#fff':LV_DONE_C,'stroke-width':on?2:2.6},g);
+  const tx=el('text',{x:0,y:0,'dominant-baseline':'central','text-anchor':'middle','font-size':14,'font-weight':'bold',fill:on?'#fff':LV_DONE_C,'font-family':'var(--font)'},g);tx.textContent=t}
+/* 배지 자리: 케이블 가운데에서 선과 직각으로 조금씩 멀어지며 (양쪽), 규격 이름표·철거/절단 배지·함체 기호·이름 카드와 안 겹치는 첫 자리.
+   크기는 화면 기준 (k = 축소 배율). 가운데에 자리가 없으면 1/3·2/3 지점도 봐요. */
+function lvPlace(k){const bs=[...world.querySelectorAll('g.lv-badge')];if(!bs.length)return;k=Math.max(1,k||1);
+  const rms=[...world.querySelectorAll('g.rm-mark')].filter(g=>g.style.display!=='none').map(g=>[+g.dataset.x,+g.dataset.y]);
+  const nds=nodes.filter(nodeShown).map(n=>[n.x,n.y,String(n.name||'')]),placed=[];
+  /* 실제 그려진 규격 이름표·철거/절단 배지 자리 (화면 → 도면 좌표) — 모든 케이블 이름표를 피해요 */
+  let M=null;try{M=world.getScreenCTM().inverse()}catch(e){}
+  const toW=e=>{const r=e.getBoundingClientRect();if(!r.width||!M)return null;const P=(x,y)=>{const q=new DOMPoint(x,y).matrixTransform(M);return [q.x,q.y]};const a=P(r.left,r.top),b=P(r.right,r.bottom);return [Math.min(a[0],b[0]),Math.min(a[1],b[1]),Math.max(a[0],b[0]),Math.max(a[1],b[1])]};
+  const labs=[...world.querySelectorAll('g.lab-c')].filter(e=>e.style.display!=='none').map(toW).filter(Boolean),rmb=[...world.querySelectorAll('g.rm-mark')].filter(e=>e.style.display!=='none').map(toW).filter(Boolean);
+  bs.forEach(g=>{const c=C[g.dataset.cable];if(!c||!c.d)return;let p,Lc=0;try{p=document.createElementNS('http://www.w3.org/2000/svg','path');p.setAttribute('d',c.d);Lc=p.getTotalLength()}catch(e){}
+    const w=(+g.dataset.w||100)*k,h=26*k,lab=c.lab||c.mid,lw=Math.max(40,String(c.spec||cableName(c)).length*7.6+16)*k;
+    const boxHit=(cx,cy)=>{const x1=cx-w/2-3*k,x2=cx+w/2+3*k,y1=cy-h/2-3*k,y2=cy+h/2+3*k;let sc=0;
+      const ov=b=>!(x2<b[0]||x1>b[2]||y2<b[1]||y1>b[3]);
+      if(lab&&!(x2<lab[0]-lw/2||x1>lab[0]+lw/2||y2<lab[1]-11*k||y1>lab[1]+11*k))sc+=1000;
+      if(labs.some(ov))sc+=1000;if(rmb.some(ov))sc+=500;
+      const circ=(x,y,r)=>{const qx=Math.max(x1,Math.min(x,x2)),qy=Math.max(y1,Math.min(y,y2));return Math.hypot(qx-x,qy-y)<r};
+      if(rms.some(([x,y])=>circ(x,y,15*k)))sc+=500;
+      if(placed.some(b=>!(x2<b[0]||x1>b[2]||y2<b[1]||y1>b[3])))sc+=300;
+      nds.forEach(([x,y,nm])=>{if(circ(x,y,36*Math.max(1,k*.7)))sc+=60;const hw=Math.max(60,Math.min(230,nm.length*13+22))/2*k;if(!(x2<x-hw||x1>x+hw||y2<y+41*k||y1>y+71*k))sc+=40});
+      return sc};
+    /* 빈자리가 없으면 (많이 축소) 가장 덜 겹치는 자리 — 규격 이름표·철거/절단 배지와는 끝까지 안 겹치게 (점수 큼), 함체 이름은 그다음 */
+    let best=null,bsc=1e9;
+    for(const f of [.5,.35,.65]){if(!bsc)break;let mx,my,ux=0,uy=-1;
+      if(Lc>1){const q=p.getPointAtLength(Lc*f),a=p.getPointAtLength(Math.max(0,Lc*f-4)),b=p.getPointAtLength(Math.min(Lc,Lc*f+4)),l=Math.hypot(b.x-a.x,b.y-a.y)||1;mx=q.x;my=q.y;ux=-(b.y-a.y)/l;uy=(b.x-a.x)/l;if(uy>0||(Math.abs(uy)<.01&&ux<0)){ux=-ux;uy=-uy}}
+      else if(lab){mx=lab[0];my=lab[1]}else return;
+      const need=Math.abs(ux)*w/2+Math.abs(uy)*h/2;
+      for(let d=need+8*k;d<need+240*k&&bsc;d+=4*k)for(const sd of [1,-1]){const cx=mx+ux*d*sd,cy=my+uy*d*sd,sc=boxHit(cx,cy)+d/k/1000;if(sc<bsc-.001&&(sc<1||!best||Math.floor(sc)<Math.floor(bsc))){best=[cx,cy];bsc=sc<1?0:sc}if(!bsc)break}}
+    if(!best){const lb=lab||[0,0];best=[lb[0],lb[1]-30*k]}
+    placed.push([best[0]-w/2,best[1]-h/2,best[0]+w/2,best[1]+h/2]);g.dataset.x=best[0];g.dataset.y=best[1];
+    g.setAttribute('transform',`translate(${best[0]} ${best[1]}) scale(${k})`)});
+  const L=world.querySelector('g.lv-badges');if(L&&L.parentNode.lastChild!==L)L.parentNode.appendChild(L)}
 function drawLive(){try{lvFadeApply()}catch(e){}const its=lvData().items||[];if(!its.length)return;
   const g=el('g',{class:'lv-layer','pointer-events':'none'},world),k=Math.max(1,(typeof labK==='number'?labK:1)*.7);
-  its.forEach(x=>{if(x.st==='plan'){lvDrawPlan(g,x,k);return}const on=x.st==='on',col=on?'#f97316':'#16a34a',pg=lvProg(x.key),t=(on?'🔧 작업 중':'✓ 작업 끝')+(pg[1]?` ${pg[0]}/${pg[1]}`:'');
+  /* V520: 띠·점선은 규격 이름표 밑으로 (이름표 글자가 점선에 안 가려지게) */
+  {let L0=world.querySelector('g.lab-c');while(L0&&L0.parentNode!==world)L0=L0.parentNode;if(L0)world.insertBefore(g,L0)}
+  its.forEach(x=>{if(x.st==='plan'){lvDrawPlan(g,x,k);return}const on=x.st==='on',col=on?LV_ON_C:LV_DONE_C,pg=lvProg(x.key),t=(on?'🔧 작업 중':'✓ 작업 끝')+(pg[1]?` ${pg[0]}/${pg[1]}`:'');
     if(x.kind==='cable'){const c=C[x.id];if(!c||!shown(c)||!c.d)return;
-      el('path',{d:c.d,class:on?'lv-cglow':'',fill:'none',stroke:col,'stroke-width':on?34:16,'stroke-opacity':on?.5:.35,'stroke-linecap':'round'},g);
-      if(on)el('path',{d:c.d,class:'lv-cflow',fill:'none',stroke:'#fff7ed','stroke-width':5,'stroke-dasharray':'14 12','stroke-linecap':'round'},g);
-      if(c.mid)lvBadge(g,c.mid[0],c.mid[1]-28*k,t,col,k)}
+      /* V520 (user 2026-12-27: 실시간 작업 주황 띠도 같은 방식): 케이블 본래 색 띠 (작업 중은 같은 색 진한 흐르는 점선 더함) +
+         배지로만 구별 — 작업 중 = 남색 「🔧 작업 중」, 작업 끝 = 흰 바탕 초록 테두리 「✓ 작업 끝」. 배지는 규격 이름표·철거/절단 배지·
+         함체를 피해 케이블 옆에 (lvPlace, 축소해도 같은 화면 크기) */
+      cableBand(c,g,'lv-cglow'+(on?' on':' done'));
+      if(on)el('path',{d:c.d,class:'lv-cflow',fill:'none',stroke:traceDark(cableStyle(c).color),'stroke-width':5,'stroke-dasharray':'14 12','stroke-linecap':'round'},g);
+      lvCableBadge(c,t,on)}
     else{const n=N[x.id];if(!n||!nodeShown(n))return;const r=30*k;
       if(on)el('circle',{cx:n.x,cy:n.y,r:r*1.45,class:'lv-ring lv-rflow',fill:'none',stroke:col,'stroke-width':6*k,'stroke-dasharray':'14 12','stroke-linecap':'round'},g);
       el('circle',{cx:n.x,cy:n.y,r,fill:'none',stroke:col,'stroke-width':(on?7:4)*k,'stroke-opacity':on?.95:.8},g);
-      lvBadge(g,n.x,n.y-r*1.45-18*k,t,col,k)}})}
+      lvBadge(g,n.x,n.y-r*1.45-18*k,t,col,k)}});
+  try{lvPlace(typeof labK==='number'?labK:1)}catch(e){console.error(e)}}
 const drawLiveBase=draw;draw=function(){drawLiveBase();if(lvOn())try{drawLive()}catch(e){}};
 /* 시설·케이블 창 맨 위: 작업 시작 · 작업 끝 · 해제 */
 function lvSideBox(kind,x){const it=lvItem(kind,x.id),st=it?it.st:'',key=kind+':'+x.id;

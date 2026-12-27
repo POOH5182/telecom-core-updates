@@ -1,5 +1,10 @@
 # Telecom Core updater project
 
+- V521 / 261227.47v (user 2026-12-27 "2번": 실시간 작업 주황 띠도 본래 색 띠 + 배지). drawLive cable item = cableBand(c,g,'lv-cglow on|done')
+  (+ on: path.lv-cflow stroke traceDark(own), dash 14 12). Badges only tell states apart: LV_ON_C navy 「🔧 작업 중」, LV_DONE_C
+  white/green 「✓ 작업 끝」 (lvCableBadge -> g.lv-badges). lvPlace(k) runs at the END of fixLabels (after label moves): scores spots
+  perpendicular at .5/.35/.65 of the cable, real lab-c / rm-mark boxes (screen->world) never overlapped, nodes/name cards after.
+  lv-layer is inserted before the labels layer. Node rings keep LV_ON_C/LV_DONE_C. check_live_badges.
 - V520 / 261227.46v (user 2026-12-27: 옮길땐 전 내역과 바꿀내역 알려주고 최종동의필요). Read route core_move_preview
   (App.work_view_core_move_preview -> workflow.core_move_preview: before/after of n and to for both ways joins/only, links texts
   '함체 · spec (ID) N번', swap, field, other {name,exists,follow=core_move_mirror_ok}). openMoveMenu loads it (cmPrev), table
