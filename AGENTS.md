@@ -1,5 +1,15 @@
 # Telecom Core updater project
 
+## V516 / 261227.42v (user 2026-12-27: 연결도 RN 포트 상자 누르면 RN 내부 안 보임 + 노랑·보라·주황 강조 촌스러움 → 예시 「가」 파랑)
+- work_views.py pickBox: a box whose cable is 'PORT:<RN id>' -> pickBoxPort(k): sel = that RN directly (route/boxes kept, like the cable
+  branch), cmpOpen forced on, rnBoxPorts={node,ports:Set(labels)} from boxPortLabels (splice.names[port index]); rnCmpHtml marks those rows
+  tr.nc-on (with rnFocus); rnLoad scrolls to them. Cleared by clearBoxRows (box off / Esc 'box' step / empty floor), select(), cable box.
+- Box-pick colours: var HL_C (defined before traceFlow). PKC pressed HL_C.strong #1d4ed8, partner/onward HL_C.soft #60a5fa (glows, flowing
+  dashes, rtArrowOn, box-to-box line), pressed box fill #dbeafe stroke #1e3a8a width 3.2, others opacity .35 + grayscale. Rows: tr.boxhit
+  #dbeafe + blue top/bottom lines + navy bar; tr.hit #f0f6ff; tr.rsel #dbeafe navy bar; rsel-bar blue; .nc-t tr.nc-on #dbeafe navy 4px border.
+- Core trace colours NOT changed yet (user choosing from mockups): var TRACE_C {line,glow,glowOp,pill} = old purple; change only there.
+  Check: tools/check_box_rn_port.py (also updated check_cable_route_numbers, check_trace_flow, check_node_compare_layout colours).
+
 ## V515 / 261227.41v (user 2026-12-27: 신호 ON을 도면과 같은 초록으로 통일)
 - ONE signal colour table `var SIG_C` (defined next to TRACE_SIG_C, before first use): on #16a34a, off #64748b, wait/신호확인필요 #ca8a04 (dark text via .sg-wait and `.st[style*="#ca8a04"]`), mismatch #ea580c, errcore/보류 #db2777, exception/예외 #0d9488, error #dc2626, sysbrk #0369a1. TRACE_SIG_C (map dot) derives from it. Core table ON badge, td.sg-on (green), 신호 menu, 작업코어 list, KSUB_T/K2_C/CUT_S, 현황 tiles (d:chk/d:hold/d:exc/off) all use SIG_C. Never hard-code a signal colour again; old red #d00000 must not return (check_signal_colors). Tk-only #d00000 (reference_details) untouched.
 

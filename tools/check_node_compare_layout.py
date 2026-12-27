@@ -94,8 +94,8 @@ function check(c,m){if(!c){console.log('FAIL '+m);process.exit(1)}}
   check(w>nw*2,'detail wider than number columns '+w+' / '+nw);
   await pg.click('#ncBox tbody tr[data-nct]');
   const st=await pg.$eval('#ncBox tr.nc-on td.no',e=>{const c=getComputedStyle(e);return [c.backgroundColor,c.outlineStyle]});
-  check(st[0]==='rgb(243, 238, 254)'&&st[1]==='none','calm selected row: '+st);
-  check((await pg.$eval('#ncBox tr.nc-on td:first-child',e=>getComputedStyle(e).borderLeftColor))==='rgb(124, 58, 237)','left accent');
+  check(st[0]==='rgb(219, 234, 254)'&&st[1]==='none','calm selected row: '+st);
+  check((await pg.$eval('#ncBox tr.nc-on td:first-child',e=>getComputedStyle(e).borderLeftColor))==='rgb(30, 58, 138)','left accent');
   check(JSON.stringify(await pg.evaluate(()=>cmpShortNames([{dir:'임시 A_X1(1:4)'},{dir:'B_X1'}])))===JSON.stringify(['X1 ①','X1 ②']),'same short names get numbers');
   if(process.argv[3])await (await pg.$('#side')).screenshot({path:process.argv[3]});
   check(!errors.length,'page errors: '+errors.join(' | '));

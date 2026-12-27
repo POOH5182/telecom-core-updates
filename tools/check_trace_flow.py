@@ -143,8 +143,8 @@ function check(c,m){if(!c){console.log('FAIL '+m);process.exit(1)}}
   const r4=await pg.evaluate(([K,R])=>{const q=(id,s)=>[...document.querySelectorAll(`g.route-pick-cable ${s}`)].filter(p=>p.previousElementSibling&&p.previousElementSibling.dataset&&p.previousElementSibling.dataset.cable===id||p.dataset.cable===id);
     const arrows=__arw('g.route-pick-cable');
     return {arrows,flows:[...document.querySelectorAll('g.route-pick-cable path.trace-flow')].map(p=>p.getAttribute('stroke'))}},[K,R]);
-  const orange=r4.arrows.filter(a=>a[0]==='#f59e0b'),mag=r4.arrows.filter(a=>a[0]==='#c026d3');
-  check(r4.flows.includes('#f59e0b')&&r4.flows.includes('#c026d3'),'box pick keeps colours (pressed orange, partner magenta) as flowing dashes: '+JSON.stringify(r4));
+  const orange=r4.arrows.filter(a=>a[0]==='#1d4ed8'),mag=r4.arrows.filter(a=>a[0]==='#60a5fa');
+  check(r4.flows.includes('#1d4ed8')&&r4.flows.includes('#60a5fa'),'box pick keeps colours (V516 pressed blue, partner light blue) as flowing dashes: '+JSON.stringify(r4));
   check(orange.length>=1&&orange.every(a=>Math.abs(Math.abs(rot(a[1]))-180)<5),'pressed K flows from B to MDF: '+JSON.stringify(orange));
   check(mag.length>=1&&mag.every(a=>Math.abs(rot(a[1])-90)<5),'partner R flows from B to C: '+JSON.stringify(mag));
   check(errors.length===0,'page errors: '+errors.join(' | '));
