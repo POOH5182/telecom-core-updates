@@ -1,5 +1,5 @@
-"""V504 (user 2026-12-27): 코어를 누르면 그 코어 정보(코어ID·내역·신호·상태·이어짐 + 지나는 케이블과 번호,
-시작 함체 -> 끝 함체)를 도면 가운데 위 #coreCard에 띄운다. 케이블 표·함체 창·현황 목록 어디서 눌러도 같고,
+"""V504 (user 2026-12-27): 코어를 누르면 그 코어 정보를 도면 가운데 위 #coreCard에 띄운다.
+V506 (user: 첫번째줄 빼곤 다 없어도 됨, 경로는 안 보여줘도 돼): 한 줄만 = 코어ID·내역·신호·상태·이어짐 + 작은 X, 내역은 길게. 케이블 표·함체 창·현황 목록 어디서 눌러도 같고,
 다른 케이블 누르기 / Esc / X = 사라짐. 도구 상자·현황 칸과 겹치지 않는다. Prints stay ASCII (Windows console)."""
 import json
 import shutil
@@ -20,7 +20,7 @@ class CoreCard(unittest.TestCase):
         na=b.add_node('MDF',0,0);self.nb=b.add_node('B',400,0);nc=b.add_node('C',800,0)
         self.k=b.add_cable(na,self.nb,'K','12C','기설');self.r=b.add_cable(self.nb,nc,'R','12C','기설')
         put(b,self.k,3,'P-1');put(b,self.r,5,'P-1');put(b,self.k,2,'P-2')
-        b.conn.execute("UPDATE cores SET detail='CARD-DETAIL' WHERE cable_id=? AND core_index=3",(self.k,));b.conn.commit()
+        b.conn.execute("UPDATE cores SET detail='CARD-DETAIL '||'(OK)T_LONG-DETAIL-TEXT-0123456789-ABCDEFGHIJ-0123456789-KLMNOPQRST' WHERE cable_id=? AND core_index=3",(self.k,));b.conn.commit()
         self.app=FakeApp(self.before,'before',self.folder)
 
     def tearDown(self):
@@ -40,7 +40,7 @@ class CoreCard(unittest.TestCase):
         if 'SKIPBROWSER' in r.stdout:print('SKIP chromium not available');return
         self.assertEqual(r.returncode,0,(r.stdout+r.stderr)[-1500:])
         self.assertIn('ALLOK',r.stdout,r.stdout[-1500:])
-        print('PASS browser: core card shows id/detail/cables+numbers at top centre, clears on other click/Esc/X, no overlap')
+        print('PASS browser: one-line core card (id/detail/signal/state) at top centre, clears on other click/Esc/X, no overlap')
 
 
 BROWSER_JS=r"""
@@ -56,7 +56,7 @@ function check(c,m){if(!c){console.log('FAIL '+m);process.exit(1)}}
     r.fulfill({status:200,contentType:'application/json',body:JSON.stringify(u.includes('trace')?{ok:true,value:V}:{ok:true})})});
   await pg.route('http://local.test/',r=>r.fulfill({status:200,contentType:'text/html; charset=utf-8',body:html}));
   await pg.goto('http://local.test/');
-  const card=()=>pg.evaluate(()=>{const b=$('coreCard');return {on:b.style.display!=='none'&&b.getBoundingClientRect().width>0,t:b.textContent,chips:[...b.querySelectorAll('.cc-c')].map(x=>x.textContent)}});
+  const card=()=>pg.evaluate(()=>{const b=$('coreCard'),q=b.getBoundingClientRect(),d=b.querySelector('.cc-det');return {on:b.style.display!=='none'&&q.width>0,t:b.textContent,h:q.height,dw:d?d.getBoundingClientRect().width:0,extra:b.querySelectorAll('.cc-c,.cc-p,#ccFold').length}});
   let st=await card();check(!st.on,'hidden at start '+JSON.stringify(st));
   // 1) cable table row click
   await pg.evaluate(K=>{setView('before');select('cable',K)},K);
@@ -64,17 +64,13 @@ function check(c,m){if(!c){console.log('FAIL '+m);process.exit(1)}}
   await pg.waitForFunction(()=>traceSet.size>0&&rowTrace&&!rowTrace.busy,null,{timeout:5000});
   st=await card();
   check(st.on&&st.t.includes('P-1')&&st.t.includes('CARD-DETAIL'),'card shows id + detail: '+JSON.stringify(st));
-  check(st.chips.some(x=>x.includes('3번'))&&st.chips.some(x=>x.includes('5번')),'card lists cables with numbers: '+JSON.stringify(st));
-  check(st.t.includes('MDF')&&st.t.includes('C'),'start/end shown: '+st.t);
+  check(st.extra===0&&st.h<44&&!st.t.includes('5번')&&!st.t.includes('MDF'),'one line only, no path/cables/fold: '+JSON.stringify(st));
+  check(st.dw>300,'long detail gets more room: '+JSON.stringify(st));
   // no overlap with tools/dash, sits in top area
   const ov=await pg.evaluate(()=>{const b=$('coreCard').getBoundingClientRect(),cv=$('canvas').getBoundingClientRect(),hit=x=>{if(!x||x.style.display==='none'||!x.offsetParent)return false;const q=x.getBoundingClientRect();return q.width>0&&q.left<b.right&&q.right>b.left&&q.top<b.bottom&&q.bottom>b.top};
     $('tools').style.display='';coreCardPlace();const b2=$('coreCard').getBoundingClientRect(),q=$('tools').getBoundingClientRect();
     return {dash:hit($('dash')),tools:(q.width>0&&q.left<b2.right&&q.right>b2.left&&q.top<b2.bottom&&q.bottom>b2.top),top:b.top-cv.top}});
   check(!ov.dash&&!ov.tools&&ov.top<200,'no overlap: '+JSON.stringify(ov));
-  // chip click goes to that cable row
-  await pg.evaluate(R=>{const c=[...document.querySelectorAll('#coreCard [data-ccgo]')].find(x=>x.dataset.ccgo===R);c.click()},R);
-  st=await pg.evaluate(()=>({sel:sel.id,editN}));check(st.sel===R&&st.editN===5,'chip opens row: '+JSON.stringify(st));
-  check((await card()).on,'card stays after chip click');
   // 2) Esc clears
   await pg.evaluate(()=>{document.activeElement&&document.activeElement.blur()});
   await pg.keyboard.press('Escape');
@@ -90,10 +86,6 @@ function check(c,m){if(!c){console.log('FAIL '+m);process.exit(1)}}
   await pg.evaluate(K=>select('cable',K),K);
   await pg.click('#side tr[data-row="3"] td:first-child');
   await pg.waitForFunction(()=>traceSet.size>0&&rowTrace&&!rowTrace.busy,null,{timeout:5000});
-  await pg.click('#ccFold');
-  st=await pg.evaluate(()=>({f:$('coreCard').classList.contains('fold'),p:getComputedStyle($('ccPath')).display}));
-  check(st.f&&st.p==='none','fold hides path line: '+JSON.stringify(st));
-  await pg.click('#ccFold');
   await pg.click('#ccOff');
   st=await pg.evaluate(()=>({on:$('coreCard').style.display!=='none',ts:traceSet.size}));
   check(!st.on&&st.ts===0,'X clears card and path: '+JSON.stringify(st));

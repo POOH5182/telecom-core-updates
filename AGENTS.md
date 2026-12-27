@@ -1,5 +1,10 @@
 # Telecom Core updater project
 
+- V506 / 261227.32v (user 2026-12-27: 코어 카드 첫번째줄 빼곤 다 없어도 됨, 경로는 딱히 안 보여줘도 돼). #coreCard = ONE line:
+  코어ID · 내역(.cc-det, flex-shrink with ellipsis, title = full) · sigShow · stateTag · 이어짐/확인 필요 · small ✕ (#ccOff).
+  Removed: path lines / cable·번호 chips (coreCardPath), 「cable N번」 text, #ccFold + workview.coreCardFold. Width = content
+  (max min(900, free width between #dash and canvas right)), centred there, under #tools when overlapping. Do not re-add the path.
+  Check: tools/check_core_card.py.
 ## V505 / 261227.31v (user 2026-12-27: 새 업데이트 알림을 더보기 밖에)
 - Top bar `#updBell` (before `#moreBtn`) shows only when `checkUpdate` finds `updInfo.new`; click = `updateNow` (update dialog). Auto check every 10 min while open (was 30). Keep `#tabUpd` in ☰ 더보기 too. Checked by check_update_dialog / check_ui_simplify.
 
