@@ -509,7 +509,7 @@ function check(c,m){if(!c){console.log('FAIL '+m);process.exit(1)}}
   // V460 (user: 배정이 끝난 포트를 누르면 「IN → 2번」을 도면에 다시): joined row = green label on its cable, unjoined row = none
   // V476 (user: RN 옆에 어떤 포트를 골랐는지, 케이블 위가 아니라): joined row = green tag next to the RN, nothing on the cable
   check(pt.a.lab.startsWith('IN')&&pt.a.lab.includes('5번')&&!pt.a.cl&&!pt.b.lab&&pt.c.lab.startsWith('IN'),'joined port: tag next to the RN '+JSON.stringify([pt.a,pt.b,pt.c]));
-  check(await pg.evaluate(()=>{const t=document.querySelector('.rn-port-tag rect'),n=nodes.find(x=>x.type==='rn');return t&&Math.abs(+t.getAttribute('x')-n.x)<80&&Math.abs(+t.getAttribute('y')-n.y)<60}),'tag sits right next to the RN');
+  check(await pg.evaluate(()=>{const t=document.querySelector('.rn-port-tag'),n=nodes.find(x=>x.type==='rn');if(!t)return false;const b=t.getBBox(),m=t.getCTM(),w=world.getCTM().inverse().multiply(m),cx=w.a*(b.x+b.width/2)+w.e,cy=w.d*(b.y+b.height/2)+w.f;return Math.abs(cx-n.x)<120&&Math.abs(cy-n.y)<120}),'tag sits right next to the RN');
   check(pt.c.t.length===1&&!pt.c.f&&pt.asked.length===2,'back to a path '+JSON.stringify(pt));
   if(process.env.RNF_SHOT)await pg.screenshot({path:process.env.RNF_SHOT});
   await pg.evaluate(()=>{rnFocus={id:nodes[0].id,port:'U_P1',cid:'7202'};draw()});await pg.keyboard.press('Escape');check(!(await pg.$('g.rn-focus')),'Esc clears the ring');

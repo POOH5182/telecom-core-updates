@@ -1,4 +1,4 @@
-"""V493 (user 2026-12-27): 현황에서 RN 내부 P1에 이어진 코어를 누르면 경로와 함께 RN 옆에 「P1 → 2번 이음」 표가 나온다
+"""V506: 이어진 포트 = 케이블이 RN에 닿는 자리에 보라색 「P1」 배지 (초록 표 대신), Esc로 사라짐. V493 (user 2026-12-27): 현황에서 RN 내부 P1에 이어진 코어를 누르면 경로와 함께 RN 옆에 「P1 → 2번 이음」 표가 나온다
 (V476 포트 표와 같은 모양). Both the field slot trace ('RN / P1') and the older trace ('RN(P1)'). Prints stay ASCII."""
 import json
 import shutil
@@ -70,11 +70,17 @@ function check(c,m){if(!c){console.log('FAIL '+m);process.exit(1)}}
   await pg.click(`#dash [data-kl="${at}"]`);await pg.waitForFunction(()=>traceSet.size>0,null,{timeout:5000});await pg.waitForTimeout(150);
   const tag=await pg.evaluate(()=>{const g=document.querySelector('#world g.rn-port-tag');return g?{t:g.textContent,done:g.classList.contains('done')}:null});
   check(tag&&tag.t.includes('P1')&&tag.t.includes('2')&&tag.done,'port tag next to RN: '+JSON.stringify(tag));
+  /* V506 (user, 예시 1번): 보라색 「P1」 배지가 케이블 K가 RN에 닿는 자리(RN 위쪽 선 위)에, RN 오른쪽 초록 표는 없음 */
+  const pin=await pg.evaluate(()=>{const g=document.querySelector('#world g.rn-port-pin');if(!g)return null;const rn=nodes.find(x=>x.type==='rn'),m=/translate\(([-\d.]+) ([-\d.]+)\)/.exec(g.getAttribute('transform')||'');
+    return {x:m?+m[1]:NaN,y:m?+m[2]:NaN,rx:rn.x,ry:rn.y,fill:g.querySelector('rect').getAttribute('fill'),text:g.querySelector('text').textContent,green:!!document.querySelector('#world g.rn-port-tag:not(.rn-port-pin)')}});
+  check(pin&&pin.text==='P1'&&pin.fill==='#7c3aed'&&!pin.green&&Math.abs(pin.x-pin.rx)<2&&pin.y<pin.ry-30&&pin.y>pin.ry-90,'purple P1 pin where the cable meets the RN: '+JSON.stringify(pin));
+  check(await pg.evaluate(()=>[...document.querySelectorAll('g.trace-num text')].some(t=>t.textContent.endsWith('2번'))),'cable pill shows 2번');
+  if(process.env.RNPIN_SHOT){await pg.evaluate(()=>{const rn=nodes.find(x=>x.type==='rn');focusOn(rn.x,rn.y-150)});await pg.waitForTimeout(200);await pg.screenshot({path:process.env.RNPIN_SHOT})}
   if(other>=0){await pg.click(`#dash [data-kl="${other}"]`);await pg.waitForFunction(()=>traceSet.size>0&&traceId==='11490404',null,{timeout:5000});await pg.waitForTimeout(150);
     check(!(await pg.$('#world g.rn-port-tag')),'core not on a port: no tag')}
   await pg.click(`#dash [data-kl="${at}"]`);await pg.waitForFunction(()=>traceId==='3060067227',null,{timeout:5000});await pg.waitForTimeout(150);
   check(await pg.$('#world g.rn-port-tag'),'tag again');
-  await pg.evaluate(()=>{clearRowTrace();draw()});check(!(await pg.$('#world g.rn-port-tag')),'tag goes with the path');
+  await pg.keyboard.press('Escape');await pg.waitForTimeout(100);check(!(await pg.$('#world g.rn-port-tag')),'Esc removes the pin '+await pg.evaluate(()=>traceSet.size));
   check(!errors.length,'errors: '+errors.join('|'));
   console.log('ALLOK');await browser.close();
 })();

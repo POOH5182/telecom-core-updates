@@ -5915,7 +5915,15 @@ function draw(){flowArrowBudget=FLOW_ARROW_MAX;
   /* V476 (user: RN 옆에 어떤 포트를 골랐는지 잘 보이게 — 케이블에 「P1 → 2번」을 쓰는 게 아니라): 케이블 위엔 「📍 선택한 케이블」만,
      고른 포트는 RN 바로 오른쪽 큰 표 (고르는 중 주황 · 이어진 포트 초록, 번호를 골랐거나 이어졌으면 「→ N번」 작게) */
   /* V497 (user: 「선택한 케이블」 글자 표시 안 해도 됨): 케이블 위 이름표 뺌 — 주황 띠·RN 옆 포트 표는 그대로 */
-  {const tg=rnSelTag(),n=tg&&N[tg.node];if(n&&nodeShown(n)){const x=n.x+50,y=n.y-18,big=tg.name,small=tg.num?` → ${tg.num}번${tg.done?' 이음':''}`:'';
+  /* V506 (user 2026-12-27, 예시 1번): 이어진 포트(코어를 눌렀을 때·배정 뒤) = RN 오른쪽 초록 표 대신, 케이블이 RN에 닿는 자리에
+     경로와 같은 보라색 「P1」(「IN」) 배지 → 보라 경로가 거기서 시작해 「● 12C · 2번」으로 이어져 보임. 고르는 중(주황)·안 이어짐(빨강)은 그대로. */
+  {const tg=rnSelTag(),n=tg&&N[tg.node];if(n&&nodeShown(n)&&tg.done&&rnPortLine(tg)){const big=tg.name,pg=el('g',{class:'rn-port-tag done rn-port-pin','data-node':n.id,'data-cable':tg.cable},world);
+    const w=Math.max(30,big.length*9.5+16);pg.dataset.w=w;
+    el('rect',{x:-w/2,y:-12,width:w,height:24,rx:12,fill:'#7c3aed',stroke:'#fff','stroke-width':2.5},pg);
+    const tx=el('text',{x:0,y:0,'dominant-baseline':'central','text-anchor':'middle','font-size':13,'font-weight':800,fill:'#fff','font-family':'var(--font)'},pg);tx.textContent=big;
+    const ti=el('title',{},pg);ti.textContent=`${n.name} · ${big} 포트${tg.num?` → ${tg.num}번 이음`:''}${tg.cid?' · '+tg.cid:''}`;
+    placeRnPins(1)}
+  else if(n&&nodeShown(n)){const x=n.x+50,y=n.y-18,big=tg.name,small=tg.num?` → ${tg.num}번${tg.done?' 이음':''}`:'';
     const w=big.length*13+small.length*8.5+26,fill=tg.done?'#15803d':tg.pick?'#ea580c':'#be123c';
     const pg=el('g',{class:'rn-port-tag'+(tg.done?' done':tg.pick?' pick':'')},world);
     el('path',{d:`M ${x} ${y+18} L ${x-10} ${y+18} L ${x} ${y+12}`,fill},pg);
@@ -5971,6 +5979,7 @@ function fixLabels(){
   const keep=[];
   /* V316: cables on the traced core path keep their pill (never hidden) and the purple 「N번」 badge scales the same */
   svg.querySelectorAll('g.trace-num').forEach(g=>labScale(g,k));
+  placeRnPins(k);
   svg.querySelectorAll('g.prio-num').forEach(g=>labScale(g,k));
   svg.querySelectorAll('g.nr-pill').forEach(g=>labScale(g,k));
   svg.querySelectorAll('g.nr-cut').forEach(g=>labScale(g,k));
@@ -6090,27 +6099,28 @@ function traceNums(){
   const nm=traceResult&&traceResult.nums;if(!nm||!traceSet.size)return;
   const gT=el('g',{class:'trace-nums'},world);
   cables.filter(shown).forEach(c=>{const list=traceSet.has(c.id)&&nm[c.id];if(!list||!list.length)return;
-    // V267 (user): centred under the cable name (below the badge when there is one)
-    const [x,ly]=c.lab||c.mid,t=traceNumText(list),w=Math.max(34,t.length*8+18),y=ly+(cableBadge(c)?30:11)+7+12;
-    /* V316 (user: 코어 클릭 후 축소하면 케이블에 몇번 지나갔는지 안 보임 → 크게): same screen size as the name pill,
-       scaled around the pill centre by fixLabels so it stays right under it */
-    const g=el('g',{class:'trace-num','data-cable':c.id,'data-x':x,'data-y':ly,style:'cursor:pointer'},gT);
+    /* V506 (user 2026-12-27, 예시 「나」): 규격 이름표·「N번」·신호 ON을 보라색 이름표 하나 「● 12C · 1번」으로 합침.
+       이름표 자리에 그대로 덮어 그리고 (규격 이름표는 밑에 가려짐), 앞의 점 색 = 신호 (TRACE_SIG_C), 마우스 대면 「신호 ON」.
+       누르면 그 케이블 그 번호 줄로 (V340/V346 그대로). 축소해도 같은 크기 (fixLabels, V316). */
+    const [x,y]=c.lab||c.mid,lot=String(c.lot||'').trim()?' ='+String(c.lot).trim()+'=':'',spec=(c.spec||cableName(c))+lot,num=traceNumText(list);
+    const sg=traceNumSig(c,list[0]),dot=sg!==null,t=spec+' · '+num,tw=t.length*7.9,w=Math.max(46,tw+(dot?16:0)+20),x1=x-w/2;
+    const g=el('g',{class:'trace-num','data-cable':c.id,'data-x':x,'data-y':y,style:'cursor:pointer'},gT);
     g.addEventListener('mousedown',e=>e.stopPropagation());
     g.addEventListener('click',e=>{e.stopPropagation();goTraceNum(c.id,list[0])});
-    el('title',{},el('rect',{x:x-w/2,y:y-12,width:w,height:24,rx:12,fill:'#7c3aed',stroke:'#fff','stroke-width':2.5},g)).textContent=`누르면 이 케이블 ${list[0]}번 줄로 가서 신호를 바꿀 수 있어요`;
-    el('path',{d:`M ${x-5} ${y-11} L ${x} ${y-17} L ${x+5} ${y-11} Z`,fill:'#7c3aed'},g);
-    const tx=el('text',{x,y,'dominant-baseline':'central','text-anchor':'middle','font-size':13,'font-weight':'bold',fill:'#fff','font-family':'var(--font)'},g);tx.textContent=t;
-    /* V347 (user: 코어번호 옆에 신호표시, ON/OFF만, 없으면 표시 안 함): small pill right of the number */
-    const sg=traceNumSig(c,list[0]);
-    if(sg){const sw=sg==='ON'?30:36,sx=x+w/2+3,col=sg==='ON'?'#16a34a':'#64748b';
-      const sgG=el('g',{class:'trace-sig','data-sig':sg},g);
-      el('rect',{x:sx,y:y-10,width:sw,height:20,rx:10,fill:col,stroke:'#fff','stroke-width':2},sgG);
-      const st=el('text',{x:sx+sw/2,y,'dominant-baseline':'central','text-anchor':'middle','font-size':11,'font-weight':'bold',fill:'#fff','font-family':'var(--font)'},sgG);st.textContent=sg}});
+    el('rect',{x:x1,y:y-12,width:w,height:24,rx:12,fill:'#7c3aed',stroke:'#fff','stroke-width':2.5},g);
+    if(dot){const sgG=el('g',{class:'trace-sig','data-sig':sg||'check'},g);
+      el('circle',{cx:x1+13,cy:y,r:5.5,fill:TRACE_SIG_C[sg]||TRACE_SIG_C[''],stroke:'#fff','stroke-width':1.6},sgG)}
+    const tx=el('text',{x:x1+(dot?24:10)+tw/2,y,'dominant-baseline':'central','text-anchor':'middle','font-size':12.5,'font-weight':'bold',fill:'#fff','font-family':'var(--font)'},g);tx.textContent=t;
+    el('title',{},g).textContent=`${cableName(c)+lot} · ${num}${dot?' · '+traceSigName(sg):''}\n누르면 이 케이블 ${list[0]}번 줄로 가서 신호를 바꿀 수 있어요`});
 }
+/* V506: 신호 = 점 색. 초록 ON · 회색 OFF · 노랑 신호확인필요(기본) · 주황 양단 안맞음 · 분홍 보류 · 하늘 예외 · 빨강 오류 */
+var TRACE_SIG_C={'':'#facc15',on:'#22c55e',off:'#94a3b8',mismatch:'#f97316',errcore:'#f472b6',exception:'#38bdf8',error:'#ef4444'};
+function traceSigName(v){return {'':'신호확인필요',on:'신호 ON',off:'신호 OFF',mismatch:'양단 안맞음',errcore:'보류',exception:'예외',error:'신호 오류'}[v]||('신호 '+v)}
+/* 그 케이블 그 번호의 신호 (전도면=sb, 후도면=sa, 전+후도면=그 케이블 쪽). 코어 줄이 없으면 null (점 없음) */
 function traceNumSig(c,n){
-  const r=(cores[c.id]||[]).find(x=>x.n===n);if(!r)return '';
+  const r=(cores[c.id]||[]).find(x=>x.n===n);if(!r)return null;
   const side=view==='before'?'before':view==='after'?'after':(rselSide(c)||'after'),v=String((side==='before'?r.sb:r.sa)||'');
-  return v==='on'?'ON':v==='off'?'OFF':'';
+  return v in TRACE_SIG_C?v:'';
 }
 /* V253 철거 X·절단 ★ never hide behind the cable's name pill: a short cable
    (under 300) had its only mark at the middle, exactly under the label, so 전+후도면
@@ -8844,7 +8854,7 @@ function rnCmpHtml(n){
 let rnFix='',rnFixCable={},rnFixNum={};
 let rnJust=null;  // V456: 방금 배정한 {cable, text:'IN → 2번'} (다른 것을 누르면 지움)
 function rnSelTag(){/* V476: RN 옆 포트 표 = 방금/눌러 본 이어진 포트(rnJust) > 고르는 포트(rnFix) > 안 이어진 포트(rnFocus) */
-  if(rnJust&&rnJust.node)return {node:rnJust.node,port:rnJust.port,name:rnPortName(rnJust.port,rnJust.node),num:rnJust.n,done:true};
+  if(rnJust&&rnJust.node)return {node:rnJust.node,port:rnJust.port,name:rnPortName(rnJust.port,rnJust.node),num:rnJust.n,done:true,cable:rnJust.cable};
   if(rnFix&&sel.kind==='node'&&rnFix.startsWith(sel.id+'|')){const port=rnFix.slice(sel.id.length+1),p=rnFixNum[rnFix];
     return {node:sel.id,port,name:rnPortName(port,sel.id),num:p&&p.c===rnFixCable[rnFix]?p.n:0,pick:true}}
   if(rnFocus)return {node:rnFocus.id,port:rnFocus.port,name:rnPortName(rnFocus.port,rnFocus.id),cid:rnFocus.cid};
@@ -8857,10 +8867,21 @@ var tracePortMemo={tr:null,v:null};
 function tracePortTag(){const tr=traceResult;if(!tr||!traceSet.size)return null;if(tracePortMemo.tr===tr)return tracePortMemo.v;let v=null;
   const rns={};nodes.forEach(n=>{if(n.type==='rn'&&nodeShown(n))rns[String(n.name||'').trim()]=n});
   const look=(txt,st)=>{const t=String(txt||'').replace(/\s*\[미접속\]\s*$/,'').trim();let m=/^(.*?)\s*\/\s*([^\/]+)$/.exec(t)||/^(.*?)\(([^()]+)\)$/.exec(t);if(!m)return null;
-    const n=rns[m[1].trim()];if(!n)return null;const port=m[2].trim();return {node:n.id,port,name:rnPortName(port,n.id),num:st.n!=null?+st.n:0,done:true,cid:tr.id||''}};
+    const n=rns[m[1].trim()];if(!n)return null;const port=m[2].trim();return {node:n.id,port,name:rnPortName(port,n.id),num:st.n!=null?+st.n:0,done:true,cid:tr.id||'',cable:st.cable_id||''}};
   (tr.groups||[]).some(g=>(g.paths||[]).some(path=>path.some(st=>(v=look(st.frm,st)||look(st.to,st)))));
   tracePortMemo={tr,v};return v}
 
+/* V506: 이어진 포트 배지가 붙을 케이블 선 (그 RN에 닿는 케이블일 때만) */
+function rnPortLine(tg){const c=tg&&tg.cable&&C[tg.cable];if(!c||!shown(c)||(c.a!==tg.node&&c.b!==tg.node))return null;
+  return world.querySelector(`g.cable[data-id="${CSS.escape(String(tg.cable))}"] path`)}
+/* V506: 배지 = RN 테두리 바로 바깥, 그 케이블 선 위 (위·아래·옆 어느 쪽이든). 축소하면 함체 기호가 커지는 만큼 (fixLabels) 바깥으로 */
+function placeRnPins(k){world.querySelectorAll('g.rn-port-pin').forEach(g=>{const n=N[g.dataset.node],line=rnPortLine({cable:g.dataset.cable,node:g.dataset.node});if(!n||!line)return;
+  let L=0;try{L=line.getTotalLength()}catch(e){L=0}if(!(L>1))return;const s=Math.max(1,k),sn=Math.max(1,k*.7);
+  const p0=line.getPointAtLength(0),p1=line.getPointAtLength(L),fromStart=Math.hypot(p0.x-n.x,p0.y-n.y)<=Math.hypot(p1.x-n.x,p1.y-n.y);
+  const far=fromStart?p1:p0,ang=Math.abs(far.x-n.x)>Math.abs(far.y-n.y)?'side':far.y>n.y?'down':'up',half=ang==='side'?(+g.dataset.w||30)/2:12;
+  /* 아래로 가는 케이블은 RN 이름표(기호 아래 41, 높이 26) 밑에 붙임 */
+  const d=Math.min(L/2,(ang==='down'?41*sn+26*s:34*sn)+(half+4)*s),q=line.getPointAtLength(fromStart?d:L-d);
+  g.setAttribute('transform',`translate(${q.x} ${q.y}) scale(${s})`)})}
 function rnPickCable(){return rnFix&&sel.kind==='node'&&rnFix.startsWith(sel.id+'|')?(rnFixCable[rnFix]||''):''}
 function rnFixHtml(n,i,r){
   const key=n.id+'|'+r.port,k=String(r.core_id||'').trim().toLowerCase();

@@ -1,4 +1,4 @@
-"""V265 (+V340 badge click -> that cable row + signal menu): 코어를 누르면 경로의 케이블마다 그 코어가 몇 번에 있는지 도면에 보라색 「N번」 배지.
+"""V506: 규격·N번·신호를 보라 이름표 하나 「● 12C · 1번」 (점 색=신호). V265 (+V340 badge click -> that cable row + signal menu): 코어를 누르면 경로의 케이블마다 그 코어가 몇 번에 있는지 도면에 보라색 「N번」 배지.
 
 Before: 전도면 X1 = K 1번 -> R 3번. After: X1 = K 1번 -> S 5번.
 Row click in the cable panel and blinkCore (현황표) both show the badges, in 전도면,
@@ -88,7 +88,8 @@ function check(c,m){if(!c){console.log('FAIL '+m);process.exit(1)}}
   await pg.route('http://local.test/',r=>r.fulfill({status:200,contentType:'text/html; charset=utf-8',body:html}));
   await pg.goto('http://local.test/');
   const K=String(__K__),R=String(__R__),S=String(__S__);
-  const badges=()=>pg.evaluate("Object.fromEntries([...document.querySelectorAll('g.trace-num')].map(g=>[g.dataset.cable,g.querySelector('text').textContent]))");
+  /* V506: one purple pill 「● 12C · 1번」 — compare the number part */
+  const badges=()=>pg.evaluate("Object.fromEntries([...document.querySelectorAll('g.trace-num')].map(g=>[g.dataset.cable,g.querySelector('text').textContent.split(' · ').pop()]))");
   const geo=()=>pg.evaluate("document.getElementById('world').getAttribute('transform')||''");
   /* 1) cable panel row click (전+후도면): K 1번, S 5번 */
   await pg.evaluate(k=>{setView('during');select('cable',k)},K);
@@ -99,13 +100,16 @@ function check(c,m){if(!c){console.log('FAIL '+m);process.exit(1)}}
   let b=await badges();
   check(b[K]==='1번'&&b[S]==='5번','during row click badges: '+JSON.stringify(b)+' calls '+JSON.stringify(calls)+' err '+errors.join('|'));
   check(await geo()===g0,'row click keeps the view');
-  /* V347: signal pill next to the number: S 5번 ON (after side), K 1번 OFF, R none */
+  /* V506: signal = dot colour in the same pill: S 5번 on (after side), K = no 전도면 signal = check (yellow) */
   const sigs=await pg.evaluate("Object.fromEntries([...document.querySelectorAll('g.trace-num')].map(g=>[g.dataset.cable,(g.querySelector('g.trace-sig')||{dataset:{}}).dataset.sig||'']))");
-  check(sigs[S]==='ON'&&sigs[K]==='','signal pills (K uses its 전도면 signal here = none): '+JSON.stringify(sigs));
-  /* V267: badge centred under the cable name label */
+  check(sigs[S]==='on'&&sigs[K]==='check','signal dots (K uses its 전도면 signal here = none): '+JSON.stringify(sigs));
+  /* V506: merged pill sits ON the cable name label (covers the spec pill), text has the spec */
   const pos=await pg.evaluate(k=>{const c=cables.find(x=>x.id==k);const [lx,ly]=c.lab||c.mid;const r=document.querySelector(`g.trace-num[data-cable="${k}"] rect`);
-    const x=+r.getAttribute('x')+(+r.getAttribute('width'))/2,y=+r.getAttribute('y');return {lx,ly,x,y}},K);
-  check(Math.abs(pos.x-pos.lx)<1&&pos.y>pos.ly+10,'badge under the name, centred: '+JSON.stringify(pos));
+    const x=+r.getAttribute('x')+(+r.getAttribute('width'))/2,y=+r.getAttribute('y')+12,t=document.querySelector(`g.trace-num[data-cable="${k}"] text`).textContent,
+      fill=document.querySelector(`g.trace-num[data-cable="${k}"] circle`).getAttribute('fill');return {lx,ly,x,y,t,fill}},K);
+  check(Math.abs(pos.x-pos.lx)<1&&Math.abs(pos.y-pos.ly)<1&&pos.t==='12C · 1번'&&pos.fill==='#facc15','one pill on the name, 12C · 1번, yellow dot: '+JSON.stringify(pos));
+  check(await pg.evaluate(()=>document.querySelector('g.trace-num title').textContent.includes('신호확인필요'))&&(await pg.evaluate(s=>document.querySelector(`g.trace-num[data-cable="${s}"] title`).textContent.includes('신호 ON'),S)),'hover text says the signal');
+  check(await pg.evaluate(s=>document.querySelector(`g.trace-num[data-cable="${s}"] circle`).getAttribute('fill'),S)==='#22c55e','ON = green dot');
   await pg.screenshot({path:path.join(dir,'shot-during.png')});
   await pg.evaluate("document.getElementById('rowTraceOff').click()");
   check(Object.keys(await badges()).length===0,'off removes badges');
@@ -117,8 +121,10 @@ function check(c,m){if(!c){console.log('FAIL '+m);process.exit(1)}}
     b=await badges();
     for(const id of Object.keys(want))check(b[id]===want[id],v+' blink badges: '+JSON.stringify(b));
     if(v==='after'){const sg=await pg.evaluate("Object.fromEntries([...document.querySelectorAll('g.trace-num')].map(g=>[g.dataset.cable,(g.querySelector('g.trace-sig')||{dataset:{}}).dataset.sig||'']))");
-      check(sg[K]==='OFF'&&sg[S]==='ON','after view signal pills: '+JSON.stringify(sg))}
-    if(v==='before')check(await pg.evaluate("document.querySelectorAll('g.trace-sig').length")===0,'no signal -> no pill');
+      check(sg[K]==='off'&&sg[S]==='on','after view signal dots: '+JSON.stringify(sg));
+      check(await pg.evaluate(k=>document.querySelector(`g.trace-num[data-cable="${k}"] circle`).getAttribute('fill'),K)==='#94a3b8','OFF = gray dot')}
+    if(v==='before')check(await pg.evaluate("[...document.querySelectorAll('g.trace-sig')].every(g=>g.dataset.sig==='check')"),'no signal -> yellow check dot');
+    check(await pg.evaluate("document.querySelectorAll('g.trace-num path').length")===0,'no separate arrow / number pill');
     check(await geo()===g1,v+' blink keeps the view');
     await pg.screenshot({path:path.join(dir,'shot-'+v+'.png')});
     if(v==='before'){

@@ -1,5 +1,9 @@
 # Telecom Core updater project
 
+## V507 / 261227.33v (user 2026-12-27: 케이블 「N번」·신호 묶기 = 예시 「나」, RN 포트 = 예시 1번)
+- traceNums(): one purple pill 「● 12C · 1번」 (spec+LOT · traceNumText) drawn ON the cable name label (covers the spec pill; no up-arrow, no separate ON/OFF pill). Dot colour = signal via TRACE_SIG_C (''=yellow 신호확인필요, on green, off gray, mismatch orange, errcore pink 보류, exception sky 예외, error red); title = 「신호 ON」 etc. traceNumSig returns raw value or null (no core row = no dot). Click still goTraceNum. g.trace-sig data-sig ('check' for '').
+- Connected RN port (rnSelTag done: rnJust or tracePortTag, now carry `cable`) = purple 「P1」/「IN」 pin g.rn-port-tag.done.rn-port-pin ON that cable just outside the RN (placeRnPins: up/side = RN edge, down = under the RN name card; rescaled in fixLabels). Falls back to the old right-side tag only if the cable doesn't touch the RN. Picking (orange) / not linked (red) tags unchanged. User chose NOT to build the RN port fan-out (예시 3번). Checks: check_trace_core_numbers, check_trace_rn_port, check_rn_system_import.
+
 - V506 / 261227.32v (user 2026-12-27: 코어 카드 첫번째줄 빼곤 다 없어도 됨, 경로는 딱히 안 보여줘도 돼). #coreCard = ONE line:
   코어ID · 내역(.cc-det, flex-shrink with ellipsis, title = full) · sigShow · stateTag · 이어짐/확인 필요 · small ✕ (#ccOff).
   Removed: path lines / cable·번호 chips (coreCardPath), 「cable N번」 text, #ccFold + workview.coreCardFold. Width = content
