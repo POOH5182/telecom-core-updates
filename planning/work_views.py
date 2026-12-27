@@ -4745,7 +4745,7 @@ details.bd-more>summary{cursor:pointer;font-size:12.5px;color:var(--ink-2);paddi
 #svGrid th.dir .dsel.empty .dl b{color:#2563eb}#svGrid th.dir .dv{flex:none;color:#64748b;font-size:10px}
 #svGrid th.dir select{position:absolute;inset:0;width:100%;height:100%;opacity:0;cursor:pointer;border:0;margin:0;font:12px var(--font)}
 #svGrid th.dir.sig{min-width:104px}#svGrid th.dir.sig .dl b,#svGrid th.dir.sig .dl small{white-space:nowrap}#svGrid td.sig input{text-align:center;font-weight:700;min-width:70px}
-#svGrid td.sig input.sg-on,.bk-table td.sg-on{color:#d00000;background:#fff5f5}#svGrid td.sig input.sg-off,.bk-table td.sg-off{color:#111;background:#f1f5f9}
+#svGrid td.sig input.sg-on,.bk-table td.sg-on{color:#15803d;background:#f0fdf4}#svGrid td.sig input.sg-off,.bk-table td.sg-off{color:#475569;background:#f1f5f9}
 #svGrid td.sig input.sg-bad,.bk-table td.sg-bad{color:#c2410c;background:#fff7ed;text-decoration:underline wavy}.bk-table small.sg-ch{display:block;color:#7c3aed;font-weight:600}
 #svGrid th.dir select option:disabled{color:#94a3b8;background:#f1f5f9}
 .list #svGrid th.dir button.x{display:block;flex:none;width:auto;margin:0;padding:0 3px;border:0;background:none;box-shadow:none;transform:none;align-self:center;color:#94a3b8;cursor:pointer;font-size:15px;line-height:1}
@@ -4791,6 +4791,7 @@ details.bd-more>summary{cursor:pointer;font-size:12.5px;color:var(--ink-2);paddi
 .bd-gtools .mini{flex:0 0 auto;width:auto;padding:4px 12px}
 .bd-msg{font-size:12px;color:#166534;background:#f0fdf4;border:1px solid #bbf7d0;border-radius:6px;padding:5px 8px;margin:2px 0 6px}.bd-msg.bad{color:#991b1b;background:#fdecec;border-color:#fecaca}
 .sg{display:inline-block;font-size:10px;font-weight:800;border-radius:4px;padding:0 4px;margin-left:4px;color:#fff;vertical-align:1px}
+.sg.sg-wait,.st[style*="#ca8a04"]{color:#1f2937}
 .sg.sg-auto{outline:1.5px dashed #ea580c;outline-offset:1px}
 .sg-half{display:inline-block;font-size:9px;font-weight:800;border-radius:4px;padding:0 3px;margin-left:2px;color:#b45309;background:#fef3c7;border:1px solid #f59e0b;vertical-align:1px}
 .ed-row.sig4{grid-template-columns:52px 1fr 1fr 124px}.ed-row.sig4 small{grid-column:2/-1}
@@ -6262,7 +6263,10 @@ function traceNums(){
     el('title',{},g).textContent=`${cableName(c)+lot} · ${num}${dot?' · '+traceSigName(sg):''}\n누르면 이 케이블 ${list[0]}번 줄로 가서 신호를 바꿀 수 있어요`});
 }
 /* V506: 신호 = 점 색. 초록 ON · 회색 OFF · 노랑 신호확인필요(기본) · 주황 양단 안맞음 · 분홍 보류 · 하늘 예외 · 빨강 오류 */
-var TRACE_SIG_C={'':'#facc15',on:'#22c55e',off:'#94a3b8',mismatch:'#f97316',errcore:'#f472b6',exception:'#38bdf8',error:'#ef4444'};
+/* V515 (user 2026-12-27: 신호 ON을 도면과 같은 초록으로 통일): 모든 화면(코어 표·코어 카드·신호 메뉴·함체 창·현황·목록)의 신호 색 = 이 표 하나.
+   ON 초록 · OFF 회색 · 신호확인필요 노랑(글자는 검게) · 양단 안맞음 주황 · 보류 분홍 · 예외 청록 · 오류 빨강 · 시스템상 끊김 파랑 */
+var SIG_C={on:'#16a34a',off:'#64748b',mismatch:'#ea580c',errcore:'#db2777',sysbrk:'#0369a1',wait:'#ca8a04',exception:'#0d9488',error:'#dc2626'};
+var TRACE_SIG_C={'':SIG_C.wait,on:SIG_C.on,off:SIG_C.off,mismatch:SIG_C.mismatch,errcore:SIG_C.errcore,exception:SIG_C.exception,error:SIG_C.error};
 function traceSigName(v){return {'':'신호확인필요',on:'신호 ON',off:'신호 OFF',mismatch:'양단 안맞음',errcore:'보류',exception:'예외',error:'신호 오류'}[v]||('신호 '+v)}
 /* 그 케이블 그 번호의 신호 (전도면=sb, 후도면=sa, 전+후도면=그 케이블 쪽). 코어 줄이 없으면 null (점 없음) */
 function traceNumSig(c,n){
@@ -6672,14 +6676,14 @@ function statusBody(sub,before){
     return `<div class="rate"><span class="big">${pct(fin,tt)}</span><span class="of" title="${esc(`작업코어 ${tt}개 중 ${bc}개 끝남 (완료 ${bok}${bo?` · 신호없음/해지 ${bo}`:''})${sub?' · '+sub:''}`)}">${tt}개 중 ${bc}개 끝남</span></div>
      <div class="bar"><i style="width:${tt?100*bok/tt:0}%;background:var(--ok)"></i><i style="width:${tt?100*bo/tt:0}%;background:#64748b"></i><i style="width:${tt?100*br/tt:0}%;background:#16a34a;opacity:.45"></i><i style="width:${tt?100*bh/tt:0}%;background:#a16207"></i><i style="width:${tt?100*Math.max(0,bu-br-bh)/tt:0}%;background:var(--need)"></i></div>
      <div class="kpis">${tile('d:done','var(--ok)','완료',bok,'미완료에서 최종확인한 코어 (양쪽 ON · 예외, 자동 완료 포함) · 신호없음은 신호없음/해지 칸으로 · 고르면 확정 풀기')}${tile('d:undone','var(--need)','미완료',bu+(br?`<small>확인 대기 ${br}</small>`:''),'최종확인 안 한 코어 (신호확인필요·시스템상 끊김·보류·양단 안맞음, 최종확인 전 신호없음·예외 포함) · 확인 대기가 맨 위에 와요')}
-     ${tile('d:off','#64748b','신호없음/해지',bo,'양쪽 끝 OFF로 최종확인(또는 자동 완료)한 코어 · 연결 안 해도 돼요 · 진행 %에는 끝난 코어로 들어가요 · 고르면 확정 풀기')}${tile('d:hold','#a16207','보류',bh,'보류로 넘긴 코어 (미완료에 포함) · 고르면 사유 적고 예외로')}</div>
+     ${tile('d:off',SIG_C.off,'신호없음/해지',bo,'양쪽 끝 OFF로 최종확인(또는 자동 완료)한 코어 · 연결 안 해도 돼요 · 진행 %에는 끝난 코어로 들어가요 · 고르면 확정 풀기')}${tile('d:hold',SIG_C.errcore,'보류',bh,'보류로 넘긴 코어 (미완료에 포함) · 고르면 사유 적고 예외로')}</div>
      ${!br&&tt&&fin===tt?'<div class="err-note ok">✓ 작업코어가 모두 끝났어요.</div>':''}`}
   return `<div class="rate"><span class="big">${pct(d,t)}</span><span class="of" title="${esc(`옮길 코어 ${t}개 중 ${d}개 완료${sub?' · '+sub:''}`)}">${t}개 중 ${d}개 끝남</span></div>
      <div class="bar"><i style="width:${t?100*d/t:0}%;background:var(--ok)"></i><i style="width:${t?100*(g.chk||0)/t:0}%;background:#0284c7"></i><i style="width:${t?100*(g.hold||0)/t:0}%;background:#a16207"></i><i style="width:${t?100*un/t:0}%;background:var(--need)"></i></div>
      <div class="kpis">${tile('d:done','var(--ok)','완료',d,'신호 ON이고 코어 연결이 끝까지 된 코어')}${tile('d:undone','var(--need)','미완료',un,'신호 ON인데 코어 연결이 아직 덜 된 코어')}
      ${before?`<div class="kpi" data-kpi="m:절단절체" style="--c:#d32f2f"><span>절단절체</span><b>${k.cut||0}<small>코어</small></b></div><div class="kpi" data-kpi="m:코어절체" style="--c:#2f5fc4"><span>코어절체</span><b>${k.transfer||0}<small>코어</small></b></div>`:''}
-     ${tile('d:chk','#0284c7','신호확인필요',(g.chk||0)+(g.sys?`<small> · 끊김 ${g.sys}</small>`:''),'신호를 아직 확인 안 한 코어 · ON/OFF로 정하거나 보류로 넘기세요')}${tile('d:off','#64748b','신호없음',g.off||0,'신호 OFF · 연결 안 해도 돼요')}
-     ${tile('d:hold','#a16207','보류',g.hold||0,'다 안 이어졌는데 확인필요에서 보류로 넘긴 코어 · 신호를 ON/OFF로 정하면 알아서 완료·미완료·신호없음으로 가요')}${tile('d:exc','#7c3aed','예외',g.exc||0,'미완료에서 예외로 따로 지정한 코어 · 진행 %에서 빠져요')}</div>
+     ${tile('d:chk',SIG_C.wait,'신호확인필요',(g.chk||0)+(g.sys?`<small> · 끊김 ${g.sys}</small>`:''),'신호를 아직 확인 안 한 코어 · ON/OFF로 정하거나 보류로 넘기세요')}${tile('d:off',SIG_C.off,'신호없음',g.off||0,'신호 OFF · 연결 안 해도 돼요')}
+     ${tile('d:hold',SIG_C.errcore,'보류',g.hold||0,'다 안 이어졌는데 확인필요에서 보류로 넘긴 코어 · 신호를 ON/OFF로 정하면 알아서 완료·미완료·신호없음으로 가요')}${tile('d:exc',SIG_C.exception,'예외',g.exc||0,'미완료에서 예외로 따로 지정한 코어 · 진행 %에서 빠져요')}</div>
      ${g.chk||g.hold?`<div class="err-note" style="background:#f0f9ff;color:#075985">신호확인필요·보류 코어는 신호 <b>ON/OFF</b>를 정하세요. ON이면 연결 대상(완료·미완료)으로, OFF면 신호없음으로 가요. 칸을 누르고 코어를 고르면 바로 정할 수 있어요.</div>`:t&&d===t?'<div class="err-note ok">✓ 옮길 코어가 모두 완료됐어요. 마무리할 수 있어요.</div>':''}`}
 /* V291 현황 목록에서 코어를 고르면 바로 정하는 버튼 (신호확인필요 → ON/OFF/보류, 미완료 → 예외, 보류 → ON/OFF, 예외 → 풀기) */
 /* V304 (user: 후도면 현황에 불일치정리): 고른 경로의 칸별 값 + 한 값으로 경로 전체 맞추기 */
@@ -6690,7 +6694,7 @@ function afterBody(){const g=D.afterst||{},t=g.total||0,d=g.done||0,r=g.ready||0
   return `<div class="rate"><span class="big">${pct(d,t)}</span><span class="of" title="${esc(`전도면 작업코어 ${t+o}개 · 연결할 코어 ${t}개 중 ${d}개 완료${o?` · 신호없음/해지 ${o}개`:''}`)}">${t}개 중 ${d}개 끝남</span></div>
    <div class="bar"><i style="width:${t?100*d/t:0}%;background:var(--ok)"></i><i style="width:${t?100*r/t:0}%;background:#16a34a;opacity:.45"></i><i style="width:${t?100*Math.max(0,u-r)/t:0}%;background:var(--need)"></i></div>
    <div class="kpis">${tile('a:done','var(--ok)','완료',d,'후도면에서 최종확인한 코어 · 고르면 확정 풀기')}${tile('a:undone','var(--need)','미완료',u+(r?`<small>확인 대기 ${r}</small>`:''),'최종확인 안 한 코어 · 연결이 전도면과 같으면 맨 위(확인 대기)에서 최종확인')}
-   ${tile('a:off','#64748b','신호없음/해지',o,'전도면에서 신호없음(OFF)인 코어 · 후도면에서 연결 안 해도 돼요 · 고르면 전도면 케이블·번호·내역')}${tile('a:mm','#9a3412','불일치정리',g.mm||0,'경로의 코어ID·내역이 서로 달라요 · 완료와 함께 있을 수 있고 「정리완료」를 눌러야 빠져요')}</div>
+   ${tile('a:off',SIG_C.off,'신호없음/해지',o,'전도면에서 신호없음(OFF)인 코어 · 후도면에서 연결 안 해도 돼요 · 고르면 전도면 케이블·번호·내역')}${tile('a:mm','#9a3412','불일치정리',g.mm||0,'경로의 코어ID·내역이 서로 달라요 · 완료와 함께 있을 수 있고 「정리완료」를 눌러야 빠져요')}</div>
    ${afUnlockBox()}${g.again?`<div class="err-note" style="background:#fffbeb;color:#92400e" title="최종확인한 코어는 자동 배치가 옮기지 않아요 · 확정 뒤 경로가 바뀐 코어는 「다시 확인」이에요">🔒 확정 뒤 바뀐 코어 <b>${g.again}개</b> · 다시 확인</div>`:''}
    ${!(t+o)?'<div class="err-note">전도면 작업코어가 아직 없어요. 전도면 현황의 작업코어가 그대로 후도면 작업코어가 돼요.</div>':r&&LIVE?`<div class="err-note" style="background:#f0fdf4;color:#166534">확인 대기 <b>${r}개</b> <button class="mini primary" id="afAllTop" title="끊김 없고 목적지가 전도면과 같은 코어를 모두 최종확인해요">✓ 맞는 것 모두 확정</button></div>`:t&&d===t?'<div class="err-note ok">✓ 연결할 코어가 모두 완료됐어요.</div>':''}`}
 function offActs(it){
@@ -6857,9 +6861,9 @@ function klActsBv0(it,st,B,bs,und){
     return row([B('off','신호없음(OFF)','신호가 없어요')])+exGo}
 /* V306 (user): 전도면 미완료 안에서 최종확인. 양쪽 신호 ON 코어는 칸마다 내역을 보여 주고 같음/다름 표시 */
 function cfSlots(it){const sl=it.bslots||[];if(!sl.length)return '';
-  return `<div class="cf-sl">${sl.map(x=>`<div class="mm-sl"><span>${esc(cableName(C[x[0]]||{}))} ${x[1]}번</span><b style="color:${x[3]==='on'?'#d00000':x[3]==='off'?'#111':'#0284c7'}">${x[3]==='on'?'ON':x[3]==='off'?'OFF':x[3]==='mismatch'?'안맞음':x[3]==='errcore'?'보류':x[4]==='wait'?'확인필요':'-'}</b><span class="d">${esc(x[2]||'내역 없음')}</span></div>`).join('')}</div>`}
+  return `<div class="cf-sl">${sl.map(x=>`<div class="mm-sl"><span>${esc(cableName(C[x[0]]||{}))} ${x[1]}번</span><b style="color:${x[3]==='on'?SIG_C.on:x[3]==='off'?SIG_C.off:x[3]==='mismatch'?SIG_C.mismatch:'#a16207'}">${x[3]==='on'?'ON':x[3]==='off'?'OFF':x[3]==='mismatch'?'안맞음':x[3]==='errcore'?'보류':x[4]==='wait'?'확인필요':'-'}</b><span class="d">${esc(x[2]||'내역 없음')}</span></div>`).join('')}</div>`}
 function cfActs(it){
-  const same=it.bsame,bs=it.bsig||'ready',kind=bs==='off'?'<span class="st" style="--c:#64748b">신호없음</span>':bs==='exc'?'<span class="st" style="--c:#7c3aed">예외</span>':'',tag=kind+(bs==='ready'?`<span class="st" style="--c:${same?'#15803d':'#c2410c'}">${same?'내역 같음':'내역다름 · 나중에 확인'}</span>`:'');
+  const same=it.bsame,bs=it.bsig||'ready',kind=bs==='off'?'<span class="st" style="--c:#64748b">신호없음</span>':bs==='exc'?`<span class="st" style="--c:${SIG_C.exception}">예외</span>`:'',tag=kind+(bs==='ready'?`<span class="st" style="--c:${same?'#15803d':'#c2410c'}">${same?'내역 같음':'내역다름 · 나중에 확인'}</span>`:'');
   const btn=!LIVE?'':(it.state==='done'||it.state==='off')?`<button class="mini" id="cfGo" data-on="0" title="다시 미완료로 돌려요">확정 풀기</button>`:`<button class="mini primary" id="cfGo" data-on="1" title="확인했어요 · 완료로 넘겨요">최종확인</button>`;
   return `<div class="kl-act"><b>${esc(it.id)}</b>${tag}${it.bconf?`<span class="d">${it.bconf==='자동'?'자동 완료 (양쪽 신호·코어내역 같음) · 「확정 풀기」 하면 미완료로 남아요':'확인 '+esc(it.bconf)}</span>`:''}${btn}</div>${cfSlots(it)}`}
 async function cfSet(it,on){if(busy)return;busy=true;
@@ -6929,7 +6933,7 @@ async function errAllOff(){
 var kpiSel=null,kpiItems=[];
 /* V320 (user: 현황에서 코어 상태에 따라 원하는 상태만 보기): 전도면 완료·미완료 목록 위 상태 버튼 (눌러서 켜고 끄기) */
 var kpiOnly={};
-const KSUB_T={rnport:['RN 내부 안 이어짐','#be123c'],ready:['양쪽 ON','#15803d'],diff:['내역다름','#c2410c'],half:['한쪽만 ON','#0369a1'],off:['신호없음','#64748b'],exc:['예외','#7c3aed'],mix:['양단 안맞음','#ea580c'],brkon:['이어야 함 (ON·끊김)','#be123c'],sys:['시스템상 끊김','#b91c1c'],chk:['신호확인필요','#0284c7'],undone:['기타 미완료','#9f1239'],hold:['보류','#a16207'],'s:done':['완료','#15803d'],'s:undone':['미완료','#dc2626'],'s:off':['신호없음 (최종확인)','#64748b'],halfoff:['한쪽만 OFF','#475569'],aready:['연결 같음 · 확인 대기','#15803d'],again:['다시 확인','#b45309'],adone:['완료','#15803d'],amm:['완료 · 불일치정리','#c2410c'],asame:['내역 맞춤','#15803d'],aoff:['전도면 신호없음','#64748b'],aoffc:['전도면 신호없음 · 최종확인','#475569'],adiff:['내역 다름','#9a3412'],aed:['✎ 내역 수정함','#0f766e']};
+const KSUB_T={rnport:['RN 내부 안 이어짐','#be123c'],ready:['양쪽 ON','#15803d'],diff:['내역다름','#c2410c'],half:['한쪽만 ON','#0369a1'],off:['신호없음',SIG_C.off],exc:['예외',SIG_C.exception],mix:['양단 안맞음',SIG_C.mismatch],brkon:['이어야 함 (ON·끊김)','#be123c'],sys:['시스템상 끊김','#b91c1c'],chk:['신호확인필요',SIG_C.wait],undone:['기타 미완료','#9f1239'],hold:['보류',SIG_C.errcore],'s:done':['완료','#15803d'],'s:undone':['미완료','#dc2626'],'s:off':['신호없음 (최종확인)','#64748b'],halfoff:['한쪽만 OFF','#475569'],aready:['연결 같음 · 확인 대기','#15803d'],again:['다시 확인','#b45309'],adone:['완료','#15803d'],amm:['완료 · 불일치정리','#c2410c'],asame:['내역 맞춤','#15803d'],aoff:['전도면 신호없음','#64748b'],aoffc:['전도면 신호없음 · 최종확인','#475569'],adiff:['내역 다름','#9a3412'],aed:['✎ 내역 수정함','#0f766e']};
 /* V321 (user): 모든 현황 칸에서 상태별 보기. 전도면 완료·미완료 = 상태별, 보류·예외·신호없음 = 완료/미완료, 전+후도면 = 상태·이유별 */
 function kSub(it){if(it.ed)return 'aed';if(it.aoff)return it.conf?'aoffc':'aoff';if(it.av)return it.state==='done'?(it.amark?'amm':'adone'):it.again?'again':it.ready?'aready':'r:'+((it.reasons||[])[0]||'wait');if(it.amm)return it.same?'asame':'adiff';if(it.bv)return (kpiSel==='d:hold'||kpiSel==='d:exc'||kpiSel==='d:off')?'s:'+it.state:(it.state==='done'&&it.bsig==='ready'&&!it.bsame)?'diff':(it.bsig||'undone');return it.state==='undone'&&(it.reasons||[]).length?'r:'+it.reasons[0]:it.state}
 /* V409: 시스템상 끊김 코어는 신호 이름표(한쪽만 OFF/ON 등)와 「시스템상 끊김」 보기 둘 다에 들어가요 */
@@ -7007,7 +7011,7 @@ function stopDots(){
    둘째 줄 작은 회색 내역 한 줄(길면 …). 케이블·번호·전체 내역은 마우스를 대면 나와요. 완료는 이유 없이 초록 점만.
    미완료는 할 일별 세 묶음: 최종확인만 하면 됨(초록) · 고쳐야 함(빨강) · 신호 확인해야 함(노랑). 신호없음/해지 = 회색 점 + 양쪽 OFF·한쪽 OFF·해지. */
 const K2_G={ok:['최종확인만 하면 됨','#16a34a'],fix:['고쳐야 함','#dc2626'],sig:['신호 확인해야 함','#ca8a04']},K2_ORD={ok:0,fix:1,sig:2};
-const K2_C={ok:'#16a34a',fix:'#dc2626',sig:'#eab308',off:'#94a3b8',exc:'#7c3aed'};
+const K2_C={ok:SIG_C.on,fix:'#dc2626',sig:SIG_C.wait,off:SIG_C.off,exc:SIG_C.exception};
 function k2Stop(it){const l=stopsOf(it.id);return l.length?stopName(l[0])+'에서 끊김':'끊김'}
 function k2Fix(why){return {g:'fix',c:K2_C.fix,why}}
 function k2Sig(why){return {g:'sig',c:K2_C.sig,why}}
@@ -7095,7 +7099,7 @@ function workCoresBox(){
   const tag=(t,c)=>`<span class="st" style="--c:${c}">${t}</span>`;
   const row=(x,i)=>{const cb=C[x.from.cable]||{};let st;
     if(!x.on)st=tag('신호없음','#64748b');
-    else if(b)st=tag('신호 ON','#d00000');
+    else if(b)st=tag('신호 ON',SIG_C.on);
     else st=x.after?tag('들어감','#15803d')+`<span class="d">${esc(cableName(C[x.after.cable]||{}))} ${x.after.n}번</span>`:tag('아직','#c2410c');
     return `<button class="wc-it${wcPick===i?' on':''}" data-wc="${i}" title="${esc(x.det)}"><span class="t">${esc(x.id)}</span><span class="d">${esc(cableName(cb))} ${x.from.n}번</span>${st}</button>`};
   return `<details class="wc-box" id="wcBox"${wcOpen?' open':''}><summary>작업코어 <b>${wcList.length}</b> <span class="d">신호 ON ${on} · 신호없음 ${off}${b?'':` · 후에 들어감 ${inn}/${on}`}</span></summary>
@@ -7460,8 +7464,8 @@ function stateTag(s){return s?`<span class="st${s==='유지'?' ghost':''}" style
 /* V221 신호 (ON·OFF·예외·오류), same colours as the program's core table */
 /* V273 신호 상태 4가지 (사용자): 신호확인필요(기본) · ON · OFF · 양단신호 안맞음. 예외·오류는 예전 자료에만 보여요. */
 /* V283 (user): 에러코어 = 임시로 미완료·확인 필요에서 빼는 코어. 마무리하려면 신호없음(OFF)으로 바꿔야 해요. */
-const SIGNALS=[['','신호확인필요'],['on','ON'],['off','OFF'],['mismatch','양단 안맞음'],['errcore','보류'],['sysbrk','시스템상 끊김'],['wait','확인필요'],['exception','예외'],['error','오류']],SIG_PICK=['','on','off','mismatch','errcore','exception'],SIG_LONG={'':'신호확인필요 (기본)',on:'신호 ON (있음)',off:'신호 OFF (없음)',mismatch:'양단신호 안맞음',errcore:'보류 (다 안 이어짐 · 나중에 ON/OFF로 정하면 다시 가요)',sysbrk:'시스템상 끊김 (자동 · 끝까지 안 이어진 신호확인필요 코어)',exception:'예외 (미완료에서 따로 지정 · 진행 %에서 빠짐)',error:'신호 오류 (예전 값)'},SIG_C={on:'#d00000',off:'#111111',mismatch:'#ea580c',errcore:'#be185d',sysbrk:'#0369a1',wait:'#d97706',exception:'#64748b',error:'#6a1b9a'};
-function sigTag(v,why){return v&&SIG_C[v]?`<span class="sg${why?' sg-auto':''}" style="background:${SIG_C[v]}" title="${esc(why?(v==='sysbrk'?'시스템상 끊김 (자동): ':v==='wait'?'신호확인필요 (자동): ':'양단신호 안맞음 (자동): ')+why:SIG_LONG[v]||v)}">${esc((SIGNALS.find(x=>x[0]===v)||[,v])[1])}</span>`:''}
+const SIGNALS=[['','신호확인필요'],['on','ON'],['off','OFF'],['mismatch','양단 안맞음'],['errcore','보류'],['sysbrk','시스템상 끊김'],['wait','확인필요'],['exception','예외'],['error','오류']],SIG_PICK=['','on','off','mismatch','errcore','exception'],SIG_LONG={'':'신호확인필요 (기본)',on:'신호 ON (있음)',off:'신호 OFF (없음)',mismatch:'양단신호 안맞음',errcore:'보류 (다 안 이어짐 · 나중에 ON/OFF로 정하면 다시 가요)',sysbrk:'시스템상 끊김 (자동 · 끝까지 안 이어진 신호확인필요 코어)',exception:'예외 (미완료에서 따로 지정 · 진행 %에서 빠짐)',error:'신호 오류 (예전 값)'};
+function sigTag(v,why){return v&&SIG_C[v]?`<span class="sg${why?' sg-auto':''}${v==='wait'?' sg-wait':''}" style="background:${SIG_C[v]}" title="${esc(why?(v==='sysbrk'?'시스템상 끊김 (자동): ':v==='wait'?'신호확인필요 (자동): ':'양단신호 안맞음 (자동): ')+why:SIG_LONG[v]||v)}">${esc((SIGNALS.find(x=>x[0]===v)||[,v])[1])}</span>`:''}
 /* side b=전도면 a=후도면 d=전+후도면. 자동 판정(xb/xa/xd)이 있으면 양단 안맞음으로 보여요. */
 /* V326 (user: 한쪽만 ON이면 양단 안맞음 아님, 반대쪽은 신호확인필요로 보여서 확인할 수 있게):
    h = ['wait', 이유] (이쪽 비어 있고 다른 쪽 ON) / ['part', 남은 곳] (이쪽 ON, 남은 쪽 있음) */
@@ -8298,7 +8302,7 @@ function bindMid(n){
 var cutPick=false,cutFilter='move';
 const CUT_NEXT={'기설':'절단','절단':'철거','철거':'기설'};
 const CUT_J={'절단절체':'#d32f2f','코어절체':'#2f5fc4','그냥 절단':'#64748b','예외':'#7c3aed'};
-const CUT_S={on:['신호 ON','#15803d'],off:['신호없음','#64748b'],chk:['신호확인필요','#b45309'],mix:['양단 안맞음','#ea580c'],hold:['보류','#9333ea'],exc:['예외','#7c3aed']};
+const CUT_S={on:['신호 ON',SIG_C.on],off:['신호없음',SIG_C.off],chk:['신호확인필요',SIG_C.wait],mix:['양단 안맞음',SIG_C.mismatch],hold:['보류',SIG_C.errcore],exc:['예외',SIG_C.exception]};
 function toggleCutPick(on){cutPick=on==null?!cutPick:!!on;if(cutPick){if(view==='after')setView('before');if(tool!=='select')setTool('select');sel={kind:null,id:null};sideTab='cut'}
   svg.style.cursor=cutPick?'pointer':(tool==='select'?'':'crosshair');
   toast(cutPick?'자를 케이블을 누르세요 · 누를 때마다 기설 → 절단 → 철거 → 기설 · Esc로 끝':'자를 케이블 고르기를 껐어요');renderTools();draw();renderSide()}

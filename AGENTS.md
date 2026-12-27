@@ -1,5 +1,8 @@
 # Telecom Core updater project
 
+## V515 / 261227.41v (user 2026-12-27: 신호 ON을 도면과 같은 초록으로 통일)
+- ONE signal colour table `var SIG_C` (defined next to TRACE_SIG_C, before first use): on #16a34a, off #64748b, wait/신호확인필요 #ca8a04 (dark text via .sg-wait and `.st[style*="#ca8a04"]`), mismatch #ea580c, errcore/보류 #db2777, exception/예외 #0d9488, error #dc2626, sysbrk #0369a1. TRACE_SIG_C (map dot) derives from it. Core table ON badge, td.sg-on (green), 신호 menu, 작업코어 list, KSUB_T/K2_C/CUT_S, 현황 tiles (d:chk/d:hold/d:exc/off) all use SIG_C. Never hard-code a signal colour again; old red #d00000 must not return (check_signal_colors). Tk-only #d00000 (reference_details) untouched.
+
 - V514 / 261227.40v (user 2026-12-27: 현황 주석 지저분 -> 예시 「가」 + 다른 목록도 똑같이). Display only (counts/judgement unchanged).
   kpiListBox d:/a: rows (bv, during reasons, av, aoff) -> k2Row: .wc-it.k2 two lines (.k2-1 dot+id+.k2-why, .k2-2 detail; RN rows
   prefix RN name·port; note 「· 사유:」), tooltip = cable·n / detail / state. k2Info(it) -> {g ok|fix|sig|'', c, why}; d:undone and

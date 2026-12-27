@@ -221,3 +221,4 @@ tools/check_ui_simplify.py | 화면 단순화: 위쪽 한 줄+☰ 더보기 메�
 tools/check_core_card.py | 코어 카드: 가운데 위 한 줄(내역 끝까지·길면 줄바꿈), 표·함체 창 같음, 다른 것/Esc/X면 사라짐, 내역·✎로 바로 고치기(Enter/Esc, 다른 칸 수 먼저 보여 줌, detail_bulk·Ctrl+Z), RN 포트에만 있는 코어도 카드 검증 | 3
 tools/check_survey_signal_header.py | 선번조사결과입력 표: 고르기 상자 칸 가득·두 줄 글(안 잘림), 사용법 접힘, 다른 열에서 고른 케이블 회색, 신호 열(ON·OFF 그 줄 번호에만·빈 칸 그대로·미리보기·되돌리기) 검증 | 3
 tools/check_status_list_tidy.py | 현황 목록 깔끔하게(위쪽 「N개 중 M개 끝남」, 코어 두 줄·점 색·짧은 이유, 미완료 3묶음 최종확인만/고쳐야 함/신호 확인, 신호없음 양쪽·한쪽 OFF·해지, 실시간 작업 같은 모양) 검증 | 2
+tools/check_signal_colors.py | 신호 색 한 표(SIG_C): ON 초록·OFF 회색·확인필요 노랑, 코어 표·도면 점·현황 같은 색 검증 | 1
