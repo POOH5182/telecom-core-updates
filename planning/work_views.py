@@ -5099,11 +5099,11 @@ function cableBadge(c){
     if(r==='철거'||r==='절단')return [(ns[q]||'')+' '+r,ROLE_C[r]];
     if(r==='신설완료')return [(ns[q]||'')+' 신설','#1565c0'];
     const k=rows.filter(x=>x.s==='코어절체'&&pnow(phaseIdx(x.ph)??q)).length;return k?['절체 '+k,'#7c3aed']:null}
-  if(movedCut(c)){const k=rows.filter(r=>r.a).length;return ['옮긴 절단 '+k+'코어','#ca8a04']}
+  /* V498 (user 2026-12-27: 절단 3코어 철거3코어 이런거 없애줘): no 「철거/절단/옮긴 절단/신설 N코어」 count pills
+     under the cable name any more (X marks, ★, colors stay). Do not re-add. */
+  if(movedCut(c))return null;
   if(view==='after'&&cutAfter(c))return cutLoose(c).length?['● 끝 옮기기 필요',CUT_END_C]:['절단 · 옮기기 전','#c62828'];
   if(view==='during'&&c.role==='기설'){const k=rows.filter(r=>r.s==='코어절체').length;return k?['절체 '+k,'#7c3aed']:null}
-  if(view==='before'&&(c.role==='철거'||c.role==='절단')){const k=rows.filter(r=>r.b).length;return k?[c.role+' '+k+'코어',ROLE_C[c.role]]:null}
-  if(view==='after'&&c.role==='신설'){const k=rows.filter(r=>r.a).length;return ['신설 '+k+'코어','#b45309']}
   return null;
 }
 /* V222 케이블 전체 경로: where every used core of the chosen cable goes, and how

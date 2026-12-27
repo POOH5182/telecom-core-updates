@@ -215,3 +215,4 @@ tools/check_trace_rn_port.py | 코어 경로가 RN 내부 포트에 닿으면 RN
 tools/check_method_spread.py | 같은 코어ID는 모든 케이블 표에 같은 상태(코어절체·절단절체, 절단절체 우선, 다른 코어 그대로) 검증 | 1
 tools/check_off_after_clear.py | 신호 OFF 작업코어는 후도면 케이블에서 빈 번호(코어ID·내역·접속 빠짐), 후도면 현황 신호없음/해지(한쪽 OFF도), ON으로 바꾸면 돌아옴, 안맞음은 그대로, Ctrl+Z 한 번, 예전 도면은 열 때 한 번(보기 전용 제외) 검증 | 2
 tools/check_cut_end_after.py | 후도면 절단 케이블 표시·철거 쪽 끝 검은 동그라미 끌어 다른 함체에 연결(코어 따라감, 전도면 그대로), 옮긴 끝 다시 옮기기·이음 다시, Ctrl+Z, 현황 연결할 곳 없는 절단 케이블 검증 | 4
+tools/check_no_core_count_badge.py | 케이블 이름표 아래 「철거·절단·옮긴 절단·신설 N코어」 글자 없음(다른 표시는 그대로) 검증 | 1

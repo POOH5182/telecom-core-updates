@@ -1,5 +1,8 @@
 # Telecom Core updater project
 
+- V498 / 261227.24v (user 2026-12-27: 절단 3코어 철거3코어 이런거 없애줘): cableBadge(c) no longer returns the count pills
+  「철거/절단 N코어」 (전도면), 「옮긴 절단 N코어」 and 「신설 N코어」 (후도면); movedCut -> null. Kept: 차수 단계 badges, 철거 대기,
+  절체 N, ● 끝 옮기기 필요 / 절단 · 옮기기 전. Do not re-add. Check: check_no_core_count_badge.py.
 - V497 / 261227.23v (user 2026-12-27: 선택한 케이블 표시 글자 표시 안 해도 됨): removed the g.rn-pick-lab 「📍 선택한 케이블」 pill
   drawn above the chosen RN cable. Orange band (.rn-pick-glow), other cables gray and rn-port-tag next to the RN stay. Do not
   re-add it. check_rn_system_import.py expects no .rn-pick-lab.
