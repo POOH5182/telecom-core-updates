@@ -1,5 +1,12 @@
 # Telecom Core updater project
 
+- V527 / 261227.53v (user 2026-12-27: 후도면 11490404 번호는 다 이어진 것 같은데 끊김 표시): real break - 신설 자동 배치 re-planned
+  and moved the core C8d5 5 -> 1 while the user's 코어 접속 (36C 1 <-> C8d5 5 at 임시 1744X112) stayed; join() skipped silently.
+  new_cable_auto.auto_new_plan: hand_join(run,nid,p) = a 신설 number joined by the USER (not in any record's add = tool_joins) to the
+  run's 기설 end, empty or same core, no other splice. Such a number is freed from busy for that run, end_info makes it hard
+  (weight 1e7), and the 'manual' end check lets it through. Tool-made joins don't count (다시 배치·고정 풀기·우선순위 unchanged).
+  「자동 배치로 고치기」(redo_ids) mends cores already moved. Check: tools/check_auto_keeps_user_join.py.
+
 - V526 / 261227.52v (user 2026-12-27: 케이블내역에서 코어ID가 3줄 4줄로 나옴 -> 가로로 쭉). Cause: .cid word-break:break-all let the
   long 코어내역 squeeze the 코어ID column. Cable core table (renderCable, all views) th/td get class cid1 = white-space:nowrap +
   word-break:normal; .sub tags/errors under the ID still wrap. Keep the cable-table 코어ID on one line. Check: check_core_id_one_line.py (browser).

@@ -576,6 +576,20 @@ def auto_new_plan(before,after):
             back,cid=prev[cur];steps.append((back,cid,cur));cur=back
         return list(reversed(steps))
     record_slots=set(freed)
+    tool_joins=set()
+    for r in records.values():
+        for sp in r.get('add') or []:
+            try:node=str(sp[0]);x=(str(sp[1]),int(sp[2]));y=(str(sp[3]),int(sp[4]))
+            except (TypeError,ValueError,IndexError):continue
+            tool_joins.add((node,x,y));tool_joins.add((node,y,x))
+    def hand_join(run,nid,p):
+        """V527: the 신설 number the user joined by hand to this run's 기설 end p at nid, when it holds nothing
+        else (empty or this core) and has no other 접속; else None."""
+        q=A['links'].get((nid,p)) if p is not None else None
+        if q is None or q[0] not in new_set or q[0] in copy_ids or (nid,p,q) in tool_joins:return None
+        if _auto_key((A['slots'].get(q) or {}).get('core_id')) not in {'',*run['idkeys']}:return None
+        if any(q in (x,y) and not (node==nid and p in (x,y)) for node,x,y in A['splices']):return None
+        return q
     for k in plan['keep']:
         for t in records[k].get('turns') or []:report['turns'].append(dict(t))
         x=records[k].get('unit')
@@ -608,7 +622,7 @@ def auto_new_plan(before,after):
                 if _auto_key(row.get('core_id')) not in {was,*run['idkeys']}:
                     bad=f"{_auto_node_name(B,A,nid)}의 {_auto_cable_name(B,A,p[0])} {p[1]}번이 후도면에서 다른 코어({row.get('core_id') or '빈칸'})라서 건너뛰었어요";break
                 partner=A['links'].get((nid,p))
-                if partner is not None and partner!=s and partner not in record_slots:
+                if partner is not None and partner!=s and partner not in record_slots and hand_join(run,nid,p) is None:
                     bad='manual';break
             if node_locked(after,nid):bad=f'{_auto_node_name(B,A,nid)} 함체가 잠겨 있어요';break
         if bad=='manual':report['manual']+=1;continue
@@ -655,8 +669,14 @@ def auto_new_plan(before,after):
         # V270: 직결 first. Each end: the 기설 number it joins (hard), or for a
         # terminal end the cut cable's number (soft). Turn only where needed,
         # at the user's 틀기 함체 when one is on the way, else on the sub side.
-        def end_info(e):
+        def end_info(e,cab=None):
             nid,s,p=e
+            # V527 (user 2026-12-27: 후도면 11490404 - 직접 이은 번호에서 자동 배치가 코어를 옮겨 끊김): the outer number is
+            # already joined at this 함체 to a number of the next 신설 cable (the user's own 접속)
+            # -> keep the core on that number so the 접속 stays used; the turn goes elsewhere. Joins this tool made itself
+        # (records' add) don't count, so 다시 배치·고정 풀기·우선순위 still re-place freely.
+            q=A['links'].get((nid,p)) if p is not None and cab else None
+            if q is not None and q[0]==cab and q[1] in cset_of(cab) and (nid,p,q) not in tool_joins:return (q[1],None,1e7)
             if p is not None and not p[0].startswith('PORT:'):
                 pr=_auto_prio(B,A,main,p[0])
                 # V335 (user): 후도면에 신설 1조 + 기설 1조만 남는 함체 (또는 중접함체) = 직결 자리.
@@ -665,9 +685,15 @@ def auto_new_plan(before,after):
                 if nid in pass_nodes and nid not in turn:w+=1e6  # a 틀기 함체 the user marked still wins
                 return (p[1],None,w)
             return (None,s[1],0.0)
+        # V527: a 신설 number the user joined by hand to this run's 기설 end (and nothing else, empty or this core)
+        # counts as free for this core, so 「다시 배치」·「자동 배치로 고치기」 also mend a core moved off it earlier
+        for (nid,_,p),cab in ((ends[0],steps[0][1]),(ends[1],steps[-1][1])):
+            q=hand_join(run,nid,p)
+            if q is not None and q[0]==cab:busy.discard(q)
         cands=[free_numbers(cid) for _,cid,_ in steps]
+        def cset_of(cab):return set(free_numbers(cab))
         tie=[0.0]+[0.015+0.00001*min(_auto_size(B,A,steps[i-1][1]),_auto_size(B,A,steps[i][1])) for i in range(1,len(steps))]
-        e1=end_info(ends[0]);e2=end_info(ends[1])
+        e1=end_info(ends[0],steps[0][1]);e2=end_info(ends[1],steps[-1][1])
         uk=_auto_unit_key(run);src_n=_auto_unit_src(run)[1];pos=(src_n-1)%UNIT
         ukey=(uk,tuple(c for _,c,_ in steps))
         unit=None
