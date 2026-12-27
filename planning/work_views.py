@@ -4797,13 +4797,7 @@ header.top .stages{flex-basis:100%;margin:0 -16px -8px}
 .more-menu .box-fs{display:flex;margin:2px 16px 4px;width:auto}
 .next-bar{display:flex;align-items:center;gap:12px;flex:none;min-height:42px;padding:4px 16px;background:#fff8e6;border-bottom:1px solid #f1dfb0;font-size:12.5px;color:#3b2f12;overflow:hidden}
 .next-bar:empty{display:none}
-.next-bar .nb-steps{display:flex;align-items:center;gap:2px;font-size:12px;color:#8a7a52;flex:none}
-.next-bar .nb-steps button{border:0;background:none;color:inherit;font:inherit;padding:3px 8px;border-radius:999px;cursor:pointer;white-space:nowrap}
-.next-bar .nb-steps button:hover{background:#f6e7bf}
-.next-bar .nb-steps button.ok{color:#15803d}
-.next-bar .nb-steps button.now{background:#1d4ed8;color:#fff;font-weight:700}
-.next-bar .nb-steps em{font-style:normal;color:#d6c79e}
-.next-bar .nb-todo{display:flex;align-items:center;gap:8px;min-width:0;padding-left:12px;border-left:1px solid #ecd9a6}
+.next-bar .nb-todo{display:flex;align-items:center;gap:8px;min-width:0}
 .next-bar .nb-txt{white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
 .next-bar .nb-txt b{color:#b91c1c}.next-bar .nb-txt b.k{color:#0e1a2f}.next-bar .nb-txt b.ok{color:#15803d}
 .next-bar .nb-go{flex:none;padding:6px 14px;border-radius:8px;border:0;background:#0e1a2f;color:#fff;font-weight:700;font-size:12.5px;cursor:pointer}
@@ -5115,17 +5109,10 @@ function renderHeader(){
   $('strip').innerHTML=`<span>●</span>${stage?esc(stageText()):v[1]+' 보기 · '+esc(v[2])}<span class="right">${esc(note)} · ${esc(D.created||M.created||'')} 기준 · ${LIVE?'코어 줄을 눌러 바로 수정':'보기 전용'}</span>`;
   renderNextBar();
 }
-/* V501 (user 2026-12-27 단순화) 「다음 할 일」 한 줄: 단계 (시스템 파일 → 선번조사 → 전도면 확인 → 후도면 확인 → 실시간 작업)
-   + 지금 보기에서 할 일 하나. 확인 필요(충돌·끊김)가 있으면 그것부터 하나씩 (「바로 가기」 = 목록에서 누른 것과 같음,
+/* V501 (user 2026-12-27 단순화) 「다음 할 일」 한 줄: 지금 보기에서 할 일 하나 (V502: 단계 표시는 뺌). 확인 필요(충돌·끊김)가 있으면 그것부터 하나씩 (「바로 가기」 = 목록에서 누른 것과 같음,
    「나중에」 = 다음 것), 없으면 현황 미완료(불일치정리) 목록을 열어요. 다 끝나면 다음 단계로. 보기만 하고 자동으로 바꾸는 것은 없어요. */
 let nextSkip=0;
 {const _rd=renderDash;renderDash=function(){const r=_rd.apply(this,arguments);try{renderNextBar()}catch(e){console.error(e)}return r}}
-function nextSteps(){
-  const g=D.during||{},a=D.afterst||{},bIss=(issues.before||[]).length,aIss=(issues.after||[]).length+(issues.broken||[]).length;
-  const sys=cables.length>0,sv=!!((D.field||{}).source||(D.survey||{}).count);
-  const bDone=bIss===0&&(g.btotal||0)>0&&(g.bundone||0)===0,aDone=aIss===0&&(a.total||0)>0&&(a.done||0)>=(a.total||0)&&!(a.mm||0);
-  const cur=liveW&&view==='after'?'live':view==='after'?'after':view==='before'?'before':'during';
-  return [['sys','시스템 파일',sys,false],['survey','선번조사',sv,false],['before','전도면 확인',bDone,cur==='before'],['after','후도면 확인',aDone,cur==='after'||cur==='during'],['live','실시간 작업',false,cur==='live']]}
 function nextTodo(){
   const list=[...issueList(view),...(view==='before'?[]:(issues.broken||[]))];
   if(liveW&&view==='after'){const on=((D.livew||{}).items||[]).filter(x=>x.st==='on').length;
@@ -5143,16 +5130,12 @@ function nextTodo(){
   if(view==='before')return {text:'<b class="ok">✓ 전도면 할 일이 없어요</b> · 다음은 후도면 확인',go:()=>setView('after'),goText:'후도면으로 ▶'};
   return {text:'<b class="ok">✓ 이 보기 할 일이 없어요</b>',go:null}}
 function renderNextBar(){
+  /* V502 (user 2026-12-27): 단계 표시(시스템 파일 ~ 실시간 작업)는 뺌 — 위쪽 보기 단추와 같고 넘기는 단계가 아니라 헷갈림. 할 일 하나만. */
   const bar=$('nextBar');if(!bar)return;
-  const st=nextSteps(),td=nextTodo();
-  const steps=st.map((s,i)=>`${i?'<em>›</em>':''}<button class="${s[3]?'now':s[2]?'ok':''}" data-nbs="${s[0]}" title="${s[0]==='sys'?'시스템 파일 넣기':s[0]==='survey'?'선번조사결과입력':esc(s[1])+' 보기로'}">${s[2]&&!s[3]?'✓ ':`${i+1} `}${esc(s[1])}</button>`).join('');
-  bar.innerHTML=`<div class="nb-steps">${steps}</div><div class="nb-todo"><span class="nb-txt">다음 할 일: ${td.text}</span>${td.go?`<button class="nb-go" id="nbGo">${td.goText||'바로 가기 ▶'}</button>`:''}${td.later?`<button class="nb-later" id="nbLater" title="이건 나중에 하고 다음 것 보기">나중에</button>`:''}</div>`;
+  const td=nextTodo();
+  bar.innerHTML=`<div class="nb-todo"><span class="nb-txt">다음 할 일: ${td.text}</span>${td.go?`<button class="nb-go" id="nbGo">${td.goText||'바로 가기 ▶'}</button>`:''}${td.later?`<button class="nb-later" id="nbLater" title="이건 나중에 하고 다음 것 보기">나중에</button>`:''}</div>`;
   const go=$('nbGo');if(go)go.onclick=()=>{td.go();renderNextBar()};
   const lt=$('nbLater');if(lt)lt.onclick=()=>{nextSkip++;renderNextBar()};
-  bar.querySelectorAll('[data-nbs]').forEach(b=>b.onclick=()=>{const k=b.dataset.nbs;
-    if(k==='sys'){if(LIVE&&$('fileIn'))$('fileIn').click();return}
-    if(k==='survey'){if(!LIVE)return;if(view==='after'&&liveW)setView('before');sel={kind:null,id:null};sideTab='survey';renderSide();return}
-    setView(k)});
 }
 function setView(v){view=v;stage=null;corePick=null;const wasAll=route&&route.all;if(route&&route.view!==v){route=null;routeEnd=null}if((wasAll||allWant)&&!route)setTimeout(()=>showAllBoxes(true),0);if(rowTrace&&rowTrace.view!==v)clearRowTrace();try{localStorage.setItem('workview.mode',v)}catch(e){}
   if(sel.kind==='cable'&&C[sel.id]&&!shown(C[sel.id]))sel={kind:null,id:null};

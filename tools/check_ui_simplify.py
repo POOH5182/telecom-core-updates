@@ -3,7 +3,7 @@
 - 위쪽 한 줄: 보기 1·2·3 · 찾기 · 📂 파일 넣기 · ☰ 더보기 · ⏻. 나머지 단추(도면 목록·공유·사용자 관리·새로 고침 /
   절체 목록 복사·코어연결도 보기·도면을 엑셀로 / 연결상자 글자·상자 위치 초기화·전체 보기·단축키 / 연습 도면 3가지 /
   업데이트 확인·바탕화면 아이콘)는 ☰ 더보기 메뉴 안 (id·하는 일 그대로, 지운 것 없음). 메뉴는 바깥 누르기·Esc·항목 누르면 닫힘.
-- 「다음 할 일」 한 줄: 단계 5개 + 할 일 하나 (확인 필요부터 「바로 가기」 · 「나중에」 = 다음 것).
+- 「다음 할 일」 한 줄: 할 일 하나 (확인 필요부터 「바로 가기」 · 「나중에」 = 다음 것). V502: 단계 표시(1~5)는 뺌.
 - 오른쪽 탭 4개 = 할 일 · 입력 · 코어 찾기 · 더보기, 예전 탭은 그 안의 작은 탭 (sideTab 그대로).
 - 함체 창 맨 위 큰 단추 = 코어 접속 · 선번조사 입력 · 복사 ▾, 작업집계·우선순위·여기가 끊기면 = 「더보기」 접기.
 - 케이블 창: 빈 코어 숨김 + 「모두 보기」, 작업차수·붙여넣기·도움말 = 「더보기」 접기.
@@ -56,7 +56,7 @@ class UiSimplifyTests(unittest.TestCase):
             self.assertIn(f'id="{bid}"', bar, bid + ' stays on the top bar')
         self.assertIn('id="nextBar"', html)
         for mark in ("const SIDE_GROUPS=[['todo','할 일',['acheck','check','fix','work']],['input','입력',['survey','measure','build']],['find','코어 찾기',['trace']],['more','더보기',['auto','cut','tally','impact','detail']]];",
-                     'function renderNextBar()', 'function nodeTop(n,sp)', 'function nodeMore(n)', 'function cabRowsShown(c,rows)',
+                     'function renderNextBar()',"V502 (user 2026-12-27): 단계 표시", 'function nodeTop(n,sp)', 'function nodeMore(n)', 'function cabRowsShown(c,rows)',
                      "localStorage.getItem('workview.toolsMore')", "localStorage.getItem('workview.legendOpen')", "localStorage.getItem('workview.cabEmpty')"):
             self.assertIn(mark, html)
         print('PASS source: top bar keeps views·search·file·more·quit, other buttons in the menu with the same ids, side groups, next bar')
@@ -107,13 +107,10 @@ function check(c,m){if(!c){console.log('FAIL '+m);process.exit(1)}}
   check(!(await pg.isVisible('#moreMenu')),'item click closes the menu');check(calls.some(c=>c[0]==='route'),'코어연결도 보기 still works from the menu (asks for the boxes)');
   // 다음 할 일
   const nb=await pg.innerText('#nextBar');
-  check(nb.includes('전도면 확인')&&nb.includes('후도면 확인')&&nb.includes('실시간 작업'),'steps: '+nb);
+  check(!(await pg.$('#nextBar [data-nbs]'))&&!nb.includes('실시간 작업')&&!nb.includes('시스템 파일'),'V502: no step buttons: '+nb);
   check(nb.includes('확인 필요')&&nb.includes('ID1'),'first todo = issue ID1: '+nb.replace(/\s+/g,' '));
-  check(await pg.$eval('#nextBar [data-nbs="before"]',e=>e.classList.contains('now')),'전도면 step is now');
   await pg.click('#nbGo');await pg.waitForTimeout(200);
   check(await pg.evaluate(K=>sel.kind==='cable'&&sel.id===K,__K__),'바로 가기 opens the cable of the issue');
-  await pg.click('#nextBar [data-nbs="after"]');await pg.waitForTimeout(200);
-  check(await pg.evaluate(()=>view==='after'),'step button switches the view');
   await pg.evaluate(()=>{select(null,null);setView('before')});await pg.waitForTimeout(100);
   // 오른쪽 탭 4개
   const g=await pg.$$eval('#side .gtabs .gtab',b=>b.map(x=>x.textContent.replace(/\s*\d+$/,'').trim()));

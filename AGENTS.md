@@ -1,5 +1,8 @@
 # Telecom Core updater project
 
+- V502 / 261227.28v (user 2026-12-27: 단계 표시 없애고 「다음 할 일」만): nextSteps() and the .nb-steps step buttons
+  (data-nbs) removed from #nextBar; renderNextBar = nextTodo text + #nbGo + #nbLater only. Do not re-add the steps.
+  Check: check_ui_simplify.py (no [data-nbs]).
 - V501 / 261227.27v (user 2026-12-27: 기능이 많아져 단순화 · 손 덜 가게 → 시안 그림 previews/html-시안/화면단순화 보고 「응 해줘」;
   자동 확정은 이번에 넣지 말 것). Look/layout only, no data rule changed. Header = brand · fname · #views (compact pills) ·
   .actions (badge, search, #fileIn, #moreBtn ☰ 더보기, #tabQuit ⏻). #moreMenu (hidden, closes on outside mousedown / Esc /
