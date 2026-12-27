@@ -1,5 +1,15 @@
 # Telecom Core updater project
 
+- V528 / 261227.54v (user 2026-12-27, TEST 261224: 1-2-3-4 -> 2-3 절단, 끝 3->4 (1-2-4-3); 111/222 same numbers but 미완료, red
+  dots at 2 and 4). Read the drawing: first copy deleted (its node-2 joins went with it), 2-3 set 기설 and back to 절단, second copy
+  had no 후도면 splice at 2 to move; 4 was never joined (manual rule). work_view_copy_autojoin(before,after,dry): for every
+  CABLE_COPY_KEY copy, at both its end 함체: copy number with a real ID, unjoined there -> join to the single other number at that
+  함체 (cable not 철거·절단, unjoined) with the same ID; skip 0/2+ candidates, editLocked node, pairs deleted or undone in history.
+  conn-only (read-only stores ok). run_auto runs it (label COPY_AUTOJOIN_LABEL) after auto_new/mid, before off_sync(True);
+  work_view_off_sync_open also triggers on a dry hit (old drawings once). work_view_cable_copy_to far-end splices: DELETE+INSERT
+  instead of UPDATE (splices rows are all key columns -> Store.undo _update_row built "SET WHERE" and Ctrl+Z of a copy failed).
+  Remaining in TEST 261224: 111/222 미완료 「전도면과 다른 곳으로 이어져요 · 전도면 끝 4 · 후도면 끝 3」 (path end moved) + a leftover
+  후도면 splice at 3 between 3-4 and the empty cut number. Check: check_copy_autojoin.py.
 - V527 / 261227.53v (user 2026-12-27: 후도면 11490404 번호는 다 이어진 것 같은데 끊김 표시): real break - 신설 자동 배치 re-planned
   and moved the core C8d5 5 -> 1 while the user's 코어 접속 (36C 1 <-> C8d5 5 at 임시 1744X112) stayed; join() skipped silently.
   new_cable_auto.auto_new_plan: hand_join(run,nid,p) = a 신설 number joined by the USER (not in any record's add = tool_joins) to the

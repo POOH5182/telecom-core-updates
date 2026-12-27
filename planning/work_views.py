@@ -2267,9 +2267,15 @@ def work_view_cable_copy_to(store,cable_id,end_node,to_node,before=None):
     for r in rows:
         store.conn.execute('UPDATE cores SET core_id=?,detail=?,status1=?,status2=?,signal=? WHERE cable_id=? AND core_index=?',(r[1],r[2],r[3],r[4],r[5],new,int(r[0])))
     moved=0
-    for col in ('1','2'):
-        for n in sorted(on):
-            moved+=store.conn.execute(f'UPDATE splices SET cable{col}_id=? WHERE node_id=? AND cable{col}_id=? AND core{col}_index=?',(new,far,cable_id,n)).rowcount
+    # V528: delete + insert (a splices row is all key columns: an UPDATE could not be undone with Ctrl+Z)
+    for sp in list(store.conn.execute('SELECT node_id,cable1_id,core1_index,cable2_id,core2_index FROM splices WHERE node_id=? AND (cable1_id=? OR cable2_id=?)',(far,cable_id,cable_id))):
+        x=(str(sp[1]),int(sp[2]));y=(str(sp[3]),int(sp[4]))
+        if x[0]==cable_id and x[1] in on:x=(new,x[1])
+        elif y[0]==cable_id and y[1] in on:y=(new,y[1])
+        else:continue
+        store.conn.execute('DELETE FROM splices WHERE node_id=? AND cable1_id=? AND core1_index=? AND cable2_id=? AND core2_index=?',tuple(sp))
+        c1,c2=sorted((x,y))
+        store.conn.execute('INSERT INTO splices(node_id,cable1_id,core1_index,cable2_id,core2_index) VALUES(?,?,?,?,?)',(far,*c1,*c2));moved+=1
     data=state(store);copies=data.get(CABLE_COPY_KEY);copies=copies if isinstance(copies,dict) else {}
     joins=0
     for sp in list(store.conn.execute('SELECT cable1_id,core1_index,cable2_id,core2_index FROM splices WHERE node_id=? AND (cable1_id=? OR cable2_id=?)',(end_node,cable_id,cable_id))):
@@ -2289,6 +2295,66 @@ def work_view_cable_copy_to(store,cable_id,end_node,to_node,before=None):
     copies[cable_id]=dict(node=to_node,copy=new,time=now(),on=len(rows))
     data[CABLE_COPY_KEY]=copies;write_state(store,data,'절단 케이블 끌어서 신설로 복사')
     return new,moved,joins
+
+
+COPY_AUTOJOIN_LABEL='절단 케이블 끝 자동 잇기'
+
+
+def work_view_copy_autojoin(before,after,dry=False):
+    """V528 (user 2026-12-27: 1-2-3-4를 2-3 절단해서 1-2-4-3으로 바꿨는데 같은 코어가 2번·4번에서 미완료):
+    at both ends of a moved cut cable (CABLE_COPY_KEY copy) each number with a real 코어ID that is not
+    joined there is joined to the one other number at that 함체 carrying the same 코어ID (cable not
+    철거·절단, not joined there). Nothing when there are 0 or 2+ such numbers, the 함체 is locked, or that
+    pair was once taken apart or undone (history). 후도면 only. Reads with conn only (read-only
+    stores work for dry). Returns [(node,(cable,n),(cable,n)), ...]."""
+    if before is None or after is None:return []
+    conn=after.conn
+    try:
+        row=conn.execute("SELECT value FROM workflow_state WHERE key='project'").fetchone()
+        copies=(json.loads(row[0]) if row and row[0] else {}).get(CABLE_COPY_KEY) or {}
+    except Exception:return []
+    if not isinstance(copies,dict) or not copies:return []
+    cab={str(r[0]):(str(r[1]),str(r[2]),str(r[3] or '').strip()) for r in conn.execute('SELECT id,n1id,n2id,status FROM cables')}
+    joined=set()
+    for r in conn.execute('SELECT node_id,cable1_id,core1_index,cable2_id,core2_index FROM splices'):
+        joined.add((str(r[0]),str(r[1]),int(r[2])));joined.add((str(r[0]),str(r[3]),int(r[4])))
+    ids={}
+    for r in conn.execute("SELECT cable_id,core_index,core_id FROM cores WHERE TRIM(COALESCE(core_id,''))<>''"):
+        v=str(r[2]).strip()
+        if not v.startswith('임시-'):ids[(str(r[0]),int(r[1]))]=v.casefold()
+    try:locked={str(r[0]) for r in conn.execute("SELECT id FROM nodes WHERE COALESCE(json_extract(extra_json,'$.editLocked'),0)=1")}
+    except Exception:locked=set()
+    banned=set()
+    try:
+        for r in conn.execute("SELECT e.op,e.old_json,e.new_json,g.undone FROM history_events e JOIN history_groups g ON g.id=e.group_id "
+                              "WHERE e.table_name='splices' AND (e.op='delete' OR g.undone=1)"):
+            d=json.loads(r[1] or r[2] or '{}')
+            if d:banned.add((str(d.get('node_id')),frozenset({(str(d.get('cable1_id')),int(d.get('core1_index') or 0)),(str(d.get('cable2_id')),int(d.get('core2_index') or 0))})))
+    except Exception:pass
+    by_node={}
+    for cid,(a,b,st) in cab.items():
+        if st in WORK_VIEW_REMOVED:continue
+        for x in {a,b}:by_node.setdefault(x,[]).append(cid)
+    made=[]
+    for src,info in copies.items():
+        if not isinstance(info,dict):continue
+        cp=str(info.get('copy') or '')
+        if cp not in cab:continue
+        for node in {cab[cp][0],cab[cp][1]}:
+            if node in locked:continue
+            for (c,n),key in sorted(ids.items()):
+                if c!=cp or (node,cp,n) in joined:continue
+                cand=[(o,m) for o in by_node.get(node,()) if o!=cp for (oc,m),k in ids.items() if oc==o and k==key and (node,o,m) not in joined]
+                if len(cand)!=1:continue
+                other=cand[0];pair=frozenset({(cp,n),other})
+                if (node,pair) in banned:continue
+                made.append((node,(cp,n),other));joined.add((node,cp,n));joined.add((node,*other))
+                if not dry:
+                    c1,c2=sorted(((cp,n),other))
+                    conn.execute('INSERT INTO splices(node_id,cable1_id,core1_index,cable2_id,core2_index) VALUES(?,?,?,?,?)',(node,*c1,*c2))
+                    try:after.set_auto_splice_exclusions(node,(c1,c2),False)
+                    except Exception:pass
+    return made
 
 
 def work_view_cable_copy_move(store,cable_id,to_node):
