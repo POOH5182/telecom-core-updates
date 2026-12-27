@@ -1,4 +1,6 @@
-"""V355: 가운데 도구 상자 - 손잡이(⠿)로 끌어 옮기기, 더블클릭 = 가운데로, – 로 최소화, 다시 펼치기 (user request)."""
+"""V508 (user 2026-12-27): 떠 있던 도구 상자(V355 끌기·최소화)를 없애고 맨 위 줄에 작은 만들기 단추.
+선택·+함체·+RN·+가입자·+케이블은 맨 위 줄, 전체 잠금·격자·자를 케이블·현장선번 덮어쓰기·파일 넣기는 ☰ 더보기.
+지금 쓰는 도구·켜진 모드는 도면 위 작은 줄(#toolHint)에 보이고 거기서 끔. 좁은 창에서도 맨 위 줄이 겹치지 않음."""
 import json
 import os
 import shutil
@@ -27,9 +29,15 @@ class ToolsDragTests(unittest.TestCase):
 
     def test_page_has_parts(self):
         page=self.app.work_view_text(live='T')
-        for mark in ('function bindToolsUi','tb-grip','tb-min','workview.toolsPos','workview.toolsMin'):
+        for mark in ('const TOOL_SHORT=','function renderToolHint','id="toolHint"','id="mmToolBtns"','<div class="tools top-tools" id="tools"'):
             self.assertIn(mark,page)
-        print('PASS page has tools grip / minimize parts')
+        for gone in ('function bindToolsUi','tb-grip','workview.toolsMin','id="tbMore"','class="float tools"'):
+            self.assertNotIn(gone,page)
+        bar=page[page.index('<header class="top">'):page.index('<div class="more-menu"')]
+        self.assertNotIn('id="fileIn"',bar,'파일 넣기 moved to the menu')
+        menu=page[page.index('<div class="more-menu"'):page.index('</header>')]
+        self.assertIn('id="fileIn"',menu)
+        print('PASS page: small make buttons in top bar, floating box gone, 파일 넣기 in menu')
 
     def test_browser_drag_and_minimize(self):
         node=shutil.which('node')
@@ -48,7 +56,7 @@ class ToolsDragTests(unittest.TestCase):
             print('SKIP chromium not available');return
         self.assertEqual(r.returncode,0,(r.stdout+r.stderr)[-1500:])
         self.assertIn('ALLOK',r.stdout,r.stdout[-1500:])
-        print('PASS browser: tools box drags, double-click recentres, minimize/expand, kept after reload')
+        print('PASS browser: top bar tools, hint line, menu tools, narrow window no overlap')
 
 
 BROWSER_JS=r"""
@@ -62,29 +70,41 @@ function check(c,m){if(!c){console.log('FAIL '+m);process.exit(1)}}
   await pg.route('**/api/**',r=>r.fulfill({status:200,contentType:'application/json',body:'{"ok":true}'}));
   await pg.route('http://local.test/',r=>r.fulfill({status:200,contentType:'text/html; charset=utf-8',body:html}));
   await pg.goto('http://local.test/');
-  await pg.waitForSelector('#tools .tb-grip',{timeout:5000});
-  const box=()=>pg.evaluate("(()=>{const r=document.getElementById('tools').getBoundingClientRect();return {x:r.left,y:r.top,w:r.width,n:document.querySelectorAll('#tools button[data-t]').length}})()");
-  const geo=()=>pg.evaluate("document.getElementById('world').getAttribute('transform')||''");
-  const b0=await box(),g0=await geo();
-  check(b0.n>=5,'tool buttons shown: '+JSON.stringify(b0));
-  const gr=await pg.$('#tools .tb-grip');const gb=await gr.boundingBox();
-  await pg.mouse.move(gb.x+gb.width/2,gb.y+gb.height/2);await pg.mouse.down();
-  await pg.mouse.move(gb.x+gb.width/2-150,gb.y+gb.height/2+300,{steps:8});await pg.mouse.up();
-  const b1=await box();
-  check(Math.abs((b1.y-b0.y)-300)<6&&b1.x<b0.x-100,'dragged: '+JSON.stringify([b0,b1]));
-  check(await geo()===g0,'drag does not pan the map');
-  await pg.screenshot({path:path.join(dir,'shot-moved.png')});
-  await pg.evaluate("setTool('hamche')");const b2=await box();
-  check(Math.abs(b2.y-b1.y)<2&&Math.abs(b2.x-b1.x)<2,'stays after re-render: '+JSON.stringify([b1,b2]));
-  await pg.evaluate("setTool('select')");
-  await pg.click('#tools .tb-min');const m=await box();
-  check(m.n===0&&await pg.$('#tools .tb-min')!==null,'minimized: '+JSON.stringify(m));
-  await pg.screenshot({path:path.join(dir,'shot-min.png')});
-  await pg.reload();await pg.waitForSelector('#tools .tb-grip',{timeout:5000});
-  const r1=await box();check(r1.n===0&&Math.abs(r1.y-b1.y)<6,'kept after reload: '+JSON.stringify(r1));
-  await pg.click('#tools .tb-min');check((await box()).n>=5,'expanded');
-  await pg.dblclick('#tools .tb-grip');const c=await box();
-  check(Math.abs(c.y-b0.y)<3&&Math.abs((c.x+c.w/2)-(b0.x+b0.w/2))<6,'double-click recentres: '+JSON.stringify([b0,c]));
+  await pg.waitForSelector('#tools button[data-t]',{timeout:5000});
+  await pg.evaluate(()=>{localStorage.clear();setView('before')});await pg.waitForTimeout(150);
+  const hdr=await pg.evaluate("document.querySelector('header.top').getBoundingClientRect()");
+  const tb=await pg.evaluate("(()=>{const r=document.getElementById('tools').getBoundingClientRect(),v=document.getElementById('views').getBoundingClientRect();return {t:r.top,b:r.bottom,l:r.left,vr:v.right,n:document.querySelectorAll('#tools button[data-t]').length,txt:document.getElementById('tools').innerText}})()");
+  check(tb.n===5&&tb.t>=hdr.top&&tb.b<=hdr.bottom&&tb.l>=tb.vr,'5 buttons in the top bar after views: '+JSON.stringify([tb,hdr]));
+  for(const w of ['선택','함체','RN','가입자','케이블'])check(tb.txt.includes(w),'label '+w+': '+tb.txt);
+  check(!(await pg.isVisible('#toolHint')),'no hint while selecting');
+  check(!(await pg.isVisible('#fileIn')),'파일 넣기 not on the top bar');
+  // make tool: lit + hint with 그만
+  await pg.click('#tools [data-t="hamche"]');await pg.waitForTimeout(80);
+  check(await pg.$eval('#tools [data-t="hamche"]',e=>e.classList.contains('on')),'함체 lit');
+  const h=await pg.innerText('#toolHint');check(h.includes('함체')&&h.includes('그만'),'hint: '+h);
+  await pg.click('#thTool');await pg.waitForTimeout(80);
+  check(await pg.evaluate(()=>tool==='select')&&!(await pg.isVisible('#toolHint')),'그만 = back to select');
+  await pg.keyboard.press('Alt+3');await pg.waitForTimeout(80);
+  check(await pg.$eval('#tools [data-t="sub"]',e=>e.classList.contains('on')),'Alt+3 lights 가입자');
+  await pg.keyboard.press('Escape');await pg.waitForTimeout(80);check(await pg.evaluate(()=>tool==='select'),'Esc back to select');
+  // menu: 도구 + 파일 넣기
+  await pg.click('#moreBtn');
+  for(const id of ['#fileIn','#allLock','#gridBtn','#cutBtn','#owBtn'])check(await pg.isVisible(id),'menu has '+id);
+  await pg.click('#owBtn');await pg.waitForTimeout(80);
+  check(!(await pg.isVisible('#moreMenu')),'menu closes after a tool');
+  check((await pg.innerText('#toolHint')).includes('덮어쓰기'),'overwrite shown on the hint');
+  await pg.click('#thOw');await pg.waitForTimeout(80);
+  check(await pg.evaluate(()=>!overwriteOn)&&!(await pg.isVisible('#toolHint')),'turned off from the hint');
+  await pg.evaluate(()=>setView('after'));await pg.waitForTimeout(80);await pg.click('#moreBtn');
+  check(!(await pg.$('#owBtn'))&&!(await pg.$('#cutBtn'))&&await pg.isVisible('#allLock'),'후도면: no overwrite/cut');
+  await pg.keyboard.press('Escape');
+  await pg.screenshot({path:path.join(dir,'shot-wide.png')});
+  // narrow window: top bar items do not overlap
+  for(const w of [1100,900]){await pg.setViewportSize({width:w,height:700});await pg.waitForTimeout(150);
+    const ov=await pg.evaluate(()=>{const ids=['views','tools','q','moreBtn'],rs=ids.map(i=>{const e=i==='q'?document.querySelector('header.top .search'):document.getElementById(i);return e.getBoundingClientRect()});
+      for(let i=0;i<rs.length;i++)for(let j=i+1;j<rs.length;j++){const a=rs[i],b=rs[j];if(a.width&&b.width&&a.left<b.right-1&&a.right>b.left+1&&a.top<b.bottom-1&&a.bottom>b.top+1)return ids[i]+'/'+ids[j]}
+      return rs.some(r=>r.right>window.innerWidth+1)?'off screen':''});
+    check(!ov,'no overlap at '+w+': '+ov);await pg.screenshot({path:path.join(dir,'shot-'+w+'.png')})}
   check(errors.length===0,'page errors: '+errors.join(' | '));
   await browser.close();console.log('ALLOK');
 })().catch(e=>{console.log('FAIL '+e);process.exit(1)});

@@ -52,12 +52,12 @@ class UiSimplifyTests(unittest.TestCase):
                     'fit', 'helpBtn', 'tabTest', 'tabTestBranch', 'tabTestEr', 'tabUpd', 'tabIcon'):
             self.assertIn(f'id="{bid}"', menu, bid + ' moved into the ☰ 더보기 menu')
             self.assertNotIn(f'id="{bid}"', bar, bid + ' not on the top bar')
-        for bid in ('views', 'q', 'fileIn', 'updBell', 'moreBtn', 'tabQuit'):
+        for bid in ('views', 'tools', 'q', 'updBell', 'moreBtn', 'tabQuit'):
             self.assertIn(f'id="{bid}"', bar, bid + ' stays on the top bar')
         self.assertIn('id="nextBar"', html)
         for mark in ("const SIDE_GROUPS=[['todo','할 일',['acheck','check','fix','work']],['input','입력',['survey','measure','build']],['find','코어 찾기',['trace']],['more','더보기',['auto','cut','tally','impact','detail']]];",
                      'function renderNextBar()',"V502 (user 2026-12-27): 단계 표시", 'function nodeTop(n,sp)', 'function nodeMore(n)', 'function cabRowsShown(c,rows)',
-                     "localStorage.getItem('workview.toolsMore')", "localStorage.getItem('workview.legendOpen')", "localStorage.getItem('workview.cabEmpty')"):
+                     'const TOOL_SHORT=', "localStorage.getItem('workview.legendOpen')", "localStorage.getItem('workview.cabEmpty')"):
             self.assertIn(mark, html)
         print('PASS source: top bar keeps views·search·file·more·quit, other buttons in the menu with the same ids, side groups, next bar')
 
@@ -97,7 +97,7 @@ function check(c,m){if(!c){console.log('FAIL '+m);process.exit(1)}}
   // ☰ 더보기 메뉴
   check(!(await pg.isVisible('#moreMenu')),'menu closed at start');
   check(!(await pg.isVisible('#allBoxes'))&&!(await pg.isVisible('#tabUpd')),'menu buttons hidden at start');
-  check(await pg.isVisible('#fileIn')&&await pg.isVisible('#q')&&await pg.isVisible('#tabQuit'),'top bar: file, search, quit');
+  check(!(await pg.isVisible('#fileIn'))&&await pg.isVisible('#q')&&await pg.isVisible('#tabQuit'),'top bar: file, search, quit');
   await pg.click('#moreBtn');check(await pg.isVisible('#moreMenu'),'menu opens');
   for(const id of ['tabPick','tabShare','copyAll','allBoxes','xlsxOut','boxFs','fit','helpBtn','tabTest','tabTestBranch','tabTestEr','tabUpd','tabIcon'])check(await pg.isVisible('#'+id),id+' visible in the open menu');
   await pg.click('#boxFsUp');check(await pg.isVisible('#moreMenu'),'font size buttons keep the menu open');
@@ -130,11 +130,10 @@ function check(c,m){if(!c){console.log('FAIL '+m);process.exit(1)}}
   await pg.click('#side [data-grp="todo"]');await pg.waitForTimeout(100);check(await pg.evaluate(()=>sideTab==='check'),'할 일 = first tab with a count');
   // 도구 상자 · 범례
   check(await pg.isVisible('#tools [data-t="select"]')&&await pg.isVisible('#tools [data-t="hamche"]')&&await pg.isVisible('#tools [data-t="cable"]'),'main tools visible');
-  check(!(await pg.isVisible('#tools [data-t="rn"]'))&&!(await pg.isVisible('#allLock'))&&!(await pg.isVisible('#owBtn')),'other tools folded');
-  await pg.click('#tbMore');check(await pg.isVisible('#tools [data-t="rn"]')&&await pg.isVisible('#owBtn')&&await pg.isVisible('#cutBtn'),'⋯ 더 shows all');
-  check(await pg.evaluate(()=>localStorage.getItem('workview.toolsMore'))==='1','tools choice saved');
-  await pg.click('#tbMore');await pg.keyboard.press('Alt+2');await pg.waitForTimeout(100);
-  check(await pg.isVisible('#tools [data-t="rn"]'),'the active tool stays visible (Alt+2 = + RN)');await pg.keyboard.press('Escape');
+  check(await pg.isVisible('#tools [data-t="rn"]')&&!(await pg.isVisible('#allLock'))&&!(await pg.isVisible('#owBtn')),'V508: all 5 make buttons on top bar, other tools in the menu');
+  await pg.keyboard.press('Alt+2');await pg.waitForTimeout(100);
+  check(await pg.$eval('#tools [data-t="rn"]',e=>e.classList.contains('on'))&&await pg.isVisible('#toolHint'),'the active tool is lit + hint shown (Alt+2 = + RN)');await pg.keyboard.press('Escape');await pg.waitForTimeout(100);
+  check(!(await pg.isVisible('#toolHint')),'hint gone after Esc');
   check(await pg.isVisible('#lgOpen')&&!(await pg.$('#lgColor')),'legend folded');
   await pg.click('#lgOpen');check(await pg.isVisible('#lgColor'),'legend opens');await pg.click('#lgClose');check(await pg.isVisible('#lgOpen'),'legend folds again');
   // 함체 창

@@ -4595,13 +4595,6 @@ tbody tr.rsel td.no{box-shadow:inset 3px 0 0 #7c3aed}
 .phasebar{left:50%;transform:translateX(-50%);bottom:64px;display:flex;gap:4px;align-items:center;padding:5px 8px;border-radius:999px;max-width:calc(100% - 660px);flex-wrap:wrap}
 .phasebar b{font-size:11.5px;color:#6d28d9;margin-right:4px}
 .phasebar .chip.on{background:#7c3aed;border-color:#7c3aed;color:#fff}
-.tools{left:50%;transform:translateX(-50%);top:16px;display:flex;gap:4px;align-items:center;padding:5px 6px;border-radius:999px;max-width:calc(100% - 660px);flex-wrap:wrap}
-.tools .hint{font-size:11.5px;color:var(--ink-3);padding:0 8px;white-space:nowrap}
-.tools .coreinfo{flex-basis:100%;font-size:12.5px;padding:2px 10px 3px;display:flex;gap:8px;align-items:center;flex-wrap:wrap}.tools .coreinfo:empty{display:none}.tools .coreinfo b{font-weight:700}.tools .coreinfo .lb{font-size:11px;color:var(--ink-3)}
-.tools .tb-grip{cursor:move;user-select:none;padding:2px 6px;color:var(--ink-3);font-size:15px;line-height:1;border-radius:8px}.tools .tb-grip:hover{background:rgba(148,163,184,.18);color:var(--ink)}
-.tools .tb-min{margin-left:2px;padding:2px 9px;font-weight:700}
-.tools.tb-moved{transform:none;position:fixed;z-index:60}.tools.tb-small{max-width:none}
-.tools .ow-on{background:#b91c1c!important;color:#fff!important;border-color:#b91c1c!important}
 .bd-chk{max-height:380px;overflow:auto;border:1px solid var(--line);border-radius:8px;margin:4px 2px 8px;background:#fff}
 .bd-chk table.bk-table{border-collapse:separate;border-spacing:0;font-size:12px;width:100%}
 .bd-chk .bk-table td{padding:4px 6px;border-bottom:1px solid #eef2f7;white-space:nowrap}
@@ -4792,6 +4785,18 @@ header.top .view small{display:none}
 header.top .view.on{background:#fff;color:#0e1a2f}
 header.top .actions{margin-left:auto}
 header.top .stages{flex-basis:100%;margin:0 -16px -8px}
+
+/* V508: 맨 위 줄 작은 만들기 단추 + 도면 위 지금 도구 줄 */
+header.top .top-tools{transform:none;max-width:none;left:auto;top:auto;flex-wrap:nowrap;display:flex;gap:2px;padding:3px;border:1px solid rgba(255,255,255,.12);border-radius:10px;background:rgba(255,255,255,.05);flex:none}
+header.top .top-tools .tt{background:none;border:0;color:#cfdcf2;font-size:12px;font-weight:600;padding:5px 9px;border-radius:7px;cursor:pointer;white-space:nowrap}
+header.top .top-tools .tt:hover{background:rgba(255,255,255,.12);color:#fff}
+header.top .top-tools .tt.on{background:#fbbf24;color:#0e1a2f}
+.tool-hint{left:50%;transform:translateX(-50%);top:12px;display:flex;gap:6px;align-items:center;padding:5px 8px;border-radius:999px;font-size:12px;max-width:calc(100% - 360px);flex-wrap:wrap;z-index:5}
+.tool-hint .th-tool{color:#b45309}.tool-hint .th-txt{color:var(--ink-3)}.tool-hint .th-on{font-weight:700}
+.tool-hint .th-off{border:1px solid #cbd5e1;background:#fff;border-radius:999px;padding:2px 9px;font-size:11.5px;cursor:pointer}
+.tool-hint .th-red{background:#b91c1c;color:#fff;border-color:#b91c1c}
+.tool-hint .th-sep{width:1px;height:16px;background:#e2e8f0}
+.tool-hint kbd,.more-menu kbd{font-size:10px;color:#64748b}
 .more-btn{background:#c9a96a;border-color:#c9a96a;color:#0e1a2f;font-weight:700}
 .more-btn:hover,.more-btn.on{background:#d8bb80;border-color:#d8bb80}
 .quit-btn{padding:7px 10px}
@@ -4827,9 +4832,6 @@ header.top .stages{flex-basis:100%;margin:0 -16px -8px}
 .more-card:hover{border-color:#c9a96a;background:#fffdf6}
 .more-card b{font-size:12.5px;color:#0e1a2f}.more-card b span{font-size:11px;color:#b91c1c}
 .more-card small{font-size:11px;color:#64748b;line-height:1.35}
-.tools:not(.tb-all) .tb-x{display:none!important}
-.tools .tb-more{border-style:dashed}
-.tools:not(.tb-all){max-width:calc(100% - 340px)}
 .legend.lg-closed{padding:4px;right:auto;width:auto}
 .legend .lg-open{border-radius:999px;padding:5px 12px}
 .node-top{display:grid;grid-template-columns:repeat(auto-fit,minmax(110px,1fr));gap:8px;margin:8px 2px}
@@ -4861,16 +4863,17 @@ header.top .stages{flex-basis:100%;margin:0 -16px -8px}
     </div>
     <div class="file"><span class="name" id="fname"></span><span class="when" id="when"></span></div>
     <nav class="views" id="views"></nav>
+    <div class="tools top-tools" id="tools" style="display:none"></div>
     <div class="actions">
       <span class="readonly" id="mode-badge" title="이 화면은 보기만 해요">보기 전용</span>
       <label class="search"><span style="color:#8ea3c4">⌕</span><input id="q" placeholder="코어ID · 케이블 · 함체 찾기"></label>
-      <button class="btn-top" id="fileIn" style="display:none" title="시스템 엑셀·CSV 파일을 넣어 함체를 만들어요 · 파일을 도면에 끌어다 놓아도 돼요 · 넣은 결과·오류·되돌리기도 여기서 봐요">📂 파일 넣기<span id="fileInCnt"></span></button>
       <button class="btn-top upd-bell" id="updBell" style="display:none" title="새 버전이 나왔어요 · 누르면 바뀌는 내용을 보고 바로 업데이트">🔔 새 버전 · 업데이트</button>
       <button class="btn-top more-btn" id="moreBtn" aria-haspopup="true" aria-expanded="false" title="자주 안 쓰는 기능 · 도면 목록·공유·복사·엑셀·화면·연습 도면·업데이트">☰ 더보기</button>
       <button class="btn-top quit-btn" style="display:none" id="tabQuit" title="저장하고 프로그램을 끝냅니다">⏻</button>
     </div>
     <div class="more-menu" id="moreMenu" hidden>
-      <div class="mm-g"><div class="mm-h">도면</div><div class="mm-apps" id="appTabs" style="display:none"><button class="apptab on" id="tabWork" title="지금 보고 있는 HTML 작업도면">▦ 작업도면 <small>HTML</small></button><button class="apptab" id="tabPick" title="내 도면 목록에서 다른 도면을 고릅니다">📂 도면 목록</button><button class="apptab share" id="tabShare" title="이 도면을 다른 사람과 같이 써요 · 지금 쓰는 사람 · 고친 기록 (누가·언제·무엇을)">👥 공유</button><button class="apptab share" id="tabUsers" style="display:none" title="Google로 로그인한 사람 승인 · 차단 (관리자만)">👥 사용자 관리</button></div><button class="btn-top" id="reload" style="display:none" title="프로그램에서 고친 내용을 다시 불러옵니다">새로 고침</button><button class="btn-top kind" id="switchKind" style="display:none" title="프로그램에서 열린 도면을 현장반영 ↔ 후도면으로 바꿉니다"></button></div>
+      <div class="mm-g"><div class="mm-h">도면</div><button class="btn-top" id="fileIn" style="display:none" title="시스템 엑셀·CSV 파일을 넣어 함체를 만들어요 · 파일을 도면에 끌어다 놓아도 돼요 · 넣은 결과·오류·되돌리기도 여기서 봐요">📂 파일 넣기<span id="fileInCnt"></span></button><div class="mm-apps" id="appTabs" style="display:none"><button class="apptab on" id="tabWork" title="지금 보고 있는 HTML 작업도면">▦ 작업도면 <small>HTML</small></button><button class="apptab" id="tabPick" title="내 도면 목록에서 다른 도면을 고릅니다">📂 도면 목록</button><button class="apptab share" id="tabShare" title="이 도면을 다른 사람과 같이 써요 · 지금 쓰는 사람 · 고친 기록 (누가·언제·무엇을)">👥 공유</button><button class="apptab share" id="tabUsers" style="display:none" title="Google로 로그인한 사람 승인 · 차단 (관리자만)">👥 사용자 관리</button></div><button class="btn-top" id="reload" style="display:none" title="프로그램에서 고친 내용을 다시 불러옵니다">새로 고침</button><button class="btn-top kind" id="switchKind" style="display:none" title="프로그램에서 열린 도면을 현장반영 ↔ 후도면으로 바꿉니다"></button></div>
+      <div class="mm-g mm-tools" id="mmTools" style="display:none"><div class="mm-h">도구</div><div id="mmToolBtns"></div></div>
       <div class="mm-g"><div class="mm-h">복사 · 내보내기</div><button class="btn-top" id="copyAll" title="전도면·후도면 배정이 다른 칸을 엑셀에 붙여 넣을 수 있게 복사">절체 목록 복사</button><button class="btn-top" id="allBoxes" style="display:none" title="도면 전체의 코어 연결 번호 상자를 한꺼번에 봐요 · 상자를 끌어 옮기면 그 자리에 고정되고, 케이블을 누를 때도 같은 자리에 나와요">코어연결도 보기</button><button class="btn-top" id="xlsxOut" style="display:none" title="지금 보고 있는 화면 그대로 엑셀 파일로 만들어요 (보기·보이는 연결 상자·같은 자리·같은 선) · 함체·케이블·연결 상자(글상자, 번호)·상자 잇는 선이 모두 엑셀 도형이라 엑셀에서 옮기고 고칠 수 있어요 · 다운로드 폴더에 저장하고 바로 열어요">📊 도면을 엑셀로</button></div>
       <div class="mm-g"><div class="mm-h">화면</div><span class="box-fs" id="boxFs" title="연결상자(글상자) 글자 크기 · 가−/가+ 로 10%씩 · 숫자를 두 번 누르면 100% · 이 컴퓨터에 저장돼요"><span class="bf-l">연결상자 글자</span><button class="bf-b" id="boxFsDn" aria-label="연결상자 글자 작게">가−</button><span class="bf-v" id="boxFsVal">100%</span><button class="bf-b" id="boxFsUp" aria-label="연결상자 글자 크게">가+</button></span><button class="btn-top" id="allBoxReset" style="display:none" title="이 도면에서 끌어 옮긴 상자 위치를 모두 지우고 자동 자리로 돌려요">상자 위치 초기화</button><button class="btn-top" id="fit">전체 보기</button><button class="btn-top" id="helpBtn" title="단축키 보기 (F1)">단축키</button></div>
       <div class="mm-g mm-live" style="display:none"><div class="mm-h">연습 도면</div><button class="apptab test" id="tabTest" title="여러 경우가 담긴 연습용 도면을 새로 만들어 엽니다 (지금 도면은 그대로)">🧪 테스트 도면</button><button class="apptab test" id="tabTestBranch" title="함체 10개 · 3분기·4분기 · 중간 통과 · 고리 · 끊긴 코어 3개가 있는 예시 도면을 「표로 만들기」 규칙으로 새로 만들어 엽니다 (지금 도면은 그대로)">🧪 분기 예시 (10함체)</button><button class="apptab test" id="tabTestEr" title="함체 4개가 한 줄 · OK 코어(함체1~4)와 ER 코어(함체3에서 멈춤) · 신호 ON/OFF/안잼 · 내역 맞음/다름 28가지 연습 도면을 새로 만들어 엽니다 (다시 누르면 처음 상태로 하나 더 · 지금 도면은 그대로)">🧪 신호·ER 연습 (4함체)</button></div>
@@ -4886,7 +4889,7 @@ header.top .stages{flex-basis:100%;margin:0 -16px -8px}
       <section class="float legend" id="legend"></section>
       <section class="float zoom"><button id="zin" title="확대">＋</button><div class="pct" id="pct">100%</div><button id="zout" title="축소">－</button></section>
       <section class="float toast" id="toast"></section>
-      <section class="float tools" id="tools" style="display:none"></section>
+      <section class="float tool-hint" id="toolHint" style="display:none"></section>
       <section class="help" id="help"></section>
       <section class="help" id="bulkModal"></section>
       <section class="float phasebar" id="phasebar" style="display:none"></section>
@@ -6090,7 +6093,7 @@ function coreCardPlace(){
   if(vis(d)){const q=d.getBoundingClientRect();if(q.top-R.top<140&&R.width-(q.right-R.left)>420)L=q.right-R.left+12}
   box.style.transform='none';box.style.width='auto';box.style.maxWidth=Math.max(240,Math.min(900,Rt-L))+'px';box.style.left=L+'px';
   const w=box.getBoundingClientRect().width,left=Math.max(L,L+(Rt-L-w)/2);box.style.left=left+'px';let top=12;
-  const t=$('tools');
+  const t=$('toolHint');  /* V508: 도구 상자는 맨 위 줄로 감 → 도면 위 지금 도구 줄을 피함 */
   if(vis(t)){const q=t.getBoundingClientRect(),ql=q.left-R.left,qr=q.right-R.left;if(qr>left&&ql<left+w&&q.top-R.top<200)top=Math.max(top,q.bottom-R.top+8)}
   box.style.top=top+'px'}
 window.addEventListener('resize',()=>coreCardPlace());
@@ -7793,57 +7796,36 @@ let tool='select',nodeDrag=null,justDragged=false,cableStart=null,newCable=null;
 const TOOLS=[['select','선택·이동','시설을 끌어서 옮겨요 (이 보기에서만)','Esc'],['hamche','+ 함체','빈 곳을 누르면 함체를 만들어요','Alt+1'],['rn','+ RN','빈 곳을 누르면 RN을 만들어요','Alt+2'],['sub','+ 가입자','빈 곳을 누르면 가입자를 만들어요','Alt+3'],['cable','+ 케이블','시설 두 개를 차례로 누르세요','Alt+`']];
 const target=()=>view==='before'?'before':'after';
 const targetName=()=>view==='before'?'전도면':'후도면';
-/* V355 (user): 가운데 도구 상자 ⠿ 손잡이로 끌어서 옮기기 (더블클릭 = 가운데로), – 버튼으로 최소화. 위치·최소화는 저장. */
-let toolsPos=null,toolsMin=false;
-try{toolsPos=JSON.parse(localStorage.getItem('workview.toolsPos')||'null');toolsMin=localStorage.getItem('workview.toolsMin')==='1'}catch(e){}
-/* V413 (user: 도구 상자를 위쪽 메뉴 줄 위로도 자유롭게): a moved box is placed in the whole window (position:fixed),
-   so it can sit over the dark top bar too. toolsPos stays relative to the drawing area (old saved spots still work);
-   it is kept inside the window, so it can always be dragged back (also after reload / smaller window). */
-function placeTools(box){
-  if(toolsPos&&box.parentElement){const P=box.parentElement.getBoundingClientRect(),VW=window.innerWidth,VH=window.innerHeight;
-    box.classList.add('tb-moved');
-    const mw=Math.max(240,Math.min(VW-16,Math.max(420,P.width-660),VW-(P.left+Math.max(0,toolsPos.x))-8));box.style.maxWidth=mw+'px';
-    const w=box.offsetWidth,h=box.offsetHeight;
-    const vx=Math.max(0,Math.min(P.left+toolsPos.x,VW-Math.min(w,VW))),vy=Math.max(0,Math.min(P.top+toolsPos.y,VH-Math.min(h,VH)));
-    box.style.left=vx+'px';box.style.top=vy+'px'}
-  else{box.classList.remove('tb-moved');box.style.left='';box.style.top='';box.style.maxWidth=''}
-  box.classList.toggle('tb-small',toolsMin)}
-window.addEventListener('resize',()=>{const b=$('tools');if(b&&toolsPos)placeTools(b)});
-function saveToolsUi(){try{localStorage.setItem('workview.toolsPos',JSON.stringify(toolsPos));localStorage.setItem('workview.toolsMin',toolsMin?'1':'0')}catch(e){}}
-function bindToolsUi(box){
-  const g=box.querySelector('.tb-grip');
-  if(g){g.onmousedown=e=>{if(e.button!==0)return;e.preventDefault();e.stopPropagation();
-      const P=box.parentElement.getBoundingClientRect(),R=box.getBoundingClientRect(),dx=e.clientX-R.left,dy=e.clientY-R.top;
-      const mv=ev=>{toolsPos={x:ev.clientX-P.left-dx,y:ev.clientY-P.top-dy};placeTools(box)};
-      const up=()=>{document.removeEventListener('mousemove',mv);document.removeEventListener('mouseup',up);saveToolsUi()};
-      document.addEventListener('mousemove',mv);document.addEventListener('mouseup',up)};
-    g.ondblclick=e=>{e.stopPropagation();toolsPos=null;saveToolsUi();placeTools(box)}}
-  const m=box.querySelector('.tb-min');if(m)m.onclick=e=>{e.stopPropagation();toolsMin=!toolsMin;saveToolsUi();renderTools()};
-  placeTools(box)}
-var toolsMore=false;try{toolsMore=localStorage.getItem('workview.toolsMore')==='1'}catch(e){}
+/* V508 (user 2026-12-27: 「이 도구 없어도 됨. 두번째 캡쳐줄에 케이블 함체 등등.. 만들수있게 조그만한게」):
+   떠 있던 도구 상자(끌기·최소화·⋯ 더)를 없애고, 맨 위 줄(전도면·후도면·실시간 작업 옆)에 작은 만들기 단추
+   선택 · +함체 · +RN · +가입자 · +케이블 (단축키 그대로). 전체 잠금 · 격자 · 현장선번 덮어쓰기 · 자를 케이블은
+   ☰ 더보기 「도구」 (같은 id). 지금 쓰는 도구·켜져 있는 모드·여러 개 선택은 도면 위 가운데 작은 줄 #toolHint 에 보이고 거기서 끌 수 있어요. */
+const TOOL_SHORT={select:'↖ 선택',hamche:'+ 함체',rn:'+ RN',sub:'+ 가입자',cable:'+ 케이블'};
 function renderTools(){
   if(!LIVE)return;const box=$('tools');box.style.display='flex';
-  const grip='<span class="tb-grip" title="끌어서 옮기기 · 더블클릭하면 가운데로">⠿</span>';
-  if(toolsMin){box.innerHTML=grip+`<button class="chip btn tb-min" title="도구 상자 펼치기">🧰 도구 ▸</button>`;bindToolsUi(box);return}
-  const hint=tool==='cable'&&cableStart?`${esc((N[cableStart]||{}).name||'')} 다음 시설을 누르세요`:esc(TOOLS.find(t=>t[0]===tool)[2]);
   const locked=!!(D.locks||{})[target()];
-  /* V501 (단순화): 평소엔 선택·이동 · + 함체 · + 케이블만, 나머지(+ RN · + 가입자 · 전체 잠금 · 격자 · 현장선번 덮어쓰기 · 자를 케이블)는
-     「⋯ 더」를 누르면 보여요 (켜져 있는 것은 늘 보임 · 단축키 그대로 · 이 컴퓨터에 기억). */
-  box.classList.toggle('tb-all',toolsMore);
-  const tx=on=>on?'':' tb-x';
-  box.innerHTML=TOOLS.map(t=>`<button class="chip btn${t[0]===tool?' on':''}${tx(t[0]===tool||['select','hamche','cable'].includes(t[0]))}" data-t="${t[0]}" title="${esc(t[2])} (${t[3]})">${t[1]}<kbd>${t[3]}</kbd></button>`).join('')+`<button class="chip btn${locked?' lock-on':''}${tx(locked)}" id="allLock" title="${targetName()}의 함체 전체 잠금">${locked?'🔒 전체 잠김':'🔓 전체 잠금'}</button><span class="hint${tx(tool!=='select'||cableStart)}">${hint} · ${tool==='select'&&view==='during'?'전+후도면 배치로 저장 (도면 파일 위치는 그대로)':targetName()+'에 저장'}</span>`;
-  $('allLock').insertAdjacentHTML('afterend',`<button class="chip btn${gridOn?' on':''}${tx(false)}" id="gridBtn" title="함체를 40칸 격자에 맞춰 움직여요 (G로 켜기/끄기)">격자<kbd>G</kbd></button>${msel.size>1?`<span class="chip on" title="Ctrl+클릭·Shift+드래그로 고름 · 하나를 끌면 함께 옮겨져요 · Esc로 해제">${msel.size}개 선택</span><button class="chip btn" id="mselDel" title="고른 시설을 한 번에 지워요 (Delete)">🗑 ${msel.size}개 지우기<kbd>Del</kbd></button>`:''}`);
-  if($('mselDel'))$('mselDel').onclick=deleteMany;
-  $('gridBtn').onclick=toggleGrid;
-  $('allLock').onclick=toggleAllLock;
-  if(view!=='after'){$('gridBtn').insertAdjacentHTML('afterend',`<button class="chip btn${cutPick?' cut-on':''}${tx(cutPick)}" id="cutBtn" title="켜고 케이블을 누를 때마다 기설 → 절단 → 철거 → 기설로 바뀌어요. 옆 「절단 판정」 탭에 코어마다 절단절체·코어절체·그냥 절단이 나와요.">${cutPick?'✂ 자를 케이블 고르는 중 (끄기)':'✂ 자를 케이블'}</button>`);$('cutBtn').onclick=()=>toggleCutPick()}
-  if(view==='before'){$('gridBtn').insertAdjacentHTML('afterend',`<button class="chip btn${overwriteOn?' ow-on':''}${tx(overwriteOn)}" id="owBtn" title="켜면 이미 연결된 코어도 옛 연결을 끊고 새로 이어요. 코어ID·내역은 그대로예요.">${overwriteOn?'✎ 현장선번 덮어쓰기 중 (끄기)':'현장선번 덮어쓰기'}</button>`);$('owBtn').onclick=toggleOverwrite}
-  box.insertAdjacentHTML('afterbegin',grip);
-  box.insertAdjacentHTML('beforeend',`<button class="chip btn tb-more" id="tbMore" title="${toolsMore?'자주 쓰는 것만 보기':'+ RN · + 가입자 · 전체 잠금 · 격자 · 현장선번 덮어쓰기 · 자를 케이블'}">${toolsMore?'접기 ◂':'⋯ 더'}</button><button class="chip btn tb-min" title="도구 상자 최소화">–</button><div class="coreinfo" id="coreInfo"></div>`);coreInfo();
-  $('tbMore').onclick=()=>{toolsMore=!toolsMore;try{localStorage.setItem('workview.toolsMore',toolsMore?'1':'0')}catch(e){}renderTools()};
+  box.innerHTML=TOOLS.map(t=>`<button class="tt${t[0]===tool?' on':''}" data-t="${t[0]}" title="${esc(t[2])} (${t[3]})">${TOOL_SHORT[t[0]]}</button>`).join('');
   box.querySelectorAll('button[data-t]').forEach(b=>b.onclick=()=>setTool(b.dataset.t));
-  bindToolsUi(box);
-}
+  const mm=$('mmToolBtns');
+  if(mm){$('mmTools').style.display='';
+    mm.innerHTML=`<button class="btn-top${locked?' on':''}" id="allLock" title="${targetName()}의 함체 전체 잠금">${locked?'🔒 전체 잠김 (풀기)':'🔓 전체 잠금'}</button><button class="btn-top${gridOn?' on':''}" id="gridBtn" title="함체를 40칸 격자에 맞춰 움직여요 (G로 켜기/끄기)">${gridOn?'격자 켜짐 (끄기)':'격자'} <kbd>G</kbd></button>`+
+      (view!=='after'?`<button class="btn-top${cutPick?' on':''}" id="cutBtn" title="켜고 케이블을 누를 때마다 기설 → 절단 → 철거 → 기설로 바뀌어요. 옆 「절단 판정」 탭에 코어마다 절단절체·코어절체·그냥 절단이 나와요.">${cutPick?'✂ 자를 케이블 고르는 중 (끄기)':'✂ 자를 케이블'}</button>`:'')+
+      (view==='before'?`<button class="btn-top${overwriteOn?' on':''}" id="owBtn" title="켜면 이미 연결된 코어도 옛 연결을 끊고 새로 이어요. 코어ID·내역은 그대로예요.">${overwriteOn?'✎ 현장선번 덮어쓰기 중 (끄기)':'현장선번 덮어쓰기'}</button>`:'');
+    $('allLock').onclick=toggleAllLock;$('gridBtn').onclick=toggleGrid;
+    if($('cutBtn'))$('cutBtn').onclick=()=>toggleCutPick();if($('owBtn'))$('owBtn').onclick=toggleOverwrite}
+  renderToolHint(locked)}
+function renderToolHint(locked){
+  const h=$('toolHint');if(!h)return;const parts=[];
+  if(tool!=='select'||cableStart){const hint=tool==='cable'&&cableStart?`${esc((N[cableStart]||{}).name||'')} 다음 시설을 누르세요`:esc(TOOLS.find(t=>t[0]===tool)[2]);
+    parts.push(`<b class="th-tool">${TOOL_SHORT[tool]}</b><span class="th-txt">${hint} · ${targetName()}에 저장</span><button class="th-off" id="thTool" title="선택으로 돌아가요 (Esc)">그만 <kbd>Esc</kbd></button>`)}
+  if(msel.size>1)parts.push(`<span class="th-on" title="Ctrl+클릭·Shift+드래그로 고름 · 하나를 끌면 함께 옮겨져요 · Esc로 해제">${msel.size}개 선택</span><button class="th-off" id="mselDel" title="고른 시설을 한 번에 지워요 (Delete)">🗑 ${msel.size}개 지우기 <kbd>Del</kbd></button>`);
+  if(cutPick&&view!=='after')parts.push(`<button class="th-off th-red" id="thCut" title="누르면 꺼요">✂ 자를 케이블 고르는 중 · 끄기</button>`);
+  if(overwriteOn&&view==='before')parts.push(`<button class="th-off th-red" id="thOw" title="누르면 꺼요">✎ 현장선번 덮어쓰기 중 · 끄기</button>`);
+  if(locked)parts.push(`<button class="th-off" id="thLock" title="누르면 잠금을 풀어요">🔒 ${targetName()} 전체 잠김 · 풀기</button>`);
+  h.innerHTML=parts.join('<span class="th-sep"></span>');h.style.display=parts.length?'flex':'none';
+  if($('thTool'))$('thTool').onclick=()=>setTool('select');if($('mselDel'))$('mselDel').onclick=deleteMany;
+  if($('thCut'))$('thCut').onclick=()=>toggleCutPick();if($('thOw'))$('thOw').onclick=toggleOverwrite;if($('thLock'))$('thLock').onclick=toggleAllLock;
+  if(typeof coreCardPlace==='function')coreCardPlace()}
 function worldPoint(e){const pt=svg.createSVGPoint();pt.x=e.clientX;pt.y=e.clientY;return pt.matrixTransform(world.getScreenCTM().inverse())}
 function moveNodeDrag(e){
   if(Math.abs(e.clientX-nodeDrag.sx)+Math.abs(e.clientY-nodeDrag.sy)>4)nodeDrag.moved=true;

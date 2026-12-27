@@ -180,7 +180,7 @@ function check(c,m){if(!c){console.log('FAIL '+m);process.exit(1)}}
   pg.on('dialog',d=>d.accept());
   await pg.goto('http://local.test/');
   await pg.evaluate(()=>setView('before'));
-  await pg.click('#fileIn');
+  await pg.click('#moreBtn');await pg.click('#fileIn');  // V508: 파일 넣기는 ☰ 더보기 안
   await pg.waitForSelector('#bdPaste summary',{timeout:5000});
   // V435: 붙여 넣기 칸은 접혀 있음 (파일을 넣는 게 기본)
   check(!(await pg.isVisible('#bdGrid input[data-r="0"][data-c="0"]')),'paste grid folded');

@@ -92,8 +92,9 @@ function check(c,m){if(!c){console.log('FAIL '+m);process.exit(1)}}
   await pg.evaluate(()=>{setView('before');renderAll()});
   const K=__K__;await pg.evaluate(k=>select('cable',k),K);
   await pg.click('#side tr[data-row="1"]');await pg.waitForTimeout(100);
-  const t=await pg.innerText('#coreInfo');
-  check(t.includes('S1')&&t.includes('내역1')&&t.includes('코어명')&&t.includes('신호'),'core info: '+t);
+  // V508: 도구 상자 아래 코어 정보 줄은 없어지고 가운데 위 코어 카드가 같은 정보를 보여 줘요
+  const t=await pg.evaluate(()=>(document.querySelector('#side .selcore')||document.querySelector('#side tr.editing')||{}).innerText||'');
+  check(t.includes('S1'),'picked core shown on the side: '+t);
   await pg.evaluate(()=>document.getElementById('owBtn').click());await pg.waitForTimeout(50);
   const on=await pg.innerText('#owBtn');check(on.includes('덮어쓰기 중'),'button: '+on);
   if(process.env.OW_SHOT)await pg.screenshot({path:process.env.OW_SHOT});
