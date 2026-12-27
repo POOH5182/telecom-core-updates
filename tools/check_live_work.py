@@ -194,7 +194,7 @@ function check(c,m){if(!c){console.log('FAIL '+m);process.exit(1)}}
   check((await pg.$$('#lvSide [data-lvsw]')).length===3,'V467 side core list with work toggles');
   await pg.click('#lvSide [data-lvlog]');await pg.waitForTimeout(150);check(await pg.evaluate(()=>liveLogOpen&&liveItemF.startsWith('node:')),'V473 place log button');await pg.evaluate(()=>{liveLogOpen=false;liveItemF='';renderDash()});
   check(await pg.$('#lvSide .lv-here'),'V470 side progress bar');check((await pg.textContent('#lvSide .lv-hered')).includes('3'),'V470 side counts');
-  check((await pg.textContent('.lv-layer')).includes('0/3'),'V467 map badge progress');
+  check((await pg.textContent('.lv-badges')).includes('0/3'),'V467 map badge progress');
   await pg.fill('#lvQ','BIG');await pg.waitForTimeout(150);check((await pg.$$('#dash [data-lr]')).length===1,'V467 search filters list');
   await pg.fill('#lvQ','');await pg.waitForTimeout(150);
   // V470 Enter = 작업완료 on the picked row; 미작업 row shows the places it passes (작업 시작 buttons)

@@ -6157,12 +6157,12 @@ function draw(){flowArrowBudget=FLOW_ARROW_MAX;
       el('title',{},tg).textContent='직접 지정한 끝단함체 · 여기서 멈춘 코어는 도착한 것으로 봐요 (함체 창에서 풀 수 있어요)'}
     /* V379 (user: 코어수 체크하는거 후도면에 나오게): 후도면 함체마다 작업 코어 수 배지 (✓ = 작업 끝 모두 체크) */
     if(view==='after'){const tn=((D.tally||{}).nodes||[]).find(q=>q.id===n.id);
-      if(tn){const done=tallyNodeDone(tn,tallyChecks(),true),t=(done?'✓ ':'')+'작업 '+tn.cores+(tn.prep?' · 준비 '+tn.prep:''),bw=t.length*8.4+16,bx=x-22-bw,by=y-44;
+      if(tn){const done=tallyNodeDone(tn,tallyChecks(),true),t=(done?'✓ ':'')+'작업 '+tn.cores+(tn.prep?' · 준비 '+tn.prep:''),bw=t.length*8.4+16,LY=lvNodeLay(n.id),bx=x-(LY?LY.ring+6:22)-bw,by=y-44;
         const tg=el('g',{class:'tally-badge',style:'cursor:pointer'},g);el('rect',{x:bx,y:by,width:bw,height:20,rx:10,fill:done?'#15803d':'#7c3aed',stroke:'#fff','stroke-width':2},tg);
         const tt=el('text',{x:bx+bw/2,y:by+10,'dominant-baseline':'central','text-anchor':'middle','font-size':11,'font-weight':'bold',fill:'#fff','font-family':'var(--font)'},tg);tt.textContent=t;
         el('title',{},tg).textContent='작업집계: 새로 이은 코어 '+tn.cores+'개'+(tn.prep?' · 준비작업코어 '+tn.prep+'개':'')+(done?' · 작업 끝 체크 완료':'')+' · 누르면 함체 창';
         tg.addEventListener('click',e=>{e.stopPropagation();nodeClickClear();select('node',n.id)})}}
-    if(brk[n.id]){const t=`끊김 ${brk[n.id].size}`,bw=t.length*9+16,bx=x+22,by=y-44;
+    if(brk[n.id]){const t=`끊김 ${brk[n.id].size}`,bw=t.length*9+16,LY=lvNodeLay(n.id),bx=x+(LY?LY.ring+6:22),by=y-44;
       const bg=el('g',{class:'brk-badge',style:'cursor:pointer'},g);el('rect',{x:bx,y:by,width:bw,height:20,rx:10,fill:'#c62828',stroke:'#fff','stroke-width':2},bg);
       const tt=el('text',{x:bx+bw/2,y:by+10,'dominant-baseline':'central','text-anchor':'middle','font-size':11,'font-weight':'bold',fill:'#fff','font-family':'var(--font)'},bg);tt.textContent=t;
       const ti=document.createElementNS('http://www.w3.org/2000/svg','title');ti.textContent=(issues.before||[]).filter(i=>i.kind==='끊김'&&i.node===n.id).map(i=>i.text).join('\n');bg.appendChild(ti);
@@ -6190,10 +6190,10 @@ function draw(){flowArrowBudget=FLOW_ARROW_MAX;
       const ii=document.createElementNS('http://www.w3.org/2000/svg','title');ii.textContent=`작업 중 표시한 곳이 끊기면 ${ih.kind==='all'?'이 RN 전체 불통':'이 RN 포트 일부 불통'} · 가입자 ${ih.subs}명 · 누르면 「불통 영향」`;ig.appendChild(ii);
       ig.addEventListener('click',e=>{e.stopPropagation();sel={kind:null,id:null};sideTab='impact';draw();renderSide()})}
       if(impSelHit(n.id))el('circle',{cx:x,cy:y,r:50,class:'imp-ring',fill:'none',stroke:'#dc2626','stroke-width':3.5,'stroke-dasharray':'8 5'},g)}
-    if(impMarked('node',n.id)){const t='🚧',bx=x-12,by=y-70,wg=el('g',{class:'imp-work-node'},g);el('rect',{x:bx,y:by,width:24,height:20,rx:6,fill:'#facc15',stroke:'#111827','stroke-width':1.5},wg);const wt=el('text',{x:bx+12,y:by+10,'dominant-baseline':'central','text-anchor':'middle','font-size':12},wg);wt.textContent=t;
+    if(impMarked('node',n.id)){const LY=lvNodeLay(n.id),t='🚧',bx=LY?x+LY.w/2+4:x-12,by=LY?y+LY.cy-10:y-70,wg=el('g',{class:'imp-work-node'},g);el('rect',{x:bx,y:by,width:24,height:20,rx:6,fill:'#facc15',stroke:'#111827','stroke-width':1.5},wg);const wt=el('text',{x:bx+12,y:by+10,'dominant-baseline':'central','text-anchor':'middle','font-size':12},wg);wt.textContent=t;
       const wi=document.createElementNS('http://www.w3.org/2000/svg','title');wi.textContent='작업 중 표시한 시설';wg.appendChild(wi)}
-    if(autoMarksOn()&&isMid(n.id)){const t='↔ 중접',bw=52,bx=x+22,by=y-44,mg=el('g',{class:'mid-mark'},g);el('rect',{x:bx,y:by,width:bw,height:20,rx:10,fill:MID_C,stroke:'#fff','stroke-width':2},mg);const mt=el('text',{x:bx+bw/2,y:by+10,'dominant-baseline':'central','text-anchor':'middle','font-size':11,'font-weight':'bold',fill:'#fff','font-family':'var(--font)'},mg);mt.textContent=t}
-    if(autoMarksOn()&&isTurn(n.id)){const t='↻ 틀기',bw=52,bx=x-22-bw,by=y-44,tg=el('g',{class:'turn-mark'},g);el('rect',{x:bx,y:by,width:bw,height:20,rx:10,fill:AUTO_TURN_C,stroke:'#fff','stroke-width':2},tg);const tt=el('text',{x:bx+bw/2,y:by+10,'dominant-baseline':'central','text-anchor':'middle','font-size':11,'font-weight':'bold',fill:'#fff','font-family':'var(--font)'},tg);tt.textContent=t}
+    if(autoMarksOn()&&isMid(n.id)){const t='↔ 중접',bw=52,LY=lvNodeLay(n.id),bx=x+(LY?LY.ring+6:22),by=y-44,mg=el('g',{class:'mid-mark'},g);el('rect',{x:bx,y:by,width:bw,height:20,rx:10,fill:MID_C,stroke:'#fff','stroke-width':2},mg);const mt=el('text',{x:bx+bw/2,y:by+10,'dominant-baseline':'central','text-anchor':'middle','font-size':11,'font-weight':'bold',fill:'#fff','font-family':'var(--font)'},mg);mt.textContent=t}
+    if(autoMarksOn()&&isTurn(n.id)){const t='↻ 틀기',bw=52,LY=lvNodeLay(n.id),bx=x-(LY?LY.ring+6:22)-bw,by=y-44,tg=el('g',{class:'turn-mark'},g);el('rect',{x:bx,y:by,width:bw,height:20,rx:10,fill:AUTO_TURN_C,stroke:'#fff','stroke-width':2},tg);const tt=el('text',{x:bx+bw/2,y:by+10,'dominant-baseline':'central','text-anchor':'middle','font-size':11,'font-weight':'bold',fill:'#fff','font-family':'var(--font)'},tg);tt.textContent=t}
     if(n.role!=='기설'&&view==='during'){const bw=40;el('rect',{x:x-bw/2,y:y-58,width:bw,height:18,rx:9,fill:ROLE_C[n.role],stroke:'#fff','stroke-width':2},g);const bt=el('text',{x,y:y-49,'dominant-baseline':'central','text-anchor':'middle','font-size':10,'font-weight':'bold',fill:'#fff','font-family':'var(--font)'},g);bt.textContent=n.role}
     g.addEventListener('mousedown',e=>{if(!LIVE||tool!=='select'||e.button!==0||e.shiftKey)return;e.stopPropagation();
       nodeDrag={id:n.id,sx:e.clientX,sy:e.clientY,moved:false,group:msel.has(n.id)&&msel.size>1?[...msel]:[n.id]}});
@@ -10666,21 +10666,34 @@ function lvFadeApply(){const its=lvData().items||[];if(!liveFade||!its.length)re
 /* V472 작업 예정: 회색 점선 (움직임 없음) + 「📅 예정」 */
 function lvDrawPlan(g,x,k){const col='#64748b',t='📅 예정';
   if(x.kind==='cable'){const c=C[x.id];if(!c||!shown(c)||!c.d)return;el('path',{d:c.d,fill:'none',stroke:col,'stroke-width':14,'stroke-opacity':.35,'stroke-dasharray':'10 10','stroke-linecap':'round'},g);if(c.mid)lvBadge(g,c.mid[0],c.mid[1]-28*k,t,col,k)}
-  else{const n=N[x.id];if(!n||!nodeShown(n))return;const r=30*k;el('circle',{cx:n.x,cy:n.y,r:r*1.3,class:'lv-plan',fill:'none',stroke:col,'stroke-width':4*k,'stroke-dasharray':'8 8'},g);lvBadge(g,n.x,n.y-r*1.3-18*k,t,col,k)}}
-const LV_ON_C='#1e293b',LV_DONE_C='#15803d';
+  else{const n=N[x.id];if(!n||!nodeShown(n))return;const r=30,ng=el('g',{class:'lv-node','data-x':n.x,'data-y':n.y,transform:`translate(${n.x} ${n.y}) scale(${k})`},g);
+    el('circle',{cx:0,cy:0,r:r*1.3,class:'lv-plan',fill:'none',stroke:col,'stroke-width':4,'stroke-dasharray':'8 8'},ng);lvBadge(lvNodeTop(n),0,-r*1.3-18,t,col,1)}}
+/* V528 (user 2026-12-27: 작업중 표시 원래 주황이었는데 까만색으로 바뀐 것 다시 주황으로): 작업 중 = 원래 주황 #f97316 (링·배지 모두) */
+const LV_ON_C='#f97316',LV_DONE_C='#15803d';
+/* V528 (user: 작업중 표시하고 글자하고 겹침): 함체 위 실시간 작업 배지 자리 (함체 기준, 화면 배율 곱하기 전).
+   배지는 링 위 가운데, 🚧 표시는 배지 오른쪽 끝 옆, 「작업 N」·끊김·중접·틀기 배지는 링 바깥 양옆으로 비켜요. */
+/* 함체 배지는 맨 위 층 (다른 함체 이름표에 안 가려지게), 링은 아래 층 */
+function lvNodeTop(n){const L=world.querySelector('g.lv-badges')||el('g',{class:'lv-badges','pointer-events':'none'},world);
+  return el('g',{class:'lv-node lv-nb','data-x':n.x,'data-y':n.y,'data-node':n.id,transform:`translate(${n.x} ${n.y}) scale(${Math.max(1,(typeof labK==='number'?labK:1)*.7)})`},L)}
+function lvNodeLay(id){if(typeof lvOn!=='function'||!lvOn())return null;const x=lvItem('node',id);if(!x||!['on','done','plan'].includes(x.st))return null;
+  const n=N[id];if(!n||!nodeShown(n))return null;
+  if(x.st==='plan'){const t='📅 예정';return {t,w:t.length*13+22,cy:-(30*1.3+18),ring:30*1.3+4}}
+  const pg=lvProg(x.key),t=(x.st==='on'?'🔧 작업 중':'✓ 작업 끝')+(pg[1]?` ${pg[0]}/${pg[1]}`:'');
+  return {t,w:t.length*13+22,cy:-(30*1.45+18),ring:x.st==='on'?30*1.45+4:30*1.25+3}}
 function lvCableBadge(c,t,on){const L=world.querySelector('g.lv-badges')||el('g',{class:'lv-badges','pointer-events':'none'},world);
   const g=el('g',{class:'lv-badge '+(on?'on':'done'),'data-cable':c.id},L),w=t.length*12.5+24,h=26;g.dataset.w=w;
   el('rect',{x:-w/2,y:-h/2,width:w,height:h,rx:h/2,fill:on?LV_ON_C:'#fff',stroke:on?'#fff':LV_DONE_C,'stroke-width':on?2:2.6},g);
   const tx=el('text',{x:0,y:0,'dominant-baseline':'central','text-anchor':'middle','font-size':14,'font-weight':'bold',fill:on?'#fff':LV_DONE_C,'font-family':'var(--font)'},g);tx.textContent=t}
 /* 배지 자리: 케이블 가운데에서 선과 직각으로 조금씩 멀어지며 (양쪽), 규격 이름표·철거/절단 배지·함체 기호·이름 카드와 안 겹치는 첫 자리.
    크기는 화면 기준 (k = 축소 배율). 가운데에 자리가 없으면 1/3·2/3 지점도 봐요. */
-function lvPlace(k){const bs=[...world.querySelectorAll('g.lv-badge')];if(!bs.length)return;k=Math.max(1,k||1);
+function lvPlace(k){{const sn=Math.max(1,(k||1)*.7);world.querySelectorAll('g.lv-node').forEach(e=>e.setAttribute('transform',`translate(${e.dataset.x} ${e.dataset.y}) scale(${sn})`))}
+  const bs=[...world.querySelectorAll('g.lv-badge')];if(!bs.length)return;k=Math.max(1,k||1);
   const rms=[...world.querySelectorAll('g.rm-mark')].filter(g=>g.style.display!=='none').map(g=>[+g.dataset.x,+g.dataset.y]);
   const nds=nodes.filter(nodeShown).map(n=>[n.x,n.y,String(n.name||'')]),placed=[];
   /* 실제 그려진 규격 이름표·철거/절단 배지 자리 (화면 → 도면 좌표) — 모든 케이블 이름표를 피해요 */
   let M=null;try{M=world.getScreenCTM().inverse()}catch(e){}
   const toW=e=>{const r=e.getBoundingClientRect();if(!r.width||!M)return null;const P=(x,y)=>{const q=new DOMPoint(x,y).matrixTransform(M);return [q.x,q.y]};const a=P(r.left,r.top),b=P(r.right,r.bottom);return [Math.min(a[0],b[0]),Math.min(a[1],b[1]),Math.max(a[0],b[0]),Math.max(a[1],b[1])]};
-  const labs=[...world.querySelectorAll('g.lab-c')].filter(e=>e.style.display!=='none').map(toW).filter(Boolean),rmb=[...world.querySelectorAll('g.rm-mark')].filter(e=>e.style.display!=='none').map(toW).filter(Boolean);
+  const labs=[...world.querySelectorAll('g.lab-c,g.lv-nb,g.imp-work-node,g.tally-badge,g.brk-badge,g.mid-mark,g.turn-mark,g.term-badge')].filter(e=>e.style.display!=='none').map(toW).filter(Boolean),rmb=[...world.querySelectorAll('g.rm-mark')].filter(e=>e.style.display!=='none').map(toW).filter(Boolean);
   bs.forEach(g=>{const c=C[g.dataset.cable];if(!c||!c.d)return;let p,Lc=0;try{p=document.createElementNS('http://www.w3.org/2000/svg','path');p.setAttribute('d',c.d);Lc=p.getTotalLength()}catch(e){}
     const w=(+g.dataset.w||100)*k,h=26*k,lab=c.lab||c.mid,lw=Math.max(40,String(c.spec||cableName(c)).length*7.6+16)*k;
     const boxHit=(cx,cy)=>{const x1=cx-w/2-3*k,x2=cx+w/2+3*k,y1=cy-h/2-3*k,y2=cy+h/2+3*k;let sc=0;
@@ -10715,10 +10728,12 @@ function drawLive(){try{lvFadeApply()}catch(e){}const its=lvData().items||[];if(
       cableBand(c,g,'lv-cglow'+(on?' on':' done'));
       if(on)el('path',{d:c.d,class:'lv-cflow',fill:'none',stroke:traceDark(cableStyle(c).color),'stroke-width':5,'stroke-dasharray':'14 12','stroke-linecap':'round'},g);
       lvCableBadge(c,t,on)}
-    else{const n=N[x.id];if(!n||!nodeShown(n))return;const r=30*k;
-      if(on)el('circle',{cx:n.x,cy:n.y,r:r*1.45,class:'lv-ring lv-rflow',fill:'none',stroke:col,'stroke-width':6*k,'stroke-dasharray':'14 12','stroke-linecap':'round'},g);
-      el('circle',{cx:n.x,cy:n.y,r,fill:'none',stroke:col,'stroke-width':(on?7:4)*k,'stroke-opacity':on?.95:.8},g);
-      lvBadge(g,n.x,n.y-r*1.45-18*k,t,col,k)}});
+    else{const n=N[x.id];if(!n||!nodeShown(n))return;const r=30;
+      /* V528: 함체 링·배지는 함체 기준 묶음 (g.lv-node) — 확대·축소할 때 함체 기호·「작업 N」·🚧 표시와 같은 배율로 (lvPlace에서 맞춤) */
+      const ng=el('g',{class:'lv-node','data-x':n.x,'data-y':n.y,transform:`translate(${n.x} ${n.y}) scale(${k})`},g);
+      if(on)el('circle',{cx:0,cy:0,r:r*1.45,class:'lv-ring lv-rflow',fill:'none',stroke:col,'stroke-width':6,'stroke-dasharray':'14 12','stroke-linecap':'round'},ng);
+      el('circle',{cx:0,cy:0,r:on?r:r*1.25,fill:'none',stroke:col,'stroke-width':on?7:4,'stroke-opacity':on?.95:.8},ng);
+      lvBadge(lvNodeTop(n),0,-r*1.45-18,t,col,1)}});
   try{lvPlace(typeof labK==='number'?labK:1)}catch(e){console.error(e)}}
 const drawLiveBase=draw;draw=function(){drawLiveBase();if(lvOn())try{drawLive()}catch(e){}};
 /* 시설·케이블 창 맨 위: 작업 시작 · 작업 끝 · 해제 */

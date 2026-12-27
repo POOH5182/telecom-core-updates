@@ -1,5 +1,10 @@
 # Telecom Core updater project
 
+- V529 / 261227.55v (user 2026-12-27: 작업중 표시 원래 주황 -> 다시 주황 + 작업중 표시와 글자 겹침). LV_ON_C back to #f97316 (node ring,
+  node badge, cable 🔧 badge); own-colour band + white/green ✓ 작업 끝 unchanged. Node live ring = g.lv-node (local coords, translate+scale),
+  node badge = g.lv-node.lv-nb in the top g.lv-badges layer; lvPlace sets both to scale max(1,labK*.7) = same as the node group (sn).
+  lvNodeLay(id) gives badge width / centre / ring radius: 🚧 imp-work-node goes right of the badge, tally/turn (left) and brk/mid (right)
+  badges go outside the ring. Cable badges also avoid lv-nb / imp-work-node / tally / brk / mid / turn / term badges. check_live_badges.
 - V528 / 261227.54v (user 2026-12-27, TEST 261224: 1-2-3-4 -> 2-3 절단, 끝 3->4 (1-2-4-3); 111/222 same numbers but 미완료, red
   dots at 2 and 4). Read the drawing: first copy deleted (its node-2 joins went with it), 2-3 set 기설 and back to 절단, second copy
   had no 후도면 splice at 2 to move; 4 was never joined (manual rule). work_view_copy_autojoin(before,after,dry): for every
