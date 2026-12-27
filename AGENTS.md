@@ -1,5 +1,11 @@
 # Telecom Core updater project
 
+- V510 / 261227.36v (user: 철거 RN과 신설 RN 짝 맺으니 철거 RN에 ⚠3). Cause: scene rn_bad = rn_port_problems(after) then before;
+  after's 신설 자동 배치 (V374 RN 교체 routes) removes the 철거 cable splices incl. the old RN port joins in 후도면 (intended), before kept
+  them, but the after entry stayed because before had no entry. Now after results drop RNs whose scene role is 철거. work_view_rn_ports
+  (during/after) reads 전도면 for a 철거 RN (status 철거 in either file, or missing in 후도면). No data loss. check_rn_swap.py
+  test_removed_rn_no_warning_after_pair.
+
 - V509 / 261227.35v (user 2026-12-27: 케이블 우클릭에 규격도, 케이블·함체 처음 그릴 때도 그 메뉴로 클릭해서). work_views.py: cable ctx
   szRow (data-csz, M.sizes) -> ctxSize = cable_info + ask:1; pyw cable_info with ask and no confirm returns confirm from
   workflow.work_view_resize_warning (cores with ID/내역 + splices past the new size, both files). newCableMenu (pickCableEnd(n,e)

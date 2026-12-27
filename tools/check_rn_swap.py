@@ -175,6 +175,24 @@ class RnSwapTests(unittest.TestCase):
         self.before=code['Store'](self.folder/'before.sqlite3');self.after=code['Store'](self.folder/'after.sqlite3')
         print('PASS a removed-to-new status change only hides the RN in before view; back to existing keeps ports and subscribers')
 
+    def test_removed_rn_no_warning_after_pair(self):
+        b0=self.before.conn.execute('SELECT COUNT(*) FROM splices WHERE cable1_id=? OR cable2_id=?',('PORT:'+self.old,'PORT:'+self.old)).fetchone()[0]
+        self.pair()
+        with self.after.action(W.AUTO_NEW_LABEL):W.auto_new_apply(self.before,self.after)
+        self.assertIn(self.old,W.rn_port_problems(self.after))  # 후도면: cores moved off the 철거 cable (intended)
+        want=W.rn_port_problems(self.before).get(self.old)
+        f=self.after;f.conn.commit();f.close();self.before.close()
+        app=SwapApp(code['Store'](self.folder/'before.sqlite3'),'before',self.folder)
+        try:
+            self.assertEqual(app.store.conn.execute('SELECT COUNT(*) FROM splices WHERE cable1_id=? OR cable2_id=?',('PORT:'+self.old,'PORT:'+self.old)).fetchone()[0],b0)
+            sc=app.work_view_scene();n=[x for x in sc['nodes'] if x['id']==self.old][0]
+            self.assertEqual(n.get('rnbad'),want)
+            for view in ('during','after'):
+                v=app.work_view_rn_ports(dict(view=view,node=self.old))['value'];self.assertEqual(v['where'],'전도면');self.assertEqual(v['counts'].get('nolink',0),len((want or {}).get('nolink') or []),v['counts'])
+        finally:app.store.close()
+        self.before=code['Store'](self.folder/'before.sqlite3');self.after=code['Store'](self.folder/'after.sqlite3')
+        print('PASS removed RN keeps its before-drawing joins; no warning badge after pairing')
+
     def test_browser(self):
         node=shutil.which('node')
         if not node:print('SKIP node not installed');return
