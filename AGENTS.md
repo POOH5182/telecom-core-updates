@@ -1,5 +1,8 @@
 # Telecom Core updater project
 
+## V505 / 261227.31v (user 2026-12-27: 새 업데이트 알림을 더보기 밖에)
+- Top bar `#updBell` (before `#moreBtn`) shows only when `checkUpdate` finds `updInfo.new`; click = `updateNow` (update dialog). Auto check every 10 min while open (was 30). Keep `#tabUpd` in ☰ 더보기 too. Checked by check_update_dialog / check_ui_simplify.
+
 - V504 / 261227.30v (user 2026-12-27: 코어를 클릭하면 코어 정보를 가운데 위에 띄워주면 보기 편할 듯). section.float.core-card #coreCard in
   #canvas, drawn by coreCard() at the end of draw() (after traceNums) from traceResult/traceId (+ rowTrace busy/empty) -> every core
   click path (cable row traceRow, node window cmpTrace, 현황 listPathShow, 코어 추적 tab, fixGo, RN) shows the same card; clearRowTrace

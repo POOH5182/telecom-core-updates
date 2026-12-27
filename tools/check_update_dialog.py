@@ -76,8 +76,11 @@ function check(c,m){if(!c){console.log('FAIL '+m);process.exit(1)}}
   let dialogs=0;pg.on('dialog',d=>{dialogs++;d.accept()});
   await pg.goto('http://local.test/');
   await pg.evaluate(()=>{const v=document.querySelector('.upd-veil');if(v)v.remove()});
-  // new version: one press -> window with versions + notes
-  await pg.click('#moreBtn');await pg.click('#tabUpd');
+  // V505 (user 2026-12-27): 새 버전이 나오면 ☰ 더보기 밖 위쪽 줄에 🔔 단추 (켜 둔 동안 자동 확인으로 뜸)
+  await pg.waitForSelector('#updBell',{state:'visible',timeout:9000});
+  check(!(await pg.isVisible('#moreMenu')),'bell shown without opening the menu');
+  // new version: one press on the bell -> window with versions + notes
+  await pg.click('#updBell');
   await pg.waitForSelector('#updDlg #updGo',{timeout:5000});
   let t=await pg.innerText('#updDlg');
   check(t.includes('261212.07v')&&t.includes('261213.02v')&&t.includes('새 버전이 있어요')&&t.includes('업데이트 확인 창이 생겼어요'),'new window: '+t);
@@ -102,6 +105,7 @@ function check(c,m){if(!c){console.log('FAIL '+m);process.exit(1)}}
   await pg.waitForSelector('#updDlg #updAgain',{timeout:5000});
   t=await pg.innerText('#updDlg');check(t.includes('최신 버전이에요')&&!t.includes('지금 업데이트'),'latest window: '+t);
   await pg.screenshot({path:path.join(dir,'upd2.png')});
+  check(!(await pg.isVisible('#updBell')),'no bell when already latest');
   await pg.click('#updClose');check(!(await pg.$('#updDlg')),'closed');
   // check failed -> reason in the window
   mode='err';await pg.click('#moreBtn');await pg.click('#tabUpd');

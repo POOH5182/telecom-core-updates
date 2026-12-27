@@ -4854,6 +4854,9 @@ header.top .stages{flex-basis:100%;margin:0 -16px -8px}
 .node-more>summary small{font-weight:400;color:#64748b;margin-left:4px}
 .empty-tgl td{background:#f8fafc;color:#64748b;text-align:center;font-size:12px;padding:8px!important}
 .empty-tgl small{color:#94a3b8}
+.upd-bell{background:#dc2626;border-color:#dc2626;color:#fff;font-weight:700;animation:updPulse 2s ease-in-out infinite}
+.upd-bell:hover{background:#b91c1c;border-color:#b91c1c}
+@keyframes updPulse{0%,100%{box-shadow:0 0 0 0 rgba(220,38,38,.55)}50%{box-shadow:0 0 0 6px rgba(220,38,38,0)}}
 </style>
 </head>
 <body>
@@ -4871,6 +4874,7 @@ header.top .stages{flex-basis:100%;margin:0 -16px -8px}
       <span class="readonly" id="mode-badge" title="이 화면은 보기만 해요">보기 전용</span>
       <label class="search"><span style="color:#8ea3c4">⌕</span><input id="q" placeholder="코어ID · 케이블 · 함체 찾기"></label>
       <button class="btn-top" id="fileIn" style="display:none" title="시스템 엑셀·CSV 파일을 넣어 함체를 만들어요 · 파일을 도면에 끌어다 놓아도 돼요 · 넣은 결과·오류·되돌리기도 여기서 봐요">📂 파일 넣기<span id="fileInCnt"></span></button>
+      <button class="btn-top upd-bell" id="updBell" style="display:none" title="새 버전이 나왔어요 · 누르면 바뀌는 내용을 보고 바로 업데이트">🔔 새 버전 · 업데이트</button>
       <button class="btn-top more-btn" id="moreBtn" aria-haspopup="true" aria-expanded="false" title="자주 안 쓰는 기능 · 도면 목록·공유·복사·엑셀·화면·연습 도면·업데이트">☰ 더보기</button>
       <button class="btn-top quit-btn" style="display:none" id="tabQuit" title="저장하고 프로그램을 끝냅니다">⏻</button>
     </div>
@@ -10262,6 +10266,8 @@ async function checkUpdate(quiet){
   try{r=await api('update',{action:'check'})}catch(e){if(!quiet)toast('프로그램과 연결이 끊겼어요');return}
   if(!r.ok){if(!quiet)toast(r.error||'확인하지 못했어요');return}
   updInfo=r.value||{};
+  /* V504 (user 2026-12-27: 업데이트 확인은 더보기 안에 있지만 새 버전이 나오면 밖에 알림): 새 버전이 있을 때만 위쪽 줄 🔔 단추 */
+  {const bell=$('updBell');if(bell){bell.style.display=updInfo.new?'':'none';if(updInfo.new)bell.title=`지금 ${updInfo.label||''} → 새 ${updInfo.latest_label||'버전'} · 누르면 바뀌는 내용을 보고 바로 업데이트`}}
   if(updInfo.new){b.classList.add('upd-new');b.textContent='🔔 새 버전 있음 · 지금 업데이트';b.title=`지금 ${updInfo.label} → 새 ${updInfo.latest_label||'버전'}`+(updInfo.notes?'\n\n'+updInfo.notes:'')}
   else{b.classList.remove('upd-new');b.textContent='⟳ 업데이트 확인';if(!quiet)toast(updInfo.error||`최신 버전이에요 · ${updInfo.label}`)}
 }
@@ -10308,7 +10314,7 @@ async function quitProgram(){
   try{const r=await api('quit',{});if(!r.ok){toast(r.error||'종료하지 못했어요');return}}catch(e){toast('프로그램과 연결이 끊겼어요');return}
   document.body.innerHTML='<div style="display:grid;place-items:center;height:100vh;font-size:15px;color:#334155;text-align:center;line-height:1.7"><div><b style="font-size:18px">프로그램을 종료하고 있어요</b><br>서버 저장이 끝나면 닫혀요. 이 탭은 닫아도 돼요.<br><small style="color:#64748b">저장이 오래 걸려도 기다리면 저절로 닫혀요.</small></div></div>';
 }
-if(LIVE){/* V234: while this tab is open the program stays on; closing it ends the program. */try{if(window.EventSource)new EventSource('/api/live?t='+encodeURIComponent(M.token))}catch(e){};$('reload').onclick=reload;$('appTabs').style.display='';document.querySelectorAll('#moreMenu .mm-live').forEach(g=>g.style.display='');$('tabQuit').style.display='';$('tabQuit').onclick=quitProgram;$('tabPick').onclick=()=>{location.href='/?t='+encodeURIComponent(M.token)+'&pick=1'};$('tabTest').onclick=()=>makeTestDrawing('');$('tabTestBranch').onclick=()=>makeTestDrawing('branch');$('tabTestEr').onclick=()=>makeTestDrawing('er');$('tabIcon').onclick=makeDesktopIcon;$('tabUpd').onclick=updateNow;setTimeout(()=>checkUpdate(true),4000);loadPrefs();setInterval(()=>checkUpdate(true),30*60*1000);showTestGuide()}
+if(LIVE){/* V234: while this tab is open the program stays on; closing it ends the program. */try{if(window.EventSource)new EventSource('/api/live?t='+encodeURIComponent(M.token))}catch(e){};$('reload').onclick=reload;$('appTabs').style.display='';document.querySelectorAll('#moreMenu .mm-live').forEach(g=>g.style.display='');$('tabQuit').style.display='';$('tabQuit').onclick=quitProgram;$('tabPick').onclick=()=>{location.href='/?t='+encodeURIComponent(M.token)+'&pick=1'};$('tabTest').onclick=()=>makeTestDrawing('');$('tabTestBranch').onclick=()=>makeTestDrawing('branch');$('tabTestEr').onclick=()=>makeTestDrawing('er');$('tabIcon').onclick=makeDesktopIcon;$('tabUpd').onclick=updateNow;setTimeout(()=>checkUpdate(true),4000);loadPrefs();setInterval(()=>checkUpdate(true),10*60*1000);$('updBell').onclick=updateNow;showTestGuide()}
 window.addEventListener('focus',()=>{if(LIVE&&!busy&&editN==null&&!newCable&&!document.querySelector('.infoform[open] input:focus'))reload(true)});
 
 /* copy for Excel */
