@@ -10,16 +10,22 @@ on:
   workflow_dispatch:
     inputs:
       mode:
-        description: 'connect = 처음 연결, notify = 최신 버전 다시 보내기, refresh = 토큰 갱신'
+        description: 'connect = 처음 연결, notify = 최신 버전 다시 보내기, refresh = 토큰 갱신, message = 안내 글 직접 보내기'
         required: true
         default: connect
         type: choice
-        options: [connect, notify, refresh]
+        options: [connect, notify, refresh, message]
       code1:
         description: '1번 계정 동의 후 주소창 전체 (connect 때만)'
         required: false
       code2:
         description: '2번 계정 동의 후 주소창 전체 (connect 때만)'
+        required: false
+      text:
+        description: 'message 때 보낼 글 (200자까지, 실행 기록이 공개되니 개인정보·도면 내용 금지)'
+        required: false
+      url:
+        description: 'message 때 버튼 주소 (비우면 최신 업데이트 페이지)'
         required: false
 
 permissions:
@@ -56,6 +62,8 @@ jobs:
           GITHUB_API_TOKEN: ${{ github.token }}
           CODE1: ${{ github.event.inputs.code1 }}
           CODE2: ${{ github.event.inputs.code2 }}
+          MSG_TEXT: ${{ github.event.inputs.text }}
+          MSG_URL: ${{ github.event.inputs.url }}
           MODE: ${{ github.event.inputs.mode || (github.event_name == 'schedule' && 'refresh') || 'notify' }}
         run: |
           if [ -z "$KAKAO_REST_KEY" ] || { [ "$MODE" != connect ] && [ -z "$KAKAO_REFRESH_TOKEN" ]; }; then
@@ -86,6 +94,8 @@ jobs:
           GITHUB_API_TOKEN: ${{ github.token }}
           CODE1: ${{ github.event.inputs.code1 }}
           CODE2: ${{ github.event.inputs.code2 }}
+          MSG_TEXT: ${{ github.event.inputs.text }}
+          MSG_URL: ${{ github.event.inputs.url }}
           MODE: ${{ github.event.inputs.mode || (github.event_name == 'schedule' && 'refresh') || 'notify' }}
         run: |
           if [ -z "$KAKAO_REST_KEY" ] || { [ "$MODE" != connect ] && [ -z "$KAKAO_REFRESH_TOKEN" ]; }; then

@@ -108,12 +108,12 @@ def refresh_access():
     return tok["access_token"]
 
 
-def send(access, uuid, text, url):
+def send(access, uuid, text, url, button="바뀐 내용 보기"):
     template = {
         "object_type": "text",
         "text": text[:200],
         "link": {"web_url": url, "mobile_web_url": url},
-        "button_title": "바뀐 내용 보기",
+        "button_title": button,
     }
     res = http(f"{KAPI}/v1/api/talk/friends/message/default/send", {
         "receiver_uuids": json.dumps([uuid]),
@@ -208,6 +208,18 @@ def notify():
         set_secret("KAKAO_LAST_TAG", tag)
 
 
+def message():
+    """배포와 상관없이 같은 받는 사람(2번)에게 짧은 안내 글을 보낸다."""
+    text = os.environ.get("MSG_TEXT", "").strip().replace("\\n", "\n")
+    if not text:
+        fail("보낼 글(text)이 비어 있어요.")
+    url = os.environ.get("MSG_URL", "").strip() or f"https://github.com/{REPO}/releases/latest"
+    if not url.startswith("https://"):
+        fail("버튼 주소는 https:// 로 시작해야 해요.")
+    access = refresh_access()
+    send(access, env("KAKAO_FRIEND_UUID"), text, url, "열어 보기")
+
+
 if __name__ == "__main__":
     mode = sys.argv[1] if len(sys.argv) > 1 else ""
     if mode == "connect":
@@ -216,5 +228,7 @@ if __name__ == "__main__":
         refresh_access()
     elif mode == "notify":
         notify()
+    elif mode == "message":
+        message()
     else:
-        fail("모드: connect | refresh | notify")
+        fail("모드: connect | refresh | notify | message")
