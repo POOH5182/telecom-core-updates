@@ -1,5 +1,14 @@
 # Telecom Core updater project
 
+- V513 / 261227.39v (user 2026-12-27: 현황 주석 지저분 -> 예시 「가」 + 다른 목록도 똑같이). Display only (counts/judgement unchanged).
+  kpiListBox d:/a: rows (bv, during reasons, av, aoff) -> k2Row: .wc-it.k2 two lines (.k2-1 dot+id+.k2-why, .k2-2 detail; RN rows
+  prefix RN name·port; note 「· 사유:」), tooltip = cable·n / detail / state. k2Info(it) -> {g ok|fix|sig|'', c, why}; d:undone and
+  a:undone (not 멈춘 함체별) sorted by group (stable) with .k2-grp heads. Mapping: ready/off/exc -> ok; mix, rnport, brkon/sys/bbrk
+  (「<함체>에서 끊김」 via stopsOf), after brk/rn/dest/wait/again -> fix; half/halfoff/chk/hold (+ 「· 끊김」) and after sig -> sig.
+  Done = no reason except 내역 다름/불일치정리/예외. Off = 양쪽 OFF / 한쪽 OFF (offrows.both) / 해지 (detail has 해지). Live rows
+  = lvRow (same shape). Top: .of = 「N개 중 M개 끝남」 (old sentence in title); tiles name+number (no 코어 unit); long ready
+  err-notes removed (after keeps 「확인 대기 N + 맞는 것 모두 확정」). List title = tile name (old label in title). Chips smaller.
+  Check: tools/check_status_list_tidy.py.
 - V512 / 261227.38v (user 2026-12-27: 전도면 현황에서 RN으로 가는 코어 클릭했더니 가운데 상단에 정보 안 나옴). Cause: #coreCard needs
   traceResult; a core only on an RN port (no cable) never gets one. ccSolo {id,rn,port,det,sig,why} set in rnFocusSet (현황 RN 내부
   안 이어짐 via rnPickFromList, RN 포트 표 unlinked port via rnPortTrace); ccSoloNow() shows it while rnFocus is that port and no

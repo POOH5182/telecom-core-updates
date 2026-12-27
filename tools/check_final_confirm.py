@@ -103,7 +103,7 @@ class StoreOp(unittest.TestCase):
 
     def test_page_source(self):
         page=self.app.work_view_text(live='T')
-        for mark in ('function cfActs','function cfSet',"op:'core_confirm'",'양쪽 ON · 최종확인 대기','bundone'):
+        for mark in ('function cfActs','function cfSet',"op:'core_confirm'",'function k2Row','최종확인만 하면 됨','bundone'):
             self.assertIn(mark,page,mark)
         print('PASS page source has the final-confirm list and actions')
 
@@ -150,7 +150,9 @@ function check(c,m){if(!c){console.log('FAIL '+m);process.exit(1)}}
   check((await un.textContent()).includes('확인 대기'),'undone tile shows waiting count: '+(await un.textContent()));
   await un.click();
   const rows=await pg.$$('#dash [data-kl]');check(rows.length===1,'one row: '+rows.length);
-  const t=await rows[0].textContent();check(t.includes('Q-1')&&t.includes('최종확인 대기'),'row: '+t);
+  const t=await rows[0].textContent();check(t.includes('Q-1')&&t.includes('확인 대기'),'row: '+t);
+  /* V513 (user 「가」): 두 줄 + 묶음 머리 */
+  check(await pg.$('#dash .k2-grp[data-k2g="ok"]')&&await rows[0].$('.k2-dot')&&await rows[0].$('.k2-2'),'V513 grouped two-line row');
   /* V333: 상태가 한 가지뿐이어도 보기 버튼이 보여요 */
   const one=await pg.$$eval('#dash [data-ksub]',a=>a.map(x=>x.dataset.ksub));check(JSON.stringify(one)===JSON.stringify(['*','ready']),'chips with one state: '+JSON.stringify(one));
   await rows[0].click();
