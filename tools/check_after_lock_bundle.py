@@ -1,5 +1,5 @@
 """V373 (user 2026-12-22): 후도면 최종확인 다듬기.
-1. 「맞는 것 모두 확정」: 연결이 전도면과 같은 코어를 한 번에 최종확인.
+1. V547 (user): 「맞는 것 모두 확정」 단추 없음 (하나씩 최종확인).
 2. 미완료 묶음 (다시 확인 · 아직 안 옮김 · 끊김 · 목적지 다름) + 묶음마다 「자동 배치로 고치기」 (redo_ids).
 3. 확정 잠금: 최종확인 때 경로를 저장, 자동 배치 다시 하기는 확정 코어를 안 옮김,
    다른 수정으로 경로가 바뀌면 「다시 확인」 + 이유 (빠진 칸·새 칸) + 화면 알림.
@@ -88,7 +88,7 @@ class AfterLockBundleTests(unittest.TestCase):
         src=(Path(__file__).resolve().parents[1]/'app'/'telecom_core_app.pyw').read_text(encoding='utf-8')
         self.assertIn("'via','redo_ids'):raise",src);self.assertIn('work_view_after_confirm_set(store,keys,on,paths)',src)
         page=FakeApp(self.before,'before',self.folder).work_view_text(live='T')
-        for mark in ('function afConfirmAll','function afGroupBar','function afFixGroup','function afUnlockBox',"what:'redo_ids'",'id="afAll"','data-affix=','function afDoneKeys'):
+        for mark in ('function afGroupBar','function afFixGroup','function afUnlockBox',"what:'redo_ids'",'data-affix=','function afDoneKeys'):
             self.assertIn(mark,page,mark)
         print('PASS app routes and page parts for confirm-all, groups and unlock notice')
 
@@ -140,17 +140,18 @@ function check(c,m){if(!c){console.log('FAIL '+m);process.exit(1)}}
   await pg.route('http://local.test/',r=>r.fulfill({status:200,contentType:'text/html; charset=utf-8',body:html}));
   await pg.goto('http://local.test/');
   await pg.evaluate(()=>{select(null,null);setView('after')});
-  check(await pg.$('#afAllTop'),'confirm-all button in the summary '+errors.join('|'));
+  check(!(await pg.$('#afAllTop')),'V547: no confirm-all button in the summary '+errors.join('|'));
   await pg.click('#dash [data-kpi="a:undone"]');
-  check(await pg.$('#afAll'),'confirm-all button in the undone list');
+  check(!(await pg.$('#afAll')),'V547: no confirm-all button in the undone list');
+  check(await pg.evaluate(()=>typeof afConfirmAll==='undefined'),'V547: confirm-all function gone');
   const groups=await pg.$$eval('#dash [data-affix]',e=>e.map(x=>x.dataset.affix));check(groups.length>=1,'group fix buttons: '+JSON.stringify(groups));
   await pg.screenshot({path:path.join(dir,'shot-groups.png')});
-  await pg.click('#afAll');await pg.waitForTimeout(300);
-  const e1=edits[0];check(e1&&e1.op==='after_confirm'&&e1.keys.length===meta.ready&&e1.paths&&Object.keys(e1.paths).length===meta.ready,'confirm-all edit: '+JSON.stringify(e1).slice(0,400));
-  check(Object.values(e1.paths).every(p=>Array.isArray(p)&&p.length>0),'paths sent');
+  // confirm the matching cores one by one is the UI path now; send the same save directly so the lock flow below has confirmed cores
+  await pg.evaluate(async()=>{const rows=((D.afterst||{}).rows||[]).filter(r=>r.ready&&r.state!=='done');const paths={};rows.forEach(r=>paths[r.key]=r.apath||[]);
+    const res=await api('edit',{op:'after_confirm',view:'after',keys:rows.map(r=>r.id),on:true,paths});applyScene(res.scene);kpiPick=null;renderAll()});
   const done=await pg.$eval('#dash [data-kpi="a:done"]',e=>e.textContent);check(done.includes(String(meta.ready)),'done count: '+done);
   // group fix -> redo_ids edit; the answer unlocks one confirmed core -> notice
-  if(!(await pg.$('#afAll, [data-affix]')))await pg.click('#dash [data-kpi="a:undone"]');
+  if(!(await pg.$('[data-affix]')))await pg.click('#dash [data-kpi="a:undone"]');
   const gb=await pg.$('#dash [data-affix]');check(gb,'group button still there');
   await gb.click();await pg.waitForTimeout(400);
   const e2=edits[edits.length-1];check(e2.op==='auto_new'&&e2.what==='redo_ids'&&Array.isArray(e2.ids)&&e2.ids.length>0,'redo edit: '+JSON.stringify(e2));

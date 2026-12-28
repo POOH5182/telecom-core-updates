@@ -1,5 +1,8 @@
 # Telecom Core updater project
 
+- V547 / 261228.15v (user 2026-12-28: 「맞는 것 모두 확정 없애」). Removed #afAllTop (후도면 summary green bar, whole bar gone) and
+  #afAll (af-groups row now 「하나씩 최종확인」 text) + afConfirmAll. One-by-one 최종확인 and V373 lock unchanged; 실시간 작업
+  「작업완료 모두 최종확인」 (lvConfAll) not touched. Do not bring a bulk confirm back. Check: tools/check_after_lock_bundle.py.
 - V546 / 261228.14v (user 2026-12-28: 후도면에서 끌어 옮겼는데 도면에 바로 반영 안 됨 + 11490404 미완료). After #cmGo success: rowTrace=null,
   traceSet cleared, draw(), traceRow(c,to) (the old number's trace stayed). Move menu in 「내역만」 with joins on the old number shows .cm-cut
   warning (path breaks, links listed). Checked: 접속도 같이 swap keeps RN PORT joins (PORT:<rn> splice follows to the new number).

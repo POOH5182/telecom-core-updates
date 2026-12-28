@@ -6970,7 +6970,6 @@ function renderDash(){
   const dt=$('dashTally');if(dt)dt.onclick=()=>{sel={kind:null,id:null};sideTab='tally';renderSide()};
   bindIssBox();
   const eo=$('errAllOff');if(eo)eo.onclick=()=>errAllOff();
-  ['afAll','afAllTop'].forEach(i=>{const b=$(i);if(b)b.onclick=afConfirmAll});
   const uc=$('afUnClose');if(uc)uc.onclick=()=>{afUnlocked=[];renderDash()};
   $('dash').querySelectorAll('[data-affix]').forEach(b=>b.onclick=()=>afFixGroup(b.dataset.affix));
   $('dash').querySelectorAll('[data-afshow]').forEach(b=>b.onclick=()=>{const k=b.dataset.afshow;kpiOnly['a:undone|'+view]=[k==='again'?'again':'r:'+k];kpiPick=null;renderDash()});
@@ -7141,7 +7140,7 @@ function afterBody(){const g=D.afterst||{},t=g.total||0,d=g.done||0,r=g.ready||0
    <div class="kpis">${tile('a:done','var(--ok)','완료',d,'후도면에서 최종확인한 코어 · 고르면 확정 풀기')}${tile('a:undone','var(--need)','미완료',u+(r?`<small>확인 대기 ${r}</small>`:''),'최종확인 안 한 코어 · 연결이 전도면과 같으면 맨 위(확인 대기)에서 최종확인')}
    ${tile('a:off',SIG_C.off,'신호없음/해지',o,'전도면에서 신호없음(OFF)인 코어 · 후도면에서 연결 안 해도 돼요 · 고르면 전도면 케이블·번호·내역')}${tile('a:mm','#9a3412','불일치정리',g.mm||0,'경로의 코어ID·내역이 서로 달라요 · 완료와 함께 있을 수 있고 「정리완료」를 눌러야 빠져요')}</div>
    ${afUnlockBox()}${g.again?`<div class="err-note" style="background:#fffbeb;color:#92400e" title="최종확인한 코어는 자동 배치가 옮기지 않아요 · 확정 뒤 경로가 바뀐 코어는 「다시 확인」이에요">🔒 확정 뒤 바뀐 코어 <b>${g.again}개</b> · 다시 확인</div>`:''}
-   ${!(t+o)?'<div class="err-note">전도면 작업코어가 아직 없어요. 전도면 현황의 작업코어가 그대로 후도면 작업코어가 돼요.</div>':r&&LIVE?`<div class="err-note" style="background:#f0fdf4;color:#166534">확인 대기 <b>${r}개</b> <button class="mini primary" id="afAllTop" title="끊김 없고 목적지가 전도면과 같은 코어를 모두 최종확인해요">✓ 맞는 것 모두 확정</button></div>`:t&&d===t?'<div class="err-note ok">✓ 연결할 코어가 모두 완료됐어요.</div>':''}`}
+   ${!(t+o)?'<div class="err-note">전도면 작업코어가 아직 없어요. 전도면 현황의 작업코어가 그대로 후도면 작업코어가 돼요.</div>':t&&d===t?'<div class="err-note ok">✓ 연결할 코어가 모두 완료됐어요.</div>':''}`}
 function offActs(it){
   const sl=(it.bslots||[]).length?`<div class="cf-sl">${it.bslots.map(x=>`<div class="mm-sl"><span>${esc(x[2]||'')} ${x[1]}번</span><b>${esc(x[3]||'-')}</b><span class="d">${esc(x[4]||'내역 없음')}</span></div>`).join('')}</div>`:'<div class="d" style="padding:2px 4px">전도면 케이블 정보가 없어요</div>';
   return `<div class="kl-act af-act"><b>${esc(it.id)}</b><span class="st" style="--c:#64748b">전도면 신호없음${it.conf?' · 최종확인':''}</span><span class="d">연결 안 해도 돼요</span></div>${sl}`}
@@ -7166,18 +7165,14 @@ function afPath(it){const r=((D.afterst||{}).rows||[]).find(x=>x.key===it.key);r
 /* V530: 끝 함체가 바뀐 연결완료 코어는 「맞는 것 모두 확정」에 안 넣어요 (하나씩 보고 최종확인) */
 function afReadyRows(){return ((D.afterst||{}).rows||[]).filter(r=>r.ready&&r.state!=='done'&&!r.endchg)}
 function afEndRows(){return ((D.afterst||{}).rows||[]).filter(r=>r.ready&&r.state!=='done'&&r.endchg)}
-async function afConfirmAll(){if(busy)return;const rows=afReadyRows();if(!rows.length){toast('확정할 코어가 없어요');return}
-  if(rows.length>20&&!window.confirm(`연결이 전도면과 같은 코어 ${rows.length}개를 모두 최종확인할까요?`))return;busy=true;
-  const paths={};rows.forEach(r=>paths[r.key]=r.apath||[]);rows.forEach(r=>afLocal(r,true));renderAll();
-  try{const res=await api('edit',{op:'after_confirm',view:'after',keys:rows.map(r=>r.id),on:true,paths});if(!res.ok){toast(res.error||'저장하지 못했어요');busy=false;reload(true);return}
-    applyScene(res.scene);toast(`맞는 코어 ${rows.length}개를 한 번에 최종확인 → 완료`)}catch(e){toast('프로그램과 연결이 끊겼어요.')}finally{busy=false;kpiPick=null;renderAll()}}
+/* V547 (user 2026-12-28: 「맞는 것 모두 확정」 없애): 한 번에 확정 단추·함수 뺌. 최종확인은 코어를 하나씩 눌러서만 */
 /* V373 (user: 재배정 이유별 묶음): 미완료를 다시 확인·아직 안 옮김·끊김·목적지 다름으로 묶고 묶음마다 「자동 배치로 고치기」 → 바로 다시 점검 */
 const AF_GROUPS=[['again','다시 확인','#b45309','확정했는데 그 뒤로 연결이 바뀐 코어'],['sig','전도면 신호 확인 안 됨','#0284c7','전도면에서 양쪽 끝 신호가 확인 안 된 코어 · 전도면에서 신호를 정해야 완료할 수 있어요'],['wait','아직 안 옮김','#a16207','신설로 아직 안 옮긴 코어'],['brk','끊김','#b91c1c','신설로 옮겼는데 중간이 안 이어진 코어'],['rn','RN 교체 미완료','#0891b2','기설 RN 대신 신설 RN에 아직 안 닿은 코어'],['dest','목적지 다름','#7c3aed','전도면과 다른 곳으로 이어진 코어']];
 function afGroupOf(r){if(r.state==='done'||r.ready)return '';if(r.again)return 'again';return (r.reasons||[])[0]||'wait'}
 function afGroups(){const g={};AF_GROUPS.forEach(x=>g[x[0]]=[]);((D.afterst||{}).rows||[]).forEach(r=>{const k=afGroupOf(r);if(k&&g[k])g[k].push(r)});return g}
 var afFixMsg='';
 function afGroupBar(){const g=afGroups(),rd=afReadyRows().length,re=afEndRows().length;const any=AF_GROUPS.some(x=>g[x[0]].length);if(!any&&!rd&&!re&&!afFixMsg)return '';
-  return `<div class="af-groups">${rd?`<div class="af-g"><span class="st" style="--c:#15803d">연결완료 · 최종확인 대기</span><b>${rd}</b>${LIVE?'<button class="mini primary" id="afAll" title="끊김 없고 목적지가 전도면과 같은 코어를 모두 최종확인해요">✓ 맞는 것 모두 확정</button>':''}</div>`:''}${re?`<div class="af-g" title="다 이어졌는데 끝 함체가 전도면과 달라진 코어예요 · 목록에서 하나씩 보고 최종확인하면 최종완료로 고정돼요"><span class="st" style="--c:#15803d">연결완료 · 끝 함체 바뀜</span><b>${re}</b><span class="d">하나씩 최종확인</span></div>`:''}
+  return `<div class="af-groups">${rd?`<div class="af-g"><span class="st" style="--c:#15803d">연결완료 · 최종확인 대기</span><b>${rd}</b><span class="d">하나씩 최종확인</span></div>`:''}${re?`<div class="af-g" title="다 이어졌는데 끝 함체가 전도면과 달라진 코어예요 · 목록에서 하나씩 보고 최종확인하면 최종완료로 고정돼요"><span class="st" style="--c:#15803d">연결완료 · 끝 함체 바뀜</span><b>${re}</b><span class="d">하나씩 최종확인</span></div>`:''}
     ${AF_GROUPS.filter(x=>g[x[0]].length).map(x=>`<div class="af-g" title="${esc(x[3])}"><span class="st" style="--c:${x[2]}">${x[1]}</span><b>${g[x[0]].length}</b>${LIVE&&view!=='before'&&x[0]!=='sig'?`<button class="mini" data-affix="${x[0]}" title="이 묶음 코어를 신설 자동 배치로 다시 넣고 바로 다시 점검해요 (직접 넣은 코어는 그대로)">자동 배치로 고치기</button>`:''}<button class="mini" data-afshow="${x[0]}" title="이 묶음만 목록에 보여요">보기</button></div>`).join('')}
     ${afFixMsg?`<div class="d af-fixmsg">${esc(afFixMsg)}</div>`:''}</div>`}
 async function afFixGroup(k){const rows=afGroups()[k]||[];if(!rows.length)return;const ids=rows.map(r=>r.id),keys=new Set(rows.map(r=>r.key));
