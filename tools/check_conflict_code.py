@@ -102,7 +102,7 @@ def conflict_copy(code):
         assert not list(ctl.outbox().glob('*.json')), 'both outbox files handled'
         assert A in docs, 'server original stays in the list'
         assert ctl.open_refused and ctl.open_refused['id'] == new_id
-    print('PASS client: code %s -> 충돌 보관 copy sent with the PC payload, no retry loop' % code)
+    print('PASS client: code %s -> conflict copy sent with the PC payload, no retry loop' % code)
 
 
 def main():
