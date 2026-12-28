@@ -1,4 +1,10 @@
 # Telecom Core updater project
+## V579 / 261228.47v (user 2026-12-28 picked 「가」: 단계 설명 = 단추 바로 밑 한 줄)
+- TEST CHANNEL. #st5Guide now lives INSIDE header.top (after #tools, before .actions) as a flex item (flex 1 1 420px, nowrap, ellipsis):
+  넣을 것 · 할 일 · 남은 코어 · ✓ 완료하기 (끝나면 text = hover title). Same line for done (green) / again / reopened (yellow).
+  st5Fit() shifts it under the step buttons when it wrapped to the second row. Old card row and 접기 (workview.st5fold) removed.
+  Ask with a mockup first before any screen-layout change (user rule 2026-12-28).
+
 ## V578 / 261228.46v (user 2026-12-28: 「12C 끝을 당겨서 놓으면 끝미정은 없어지게」 + 「절단케이블 당길 때도 그냥 당겨서」)
 - TEST CHANNEL. Op 'open_end_attach' {cable,to} -> work_view_open_end_attach (work_views.py): only the openEnd (끝 미정/임시) end moves
   (direct SQL, joins at the old spot dropped), cores/코어ID/내역/신호 stay, openEnd node deleted when no cable is left; RN ports untouched.

@@ -5450,6 +5450,7 @@ header.top .top-tools .tt.on{background:#fbbf24;color:#0e1a2f}
     <div class="file"><span class="name" id="fname"></span><span class="when" id="when"></span></div>
     <nav class="views" id="views"></nav>
     <div class="tools top-tools" id="tools" style="display:none"></div>
+    <div class="st5-guide" id="st5Guide" style="display:none"></div>
     <div class="actions">
       <span class="conn-pair" id="connPair" style="display:none"><button class="btn-top conn-btn" id="allBoxes" style="display:none" aria-pressed="false" title="접속 보기 · 도면 전체의 코어 접속 번호 상자를 한꺼번에 봐요 (다시 누르면 꺼져요) · 상자를 끌어 옮기면 그 자리에 고정되고, 케이블을 누를 때도 같은 자리에 나와요 · 켜면 옆에 연결상자 글자 크기 가−·가+ 가 나와요">접속<span class="ct"> 보기</span></button><span class="box-fs top-fs" id="boxFs" style="display:none" title="연결상자(글상자) 글자 크기 60~2000% · 가−/가+ (크게 할수록 한 번에 더 많이) · 숫자 칸에 직접 써도 돼요 · 숫자를 두 번 누르면 100% · 이 컴퓨터에 저장돼요"><button class="bf-b" id="boxFsDn" aria-label="연결상자 글자 작게">가−</button><input class="bf-v" id="boxFsVal" value="100" inputmode="numeric" maxlength="4" aria-label="연결상자 글자 크기 % (직접 입력)" title="숫자를 쓰고 Enter · 두 번 누르면 100%"><span class="bf-p">%</span><button class="bf-b" id="boxFsUp" aria-label="연결상자 글자 크게">가+</button></span></span><span class="undo-pair" id="undoPair" style="display:none"><button class="btn-top undo-btn dim" id="undoBtn" title="되돌릴 것이 없어요">↶<span class="ut"> 되돌리기</span></button><button class="btn-top undo-btn dim" id="redoBtn" title="다시 할 것이 없어요">↷<span class="ut"> 다시 하기</span></button></span><span class="readonly" id="mode-badge" title="이 화면은 보기만 해요">보기 전용</span>
       <label class="search"><span style="color:#8ea3c4">⌕</span><input id="q" placeholder="코어ID · 케이블 · 함체 찾기"></label>
@@ -5467,7 +5468,6 @@ header.top .top-tools .tt.on{background:#fbbf24;color:#0e1a2f}
     <nav class="stages" id="stages" style="display:none"></nav>
   </header>
   <div class="next-bar" id="nextBar"></div>
-  <div class="st5-guide" id="st5Guide" style="display:none"></div>
   <div class="body">
     <main class="canvas-wrap" id="canvas">
       <svg class="map" id="map"><defs><radialGradient id="nodeGloss" cx="35%" cy="28%" r="75%"><stop offset="0" stop-color="#fff" stop-opacity=".65"/><stop offset=".45" stop-color="#fff" stop-opacity=".12"/><stop offset="1" stop-color="#0e1a2f" stop-opacity=".10"/></radialGradient><linearGradient id="nodeBezel" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#ffffff"/><stop offset="1" stop-color="#e3e9f2"/></linearGradient></defs><g id="world"></g></svg>
@@ -11361,22 +11361,27 @@ function st5Left(n){if(n===1||n===3){const g=D.during||{};return g.bundone||0}
   if(n===5){return ((lvData().rows)||[]).filter(r=>r.st!=='done').length}
   const a=D.afterst||{};return Math.max(0,(a.total||0)-(a.done||0))}
 function st5When(t){const m=/^(\d{4})-(\d{2})-(\d{2}) (\d{2}):(\d{2})/.exec(String(t||''));return m?`${+m[2]}월 ${+m[3]}일 ${m[4]}:${m[5]}`:String(t||'')}
-let st5Fold=false,st5DoneArm=0;try{st5Fold=localStorage.getItem('workview.st5fold')==='1'}catch(e){}
+let st5DoneArm=0;
+/* 사용자 「가」(2026-12-28): 설명은 단계 단추 바로 밑 한 줄 (머리줄 안, 빈 자리) · 길면 글이 먼저 줄고 단추는 그대로 · 마우스 대면 전체 */
+function st5Fit(){const g=$('st5Guide'),v=$('views');if(!g||!v||g.style.display==='none')return;g.style.marginLeft='0px';
+  if(g.offsetTop>v.offsetTop+4){const x=v.offsetLeft-g.offsetLeft;if(x>0&&g.offsetWidth-x>=380)g.style.marginLeft=x+'px'}}
+window.addEventListener('resize',()=>{try{st5Fit()}catch(e){}});
 function renderStage5Guide(){const g=$('st5Guide');if(!g)return;const n=st5Now();if(!n||stage){g.style.display='none';return}
-  const dn=st5Done(n),c=ST5_CARDS[n],left=st5Left(n),name=ST5.names[n];g.style.display='';
-  const depAgain=Object.entries(ST5.done||{}).filter(([k,v])=>v.again).map(([k])=>+k);
+  const dn=st5Done(n),c=ST5_CARDS[n],left=st5Left(n),name=ST5.names[n],num=name.slice(0,1);g.style.display='';
+  const T=(k,v,cls)=>`<span class="st5-i${cls?' '+cls:''}"><b>${k}</b> ${esc(v)}</span>`;
   if(dn.done&&!dn.again){g.className='st5-guide st5-g-ok';
-    g.innerHTML=`<div class="st5-line"><b>✓ ${esc(name)} 완료</b><span>${esc(st5When(dn.at))} · 실수로 안 바뀌게 잠겨 있어요</span><span class="sp"></span>${LIVE?`<button class="mini" id="st5Undo">🔓 완료 풀기</button>`:''}</div>`}
+    g.title=`${name} 완료 · ${st5When(dn.at)} · 실수로 안 바뀌게 잠겨 있어요 (자동으로 바뀌는 것도 막아요) · 고치려면 「🔓 완료 풀기」`;
+    g.innerHTML=`<span class="st5-i st5-ok"><b>✓ ${esc(num)} 완료</b> ${esc(st5When(dn.at))} · 잠겨 있어요</span>${LIVE?`<button class="mini" id="st5Undo">🔓 완료 풀기</button>`:''}`}
   else if(dn.again){g.className='st5-guide st5-g-again';
-    g.innerHTML=`<div class="st5-line"><b>↻ 다시 확인</b><span>${esc(dn.why)} · ${n===4?'「↻ ②에서 ④ 다시 만들기」로 다시 계산할 수 있어요 (안 바뀐 코어 FIX 그대로, 지금 ④는 따로 보관). ':''}확인하고 다시 완료하세요.</span><span class="sp"></span>${LIVE?`<button class="mini" id="st5Undo">🔓 완료 풀기</button><button class="mini st5-go" id="st5Do">✓ ${esc(name.slice(0,1))} 다시 완료하기</button>`:''}</div>`}
-  else{const reopened=dn.reopen_at;g.className='st5-guide'+(reopened?' st5-g-again':'');
-    const btn=LIVE?`<button class="mini st5-go${st5DoneArm?' warn':''}" id="st5Do">${st5DoneArm?`남은 코어 ${left}개 · 그래도 완료할까요? 한 번 더`:`✓ ${esc(name.slice(0,1))} ${reopened?'다시 ':''}완료하기`}</button>`:'';
-    const leftT=`<span class="st5-left${left?' has':''}">${left?`남은 코어 ${left}개`:'남은 코어 없음'}</span>`;
-    if(st5Fold)g.innerHTML=`<div class="st5-line"><b>${esc(name)}</b><span>${esc(c[1])}</span>${leftT}${reopened?`<span class="st5-re">↻ ${esc(st5When(reopened))}에 풀었어요 · 고친 뒤 다시 완료하면 뒤 단계에 「다시 확인」이 떠요</span>`:''}<span class="sp"></span>${btn}<button class="mini" id="st5FoldB" title="카드 펴기">펴기 ▾</button></div>`;
-    else g.innerHTML=`<div class="st5-cards"><div class="st5-card"><b>넣을 것</b><div>${esc(c[0])}</div></div><div class="st5-card"><b>할 일</b><div>${esc(c[1])}</div>${leftT}</div><div class="st5-card"><b>끝나면</b><div>${esc(c[2])}</div>${reopened?`<span class="st5-re">↻ ${esc(st5When(reopened))}에 풀었어요</span>`:''}<div class="st5-acts">${btn}<button class="mini" id="st5FoldB" title="한 줄로 접기 (기억해요)">접기 ▴</button></div></div></div>`}
-  const f=$('st5FoldB');if(f)f.onclick=()=>{st5Fold=!st5Fold;try{localStorage.setItem('workview.st5fold',st5Fold?'1':'0')}catch(e){}renderStage5Guide()};
+    g.title=`다시 확인 · ${dn.why}${n===4?' · 「↻ ②에서 ④ 다시 만들기」로 다시 계산할 수 있어요 (안 바뀐 코어 FIX 그대로, 지금 ④는 따로 보관)':''} · 확인하고 다시 완료하세요`;
+    g.innerHTML=`<span class="st5-i st5-ag"><b>↻ 다시 확인</b> ${esc(dn.why)} · 확인하고 다시 완료하세요</span>${LIVE?`<button class="mini" id="st5Undo">🔓 완료 풀기</button><button class="mini st5-go" id="st5Do">✓ ${esc(num)} 다시 완료하기</button>`:''}`}
+  else{const reopened=dn.reopen_at;g.className='st5-guide'+(reopened?' st5-g-re':'');
+    g.title=`${name}\n넣을 것: ${c[0]}\n할 일: ${c[1]}\n끝나면: ${c[2]}${reopened?`\n↻ ${st5When(reopened)}에 풀었어요 · 고친 뒤 다시 완료하면 뒤 단계에 「다시 확인」이 떠요`:''}`;
+    const btn=LIVE?`<button class="mini st5-go${st5DoneArm?' warn':''}" id="st5Do" title="끝나면: ${esc(c[2])}">${st5DoneArm?`남은 코어 ${left}개 · 그래도 완료? 한 번 더`:`✓ ${esc(num)} ${reopened?'다시 ':''}완료하기`}</button>`:'';
+    g.innerHTML=`${T('넣을 것',c[0])}${T('할 일',c[1],'st5-do')}<span class="st5-left${left?' has':''}">${left?`남은 코어 ${left}개`:'남은 코어 없음'}</span>${reopened?`<span class="st5-re">↻ ${esc(st5When(reopened))} 풀었어요</span>`:''}${btn}`}
   const u=$('st5Undo');if(u)u.onclick=()=>st5SetDone(n,false);
-  const d=$('st5Do');if(d)d.onclick=()=>{if(st5Left(n)&&!st5DoneArm&&!dn.done){st5DoneArm=1;renderStage5Guide();setTimeout(()=>{if(st5DoneArm){st5DoneArm=0;renderStage5Guide()}},5000);return}st5DoneArm=0;st5SetDone(n,true)}}
+  const d=$('st5Do');if(d)d.onclick=()=>{if(st5Left(n)&&!st5DoneArm&&!dn.done){st5DoneArm=1;renderStage5Guide();setTimeout(()=>{if(st5DoneArm){st5DoneArm=0;renderStage5Guide()}},5000);return}st5DoneArm=0;st5SetDone(n,true)};
+  try{st5Fit()}catch(e){}}
 async function st5SetDone(n,on){try{const r=await api('stage_done',{n,on});if(!r.ok){toast(r.error||'바꾸지 못했어요',3500);return}
     ST5.done=r.status||ST5.done;toast(on?`✓ ${ST5.names[n]} 완료 · 잠겼어요`:`🔓 ${ST5.names[n]} 완료를 풀었어요 · 이제 고칠 수 있어요`,2600);renderHeader()}
   catch(e){toast('프로그램과 연결이 끊겼어요.')}}
@@ -11388,17 +11393,18 @@ header.top .views.st5 .st5-empty{opacity:.75}
 header.top .views.st5 .st5-e{display:inline!important;font-size:10px;color:#94a3b8;font-weight:400}
 header.top .views.st5 .view.st5-ok{color:#bbf7d0}header.top .views.st5 .view.st5-ok.on{color:#fff}
 header.top .views.st5 .view.st5-again{color:#fde68a}header.top .views.st5 .view.st5-again.on{color:#fff}
-.st5-guide{background:#eff6ff;border-bottom:1px solid #dbeafe;padding:6px 16px;font-size:12.5px;color:#1e293b;flex:none}
-.st5-guide.st5-g-ok{background:#f0fdf4;border-color:#bbf7d0}.st5-guide.st5-g-again{background:#fffbeb;border-color:#fde68a}
-.st5-guide .st5-line{display:flex;gap:10px;align-items:center;flex-wrap:wrap}.st5-guide .sp{flex:1}
-.st5-guide .st5-cards{display:grid;grid-template-columns:1fr 1fr 1.2fr;gap:8px}
-.st5-guide .st5-card{background:#fff;border:1px solid #dbeafe;border-radius:9px;padding:6px 10px;display:flex;flex-direction:column;gap:2px}
-.st5-guide .st5-card>b{color:#1d4ed8;font-size:12px}
-.st5-guide .st5-acts{display:flex;gap:6px;justify-content:flex-end;margin-top:3px}
-.st5-guide .st5-left{color:#475569;font-size:12px}.st5-guide .st5-left.has{color:#c2410c;font-weight:700}
-.st5-guide .st5-re{color:#b45309;font-size:12px}
-.st5-guide .mini.st5-go{background:#16a34a;color:#fff;border-color:#16a34a;font-weight:700}
-.st5-guide .mini.st5-go.warn{background:#dc2626;border-color:#dc2626}
+header.top .st5-guide{flex:1 1 420px;min-width:0;max-width:980px;display:flex;align-items:center;gap:10px;white-space:nowrap;overflow:hidden;padding:4px 6px 4px 12px;border:1px solid rgba(255,255,255,.12);border-radius:10px;background:rgba(255,255,255,.06);font-size:12.5px;color:#e2e8f0}
+header.top .st5-guide .st5-i{min-width:0;flex:0 1 auto;overflow:hidden;text-overflow:ellipsis}
+header.top .st5-guide .st5-i>b{color:#93c5fd;font-weight:700;margin-right:3px}
+header.top .st5-guide .st5-i.st5-do{flex:0 3 auto}
+header.top .st5-guide .st5-left{flex:none;color:#cbd5e1;font-size:12px}header.top .st5-guide .st5-left.has{color:#fdba74;font-weight:700}
+header.top .st5-guide .st5-re{flex:0 2 auto;min-width:0;overflow:hidden;text-overflow:ellipsis;color:#fcd34d;font-size:12px}
+header.top .st5-guide .mini{flex:none;margin-left:auto;background:rgba(255,255,255,.1);color:#fff;border:1px solid rgba(255,255,255,.25);border-radius:7px;padding:3px 10px;font-size:12px;cursor:pointer}
+header.top .st5-guide .mini+.mini{margin-left:0}
+header.top .st5-guide .mini.st5-go{background:#16a34a;border-color:#16a34a;font-weight:700}
+header.top .st5-guide .mini.st5-go.warn{background:#dc2626;border-color:#dc2626}
+header.top .st5-guide.st5-g-ok{background:rgba(22,163,74,.2);border-color:rgba(74,222,128,.55)}header.top .st5-guide .st5-ok>b{color:#86efac}
+header.top .st5-guide.st5-g-again,header.top .st5-guide.st5-g-re{background:rgba(217,119,6,.2);border-color:rgba(251,191,36,.55)}header.top .st5-guide .st5-ag>b{color:#fcd34d}
 .st5-bar{left:50%;transform:translateX(-50%);bottom:14px;top:auto;padding:7px 12px;border-radius:12px;font-size:12.5px;max-width:min(860px,calc(100% - 40px));z-index:6;border-top:3px solid #1d4ed8}
 .st5-bar .st5-row{display:flex;gap:8px;align-items:center;flex-wrap:wrap}
 .st5-bar .st5-k{color:#15803d;font-weight:700}.st5-bar .st5-r{color:#dc2626;font-weight:700}.st5-bar .st5-d{background:#fef3c7;color:#92400e;border-radius:6px;padding:0 5px}

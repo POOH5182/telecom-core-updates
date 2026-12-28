@@ -343,7 +343,7 @@ class WorkStageTests(unittest.TestCase):
         if 'SKIPBROWSER' in r.stdout:print('SKIP chromium not available');return
         self.assertEqual(r.returncode,0,(r.stdout+r.stderr)[-1500:].encode('ascii','replace'))
         self.assertIn('ALLOK',r.stdout)
-        print('PASS browser: 3 cards, left count, two-press complete, green done line, undo, fold remembered')
+        print('PASS browser: one guide line under the steps, left count, two-press complete, green done line, undo')
 
     def test_browser_stage_bar(self):
         node_bin=shutil.which('node')
@@ -469,8 +469,13 @@ function check(c,m){if(!c){console.log('FAIL '+m);process.exit(1)}}
   await pg.route('http://local.test/',r=>r.fulfill({status:200,contentType:'text/html; charset=utf-8',body:html}));
   await pg.goto('http://local.test/');await pg.waitForTimeout(400);
   check((await pg.$eval('#views .view.on',b=>b.dataset.st5))==='3','opens on 3');
-  const cards=await pg.$$eval('#st5Guide .st5-card b',a=>a.map(x=>x.textContent));
-  check(JSON.stringify(cards)===JSON.stringify(['넣을 것','할 일','끝나면']),'three cards: '+JSON.stringify(cards));
+  const labels=await pg.$$eval('#st5Guide .st5-i b',a=>a.map(x=>x.textContent));
+  check(JSON.stringify(labels)===JSON.stringify(['넣을 것','할 일']),'one line: '+JSON.stringify(labels));
+  check(await pg.$eval('#st5Guide',e=>e.parentElement.matches('header.top')),'line sits inside the header');
+  check((await pg.$eval('#st5Guide',e=>e.title)).includes('끝나면'),'full wording on hover');
+  const geo=await pg.evaluate(()=>{const g=$('st5Guide'),v=$('views'),h=document.querySelector('header.top');return {gt:g.getBoundingClientRect().top,vb:v.getBoundingClientRect().bottom,gh:g.getBoundingClientRect().height,hh:h.getBoundingClientRect().height}});
+  check(geo.gt>=geo.vb-2&&geo.gh<40,'one line under the step buttons: '+JSON.stringify(geo));
+  check(!(await pg.$('.st5-card')),'no card row below the header');
   await pg.evaluate(()=>{D.during=Object.assign({},D.during||{},{bundone:4});renderHeader()});
   check((await pg.$eval('#st5Guide',e=>e.textContent)).includes('남은 코어 4개'),'left count');
   await pg.screenshot({path:path.join(dir,'shot-cards.png'),clip:{x:0,y:0,width:1500,height:230}});
@@ -484,9 +489,11 @@ function check(c,m){if(!c){console.log('FAIL '+m);process.exit(1)}}
   await pg.click('#st5Undo');await pg.waitForTimeout(150);
   check(done.length===2&&done[1].on===false,'undo sends off');
   check((await pg.$eval('#st5Guide',e=>e.textContent)).includes('풀었어요'),'shows it was reopened');
-  await pg.click('#st5FoldB');check(await pg.evaluate(()=>localStorage.getItem('workview.st5fold'))==='1','fold remembered');
-  check(!(await pg.$('#st5Guide .st5-card'))&&(await pg.$('#st5Guide #st5Do')),'folded line keeps the complete button');
-  await pg.screenshot({path:path.join(dir,'shot-fold.png'),clip:{x:0,y:0,width:1500,height:200}});
+  check(await pg.$('#st5Guide #st5Do'),'reopened line keeps the complete button');
+  await pg.setViewportSize({width:1100,height:900});await pg.waitForTimeout(150);
+  const narrow=await pg.evaluate(()=>{const b=$('st5Do').getBoundingClientRect(),g=$('st5Guide').getBoundingClientRect();return {bw:b.width,br:b.right,gr:g.right}});
+  check(narrow.bw>60&&narrow.br<=narrow.gr+1,'narrow window: button stays whole: '+JSON.stringify(narrow));
+  await pg.screenshot({path:path.join(dir,'shot-narrow.png'),clip:{x:0,y:0,width:1100,height:200}});
   check(!errors.length,'errors: '+errors.join('|'));
   console.log('ALLOK');await browser.close();
 })();
