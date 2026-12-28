@@ -1,5 +1,10 @@
 # Telecom Core updater project
 
+- V544 / 261228.12v (user 2026-12-28 「로그인이 안돼」: stuck on 「브라우저에서 Google 로그인을 완료해 주세요.」, Google tab lost, 180 s wait;
+  also 12-16). cloud_google_login(cancel, opened) calls opened(url) after webbrowser.open; CloudLogin.login keeps self.google_url and
+  web_state['google'] while waiting (cleared in finally). Page routes 'reopen' (webbrowser.open same authorize URL, only while
+  busy) and 'cancel_login' (self.cancel.set -> CloudError 취소). Page .gwait row (#reopen, #gcancel) only when s.google&&s.busy.
+  Check: tools/check_login_reopen.py.
 - V543 / 261228.11v (user 2026-12-28 picked the words): 후도면 「절단 · 옮기기 전」 badge + selected cable (sel.id===c.id) -> hint pill
   CUT_MOVE_HINT 「Ctrl + 케이블 끝을 끌어 → 새 함체에 놓기」 (vertical cable: right of the badge; horizontal: under it). Drawn as g.cut-hint
   inside the label L, left out of the pill size (labBB) and cloned after layout into g.cut-hint-top on the top layer with L's transform

@@ -16,7 +16,7 @@ LOGIN_VIEW_START_FILE='work_view_start.json'
 
 def login_view_state():
     return {'info':'','email':'','status':'','busy':False,'approved':False,'closed':False,
-            'next':'','taken':False,'message':'','remember':True,'tk_closed':False}
+            'next':'','taken':False,'message':'','remember':True,'tk_closed':False,'google':False}
 
 
 def login_view_enabled(home):
@@ -29,7 +29,7 @@ def login_view_enabled(home):
 
 def login_view_status(state):
     """Snapshot for the page; hands over the 작업도면 address once."""
-    value={k:state.get(k) for k in ('info','email','status','busy','approved','closed','message','remember')}
+    value={k:state.get(k) for k in ('info','email','status','busy','approved','closed','message','remember','google')}
     if state.get('next'):
         value['next']=state['next'];state['taken']=True
     return value
@@ -66,6 +66,10 @@ button:disabled{opacity:.55;cursor:wait}
 .state.bad{background:#fdecec;color:#7f1d1d;border-color:#f3b4b4}
 .spin{display:inline-block;width:13px;height:13px;border:2px solid currentColor;border-right-color:transparent;border-radius:50%;animation:s 0.8s linear infinite;vertical-align:-2px;margin-right:6px}
 @keyframes s{to{transform:rotate(360deg)}}
+.gwait{display:none;gap:8px;margin-top:10px}.gwait.on{display:flex}
+.gwait button{flex:1;font:inherit;font-size:13px;font-weight:600;padding:9px 10px;border-radius:9px;border:1px solid #c9d3e2;background:#fff;color:var(--ink-2);cursor:pointer}
+.gwait button:hover{border-color:var(--accent);color:var(--accent)}
+.gwait .hint{display:block}
 .foot{margin-top:18px;font-size:11.5px;color:var(--ink-3);display:flex;justify-content:space-between;gap:8px}
 </style>
 </head>
@@ -79,6 +83,7 @@ button:disabled{opacity:.55;cursor:wait}
   <button class="google" id="login"><svg width="18" height="18" viewBox="0 0 48 48"><path fill="#FFC107" d="M43.6 20.5H42V20H24v8h11.3C33.7 32.7 29.2 36 24 36c-6.6 0-12-5.4-12-12s5.4-12 12-12c3.1 0 5.8 1.2 7.9 3.1l5.7-5.7C34 6.1 29.3 4 24 4 12.9 4 4 12.9 4 24s8.9 20 20 20 20-8.9 20-20c0-1.3-.1-2.4-.4-3.5z"/><path fill="#FF3D00" d="M6.3 14.7l6.6 4.8C14.7 15.1 19 12 24 12c3.1 0 5.8 1.2 7.9 3.1l5.7-5.7C34 6.1 29.3 4 24 4 16.3 4 9.7 8.3 6.3 14.7z"/><path fill="#4CAF50" d="M24 44c5.2 0 9.9-2 13.4-5.2l-6.2-5.2C29.2 35.1 26.7 36 24 36c-5.2 0-9.6-3.3-11.3-7.9l-6.5 5C9.5 39.6 16.2 44 24 44z"/><path fill="#1976D2" d="M43.6 20.5H42V20H24v8h11.3c-.8 2.2-2.2 4.2-4.1 5.6l6.2 5.2C37 39.2 44 34 44 24c0-1.3-.1-2.4-.4-3.5z"/></svg>Google 계정으로 로그인</button>
   <div class="row"><label><input type="checkbox" id="remember" checked> 이 PC에서 로그인 유지</label><button class="link" id="check">승인 상태 다시 확인</button></div>
   <div class="state" id="state">프로그램과 연결하는 중…</div>
+  <div class="gwait" id="gwait"><button id="reopen" title="Google 창을 닫았거나 못 찾을 때 같은 로그인 창을 다시 열어요">↻ Google 창 다시 열기</button><button id="gcancel" title="3분 기다리지 않고 지금 그만 기다려요. 그다음 「Google 계정으로 로그인」을 다시 누르면 돼요">✕ 취소</button></div>
   
 </main>
 <script id="data" type="application/json">__DATA__</script>
@@ -100,6 +105,7 @@ function show(s){
   box.className=cls;box.innerHTML=(s.busy||(s.approved&&!s.message)?'<span class="spin"></span>':'')+text.replace(/[&<>]/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;'}[c]));
   $('login').disabled=!!(s.busy||s.approved||s.closed);$('check').disabled=!!(s.busy||s.approved||s.closed);
   if(!rememberTouched)$('remember').checked=s.remember!==false;
+  $('gwait').classList.toggle('on',!!(s.google&&s.busy&&!s.approved&&!s.closed));
 }
 async function poll(){
   try{const s=await api('status');lost=0;if(s.ok===false)throw 0;show(s.value||s)}
@@ -111,6 +117,8 @@ try{if(window.EventSource)new EventSource('/api/live?t='+encodeURIComponent(M.to
 $('remember').onchange=()=>{rememberTouched=true};
 $('login').onclick=async()=>{$('login').disabled=true;try{const r=await api('login',{remember:$('remember').checked});if(r.ok===false)show(Object.assign({},last,{info:r.error}))}catch(e){}};
 $('check').onclick=async()=>{try{const r=await api('check',{});if(r.ok===false)show(Object.assign({},last,{info:r.error}))}catch(e){}};
+$('reopen').onclick=async()=>{try{const r=await api('reopen',{});if(r.ok===false)show(Object.assign({},last,{info:r.error}))}catch(e){}};
+$('gcancel').onclick=async()=>{$('gcancel').disabled=true;try{await api('cancel_login',{})}catch(e){}finally{setTimeout(()=>{$('gcancel').disabled=false},1500)}};
 poll();
 </script>
 </body>

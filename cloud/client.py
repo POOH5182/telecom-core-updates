@@ -236,7 +236,7 @@ class CloudJobs:
             self.poll_id = self.root.after(100, self.poll)
 
 
-def cloud_google_login(cancel):
+def cloud_google_login(cancel, opened=None):
     verifier = secrets.token_urlsafe(48)
     challenge = base64.urlsafe_b64encode(hashlib.sha256(verifier.encode()).digest()).decode().rstrip('=')
     codes = queue.Queue()
@@ -272,6 +272,9 @@ def cloud_google_login(cancel):
             'code_challenge_method': 's256', 'prompt': 'select_account'})
         if not webbrowser.open(url):
             raise CloudError('브라우저를 열지 못했습니다. 기본 브라우저 설정을 확인하세요.')
+        if opened:
+            # V543: the login page can open the same Google page again or stop waiting.
+            opened(url)
         deadline = time.monotonic() + 180
         while codes.empty() and not cancel.is_set() and time.monotonic() < deadline:
             server.handle_request()
@@ -340,7 +343,8 @@ class CloudLogin(tk.Tk):
         self.web = WorkViewServer({
             'page': lambda: login_view_document({'token': self.web.token, 'version': version}),
             'status': lambda: login_view_status(state),
-            'login': self.web_login, 'check': self.web_check, 'show': self.web_show}, direct=('page', 'status'))
+            'login': self.web_login, 'check': self.web_check, 'show': self.web_show,
+            'reopen': self.web_reopen, 'cancel_login': self.web_cancel_login}, direct=('page', 'status'))
         state['_server'] = self.web
         self.web_pump_id = self.after(60, self.web_pump)
         webbrowser.open(self.web.url())
@@ -379,6 +383,20 @@ class CloudLogin(tk.Tk):
         if self.jobs.busy:
             raise ValueError('로그인을 처리하고 있습니다. 잠시 기다려 주세요.')
         self.login()
+        return {'ok': True}
+
+    def web_reopen(self, payload):
+        """V543: the Google tab was closed or lost -> open the same Google page again."""
+        url = getattr(self, 'google_url', '')
+        if not (self.jobs.busy and url):
+            raise ValueError('지금은 Google 로그인을 기다리고 있지 않아요. 「Google 계정으로 로그인」을 눌러 주세요.')
+        if not webbrowser.open(url):
+            raise ValueError('브라우저를 열지 못했습니다. 기본 브라우저 설정을 확인하세요.')
+        return {'ok': True}
+
+    def web_cancel_login(self, payload):
+        """V543: stop waiting for the Google tab now (no 3-minute wait)."""
+        self.cancel.set()
         return {'ok': True}
 
     def web_check(self, payload):
@@ -436,8 +454,19 @@ class CloudLogin(tk.Tk):
         self.cancel.clear()
         self.info.set('브라우저에서 Google 로그인을 완료해 주세요.')
         remember = self.remember.get()
+        self.google_url = ''
+        def opened(url):
+            self.google_url = url
+            if self.web_state is not None:
+                self.web_state['google'] = True
         def work():
-            session = CloudSession(cloud_google_login(self.cancel), self.cache if remember else None)
+            try:
+                tokens = cloud_google_login(self.cancel, opened)
+            finally:
+                self.google_url = ''
+                if self.web_state is not None:
+                    self.web_state['google'] = False
+            session = CloudSession(tokens, self.cache if remember else None)
             session.call('profile')
             return session
         def done(session):
