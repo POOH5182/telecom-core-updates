@@ -1,10 +1,10 @@
 # Telecom Core updater project
-## V593 / 261229.02v (user 2026-12-29 「비워줘」: 예전 도면 ③④ 비우기)
-- work_view_stage_legacy_clear (from work_view_stage_info, after legacy_move): only folders with stage_legacy_moved.txt (moved from
-  the old layout) and no stage_legacy_cleared.txt. Empties before/after (new empty files, active kind kept) ONLY when
-  stage_content_sig(③)==sig(①) and ④ empty or sig(④)==sig(②) (data tables + workflow_state minus stage5_done; meta/history skipped).
-  Old ③④ → backup/before_cleared_*/after_cleared_*. Otherwise kept, reason written to the marker and toasted once (M.stages5.cleared).
-  Open ③/④ live store reloaded empty; save_current_drawing after_idle so the server/other PCs get it (test program writes nothing).
+## V594 / 261229.03v (user 2026-12-29: ③④도 만들어져 있어야 · ③→① / ④→② 영향 없게; cancels V593 「비워줘」, test only)
+- work_view_stage_legacy_clear REMOVED. work_view_stage_legacy_fill (once per moved folder, marker stage_legacy_filled.txt):
+  empty ③ ← newest backup/before_cleared_* (V593) else exact copy of ①; empty/missing ④ ← backup/after_cleared_* else copy of ②.
+  Never overwrites a ③/④ with facilities. Exact copies (not field_slot_copy) so ③/④ identities stay paired like ①/②.
+- Independence is by files: ①② = stage1/2, ③④ = before/after; work_view_apply mirrors only inside a pair (③→④, ①→②).
+  check_work_stages test_steps_do_not_change_each_other edits core/detail/join/signal/position/cable add+delete both ways.
 
 ## V592 / 261229.01v (user 2026-12-28: 「대각선이 아니라 가로세로로 우선, 대각선은 후순위」; 2026-12-29: 예시안은 원할 때만, 바로 작업)
 - work_view_fit_spot off-axis cost FIT_DIAG_COST=(260 for 45°, 400 other) (was 30/55): bigger than name-zone (≤144) and

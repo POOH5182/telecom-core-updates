@@ -93,7 +93,8 @@ def stage_legacy_needed(stage1,before):
     return not (stage1.exists() and _stage_meta(stage1,STAGE_LEGACY_KEY))
 
 
-STAGE_CLEAR_MARK='stage_legacy_cleared.txt'   # user 2026-12-28 「비워줘」: ③④ of an old drawing emptied once (or kept, with the reason)
+STAGE_CLEAR_MARK='stage_legacy_cleared.txt'   # V593 test only (「비워줘」, then cancelled by the user): ③④ emptied, old ones in backup/
+STAGE_FILL_MARK='stage_legacy_filled.txt'     # V594: old drawings get ③④ made once (backup of V593 or copies of ①②)
 STAGE_SIG_SKIP_TABLES=frozenset(('meta','sqlite_sequence','history_groups','history_events','cloud_stage_files'))
 
 
