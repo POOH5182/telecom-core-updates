@@ -585,6 +585,7 @@ def cloud_bundle(store, scenario_folder):
             source = Path(scenario_folder)/(name+'.sqlite3')
             if source.exists():
                 cloud_sqlite_copy(source,folder/source.name)
+        cloud_stage_pack(folder,Path(scenario_folder))
         output = io.BytesIO()
         with zipfile.ZipFile(output,'w',zipfile.ZIP_DEFLATED) as archive:
             for path in sorted(folder.iterdir()):
@@ -595,6 +596,113 @@ def cloud_bundle(store, scenario_folder):
         if len(data)>CLOUD_MAX_ZIP:
             raise CloudError('도면의 압축 크기가 8MB를 넘었습니다. 작업은 PC에 저장되며 동기화는 보류됩니다.')
         return data
+
+
+CLOUD_STAGE_TABLE = 'cloud_stage_files'
+CLOUD_STAGE_NAMES = ('stage1', 'stage2')
+
+
+def _cloud_stage_pair(path):
+    try:
+        conn = sqlite3.connect(Path(path).resolve().as_uri()+'?mode=ro', uri=True)
+        try:
+            row = conn.execute("SELECT value FROM meta WHERE key='stage_pair'").fetchone()
+        finally:
+            conn.close()
+        return 'gis' if row and str(row[0] or '') == 'gis' else 'field'
+    except sqlite3.Error:
+        return 'field'
+
+
+def _cloud_stage_strip(path):
+    conn = sqlite3.connect(str(path))
+    try:
+        conn.execute('DROP TABLE IF EXISTS '+CLOUD_STAGE_TABLE)
+        conn.commit()
+    finally:
+        conn.close()
+
+
+def cloud_stage_pack(folder, scenario_folder):
+    """5단계 ①② (stage1/stage2.sqlite3) travel INSIDE an existing bundle file, in table
+    cloud_stage_files, because older programs refuse any extra file name in the zip
+    (CLOUD_FILES). The table goes into before.sqlite3 (older programs keep that file
+    whole: they load it, edit it and save it back), else working.sqlite3.
+    When ①② are open, working.sqlite3 is the live ①: it travels as stage1 and the
+    bundle's working becomes ③ (before.sqlite3), so an older program opens ③."""
+    folder = Path(folder)
+    work = folder/'working.sqlite3'
+    data = {}
+    if _cloud_stage_pair(work) == 'gis':
+        data['stage1'] = work.read_bytes()
+        if (folder/'before.sqlite3').exists():
+            shutil.copyfile(folder/'before.sqlite3', work)
+        else:
+            conn = sqlite3.connect(str(work))
+            try:
+                conn.execute("DELETE FROM meta WHERE key='stage_pair'")
+                conn.commit()
+            finally:
+                conn.close()
+    for name in CLOUD_STAGE_NAMES:
+        source = Path(scenario_folder)/(name+'.sqlite3')
+        if name not in data and source.exists():
+            temp = folder/(name+'.copy')
+            cloud_sqlite_copy(source, temp)
+            data[name] = temp.read_bytes()
+            temp.unlink()
+    for name in ('working.sqlite3', 'before.sqlite3', 'after.sqlite3', 'gis.sqlite3'):
+        if (folder/name).exists():
+            _cloud_stage_strip(folder/name)
+    if not data:
+        return False
+    target = folder/'before.sqlite3' if (folder/'before.sqlite3').exists() else work
+    stamp = time.strftime('%Y-%m-%dT%H:%M:%S')
+    conn = sqlite3.connect(str(target))
+    try:
+        conn.execute('CREATE TABLE '+CLOUD_STAGE_TABLE+'(name TEXT PRIMARY KEY, stamp TEXT, data BLOB)')
+        conn.executemany('INSERT INTO '+CLOUD_STAGE_TABLE+' VALUES(?,?,?)', [(k, stamp, sqlite3.Binary(v)) for k, v in sorted(data.items())])
+        conn.commit()
+    finally:
+        conn.close()
+    return True
+
+
+def cloud_stage_unpack(working, scenario_folder):
+    """Take ①② back out of an installed bundle (any of before / working / after / gis,
+    newest stamp wins) into stage1/stage2.sqlite3, then drop the carrier table."""
+    folder = Path(scenario_folder)
+    found = {}
+    for path in (folder/'before.sqlite3', Path(working), folder/'after.sqlite3', folder/'gis.sqlite3'):
+        if not path.exists():
+            continue
+        try:
+            conn = sqlite3.connect(path.resolve().as_uri()+'?mode=ro', uri=True)
+            try:
+                if not conn.execute("SELECT 1 FROM sqlite_master WHERE type='table' AND name=?", (CLOUD_STAGE_TABLE,)).fetchone():
+                    continue
+                rows = conn.execute('SELECT name, stamp, data FROM '+CLOUD_STAGE_TABLE).fetchall()
+            finally:
+                conn.close()
+        except sqlite3.Error:
+            continue
+        for name, stamp, blob in rows:
+            if name in CLOUD_STAGE_NAMES and isinstance(blob, bytes) and blob.startswith(b'SQLite format 3\x00'):
+                if name not in found or str(stamp or '') > found[name][0]:
+                    found[name] = (str(stamp or ''), blob)
+        _cloud_stage_strip(path)
+    for name, (stamp, blob) in found.items():
+        target = folder/(name+'.sqlite3')
+        cloud_atomic(target, blob)
+        conn = sqlite3.connect(str(target))
+        try:
+            ok = conn.execute('PRAGMA integrity_check').fetchone()[0] == 'ok'
+        finally:
+            conn.close()
+        if not ok:
+            target.unlink()
+            raise CloudError('도면의 ①·② 단계 파일 검증에 실패했습니다.')
+    return sorted(found)
 
 
 def cloud_unpack(data):
@@ -1070,6 +1178,7 @@ class CloudController:
         folder.mkdir(parents=True,exist_ok=True)
         for name,data in contents.items():
             cloud_atomic(path if name=='working.sqlite3' else folder/name,data)
+        cloud_stage_unpack(path,folder)
         # Change one small pointer only after every new generation file is valid and complete.
         self.index['docs'][drawing_id]=entry
         self.persist()
@@ -1263,6 +1372,7 @@ class CloudController:
         # Register only a fully validated, independently stored generation.
         for filename,content in contents.items():
             cloud_atomic(path if filename=='working.sqlite3' else folder/filename,content)
+        cloud_stage_unpack(path,folder)
         self.index['docs'][drawing_id]=entry
         try:self.persist()
         except Exception:
@@ -1402,7 +1512,7 @@ class CloudController:
             dest=self.home/'scenarios'/stem
             dest.mkdir(parents=True,exist_ok=True)
             if scenario:
-                for kind in ('gis','before','after'):
+                for kind in ('gis','before','after','stage1','stage2'):
                     if (scenario/(kind+'.sqlite3')).exists():
                         cloud_sqlite_copy(scenario/(kind+'.sqlite3'),dest/(kind+'.sqlite3'))
             store=self.ns['Store'](target)

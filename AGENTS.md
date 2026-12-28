@@ -1,4 +1,14 @@
 # Telecom Core updater project
+## V572 / 261228.40v (coordinator for user 2026-12-28: ①② saved on the server too, before promoting; old program must not lose them)
+- ①② ride INSIDE the bundle, never as new zip names (old clients refuse names outside the old CLOUD_FILES): cloud_stage_pack puts table
+  cloud_stage_files(name,stamp,data) into the bundle's before.sqlite3 (else working). Older programs keep before.sqlite3 whole (load, edit,
+  backup_to back), so the table survives their saves. While ①② are open (working meta stage_pair='gis') the live store goes as stage1 and
+  the bundle's working = before.sqlite3 (③), so an old program opens ③. cloud_stage_unpack runs after install / save_drawing_copy writes
+  the files: newest stamp from before/working/after/gis -> stage1/stage2.sqlite3, carrier tables dropped. Local import copies stage files.
+  Every save, copy, delete archive (drawing.zip), share and server daily copy uses cloud_bundle, so all carry ①②. No DB change (payload
+  is opaque); only the 8MB zip cap counts ①② too. Test program still writes nothing (check_stage_cloud fake server + check_test_channel).
+- check_stage_cloud.py (old-program round trip = same client with pack/unpack off and the old CLOUD_FILES).
+
 ## V571 / 261228.39v (user 2026-12-28: 작업 순서 = ①전도면(GIS) → ②임시 후도면 → ③전도면(현장) → ④후도면 → ⑤실시간 작업; 테스트 프로그램 먼저)
 - TEST CHANNEL ONLY: planning/work_stages.py stages5_on() = CLOUD_TEST_CHANNEL (or env TELECOM_STAGES5=1 for checks). Normal build: nothing changes.
 - Pairs: meta 'stage_pair'='gis' in the open drawing -> App.scenario_path('before'/'after') = stage1/stage2.sqlite3 (①②); no key = before/after (③④).
