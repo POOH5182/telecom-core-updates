@@ -4,13 +4,46 @@
 - 시간초과·연결 실패·5xx 처럼 서버가 제대로 답하지 못하면 30초 간격으로 3번까지 다시 본다.
 - 결과를 GITHUB_OUTPUT 의 status=ok|down, detail=... 로 남긴다. down 이면 종료 코드 1.
 """
+import json
 import os
+import re
 import sys
 import time
+import urllib.error
+import urllib.request
 from pathlib import Path
 
-sys.path.insert(0, str(Path(__file__).resolve().parents[2] / 'cloud'))
-from client import cloud_http, CloudError  # noqa: E402
+# 프로그램과 같은 서버 주소·공개 키 (cloud/client.py 는 tkinter 가 필요해서 글만 읽는다)
+_SRC = (Path(__file__).resolve().parents[2] / 'cloud' / 'client.py').read_text(encoding='utf-8')
+CLOUD_URL = re.search(r"^CLOUD_URL = '([^']+)'", _SRC, re.M).group(1)
+CLOUD_KEY = re.search(r"^CLOUD_KEY = '([^']+)'", _SRC, re.M).group(1)
+
+
+class CloudError(Exception):
+    def __init__(self, message, code=''):
+        super().__init__(message)
+        self.code = code
+
+
+def cloud_http(path, body=None):
+    headers = {'apikey': CLOUD_KEY, 'Accept': 'application/json', 'User-Agent': 'Telecom-Core-Watch'}
+    data = None
+    if body is not None:
+        headers['Content-Type'] = 'application/json'
+        data = json.dumps(body).encode('utf-8')
+    req = urllib.request.Request(CLOUD_URL + path, data=data, headers=headers)
+    try:
+        with urllib.request.urlopen(req, timeout=30) as response:
+            content = response.read(1024 * 1024)
+            return json.loads(content) if content else None
+    except urllib.error.HTTPError as e:
+        try:
+            detail = json.loads(e.read(4096))
+        except (ValueError, OSError):
+            detail = {}
+        raise CloudError(str(detail.get('message') or e.code), str(detail.get('code') or e.code)) from None
+    except (urllib.error.URLError, TimeoutError, OSError):
+        raise CloudError('연결 실패', 'network') from None
 
 
 def check_once():
