@@ -140,6 +140,8 @@ def work_view_data(before,after,work=None):
     methods=html_view_methods(work)
     b_report=_work_view_report(before);a_report=_work_view_report(after) if has_after else {}
     b_stops=_wv_open_stops(before)
+    # V566: field path display (빈 번호 on the field path = that core · same-ID number the field path left = 시스템상)
+    b_fids=dict((b_report or {}).get('field_ids') or {});b_left=set((b_report or {}).get('field_left') or ())
     b_errors=work_view_errors(before);a_errors=work_view_errors(after) if has_after else {}
     nodes=[]
     for nid in list(b_nodes)+[k for k in a_nodes if k not in b_nodes]:
@@ -241,7 +243,7 @@ def work_view_data(before,after,work=None):
                                xd=(x_before.get(slot,'') if (role in WORK_VIEW_REMOVED or not (has_after and ac)) else x_after.get(slot,'')),
                                hb=h_before.get(slot,'') if bc else '',jb=deg_before.get(slot,0) if bc else 0,ja=(deg_after.get(slot,0) if ac else 0) if has_after else (deg_before.get(slot,0) if bc else 0),nb=bool(bc) and slot in rn_before,ha=h_after.get(slot,'') if (ac or not has_after) else '',
                                hd=(h_before.get(slot,'') if (role in WORK_VIEW_REMOVED or not (has_after and ac)) else h_after.get(slot,'')),
-                               s=work_view_state(role,bid,aid),m=methods.get(slot,''),db=db,rb=rb,da=da,ra=ra,
+                               s=work_view_state(role,bid,aid),m=methods.get(slot,''),db=db,rb=rb,da=da,ra=ra,fb=b_fids.get(slot,'') if bc else '',lb=(rb if bc and slot in b_left else ''),
                                eb=b_errors.get(slot,'') if bc else '',ea=a_errors.get(slot,'') if (has_after and ac) else '',
                                ph=_work_view_phases(phase_store,a if (has_after and ac) else b) if (aid or bid) else []))
         cores[cid]=result
@@ -670,6 +672,11 @@ def _wv_open_stops(store):
                 if not node or node in term or (node,cid,n) in joined:continue
                 if kind.get(node)=='rn' or ncab.get(node,0)>=2:out.add((cid,n));break
     except Exception:return set()
+    # V566: a same-ID number the field path left (only the system's) is not a stop of the core
+    try:
+        rep=completion_report(store)
+        if rep.get('kind')=='before':out-=set(rep.get('field_left') or ())
+    except Exception:pass
     return out
 
 def work_view_during_status(nodes,cables,cores,exc_notes=None,confirmed=None,released=None,paths=None):
@@ -1454,8 +1461,18 @@ def work_view_signal_mismatch(store,live_only=False,system=None,half=None):
         if a in slots and b in slots:join(a,b)
         for x in (a,b):deg[x]=deg.get(x,0)+1
     piece={slot:root(slot) for slot in slots}
+    # V566 (user: 현장 3-3-8로 넣었더니 양단 안맞음): in the 전도면 the field 접속 decides the path — an empty number on the
+    # field path counts as that core, a same-ID number the field path left is only what the system says (not this core)
+    left=set();fids={}
+    if not live_only:
+        try:
+            rep=completion_report(store)
+            if rep.get('kind')=='before':left=set(rep.get('field_left') or ());fids=dict(rep.get('field_ids') or {})
+        except Exception:left=set();fids={}
     by_id={}
     for slot,(cid,_) in slots.items():
+        if slot in left:continue
+        cid=cid or fids.get(slot,'')
         if cid and not cid.startswith('임시-'):by_id.setdefault(work_view_key(cid),[]).append(slot)
     for group in by_id.values():
         for other in group[1:]:join(group[0],other)
@@ -4918,6 +4935,7 @@ th.cid1,td.cid1{white-space:nowrap;word-break:normal}td.cid1 .sub{white-space:no
 .arrow{color:var(--xfer);font-weight:800;margin:0 3px}
 .sub{display:block;color:var(--ink-3);font-size:11px;font-family:var(--font);margin-top:2px}
 .sub.badtxt{color:var(--bad);font-weight:600}
+.fp-id{color:#1d4ed8;font-style:italic}.sub.fp-tag{color:#1d4ed8;font-weight:600}.sub.fp-left{color:#64748b;font-weight:600}
 .st{font-size:10.5px;font-weight:700;border-radius:4px;padding:2px 6px;color:#fff;background:var(--c);white-space:nowrap;display:inline-block}
 .st.ghost{background:none;color:var(--c);border:1px solid var(--c);padding:1px 5px}
 .done{font-size:11px;font-weight:700;white-space:nowrap}
@@ -7519,7 +7537,7 @@ function kSubBar(all){
   if(kpiSel==='d:done')['don','doff','exc'].forEach(k=>{if(!cnt[k])cnt[k]=0});const keys=Object.keys(cnt).sort((a,b)=>{const o=Object.keys(KSUB_T);return (o.indexOf(a)+1||99)-(o.indexOf(b)+1||99)});
   /* V333 (user: 보기 버튼이 안 보임): 상태가 한 가지뿐이어도 항상 보여요 */if(!keys.length)return '';const only=(kpiOnly[kpiSel+'|'+view]||[]).filter(k=>cnt[k]);
   return `<div class="ksub-bar"><span class="d">보기</span><button class="mini ksub${only.length?'':' on'}" data-ksub="*" style="--c:#1e3a8a" title="모든 상태 보기">전체 <b>${all.length}</b></button>${keys.map(k=>`<button class="mini ksub${only.includes(k)?' on':''}" data-ksub="${k}" style="--c:${kSubT(k)[1]}" title="눌러서 이 상태만 보기 (다시 누르면 전체)">${esc(kSubT(k)[0])} <b>${cnt[k]}</b></button>`).join('')}</div>`}
-/* V565: 완료된 신호 ON 코어 중 코어내역이 다른 것 (완료 칸 작은 글씨) */
+/* V566: 완료된 신호 ON 코어 중 코어내역이 다른 것 (완료 칸 작은 글씨) */
 function bdoneDiff(){try{return kpiCollect('d:done').filter(it=>it.bsig==='ready'&&!it.bsame).length}catch(e){return 0}}
 function kpiCollect(key){
   const out=[];const vis=c=>shown(c);
@@ -7538,7 +7556,7 @@ function kpiCollect(key){
   else if(key==='undone'){const seen={};cables.forEach(c=>{if(c.role!=='기설'&&c.role!=='신설')return;(cores[c.id]||[]).forEach(x=>{if(!(x.a&&x.da===false))return;const k=x.a.toLowerCase();
     if(seen[k]){seen[k].slots.push({cable:c.id,n:x.n});return}out.push(seen[k]={id:x.a,cable:c.id,n:x.n,slots:[{cable:c.id,n:x.n}],text:x.ra||'미완료',trace:{id:x.a,view:'after'}})})})}
   else if(key.startsWith('d:')){const want=key.slice(2),bv=view==='before';
-    ((D.during||{}).rows||[]).forEach(it=>{const st=bv?it.bstate:it.state;if(bv&&!st)return;/* V321: 전도면 보류·예외·신호없음 칸 = 그 상태(bsig), 완료·미완료 = bstate */const hit=bv&&(want==='hold'||want==='exc')?it.bsig===want:bv&&want==='off'?(st==='done'&&it.bsig==='off'):bv&&want==='done'?st==='done':st===want;/* V565: 완료 칸 = OFF 완료 코어도 *//* V435 (user): 전도면 신호없음/해지 칸 = 완료된(최종확인·자동) 양쪽 OFF 코어, 완료 칸에서는 빠짐 *//* V354: 신호없음 칸 = 최종확인한 OFF (bstate off) */if(want.startsWith('r:')?!(it.reasons||[]).includes(want.slice(2)):!hit)return;
+    ((D.during||{}).rows||[]).forEach(it=>{const st=bv?it.bstate:it.state;if(bv&&!st)return;/* V321: 전도면 보류·예외·신호없음 칸 = 그 상태(bsig), 완료·미완료 = bstate */const hit=bv&&(want==='hold'||want==='exc')?it.bsig===want:bv&&want==='off'?(st==='done'&&it.bsig==='off'):bv&&want==='done'?st==='done':st===want;/* V566: 완료 칸 = OFF 완료 코어도 *//* V435 (user): 전도면 신호없음/해지 칸 = 완료된(최종확인·자동) 양쪽 OFF 코어, 완료 칸에서는 빠짐 *//* V354: 신호없음 칸 = 최종확인한 OFF (bstate off) */if(want.startsWith('r:')?!(it.reasons||[]).includes(want.slice(2)):!hit)return;
       out.push({id:it.id||'(코어 없음)',cable:it.cable,n:it.n,detail:it.detail||'',reasons:bv?[]:(it.reasons||[]),cables:it.cables||[],state:st,bv,bsub:it.bsub||'',bsig:it.bsig||'',bbrk:!!it.bbrk,bslots:it.bslots||[],bsame:it.bsame!==false,bconf:it.bconf||'',bagain:!!it.bagain,bwas:it.bwas||[],bnow:it.bnow||[],sys:it.sys||'',rn:it.rn||'',rnport:it.rnport||'',rnwhy:it.rnwhy||'',note:it.note||'',nkey:it.nkey||'',side:it.side==='a'?'after':'before',
         text:(it.reasons||[]).map(durName).join(', ')+((it.why||[]).length?' · '+it.why.join(' / '):''),trace:it.id?{id:it.id,view:view==='before'?'before':'during'}:null})})}
   else if(key==='a:done'||key==='a:undone'){const want=key.slice(2);((D.afterst||{}).rows||[]).forEach(it=>{if(it.state!==want)return;
@@ -7609,7 +7627,7 @@ function k2Info(it){
     if(kpiSel==='d:off')return k2Off(it,true);
     /* V522 (user 「끝단이 바뀌면 다시 확인받기」): 최종확인 뒤 경로가 바뀐 코어 */
     if(it.bagain&&it.state!=='done'){const w=k2EndChg(it);return (s==='ready'||s==='off'||s==='exc')?{g:'ok',c:K2_C.ok,why:w}:k2Fix(w)}
-    if(it.state==='done')return s==='exc'?{g:'',c:K2_C.exc,why:'예외'}:s==='off'?{g:'',c:K2_C.off,why:'신호 OFF'}:{g:'',c:K2_C.ok,why:s==='ready'&&!it.bsame?'내역다름':'',wc:'#c2410c'};/* V565: OFF = 회색 점 「신호 OFF」, 내역다름은 ON에만 */
+    if(it.state==='done')return s==='exc'?{g:'',c:K2_C.exc,why:'예외'}:s==='off'?{g:'',c:K2_C.off,why:'신호 OFF'}:{g:'',c:K2_C.ok,why:s==='ready'&&!it.bsame?'내역다름':'',wc:'#c2410c'};/* V566: OFF = 회색 점 「신호 OFF」, 내역다름은 ON에만 */
     if(s==='ready')return {g:'ok',c:K2_C.ok,why:(it.bbrk?'양쪽 ON':'연결됨 · 양쪽 ON')+(it.bsame?'':' · 내역 다름')+brk};
     if(s==='off')return {g:'ok',c:K2_C.ok,why:'양쪽 OFF'};
     if(s==='exc')return {g:'ok',c:K2_C.ok,why:'예외'};
@@ -8175,7 +8193,7 @@ function renderCable(c){
     const b=view==='before';
     body=rows.map(r=>{const k=c.id+'#'+r.n,id=b?r.b:r.a,det=b?r.bd:r.ad,err=b?r.eb:r.ea;
       const tag=b?(r.m?`<span class="st" style="--c:${METHOD_C[r.m]}">${esc(r.m)}</span>`:(r.s==='코어절체'?`<span class="st ghost" style="--c:#7c3aed">후: ${esc(r.a||'빈칸')}</span>`:'')):(stateTag(r.s)+(r.s==='코어절체'?`<span class="sub">전: ${esc(r.b)}</span>`:''));
-      return `<tr data-row="${r.n}" class="${cls(k)}${sgc(r,b?'b':'a')}"><td class="no">${r.n}</td><td>${fiber(r.n)}</td><td class="sigc" title="눌러서 신호 바꾸기">${sigCell(r,b?'b':'a')}</td><td>${tag||dash}</td><td class="cid cid1">${id?esc(id):dash}${emptyJoinTag(r,b?'b':'a')}${(r.ph||[]).map(p=>`<span class="ph-tag">${esc(p)}</span>`).join('')}${slotTags(c,r)}${saveMark(c,r)}${err?`<span class="sub badtxt">${esc(err)}</span>`:''}</td><td class="det">${det?esc(det):dash}</td><td>${b?doneCell(r.db,r.rb):doneCell(r.da,r.ra,r.dk)}</td></tr>`}).join('');
+      return `<tr data-row="${r.n}" class="${cls(k)}${sgc(r,b?'b':'a')}"><td class="no">${r.n}</td><td>${fiber(r.n)}</td><td class="sigc" title="눌러서 신호 바꾸기">${sigCell(r,b?'b':'a')}</td><td>${tag||dash}</td><td class="cid cid1">${id?esc(id):(b&&r.fb?`<span class="fp-id" title="현장 접속으로 이어진 코어예요 (저장된 코어ID·내역은 아직 빈칸)">${esc(r.fb)}</span>`:dash)}${emptyJoinTag(r,b?'b':'a')}${b&&r.lb?`<span class="sub fp-left" title="현장 연결이 다른 번호로 가요 · 이 번호의 코어ID·내역은 시스템 값 그대로 둬요 (끊김·미완료로 안 셈)">${esc(r.lb)}</span>`:''}${(r.ph||[]).map(p=>`<span class="ph-tag">${esc(p)}</span>`).join('')}${slotTags(c,r)}${saveMark(c,r)}${err?`<span class="sub badtxt">${esc(err)}</span>`:''}</td><td class="det">${det?esc(det):dash}</td><td>${b?doneCell(r.db,r.rb):doneCell(r.da,r.ra,r.dk)}</td></tr>`}).join('');
   }
   $('side').innerHTML=`<div class="side-h cable-h" data-cable="${esc(c.id)}"><div class="crumb">케이블 · ${esc(ends(c))}</div>
    <div class="title-row"><h2>${esc(cableName(c))}</h2><span class="pill" style="--c:${ROLE_C[c.role]}">${esc(c.role)}</span>${movedCut(c)?'<span class="pill" style="--c:#ca8a04" title="전+후도면에서 절단 케이블 끝을 Ctrl+끌어 옮긴 케이블이에요 (전+후도면에는 절단 모양 + 노란 ★)">옮긴 절단</span>':''}${(c.phases||[]).map(p=>`<span class="pill" style="--c:#7c3aed">${esc(p)}</span>`).join('')}${autoMarksOn()&&isMain(c.id)?`<span class="pill" style="--c:${AUTO_MAIN_C}" title="자동 배치 때 이 케이블 코어를 먼저 넣고 번호를 지켜요">★ 메인</span>`:autoMarksOn()&&isAutoMain(c.id)?'<span class="pill" style="--c:#94a3b8" title="메인을 따로 안 정해서 가장 큰 용량 케이블을 메인으로 봐요">자동 메인</span>':''}${((D.field||{}).cables||{})[c.id]?`<span class="pill" style="--c:#b91c1c" title="시스템(임시도면)과 비교">${esc(D.field.cables[c.id])}</span>`:''}${tgRow(workTgl('cable',c))}${infoBtn('cable')}</div>
@@ -10692,8 +10710,8 @@ function bindEdit(c){
 function cmSides(c){return editSides(c).map(s=>({v:s[0],name:s[1],id:s[3],det:s[4]}))}
 function cmHas(r,s){return !!(r&&(String(r[s.id]||'').trim()||String(r[s.det]||'').trim()))}
 /* V561: 빈 번호인데 접속이 남은 줄 (지우면 접속만 끊김) */
-function cmJoin(r,s){return !!r&&!cmHas(r,s)&&((s.v==='before'||s.id==='b'?r.jb:r.ja)||0)>0}
-function emptyJoinTag(r,side){const id=side==='b'?r.b:r.a,d=side==='b'?r.bd:r.ad,j=(side==='b'?r.jb:r.ja)||0;return !String(id||'').trim()&&!String(d||'').trim()&&j>0?`<span class="sub badtxt ej-tag" title="코어ID·내역은 없는데 함체에서 다른 코어와 이어져 있어요. 줄을 눌러 「🔗 빈 번호 접속 끊기」로 끊을 수 있어요">빈 번호 · 접속 ${j}곳 남음</span>`:''}
+function cmJoin(r,s){return !!r&&!cmHas(r,s)&&!((s.v==='before'||s.id==='b')&&r.fb)&&((s.v==='before'||s.id==='b'?r.jb:r.ja)||0)>0}
+function emptyJoinTag(r,side){const id=side==='b'?r.b:r.a,d=side==='b'?r.bd:r.ad,j=(side==='b'?r.jb:r.ja)||0;/* V566: 현장 연결로 이어진 빈 번호 = 그 코어 (빈 번호 표시·접속 끊기 없음) */if(side==='b'&&r.fb)return `<span class="sub fp-tag" title="현장 접속으로 이어진 번호예요 · 코어ID·내역은 시스템과 비교한 뒤 나중에 맞춰요">현장 연결 · 시스템은 다른 번호</span>`;return !String(id||'').trim()&&!String(d||'').trim()&&j>0?`<span class="sub badtxt ej-tag" title="코어ID·내역은 없는데 함체에서 다른 코어와 이어져 있어요. 줄을 눌러 「🔗 빈 번호 접속 끊기」로 끊을 수 있어요">빈 번호 · 접속 ${j}곳 남음</span>`:''}
 function cmVal(r,s){const id=String(r[s.id]||'').trim(),d=String(r[s.det]||'').trim();return id?esc(id)+(d?` <span class="d">${esc(d.length>18?d.slice(0,18)+'…':d)}</span>`:''):d?`<i>내역만</i> ${esc(d.slice(0,18))}`:'<span class="d">빈 칸</span>'}
 function cmBusy(){if(busy||saveCount){toast('저장 중이에요. 잠시 후 다시 해 주세요');return true}return false}
 async function coreClear(c,ns,side){

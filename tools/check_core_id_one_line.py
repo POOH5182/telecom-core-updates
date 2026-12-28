@@ -36,7 +36,7 @@ class CoreIdOneLineTests(unittest.TestCase):
 
     def test_page_marks(self):
         page=self.app.work_view_text(live='T')
-        for mark in ('th.cid1,td.cid1{white-space:nowrap;word-break:normal}','<th class="cid1">코어ID</th>','<td class="cid cid1">${pair}','<td class="cid cid1">${id?esc(id):dash}'):
+        for mark in ('th.cid1,td.cid1{white-space:nowrap;word-break:normal}','<th class="cid1">코어ID</th>','<td class="cid cid1">${pair}','<td class="cid cid1">${id?esc(id):(b&&r.fb?'):
             self.assertIn(mark,page)
         print('PASS core ID column marked one line')
 

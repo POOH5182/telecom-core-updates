@@ -136,6 +136,73 @@ def after_cut_terminal_notes(store,net,stored_net,entry,route_by_slot,off_slots,
     return notes
 
 
+def field_path_identities(net,options):
+    """V566 (user 2026-12-28: 시스템 1-1-1/2-2-2/3-3-3, 현장 3-3-8로 이어서 넣었더니 끊김·양단 안맞음·미완료): in the 전도면
+    the field 접속 decides the path. Read-only; changes only this Network copy.
+    - an empty number (no 코어ID·내역) spliced into a piece that carries one real 코어ID takes that ID (virtual)
+    - when one piece of an ID goes end to end (complete) and other pieces of the same ID stop somewhere, those
+      other numbers are only what the system says (leftover): they leave the ID's path.
+    Returns (virtual {slot: id}, leftover {slot: (id, [slots of the complete piece])})."""
+    virtual={};leftover={};seen=set()
+    for start in list(net.slots):
+        if start in seen:continue
+        piece=set();stack=[start]
+        while stack:
+            x=stack.pop()
+            if x in piece or x not in net.slots:continue
+            piece.add(x);stack.extend(b for _,b in net.links.get(x,()) if b not in piece)
+        seen|=piece
+        if len(piece)<2:continue
+        ids={str(net.slots[x].get('core_id') or '').strip() for x in piece}-{''}
+        if len(ids)!=1:continue
+        cid=next(iter(ids))
+        if cid.startswith('임시-'):continue
+        for x in piece:
+            r=net.slots[x]
+            if x[0].startswith('PORT:') or str(r.get('core_id') or '').strip() or str(r.get('detail') or '').strip():continue
+            virtual[x]=cid
+    for x,cid in virtual.items():
+        net.slots[x]=dict(net.slots[x],core_id=cid,field_core_id=cid);net.by_id[cid].add(x)
+    for cid in list(net.by_id):
+        whole=set(net.by_id[cid])
+        if len(whole)<2 or cid.startswith('임시-'):continue
+        pieces=[];rest=set(whole)
+        while rest:
+            piece=set();stack=[next(iter(rest))]
+            while stack:
+                x=stack.pop()
+                if x not in rest:continue
+                rest.discard(x);piece.add(x);stack.extend(b for _,b in net.links.get(x,()) if b in rest)
+            pieces.append(piece)
+        if len(pieces)<2:continue
+        done=[]
+        try:
+            for piece in pieces:
+                net.by_id[cid]=piece
+                if net.inspect(cid,options)['complete']:done.append(piece)
+        finally:net.by_id[cid]=whole
+        if not done or len(done)==len(pieces):continue
+        keep=set().union(*done)
+        through={nid for x in keep for nid,_ in net.links.get(x,())}
+        def stops(piece):
+            out=set()
+            for x in piece:
+                if x[0].startswith('PORT:') or x[0] not in net.cables:continue
+                at={nid for nid,_ in net.links.get(x,())}
+                for nid in (net.cables[x[0]]['n1id'],net.cables[x[0]]['n2id']):
+                    if nid not in at and not cable_terminal(net.nodes.get(nid),net.degree[nid]):out.add(nid)
+            return out
+        moved=False
+        for piece in pieces:
+            # only where the field path goes on through the 함체 where this piece stops (3-3-8: both meet at 12)
+            st=stops(piece)
+            if piece in done or not st or not st<=through:continue
+            for x in piece:leftover[x]=(cid,sorted(keep))
+            moved=True
+        if moved:net.by_id[cid]=whole-set(x for x in whole if x in leftover)
+    return virtual,leftover
+
+
 def completion_report(store,kind=None):
     if field_slot_mode(store,kind):return field_slot_completion(store)
     kind=kind or completion_kind(store);key=(kind,store.data_revision(),store.conn.total_changes)
@@ -161,10 +228,14 @@ def completion_report(store,kind=None):
     # 짐작 연결(V401)은 없앴고, 가운데 임시 함체의 같은 코어ID는 V403 자동 연결로 실제로 이어져요.
     if stored_net is not None:stored_net.degree=net.degree.copy()
     port_identities={**(stored_net.rn_port_identities if stored_net else {}),**net.rn_port_identities}
-    grouped={};source_rows={}
+    options={**DEFAULTS,'reject_temporary':False,'check_details':False,'reject_removed':kind=='after'}
+    field_ids,field_left=field_path_identities(net,options) if kind=='before' else ({},{})
+    grouped={};source_rows={};left_rows=[]
     for row in store.all_core_rows():
         slot=(row['cable_id'],int(row['core_index']))
         source_rows[slot]=row
+        if slot in field_left:left_rows.append(row);continue
+        if slot in field_ids:row=dict(row,core_id=field_ids[slot])
         if slot in port_identities:row=dict(row,core_id=port_identities[slot])
         cid=str(row.get('core_id') or '').strip();slot=(row['cable_id'],int(row['core_index']))
         group_key=('id',cid) if cid else ('slot',slot)
@@ -179,7 +250,15 @@ def completion_report(store,kind=None):
     for conflict in auto_conflicts:conflicts_by_id[conflict['core_id']].append(conflict['reason'])
     targets=[];excluded=[];all_slots={};by_id={};route_by_slot={}
     audit=field_slot_audit(store);exempt_components=audit['exempt_component_slots']
-    options={**DEFAULTS,'reject_temporary':False,'check_details':False,'reject_removed':kind=='after'}
+    # V566: a same-ID number the field path no longer goes through = only what the system says (no 미완료)
+    for row in left_rows:
+        slot=(row['cable_id'],int(row['core_index']));cid,keep=field_left[slot]
+        where=', '.join(net.title(x).rsplit('/',2)[-2]+' '+str(x[1])+'번' for x in keep if not x[0].startswith('PORT:') and x[0]==slot[0]) or '다른 번호'
+        why=f'시스템상 {cid} · 현장 연결은 {where}'
+        entry=dict(key=('left',slot),core_id=cid,slots=[slot],active_slots=[],all_slots=[slot],detail=str(row.get('detail') or ''),required=False,
+                   excluded_reason=why,basis='',on=False,temporary=False,expected=False,exception_complete=False,complete=False,reason=why,
+                   reason_items=(why,),causes=frozenset(),field_left=True)
+        excluded.append(entry);all_slots[slot]=entry
     for group_key,rows in grouped.items():
         cid=str(rows[0].get('core_id') or '').strip()
         policy=completion_policy([dict(row,signal='off') for row in rows] if cid in off_ids else rows,kind)
@@ -296,6 +375,7 @@ def completion_report(store,kind=None):
             'assignment_needs':{n:frozenset(slots) for n,slots in assignment_needs.items()},
             'waiting_slots':{n:frozenset(slots) for n,slots in waiting_slots.items()},
             'required_slots':frozenset(s for row in targets if not row['exception_complete'] for s in row['active_slots'] if s not in off_slots and not core_connection_exempt(source_rows.get(s))),
+            'field_ids':dict(field_ids),'field_left':{k:v[0] for k,v in field_left.items()},
             'excluded_counts':{reason:sum(row['excluded_reason']==reason for row in excluded) for reason in sorted({row['excluded_reason'] for row in excluded})}}
     store._completion_key=key;store._completion_value=result
     return result

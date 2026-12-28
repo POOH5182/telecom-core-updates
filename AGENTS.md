@@ -1,5 +1,14 @@
 # Telecom Core updater project
 
+- V566 / 261228.34v (user 2026-12-28: 시스템 1-1-1/2-2-2/3-3-3, 현장 3-3-8로 넣었더니 8번 양단 안맞음·미완료·끊김 3; user chose 「가」):
+  전도면 field 접속 decides the path. completion.field_path_identities(net,options) (kind 'before' only, Network copy only):
+  empty number spliced into a one-real-ID piece = virtual that ID (report['field_ids']); when a piece of an ID is complete and another
+  piece stops ONLY at 함체 the complete piece passes through, that piece is a leftover (report['field_left']) -> excluded entry
+  「시스템상 X · 현장 연결은 C 8번」, not in by_id. work_view_signal_mismatch (before) and _wv_open_stops use the same maps.
+  Rows: fb (field ID on an empty number, JS shows it, emptyJoinTag/cmJoin hide 빈 번호 접속 끊기), lb (gray note). Stored values untouched.
+  Hand-marked end (V416) X3 case stays a break (leftover must stop where the kept piece goes through). Check: check_field_path_wins.py.
+  Next (user asked): keep the system record apart so overwriting 3번 with another core keeps 「시스템상 1123 · 현장은 8번」.
+
 - V565 / 261228.33v (user 2026-12-28, picked 「가」): 전도면 현황 tiles = 완료 · 미완료 · 보류 in one row (.kpis.k3); d:off
   tile removed (replaces V435). kpiCollect d:done now includes done OFF rows. Done chips (kSub when kpiSel d:done) = don / doff /
   exc, always shown (0 too). Done row: OFF = gray dot 「신호 OFF」; 「내역다름」 only on ready && !bsame. 완료 tile small text
