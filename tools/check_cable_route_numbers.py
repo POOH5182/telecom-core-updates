@@ -214,7 +214,7 @@ function check(c,m){if(!c){console.log('FAIL '+m);process.exit(1)}}
   /* V321: the picked box's cable + partner cable glow with a name tag; lines have arrows at both ends */
   const hi=await pg.evaluate(()=>[...document.querySelectorAll('g.route-pick-cable path.rb-cable-hi:not(.rb-cable-next)')].map(p=>p.dataset.cable).sort());
   check(JSON.stringify(hi)===JSON.stringify([K,R].sort()),'picked cables glow: '+JSON.stringify(hi));
-  check(await pg.evaluate("document.querySelectorAll('g.route-pick-cable g.rb-cable-tag').length")===2,'cable name tags on picked cables');
+  check(await pg.evaluate("document.querySelectorAll('g.route-pick-cable g.rb-cable-tag').length")===0,'V549: no extra spec tag on picked cables (cable pill shows it once)');
   /* V327: only the two cables of the picked boxes stand out (other route glow gone, others faded), in two colours */
   check(await pg.evaluate("document.querySelectorAll('path.route-glow').length")===0,'route glow off while a box is picked');
   const offs=await pg.evaluate(()=>[...document.querySelectorAll('g.cable[data-id]')].filter(g=>!g.classList.contains('route-off')).map(g=>g.dataset.id).sort());

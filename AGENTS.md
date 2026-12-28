@@ -1,5 +1,8 @@
 # Telecom Core updater project
 
+## V549 / 261228.17v (user 2026-12-28: 접속보기 상자 클릭 → 케이블 규격 중복 표시)
+- Picked box (V321) drew g.rb-cable-tag (spec pill) at the box line's cable end, doubling the cable's own pill and covering box captions. Removed; line + dot stay. check_cable_route_numbers expects 0 tags.
+
 ## V548 / 261228.16v (user 2026-12-28: 접속 보기 기본 켜짐+켜짐/꺼짐 저장, 케이블·함체 누르면 그 코어만 빨간 숫자 — 시안 나)
 - prefs box_all (1/0, app whitelist). loadPrefs: only when the prefs reply has a value object and box_all!==0 -> showAllBoxes(true). Button click saves box_all. Button lit = route.all || allWant.
 - With route.all, a cable click no longer swaps to the cable route (autoRoute skips; select() keeps route.all for any kind). allFocus() = sel (cable/node) while route.all; allHot() floods route.splices from that cable's / 함체's pairs (adjacency cached on route._adj). Pair 5th flag -> routeRuns bit 4 -> b.hot: hot numbers #dc2626 (tspan.rt-hot), others pale (rt-cold), boxes with none g.rb-cold opacity .3, hot boxes g.rb-hot red rim. Broken (bad) items get 「✕」 only while focused. Empty click (sel null) = all blue.

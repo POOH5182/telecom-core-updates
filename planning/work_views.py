@@ -5954,9 +5954,7 @@ function routeBoxes(){
       traceFlow({...c,d},gPick,hi,chain&&chain.from&&chain.from[c.id]||routePick.split('|')[0],traceDark(oc))}
     const [x,y]=edge(b,b.ax,b.ay);el('line',{x1:x,y1:y,x2:b.ax,y2:b.ay,stroke:pc,'stroke-width':2.4},gPick);
     el('circle',{cx:b.ax,cy:b.ay,r:5,fill:pc,stroke:'#fff','stroke-width':1.5},gPick);
-    const nm=cableName(c),tw=nm.length*7.4+14,tg=el('g',{class:'rb-cable-tag'},gPick);
-    el('rect',{x:b.ax-tw/2,y:b.ay+8,width:tw,height:20,rx:10,fill:TRACE_C.pill,stroke:'#fff','stroke-width':2},tg);
-    const t=el('text',{x:b.ax,y:b.ay+18,'dominant-baseline':'central','text-anchor':'middle','font-size':12,'font-weight':'bold',fill:'#fff','font-family':'var(--font)'},tg);t.textContent=nm});
+    /* V549 (user: 접속보기 상자 클릭했더니 케이블 규격이 중복돼서 하나가 더 표시됨): no extra spec tag here — the cable's own pill shows it */});
   if(pick&&chain)chain.cables.forEach(id=>{const c=C[id];if(!c||!shown(c))return;const d=c.d||(N[c.a]&&N[c.b]?`M ${N[c.a].x} ${N[c.a].y} L ${N[c.b].x} ${N[c.b].y}`:'');
     if(d){const oc=specColor(c),hi=el('path',{class:'rb-cable-hi rb-cable-next','data-cable':c.id,d,fill:'none',stroke:oc,'stroke-width':TRACE_C.glowW*.8,'stroke-opacity':TRACE_C.glowOp,'stroke-linecap':'round','stroke-linejoin':'round'},gPick);
       traceFlow({...c,d},gPick,hi,chain.from[c.id],traceDark(oc))}});
