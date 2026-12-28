@@ -1,5 +1,8 @@
 # Telecom Core updater project
 
+- V560 / 261228.28v (user 2026-12-28: 취소하고 원래대로): V559 nwork rule REVERTED. 전도면 현황 counts 작업코어 (+RN port
+  rows) only again; no 「작업코어 아님」 tag; check_nonwork_at_cut_node.py removed; check_final_confirm / check_status_work_only
+  fixtures back to V558. Stored confirmations for those keys are simply ignored (no row). Do not re-add without the user.
 - V559 / 261228.27v (user 2026-12-28: 2번함체에 절단·철거 케이블이 붙어 있으면 그 함체 모든 케이블 코어 = 미완료 대상, 작업코어
   아니면 「작업코어 아님」). work_view_during_status: rem_nodes = ends of 철거·절단 cables; every other in_before cable at such a node
   -> its 전도면 core IDs get item(..)['nwork']=True (+nwork_at names) unless work. Before loop counts work OR nwork (btotal etc.).

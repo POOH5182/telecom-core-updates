@@ -704,26 +704,6 @@ def work_view_during_status(nodes,cables,cores,exc_notes=None,confirmed=None,rel
         for r in cores.get(c['id'],()):
             key=work_view_key(r.get('b'))
             if key:item(key,r['b'],c['id'],r['n'],r.get('bd') or '')['work']=True
-    # V559 (user 2026-12-28: 함체에 절단·철거 케이블이 붙어 있으면 그 함체 모든 케이블의 코어가 미완료 대상, 작업코어가 아니면
-    # 「작업코어 아님」): cores (전도면 코어ID) of every other cable at a 함체 that has a 철거·절단 cable join the 전도면 현황
-    # (nwork). One row per core ID, empty numbers skipped. They are NOT 작업코어: 후도면·실시간 현황, 자동 배치, 작업집계 unchanged.
-    rem_nodes=set()
-    for c in cables:
-        if c['role'] in WORK_VIEW_REMOVED:
-            row=c.get('row') or {};rem_nodes.update(x for x in (str(row.get('n1id') or ''),str(row.get('n2id') or '')) if x)
-    nw_names={n['id']:str((n.get('row') or {}).get('name') or n['id']) for n in nodes}
-    for c in cables:
-        if c['role'] in WORK_VIEW_REMOVED or not c.get('in_before'):continue
-        row=c.get('row') or {};at=[x for x in (str(row.get('n1id') or ''),str(row.get('n2id') or '')) if x in rem_nodes]
-        if not at:continue
-        for r in cores.get(c['id'],()):
-            key=work_view_key(r.get('b'))
-            if not key:continue
-            it=item(key,r['b'],c['id'],r['n'],r.get('bd') or '')
-            if not it.get('work'):
-                it['nwork']=True;w=it.setdefault('nwork_at',[])
-                for x in at:
-                    if nw_names.get(x,x) not in w:w.append(nw_names.get(x,x))
     # V300 (user: 보류/확인필요에서 OFF로 했는데 다시 확인필요로 감): 끝까지 안 이어진 코어(시스템상 끊김, 기설 케이블
     # 포함)는 신호를 정한 뒤에도 현황에 남아요: OFF = 신호없음, ON = 미완료(끊김), 모름 = 신호확인필요.
     for c in cables:
@@ -814,7 +794,7 @@ def work_view_during_status(nodes,cables,cores,exc_notes=None,confirmed=None,rel
     for it in rows:
         # V487 (user 2026-12-27: 작업코어가 아닌데 시스템상 끊김으로 현황에 나옴 -> 빼기): 전도면 현황(따라서 후도면 현황도)은
         # 작업코어(철거·절단 케이블의 코어ID)만 셈. 기설에서만 끊긴 코어는 도면 「끊김」·케이블 표 「미완료」에는 그대로 남아요.
-        if not it.get('work') and not it.get('nwork'):it['bstate']='';continue
+        if not it.get('work'):it['bstate']='';continue
         btotal+=1
         key=work_view_key(it['id']) if it.get('id') else ''
         sl=bslots.get(key,[]) if key else []
@@ -1214,7 +1194,7 @@ def work_view_after_status(before,after,during=None):
         # an RN port core that is not a 작업코어 (V439 rnport row, only there for 전도면 미완료 「RN 내부 안 이어짐」) is
         # not counted in 후도면 현황 (nor 실시간 작업, built from these rows). Before, its 후도면 path was the same lone
         # port as in 전도면 (ends equal) -> 'ready' -> counted 완료 although nothing was joined.
-        if it.get('rnonly') or (it.get('nwork') and not it.get('work')):continue  # V559: 작업코어 아님 = 전도면 현황만
+        if it.get('rnonly'):continue
         k=work_view_key(it['id'])
         if not k:continue
         # V493 (user: 신호가 OFF인 코어는 후도면에서 신호없음/해지로): 한쪽만 OFF여도 (안맞음 아님) 신호없음/해지 칸
@@ -5158,7 +5138,7 @@ details.bd-more>summary{cursor:pointer;font-size:12.5px;color:var(--ink-2);paddi
 .wc-it.k2{flex-direction:column;align-items:stretch;gap:1px;padding:5px 8px}.wc-it.k2+.wc-it.k2{border-top:1px solid #f1f5f9;border-radius:0}.wc-it.k2.on{border-radius:6px}
 .k2-1{display:flex;align-items:center;gap:7px;min-width:0}.k2-dot{width:8px;height:8px;border-radius:50%;background:var(--c);flex:none;display:inline-block}
 .k2-1 .t{flex:0 1 auto;min-width:0;overflow:hidden;text-overflow:ellipsis}.k2-why{margin-left:auto;padding-left:8px;font-size:11px;font-weight:600;color:var(--c);white-space:nowrap;flex:none}
-.k2-2{display:block;font-size:11px;color:var(--ink-4);white-space:nowrap;overflow:hidden;text-overflow:ellipsis;padding-left:15px}.k2-2 .rn-where{color:#be123c;font-weight:600}.k2-2 .k2-nw{color:#475569;font-weight:700;background:#f1f5f9;border-radius:4px;padding:0 4px}
+.k2-2{display:block;font-size:11px;color:var(--ink-4);white-space:nowrap;overflow:hidden;text-overflow:ellipsis;padding-left:15px}.k2-2 .rn-where{color:#be123c;font-weight:600}
 .k2-grp{display:flex;align-items:center;gap:6px;white-space:nowrap;margin:9px 2px 2px;padding:3px 6px;font-size:11.5px;font-weight:700;color:var(--c);border-bottom:1.5px solid var(--c)}.k2-grp b{font-weight:800}.k2-grp .d{margin-left:auto;font-weight:500}.k2-grp:first-child{margin-top:2px}
 #dash .kpi{display:flex;align-items:center;justify-content:space-between;gap:6px;padding:6px 10px 6px 12px;border-radius:8px}#dash .kpi span{display:inline;font-size:12px;color:var(--ink-2)}#dash .kpi b{font-size:16px;white-space:nowrap}#dash .kpi span{white-space:nowrap}#dash .kpi b{text-align:right;line-height:1.1}#dash .kpi b small{font-size:10px;font-weight:600}#dash .kpi[data-kpi$="undone"] b small{display:block}
 .kpi-list .ksub-bar{gap:3px}.kpi-list .ksub-bar .mini.ksub{padding:1px 6px;font-size:10.5px;border-radius:999px;box-shadow:none}
@@ -7523,7 +7503,7 @@ function kpiCollect(key){
     if(seen[k]){seen[k].slots.push({cable:c.id,n:x.n});return}out.push(seen[k]={id:x.a,cable:c.id,n:x.n,slots:[{cable:c.id,n:x.n}],text:x.ra||'미완료',trace:{id:x.a,view:'after'}})})})}
   else if(key.startsWith('d:')){const want=key.slice(2),bv=view==='before';
     ((D.during||{}).rows||[]).forEach(it=>{const st=bv?it.bstate:it.state;if(bv&&!st)return;/* V321: 전도면 보류·예외·신호없음 칸 = 그 상태(bsig), 완료·미완료 = bstate */const hit=bv&&(want==='hold'||want==='exc')?it.bsig===want:bv&&want==='off'?(st==='done'&&it.bsig==='off'):bv&&want==='done'?(st==='done'&&it.bsig!=='off'):st===want;/* V435 (user): 전도면 신호없음/해지 칸 = 완료된(최종확인·자동) 양쪽 OFF 코어, 완료 칸에서는 빠짐 *//* V354: 신호없음 칸 = 최종확인한 OFF (bstate off) */if(want.startsWith('r:')?!(it.reasons||[]).includes(want.slice(2)):!hit)return;
-      out.push({id:it.id||'(코어 없음)',cable:it.cable,n:it.n,detail:it.detail||'',reasons:bv?[]:(it.reasons||[]),cables:it.cables||[],state:st,bv,bsub:it.bsub||'',bsig:it.bsig||'',bbrk:!!it.bbrk,bslots:it.bslots||[],bsame:it.bsame!==false,bconf:it.bconf||'',nwork:!!(it.nwork&&!it.work),nwat:it.nwork_at||[],bagain:!!it.bagain,bwas:it.bwas||[],bnow:it.bnow||[],sys:it.sys||'',rn:it.rn||'',rnport:it.rnport||'',rnwhy:it.rnwhy||'',note:it.note||'',nkey:it.nkey||'',side:it.side==='a'?'after':'before',
+      out.push({id:it.id||'(코어 없음)',cable:it.cable,n:it.n,detail:it.detail||'',reasons:bv?[]:(it.reasons||[]),cables:it.cables||[],state:st,bv,bsub:it.bsub||'',bsig:it.bsig||'',bbrk:!!it.bbrk,bslots:it.bslots||[],bsame:it.bsame!==false,bconf:it.bconf||'',bagain:!!it.bagain,bwas:it.bwas||[],bnow:it.bnow||[],sys:it.sys||'',rn:it.rn||'',rnport:it.rnport||'',rnwhy:it.rnwhy||'',note:it.note||'',nkey:it.nkey||'',side:it.side==='a'?'after':'before',
         text:(it.reasons||[]).map(durName).join(', ')+((it.why||[]).length?' · '+it.why.join(' / '):''),trace:it.id?{id:it.id,view:view==='before'?'before':'during'}:null})})}
   else if(key==='a:done'||key==='a:undone'){const want=key.slice(2);((D.afterst||{}).rows||[]).forEach(it=>{if(it.state!==want)return;
     out.push({id:it.id,key:it.key,cable:it.acable||it.cable,n:it.an||it.n,detail:it.detail||'',av:true,state:it.state,ready:!!it.ready,again:!!it.again,reasons:it.reasons||[],why:it.why||[],conf:it.conf||'',bdone:!!it.bdone,amark:!!it.mm,aslots:it.aslots||[],apath:it.apath||[],again_why:it.again_why||[],bterm:it.bterm||[],endchg:it.endchg||null,
@@ -7614,8 +7594,8 @@ function k2Head(list,i){if(!k2Grouped())return '';const g=k2Info(list[i]).g;if(!
 function k2Where(it){const cb=C[it.cable];if(cb)return cableName(cb)+(it.n?' '+it.n+'번':'');const b=(it.bslots||[])[0];if(b)return (b[2]||'')+' '+b[1]+'번';return ''}
 function k2Row(it,i){const f=k2Info(it),rn=!it.cable&&it.rn&&N[it.rn]?`${N[it.rn].name} · ${rnPortName(it.rnport,it.rn)}`:'',where=k2Where(it);
   const tag=it.bv?((KSUB_T[it.bsig]||[])[0]||''):it.av?((it.reasons||[]).map(durName).join(', ')):(it.reasons||[]).map(durName).join(', ');
-  const tip=[where||rn,it.nwork?'작업코어 아님 · 절단·철거 케이블이 붙은 함체 '+(it.nwat||[]).join(', ')+'의 코어':'',it.detail||'내역 없음',it.note?'예외 사유: '+it.note:'',it.bagain?'끝단 바뀜: '+((it.bwas||[]).join(', ')||'-')+' → '+((it.bnow||[]).join(', ')||'-'):'',f.why||tag,it.text&&it.text!==f.why?it.text:''].filter(Boolean).join('\n');
-  return `<button class="wc-it k2${kpiPick===i?' on':''}" data-kl="${i}" title="${esc(tip)}"><span class="k2-1"><i class="k2-dot" style="--c:${f.c}"></i><span class="t">${esc(it.id)}</span>${f.why?`<span class="k2-why" style="--c:${f.wc||f.c}">${esc(f.why)}</span>`:''}</span><span class="k2-2">${it.nwork?'<b class="k2-nw">작업코어 아님</b> · ':''}${rn?`<b class="rn-where">${esc(rn)}</b> · `:''}${esc(it.detail||'내역 없음')}${it.note?` <span class="exc-why">· 사유: ${esc(it.note)}</span>`:''}</span></button>`}
+  const tip=[where||rn,it.detail||'내역 없음',it.note?'예외 사유: '+it.note:'',it.bagain?'끝단 바뀜: '+((it.bwas||[]).join(', ')||'-')+' → '+((it.bnow||[]).join(', ')||'-'):'',f.why||tag,it.text&&it.text!==f.why?it.text:''].filter(Boolean).join('\n');
+  return `<button class="wc-it k2${kpiPick===i?' on':''}" data-kl="${i}" title="${esc(tip)}"><span class="k2-1"><i class="k2-dot" style="--c:${f.c}"></i><span class="t">${esc(it.id)}</span>${f.why?`<span class="k2-why" style="--c:${f.wc||f.c}">${esc(f.why)}</span>`:''}</span><span class="k2-2">${rn?`<b class="rn-where">${esc(rn)}</b> · `:''}${esc(it.detail||'내역 없음')}${it.note?` <span class="exc-why">· 사유: ${esc(it.note)}</span>`:''}</span></button>`}
 function kpiListBox(){
   if(!kpiSel)return '';const allItems=kpiCollect(kpiSel),onlyRaw=/^[da]:/.test(kpiSel)?(kpiOnly[kpiSel+'|'+view]||[]):[],onlyNow=onlyRaw.filter(k=>allItems.some(it=>kSubs(it).includes(k)));
   kpiItems=onlyNow.length?allItems.filter(it=>kSubs(it).some(k=>onlyNow.includes(k))):allItems;
