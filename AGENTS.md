@@ -1,5 +1,10 @@
 # Telecom Core updater project
 
+## V542 / 261228.10v (user 2026-12-28: 「수정 가능」 -> 「수정 모드」, 그 왼쪽에 되돌리기 — 예시 2번 글자 단추)
+- Header .actions: span#undoPair (#undoBtn 「↶ 되돌리기」, #redoBtn 「↷ 다시 하기」, text in span.ut hidden under 1520px) left of #mode-badge. Click = undoRedo() (same as Ctrl+Z/Y). Badge text 「수정 모드」 (both places + footer); no 「수정 가능」 left.
+- Dim state: scene `hist` = {before|after: workflow.work_view_hist_state(store)} (same pick as Store.undo/redo); App.work_view_scene_build adds it AND the scene dict return must carry hist=. renderUndo() runs in renderHeader and after shApply; hidden when !LIVE or share strip on (보기 전용). Dim click does nothing.
+- Search box narrows (140px <1700, 100px <1420) so the header stays one row down to 1366. Check: check_undo_buttons.py.
+
 ## V541 / 261228.09v (user 2026-12-28: 케이블 자체가 12C 이하 빨강·36C 파랑·72C 초록·144C 분홍·288C 갈색 — 무조건 규격 색)
 - Cause: legend 「색: 상태별」 was saved in prefs (color_mode role) -> lines by status (기설 blue, 절단 red); and pills used ROLE_C for 기설/절단 even in 규격별.
 - Now `const colorMode='spec'` (switch #lgColor removed from legend, prefs.color_mode ignored; server prefs key kept harmless). Spec pill lc = specColor(c) for every state (selected = navy). Marks/dash/「신설」 text distinguish states. Do not bring back status colours for cable lines/pills. Check: check_spec_colors_always.py (all states x sizes, 3 views, zoomed out, saved role ignored).

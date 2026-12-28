@@ -3380,6 +3380,20 @@ def work_view_build_open_ends(store):
     return out
 
 
+def work_view_hist_state(store):
+    """V542 (user: 위쪽 「↶ 되돌리기」「↷ 다시 하기」): what Ctrl+Z / Ctrl+Y would do next in this
+    drawing, same pick as Store.undo / Store.redo. {'undo': label or '', 'redo': label or ''}."""
+    out={'undo':'','redo':''}
+    if store is None:return out
+    try:
+        row=store.conn.execute('SELECT label FROM history_groups WHERE undone=0 ORDER BY rowid DESC LIMIT 1').fetchone()
+        if row:out['undo']=str(row[0] or '작업')
+        row=store.conn.execute('SELECT label FROM history_groups WHERE undone=1 ORDER BY rowid ASC LIMIT 1').fetchone()
+        if row:out['redo']=str(row[0] or '작업')
+    except Exception:pass
+    return out
+
+
 def work_view_open_pairs(store):
     """V388 (user: 같은 케이블ID면 알아서 이어져야 함 — 한쪽은 임시 함체, 한쪽은 끝 미정): cable IDs that
     are on exactly two cables, each with one real end and one 끝 미정/임시 end, at two different real
@@ -4686,6 +4700,7 @@ header.top{background:linear-gradient(180deg,#13223d 0%,var(--navy) 100%);box-sh
 .search input::placeholder{color:#8ea3c4}
 .btn-top{background:rgba(255,255,255,.06);border:1px solid rgba(255,255,255,.13);color:#e6eefb;border-radius:8px;padding:7px 12px;font-size:12px;white-space:nowrap;transition:background .15s,border-color .15s}
 .btn-top:hover{background:rgba(255,255,255,.13);border-color:rgba(255,255,255,.25)}
+.undo-pair{display:inline-flex;gap:4px}.undo-btn{font-weight:700;padding:7px 9px}@media(max-width:1700px){.search input{width:140px}}@media(max-width:1520px){.undo-btn .ut{display:none}.undo-btn{font-size:15px;padding:4px 10px}}@media(max-width:1420px){.search input{width:100px}}.undo-btn.dim{opacity:.38;cursor:default}.undo-btn:not(.dim):hover{background:rgba(255,255,255,.14);border-color:rgba(255,255,255,.3)}
 .readonly{font-size:11px;font-weight:700;color:#ffd166;border:1px solid #6b5a2a;border-radius:999px;padding:4px 10px;white-space:nowrap}
 .views{grid-column:1/-1;display:flex;margin:0 -16px;padding:0 16px;border-top:1px solid #1d2f4f}
 .view{flex:1;border:0;background:none;display:flex;align-items:center;gap:10px;justify-content:center;padding:9px 6px 10px;color:#8ea3c4;font-size:13px;position:relative;white-space:nowrap}
@@ -5270,7 +5285,7 @@ header.top .top-tools .tt.on{background:#fbbf24;color:#0e1a2f}
     <nav class="views" id="views"></nav>
     <div class="tools top-tools" id="tools" style="display:none"></div>
     <div class="actions">
-      <span class="readonly" id="mode-badge" title="이 화면은 보기만 해요">보기 전용</span>
+      <span class="undo-pair" id="undoPair" style="display:none"><button class="btn-top undo-btn dim" id="undoBtn" title="되돌릴 것이 없어요">↶<span class="ut"> 되돌리기</span></button><button class="btn-top undo-btn dim" id="redoBtn" title="다시 할 것이 없어요">↷<span class="ut"> 다시 하기</span></button></span><span class="readonly" id="mode-badge" title="이 화면은 보기만 해요">보기 전용</span>
       <label class="search"><span style="color:#8ea3c4">⌕</span><input id="q" placeholder="코어ID · 케이블 · 함체 찾기"></label>
       <button class="btn-top upd-bell" id="updBell" style="display:none" title="새 버전이 나왔어요 · 누르면 바뀌는 내용을 보고 바로 업데이트">🔔 새 버전 · 업데이트</button>
       <button class="btn-top more-btn" id="moreBtn" aria-haspopup="true" aria-expanded="false" title="자주 안 쓰는 기능 · 도면 목록·공유·복사·엑셀·화면·연습 도면·업데이트">☰ 더보기</button>
@@ -5530,7 +5545,7 @@ function badSlots(){const s=new Set();issueList(view).forEach(i=>(i.n||[]).forEa
 
 /* header */
 $('ver').textContent='telecom_core · '+(M.version||'');
-if(LIVE){const b=$('mode-badge');b.textContent='수정 가능';b.title='케이블을 누르고 코어 줄을 누르면 코어ID·내역을 고칠 수 있어요. 저장은 바로 프로그램 도면에 됩니다.';b.style.color='#86efac';b.style.borderColor='#2f6b45';$('reload').style.display=''}
+if(LIVE){const b=$('mode-badge');b.textContent='수정 모드';b.title='케이블을 누르고 코어 줄을 누르면 코어ID·내역을 고칠 수 있어요. 저장은 바로 프로그램 도면에 됩니다.';b.style.color='#86efac';b.style.borderColor='#2f6b45';$('reload').style.display=''}
 $('fname').textContent=M.name||'';
 $('when').textContent=M.created?('만든 시각 '+M.created):'';
 /* V501 ☰ 더보기 메뉴: 자주 안 쓰는 단추 (도면 목록·공유·사용자 관리·새로 고침 / 절체 목록 복사·코어연결도 보기·도면을 엑셀로 /
@@ -5541,7 +5556,7 @@ $('moreBtn').onclick=e=>{e.stopPropagation();setMoreMenu(!moreMenuOpen())};
 document.addEventListener('mousedown',e=>{if(!moreMenuOpen())return;const m=$('moreMenu');if(m.contains(e.target)||$('moreBtn').contains(e.target))return;setMoreMenu(false)},true);
 $('moreMenu').addEventListener('click',e=>{const b=e.target.closest('button');if(b&&!b.closest('.box-fs'))setTimeout(()=>setMoreMenu(false),0)});
 document.addEventListener('keydown',e=>{if(e.key==='Escape'&&moreMenuOpen()){e.stopPropagation();e.preventDefault();setMoreMenu(false)}},true);
-function renderHeader(){
+function renderHeader(){renderUndo();
   const v=liveW&&view==='after'?TABS[2]:VIEWS.find(x=>x[0]===view);document.getElementById('app').style.setProperty('--vc',v[3]);
   const lvOn=((D.livew||{}).items||[]).filter(x=>x.st==='on').length;
   $('views').innerHTML=TABS.map((x,i)=>`<button class="view${(x[0]==='live'?liveW&&view==='after':x[0]===view&&!liveW)&&!stage?' on':''}" data-v="${x[0]}" style="--vc:${x[3]}"><span class="n">${i+1}</span>${x[1]}${x[0]==='live'&&lvOn?` <b class="lv-tabn" title="작업 중인 시설 ${lvOn}곳">${lvOn}</b>`:''} <small>${x[2]}</small></button>`).join('');
@@ -5595,6 +5610,17 @@ function toggleHelp(open){const h=$('help');const on=open===undefined?!h.classLi
 $('help').onclick=e=>{if(e.target.id==='help')toggleHelp(false)};
 $('helpBtn').onclick=()=>toggleHelp();
 function setTool(t){tool=t;cableStart=null;newCable=null;svg.style.cursor=tool==='select'?'':'crosshair';renderTools();if(sel.kind===null)renderSide();if(t!=='select')toast(TOOLS.find(x=>x[0]===t)[2])}
+/* V542 (user: 「수정 모드」 왼쪽에 되돌리기 — 예시 2번): Ctrl+Z·Ctrl+Y와 같은 한 단계씩.
+   되돌릴 것·다시 할 것이 없으면 흐리게, 보기 전용(다른 사람이 쓰는 중)이면 숨김. */
+function renderUndo(){
+  const pair=$('undoPair');if(!pair)return;const strip=document.getElementById('shStrip');
+  const show=LIVE&&!(strip&&strip.classList.contains('on'));pair.style.display=show?'':'none';if(!show)return;
+  const h=((D.hist||{})[view==='before'?'before':'after'])||{},side=view==='before'?'전도면':'후도면';
+  [['undoBtn',h.undo,'되돌리기','되돌릴 것이 없어요','Ctrl+Z'],['redoBtn',h.redo,'다시 하기','다시 할 것이 없어요','Ctrl+Y']].forEach(([id,lab,verb,none,key])=>{
+    const b=$(id);b.classList.toggle('dim',!lab);b.title=lab?`${side} 「${lab}」 ${verb} (${key})`:`${side}: ${none}`});
+}
+$('undoBtn').onclick=()=>{if(!$('undoBtn').classList.contains('dim'))undoRedo(false)};
+$('redoBtn').onclick=()=>{if(!$('redoBtn').classList.contains('dim'))undoRedo(true)};
 async function undoRedo(redo){
   if(busy||movesPending){toast('저장 중이에요. 잠시 후 다시 누르세요.');return}busy=true;
   try{const r=await api('history',{view,redo});if(!r.ok){toast(r.error||'되돌리지 못했어요');return}
@@ -11121,7 +11147,7 @@ $('q').addEventListener('input',e=>{query=e.target.value.trim();runSearch();draw
 
 function renderFoot(){
   const vis=cables.filter(shown),ro={};vis.forEach(c=>ro[c.role]=(ro[c.role]||0)+1);
-  $('foot').innerHTML=`<span>보기 <b>${viewName()}</b></span><span>케이블 <b>${vis.length}</b> (${Object.entries(ro).map(([k,v])=>esc(k)+' '+v).join(' · ')})</span><span>시설 <b>${nodes.filter(nodeShown).length}</b></span><span class="r">통신 코어 도면 ${esc(M.version||'')} · ${LIVE?'프로그램과 연결됨 · 수정 가능':'보기 전용'}</span>`;
+  $('foot').innerHTML=`<span>보기 <b>${viewName()}</b></span><span>케이블 <b>${vis.length}</b> (${Object.entries(ro).map(([k,v])=>esc(k)+' '+v).join(' · ')})</span><span>시설 <b>${nodes.filter(nodeShown).length}</b></span><span class="r">통신 코어 도면 ${esc(M.version||'')} · ${LIVE?'프로그램과 연결됨 · 수정 모드':'보기 전용'}</span>`;
 }
 
 renderHeader();renderDash();renderLegend();renderFoot();draw();renderSide();renderTools();renderPhaseBar();fit();
@@ -11147,13 +11173,13 @@ function shApply(st){
     if(badge){badge.textContent='보기 전용 (공유)';badge.style.color='#fdba74';badge.style.borderColor='#9a5b1f';badge.title='다른 사람이 쓰고 있어서 고칠 수 없어요'}
   }else{
     bar.className='sh-strip';bar.innerHTML='';
-    if(badge&&shLast&&shLast.mode==='view'){badge.textContent='수정 가능';badge.style.color='#86efac';badge.style.borderColor='#2f6b45';badge.title='케이블을 누르고 코어 줄을 누르면 코어ID·내역을 고칠 수 있어요.'}
+    if(badge&&shLast&&shLast.mode==='view'){badge.textContent='수정 모드';badge.style.color='#86efac';badge.style.borderColor='#2f6b45';badge.title='케이블을 누르고 코어 줄을 누르면 코어ID·내역을 고칠 수 있어요.'}
   }
   if(shLast&&(shLast.revision!==st.revision||shLast.mode!==st.mode||shLast.current!==st.current)&&!st.taking){
     if(shLast.mode==='view'&&st.mode==='edit')toast('이제 이 도면을 고칠 수 있어요');
     if(typeof reload==='function')reload(true);
   }
-  shLast=st;
+  shLast=st;renderUndo();
 }
 async function shTake(){
   const b=document.getElementById('shTake');if(b)b.disabled=true;

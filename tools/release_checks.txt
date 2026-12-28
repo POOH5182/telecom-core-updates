@@ -237,3 +237,4 @@ tools/check_after_star_band_dir.py | 후도면 옮긴 절단 빨간 별(실시�
 tools/check_conflict_code.py | 서버 충돌 답 = PT409 (40001 무한 재시도 금지), 프로그램이 PT409·40001 모두 충돌 보관 도면으로 처리 검증 | 2
 tools/check_new_cable_label.py | 신설 케이블 = 기설과 같은 규격 색(점선 그대로, 상태별 색이어도), 규격 이름표·경로 이름표 「신설 12C」 검증 | 3
 tools/check_spec_colors_always.py | 케이블 선·규격 이름표 = 항상 규격 색(12C 빨강·36C 파랑·72C 초록·144C 분홍·288C 갈색), 기설·절단·철거·신설 모두, 전도면·후도면·실시간 작업·축소, 상태별 전환 없앰(저장값 무시) 검증 | 4
+tools/check_undo_buttons.py | 위쪽 「수정 모드」 왼쪽 되돌리기·다시 하기 단추 (Ctrl+Z·Y와 같음, 없으면 흐림, 보기 전용이면 숨김) 검증 | 3
