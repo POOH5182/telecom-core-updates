@@ -6367,7 +6367,7 @@ function draw(){flowArrowBudget=FLOW_ARROW_MAX;
     placeRnPins(1)}
   else if(n&&nodeShown(n)){const x=n.x+50,y=n.y-18,big=tg.name,small=tg.num?` → ${tg.num}번${tg.done?' 이음':''}`:'';
     const w=big.length*13+small.length*8.5+26,fill=tg.done?'#15803d':tg.pick?'#ea580c':'#be123c';
-    const pg=el('g',{class:'rn-port-tag'+(tg.done?' done':tg.pick?' pick':'')},world);
+    const pg=el('g',{class:'rn-port-tag rn-side-tag'+(tg.done?' done':tg.pick?' pick':''),'data-node':n.id},world);
     el('path',{d:`M ${x} ${y+18} L ${x-10} ${y+18} L ${x} ${y+12}`,fill},pg);
     el('rect',{x,y,width:w,height:36,rx:10,fill,stroke:'#fff','stroke-width':2.5},pg);
     const tx=el('text',{x:x+13,y:y+18,'dominant-baseline':'central','font-family':'var(--font)',fill:'#fff'},pg);
@@ -6421,7 +6421,7 @@ function fixLabels(){
   const keep=[];
   /* V316: cables on the traced core path keep their pill (never hidden) and the purple 「N번」 badge scales the same */
   svg.querySelectorAll('g.trace-num').forEach(g=>labScale(g,k));
-  placeRnPins(k);
+  placeRnPins(k);placeRnSideTags(k);
   rmFit(svg,k);
   svg.querySelectorAll('g.prio-num').forEach(g=>labScale(g,k));
   svg.querySelectorAll('g.nr-pill').forEach(g=>labScale(g,k));
@@ -9442,6 +9442,11 @@ function tracePortTag(){const tr=traceResult;if(!tr||!traceSet.size)return null;
   (tr.groups||[]).some(g=>(g.paths||[]).some(path=>path.some(st=>(v=look(st.frm,st)||look(st.to,st)))));
   tracePortMemo={tr,v};return v}
 
+/* V538 (user 2026-12-28: 축소하면 RN 옆 「IN」 글씨가 너무 작아 안 보임): RN 오른쪽 포트 표(고르는 중 주황·안 이어짐 빨강·초록)도
+   함체 이름처럼 화면에서 같은 크기 (k배) + RN 기호가 커지는 만큼(0.7k) 바깥으로 밀어 기호·빨간 테두리에 안 가려지게. 그려진 자리: 왼쪽 끝 n.x+40, 가운데 n.y */
+function placeRnSideTags(k){world.querySelectorAll('g.rn-side-tag').forEach(g=>{const n=N[g.dataset.node];if(!n)return;
+  const s=Math.max(1,k),sn=Math.max(1,k*.7),lx=n.x+46*sn+2*s;
+  g.setAttribute('transform',`translate(${lx} ${n.y}) scale(${s}) translate(${-(n.x+40)} ${-n.y})`)})}
 /* V506: 이어진 포트 배지가 붙을 케이블 선 (그 RN에 닿는 케이블일 때만) */
 function rnPortLine(tg){const c=tg&&tg.cable&&C[tg.cable];if(!c||!shown(c)||(c.a!==tg.node&&c.b!==tg.node))return null;
   return world.querySelector(`g.cable[data-id="${CSS.escape(String(tg.cable))}"] path`)}

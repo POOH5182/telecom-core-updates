@@ -1,5 +1,8 @@
 # Telecom Core updater project
 
+## V538 / 261228.06v (user 2026-12-28: 축소하면 RN 옆 「IN」 글씨가 너무 작아 안 보임)
+- RN right-side port tag (rnSelTag not-pin: picking orange / not linked red / done fallback) = g.rn-port-tag.rn-side-tag[data-node]; placeRnSideTags(k) (called from fixLabels next to placeRnPins) scales it k (same screen size as 함체 names) and pushes it out to n.x+46*0.7k so the grown RN symbol / red focus ring never covers it. Drawn coords unchanged (left n.x+40, centre n.y). Purple pins already scaled (V506). Check: check_trace_rn_port.
+
 - V537 / 261228.05v (user 2026-12-28: 전도면 현황 미완료 압축 = 코어연결 안 된 것 · 신호 안 된 것, 사유 따로 + 문구 바꾸기). Display only.
   Before d:undone groups K2_GB/K2_ORDB via k2Ord: fix 「연결 안 됨」 (bbrk/brkon/sys/rnport; reason k2Stop or 「RN 포트 연결 필요」
   + signal word when also unsettled, e.g. 「끊김 · 한쪽만 ON」, sys -> 「신호 미확인」) -> sig 「신호 미확정」 (half, halfoff, chk, mix)

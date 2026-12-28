@@ -81,6 +81,11 @@ function check(c,m){if(!c){console.log('FAIL '+m);process.exit(1)}}
   await pg.click(`#dash [data-kl="${at}"]`);await pg.waitForFunction(()=>traceId==='3060067227',null,{timeout:5000});await pg.waitForTimeout(150);
   check(await pg.$('#world g.rn-port-tag'),'tag again');
   await pg.keyboard.press('Escape');await pg.waitForTimeout(100);check(!(await pg.$('#world g.rn-port-tag')),'Esc removes the pin '+await pg.evaluate(()=>traceSet.size));
+  /* V538 (user: 축소하면 RN 옆 「IN」이 너무 작아 안 보임): 오른쪽 포트 표는 축소해도 같은 화면 크기, RN 기호(빨간 테두리) 밖 */
+  const side=await pg.evaluate(async()=>{const rn=nodes.find(x=>x.type==='rn');rnFocus={id:rn.id,port:'I_P1',cid:'X'};draw();
+    const m=()=>{const t=document.querySelector('#world g.rn-side-tag rect'),r=document.querySelector('#world g.rn-focus circle');if(!t||!r)return null;const a=t.getBoundingClientRect(),b=r.getBoundingClientRect();return {h:a.height,left:a.left,ringR:b.right,txt:document.querySelector('#world g.rn-side-tag').textContent}};
+    const z1=m();vb.x-=vb.w*2;vb.y-=vb.h*2;vb.w*=5;vb.h*=5;applyView();fixLabels();const z5=m();rnFocus=null;draw();return {z1,z5}});
+  check(side.z1&&side.z5&&side.z5.h>30&&Math.abs(side.z5.h-side.z1.h)<3&&side.z5.left>=side.z5.ringR-1&&side.z1.left>=side.z1.ringR-1,'side port tag same size when zoomed out and outside the RN ring: '+JSON.stringify(side));
   check(!errors.length,'errors: '+errors.join('|'));
   console.log('ALLOK');await browser.close();
 })();
