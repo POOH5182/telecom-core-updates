@@ -1,5 +1,11 @@
 # Telecom Core updater project
 
+- V537 / 261228.05v (user 2026-12-28: 전도면 현황 미완료 압축 = 코어연결 안 된 것 · 신호 안 된 것, 사유 따로 + 문구 바꾸기). Display only.
+  Before d:undone groups K2_GB/K2_ORDB via k2Ord: fix 「연결 안 됨」 (bbrk/brkon/sys/rnport; reason k2Stop or 「RN 포트 연결 필요」
+  + signal word when also unsettled, e.g. 「끊김 · 한쪽만 ON」, sys -> 「신호 미확인」) -> sig 「신호 미확정」 (half, halfoff, chk, mix)
+  -> ok 「확인 대기」 (reason 「연결됨 · 양쪽 ON」/「양쪽 OFF」/「예외」) -> hold 「보류」 own group last. k2Stop: numeric name ->
+  「N번 함체에서 끊김」. bagain -> k2EndChg: only changed ends 「끝 함체 바뀜 · 3 → 4」. After view groups unchanged.
+  Check: tools/check_status_list_tidy.py (+ check_final_confirm row text 양쪽 ON).
 - V536 / 261228.04v (user 2026-12-28: server Unhealthy, 2,598/2,600 Postgres errors). Cause: telecom_call raised DRAWING_CONFLICT /
   DRAWING_LOCKED as serialization_failure (SQLSTATE 40001); PostgREST 14 retries 40001 forever (Supabase KB "infinite transaction
   retries"), so one stale save (08:55 KST) looped every second and every other request waited on its advisory lock. NEVER raise 40001

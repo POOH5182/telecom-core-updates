@@ -7392,9 +7392,15 @@ function stopDots(){
 /* V513 (user 2026-12-27 「가」): 현황 목록 한 코어 = 두 줄. 첫 줄 「● 코어ID」(점 색 = 상태) + 오른쪽 끝 짧은 이유,
    둘째 줄 작은 회색 내역 한 줄(길면 …). 케이블·번호·전체 내역은 마우스를 대면 나와요. 완료는 이유 없이 초록 점만.
    미완료는 할 일별 세 묶음: 최종확인만 하면 됨(초록) · 고쳐야 함(빨강) · 신호 확인해야 함(노랑). 신호없음/해지 = 회색 점 + 양쪽 OFF·한쪽 OFF·해지. */
-const K2_G={ok:['최종확인만 하면 됨','#16a34a'],fix:['고쳐야 함','#dc2626'],sig:['신호 확인해야 함','#ca8a04']},K2_ORD={ok:0,fix:1,sig:2};
+/* V536 (user 2026-12-28) 전도면 미완료 묶음 이름·순서: 연결 안 됨 → 신호 미확정 → 확인 대기 → 보류 (손볼 것이 위) */
+const K2_GB={ok:'확인 대기',fix:'연결 안 됨',sig:'신호 미확정',hold:'보류'},K2_ORDB={fix:0,sig:1,ok:2,hold:3};
+function k2Ord(g){const o=kpiSel==='d:undone'&&view==='before'?K2_ORDB:K2_ORD;return o[g]??4}
+/* V536: 끝 함체가 바뀐 코어는 바뀐 쪽만 (전 1,3 → 지금 1,4 = 「3 → 4」) */
+function k2EndChg(it){const a=(it.bwas||[]).map(String),b=(it.bnow||[]).map(String),x=a.filter(v=>!b.includes(v)),y=b.filter(v=>!a.includes(v));
+  return '끝 함체 바뀜 · '+((x.length||y.length)?(x.join(',')||'-')+' → '+(y.join(',')||'-'):(a.join(',')||'-')+' → '+(b.join(',')||'-'))}
+const K2_G={ok:['최종확인만 하면 됨','#16a34a'],fix:['고쳐야 함','#dc2626'],sig:['신호 확인해야 함','#ca8a04'],hold:['보류','#a16207']},K2_ORD={ok:0,fix:1,sig:2,hold:3};
 const K2_C={ok:SIG_C.on,fix:'#dc2626',sig:SIG_C.wait,off:SIG_C.off,exc:SIG_C.exception};
-function k2Stop(it){const l=stopsOf(it.id);return l.length?stopName(l[0])+'에서 끊김':'끊김'}
+function k2Stop(it){const l=stopsOf(it.id);if(!l.length)return '끊김';const n=stopName(l[0]);return /^\d+$/.test(n)?n+'번 함체에서 끊김':n+'에서 끊김'}
 function k2Fix(why){return {g:'fix',c:K2_C.fix,why}}
 function k2Sig(why){return {g:'sig',c:K2_C.sig,why}}
 function k2Off(it,both){return {g:'',c:K2_C.off,why:/해지/.test(it.detail||'')?'해지':both===false?'한쪽 OFF':'양쪽 OFF'}}
@@ -7407,15 +7413,16 @@ function k2Info(it){
   if(it.bv){const s=it.bsig||'',brk=it.bbrk?' · 끊김':'';
     if(kpiSel==='d:off')return k2Off(it,true);
     /* V522 (user 「끝단이 바뀌면 다시 확인받기」): 최종확인 뒤 경로가 바뀐 코어 */
-    if(it.bagain&&it.state!=='done'){const w='다시 확인 · '+((it.bwas||[]).join(',')||'-')+' → '+((it.bnow||[]).join(',')||'-');return (s==='ready'||s==='off'||s==='exc')?{g:'ok',c:K2_C.ok,why:w}:k2Fix(w)}
+    if(it.bagain&&it.state!=='done'){const w=k2EndChg(it);return (s==='ready'||s==='off'||s==='exc')?{g:'ok',c:K2_C.ok,why:w}:k2Fix(w)}
     if(it.state==='done')return s==='exc'?{g:'',c:K2_C.exc,why:'예외'}:{g:'',c:K2_C.ok,why:s==='ready'&&!it.bsame?'내역 다름':'',wc:'#c2410c'};
-    if(s==='ready')return {g:'ok',c:K2_C.ok,why:'확인 대기'+(it.bsame?'':' · 내역 다름')+brk};
-    if(s==='off')return {g:'ok',c:K2_C.ok,why:'양쪽 OFF · 확인 대기'};
-    if(s==='exc')return {g:'ok',c:K2_C.ok,why:'예외 · 확인 대기'};
-    if(s==='half')return k2Sig('한쪽만 ON'+brk);if(s==='halfoff')return k2Sig('한쪽만 OFF'+brk);
-    if(s==='chk')return k2Sig('신호확인필요'+brk);if(s==='hold')return k2Sig('보류'+brk);
-    if(s==='mix')return k2Fix('양단 안맞음');if(s==='rnport')return k2Fix('RN 안 이어짐');
-    if(s==='brkon'||s==='sys'||it.bbrk)return k2Fix(k2Stop(it));return k2Fix('미완료')}
+    if(s==='ready')return {g:'ok',c:K2_C.ok,why:(it.bbrk?'양쪽 ON':'연결됨 · 양쪽 ON')+(it.bsame?'':' · 내역 다름')+brk};
+    if(s==='off')return {g:'ok',c:K2_C.ok,why:'양쪽 OFF'};
+    if(s==='exc')return {g:'ok',c:K2_C.ok,why:'예외'};
+    /* V536 (user 2026-12-28: 전도면 미완료 압축 = 코어연결 안 됨 · 신호 확정 안 됨 (+ 최종확인만 남음), 사유는 코어마다 따로).
+       연결도 신호도 안 된 코어는 코어연결 안 됨에 한 번만, 사유 두 개 (「3번에서 끊김 · 한쪽만 ON」). 양단 안맞음 = 신호 쪽. */
+    const sn={half:'한쪽만 ON',halfoff:'한쪽만 OFF',chk:'신호확인필요',hold:'보류',mix:'양단 안맞음',sys:'신호 미확인'}[s]||'';
+    if(it.bbrk||s==='brkon'||s==='sys'||s==='rnport')return k2Fix((s==='rnport'?'RN 포트 연결 필요':k2Stop(it))+(sn?' · '+sn:''));
+    if(s==='hold')return {g:'hold',c:'#a16207',why:'보류'};if(sn)return k2Sig(sn);return k2Fix('미완료')}
   const st=it.state;
   if(st==='done')return {g:'',c:K2_C.ok,why:''};if(st==='off')return {g:'',c:K2_C.off,why:'신호없음'};
   if(st==='err')return k2Fix('에러코어');if(st==='exc')return {g:'',c:K2_C.exc,why:'예외'};
@@ -7423,7 +7430,7 @@ function k2Info(it){
   return (it.reasons||[]).length?k2Dur(it,it.reasons[0]):k2Fix('미완료')}
 function k2Grouped(){return (kpiSel==='d:undone'||kpiSel==='a:undone')&&!kpiByNode}
 function k2Head(list,i){if(!k2Grouped())return '';const g=k2Info(list[i]).g;if(!g||(i>0&&k2Info(list[i-1]).g===g))return '';
-  const n=kpiItems.filter(x=>k2Info(x).g===g).length,G=(g==='ok'&&kpiSel==='a:undone')?['연결완료 · 최종확인만 하면 됨',K2_G.ok[1]]:K2_G[g];
+  const n=kpiItems.filter(x=>k2Info(x).g===g).length,G=(g==='ok'&&kpiSel==='a:undone')?['연결완료 · 최종확인만 하면 됨',K2_G.ok[1]]:kpiSel==='d:undone'&&view==='before'?[K2_GB[g],K2_G[g][1]]:K2_G[g];
   return `<div class="k2-grp" data-k2g="${g}" style="--c:${G[1]}"><i class="k2-dot"></i>${G[0]}<b>${n}</b>${g==='ok'?'<span class="d">눌러서 최종확인</span>':''}</div>`}
 function k2Where(it){const cb=C[it.cable];if(cb)return cableName(cb)+(it.n?' '+it.n+'번':'');const b=(it.bslots||[])[0];if(b)return (b[2]||'')+' '+b[1]+'번';return ''}
 function k2Row(it,i){const f=k2Info(it),rn=!it.cable&&it.rn&&N[it.rn]?`${N[it.rn].name} · ${rnPortName(it.rnport,it.rn)}`:'',where=k2Where(it);
@@ -7437,7 +7444,7 @@ function kpiListBox(){
   const label={'m:절단절체':'절단절체','m:코어절체':'코어절체','s:철거':'철거 칸','s:절단':'절단 칸','s:코어절체':'코어절체 (전→후 다름)','s:신규배정,해제':'새로 배정 / 해제','s:철거,절단':'철거·절단 칸','s:신설':'신설 배정','undone':'미완료','broken':'끊긴 코어','mm':'불일치 정리 (연결됨·내역 다름)','r:신설':'신설 케이블','r:기설':'기설 유지','d:done':view==='before'?'완료 (최종확인한 코어)':'완료','d:off':view==='before'?'신호없음/해지 (양쪽 OFF로 끝난 코어 · 고르면 확정 풀기)':'신호없음 (OFF)','d:err':'에러코어 (마무리 전 OFF로)','d:chk':'신호확인필요 (코어를 고르면 ON/OFF/보류)','d:hold':'보류 (신호를 정하면 다시 가요)','d:exc':'예외','a:done':'최종완료 (후도면에서 최종확인해 고정된 코어)','a:undone':'미완료 (연결완료 코어는 맨 위에서 최종확인)','a:mm':'불일치정리 (「정리완료」를 눌러야 빠져요)','a:ed':'✎ 내역 수정 기록 (새것부터 · Ctrl+Z로 되돌리면 기록도 없어져요)','a:off':'신호없음/해지 (전도면 신호없음 · 연결 안 해도 돼요)','d:undone':view==='before'?'미완료 (최종확인 대기가 맨 위 · 보류·시스템상 끊김 포함)':'미완료 (코어를 고르면 예외로 지정)'}[kpiSel]||(kpiSel.startsWith('d:r:')?'미완료 · '+durName(kpiSel.slice(4)):name);
   /* V408 (user): 미완료 목록을 멈춘 함체별로 묶어 보기 (켜면 함체 이름순 · 멈춘 곳 없는 코어는 맨 아래) */
   /* V513 (user 「가」): 미완료 = 최종확인만 하면 됨 → 고쳐야 함 → 신호 확인해야 함 차례 (묶음 안 순서는 그대로) */
-  if(k2Grouped())kpiItems=kpiItems.map((it,j)=>[K2_ORD[k2Info(it).g]??3,j,it]).sort((x,y)=>x[0]-y[0]||x[1]-y[1]).map(x=>x[2]);
+  if(k2Grouped())kpiItems=kpiItems.map((it,j)=>[k2Ord(k2Info(it).g),j,it]).sort((x,y)=>x[0]-y[0]||x[1]-y[1]).map(x=>x[2]);
   const stopAny=kpiItems.some(it=>stopsOf(it.id).length);
   if(stopAny&&kpiByNode)kpiItems=stopSort(kpiItems);
   const byNodeBtn=stopAny?`<button class="mini${kpiByNode?' on':''}" id="klByNode" title="어느 함체에서 멈췄는지별로 묶어 보기 (다시 누르면 원래대로)">${kpiByNode?'✓ ':''}멈춘 함체별</button>`:'';

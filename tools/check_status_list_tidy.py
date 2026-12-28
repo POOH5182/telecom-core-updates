@@ -66,19 +66,24 @@ function check(c,m){if(!c){console.log('FAIL '+m);process.exit(1)}}
   await pg.goto('http://local.test/');
   await pg.evaluate(K=>{select(null,null);setView('before');
     const mk=(id,bstate,bsig,o)=>Object.assign({id,cable:K,n:1,detail:'T_test detail for '+id+' (very long text that should be cut with dots at the end of the line)',reasons:[],why:[],cables:[K],state:'undone',bstate,bsig,bsame:true,bslots:[],nkey:id.toLowerCase()},o||{});
-    D.during.rows=[mk('D-1','done','ready'),mk('D-2','done','ready',{bsame:false}),mk('S-1','undone','half'),mk('F-1','undone','mix'),mk('R-1','undone','ready'),mk('F-2','undone','sys',{bbrk:true}),
+    D.during.rows=[mk('D-1','done','ready'),mk('D-2','done','ready',{bsame:false}),mk('S-1','undone','half'),mk('F-1','undone','mix'),mk('R-1','undone','ready'),mk('F-2','undone','sys',{bbrk:true}),mk('B-1','undone','half',{bbrk:true}),
       mk('S-2','undone','chk'),mk('R-2','undone','off'),mk('S-3','undone','hold'),mk('O-1','done','off'),mk('O-2','done','off',{detail:'해지 고객'})];
-    Object.assign(D.during,{btotal:11,bcomplete:4,bundone:7,bready:2,bhold:1,boffc:2});kpiSel='d:undone';kpiPick=null;renderAll()},K);
-  const of=await pg.$eval('#dash .rate .of',e=>e.textContent);check(/^11\D+4\D+$/.test(of)&&of.length<16,'short summary: '+of);
+    Object.assign(D.during,{btotal:12,bcomplete:4,bundone:7,bready:2,bhold:1,boffc:2});kpiSel='d:undone';kpiPick=null;renderAll()},K);
+  const of=await pg.$eval('#dash .rate .of',e=>e.textContent);check(/^12\D+4\D+$/.test(of)&&of.length<16,'short summary: '+of);
   check(!(await pg.$('#dash .err-note:not(.ok)')),'no long waiting note');
   const tileB=await pg.$eval('#dash [data-kpi="d:done"] b',e=>e.textContent);check(tileB==='2','tile number only: '+tileB);
   const ids=await pg.$$eval('#dash [data-kl] .t',a=>a.map(x=>x.textContent));
-  check(JSON.stringify(ids)===JSON.stringify(['R-1','R-2','F-1','F-2','S-2','S-1','S-3']),'group order: '+JSON.stringify(ids));
+  check(JSON.stringify(ids)===JSON.stringify(['F-2','B-1','F-1','S-2','S-1','R-1','R-2','S-3']),'group order: '+JSON.stringify(ids));
   const g=await pg.$$eval('#dash .k2-grp',a=>a.map(x=>x.dataset.k2g+':'+x.querySelector('b').textContent));
-  check(JSON.stringify(g)===JSON.stringify(['ok:2','fix:2','sig:3']),'group heads: '+JSON.stringify(g));
+  check(JSON.stringify(g)===JSON.stringify(['fix:2','sig:3','ok:2','hold:1']),'group heads: '+JSON.stringify(g));
   const why=await pg.$$eval('#dash [data-kl]',a=>a.map(x=>(x.querySelector('.k2-why')||{}).textContent||''));
-  check(why[0].length&&why[0].length<12,'ready reason short: '+why[0]);
-  check(why.every(w=>w.length<=20),'reasons short');
+  check(why[5].includes('ON')&&why[5].length<12,'ready reason short: '+why[5]);
+  check(why.every(w=>w.length<=22),'reasons short');
+  /* V536 (user): 끝 함체 바뀜 = 바뀐 쪽만 */
+  check(await pg.evaluate(()=>k2EndChg({bwas:['1','3'],bnow:['1','4']}))==='끝 함체 바뀜 · 3 → 4','changed end shows only the changed side');
+  /* V536 (user): 연결·신호 둘 다면 코어연결 안 됨에 한 번, 사유 둘 */
+  check(why[1].includes(' · ')&&why[2]&&!why[2].includes(' · '),'both reasons on a broken one-side core: '+why[1]);
+  check((await pg.$eval('#dash .k2-grp[data-k2g="fix"]',e=>e.textContent)).startsWith('연결 안 됨'),'before group name');
   check(await pg.$$eval('#dash [data-kl]',a=>a.every(x=>x.querySelector('.k2-dot')&&x.querySelector('.k2-2')&&!x.querySelector('.st'))),'two-line rows without tag boxes');
   const tip=await pg.$eval('#dash [data-kl="0"]',e=>e.title);check(tip.includes('1')&&tip.includes('T_test'),'tooltip has cable and detail');
   await pg.screenshot({path:path.join(dir,'shot-undone.png'),clip:{x:0,y:60,width:420,height:880}});
