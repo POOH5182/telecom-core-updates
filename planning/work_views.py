@@ -6163,16 +6163,21 @@ function routeBoxes(){
      orange on the drawing, a solid orange line ties each box to its cable, and the cable gets a name tag there. */
   /* V327 (user: 양단 케이블 다른 색): pressed box's cable orange, the partner box's cable magenta */
   const PKC=b=>b===pick?HL_C.strong:HL_C.soft;
+  /* V578 (user 2026-12-28, 시안 「다」: 글상자 누르면 짝 상자가 어느 케이블인지 확실하게): the pressed box and its partner take
+     their own cable's spec colour (border + small spec chip on top + dashed guide line to a dot on that cable); their two
+     cables glow stronger than the onward path. Numbers keep their colours (red = picked cores). RN port box -> navy, points to the RN. */
+  const pairB=b=>!!pick&&(b===pick||b===pick.mate),pairCol=b=>{const c=C[b.cable];return c?specColor(c):'#1e293b'},
+    pairSpec=b=>{const c=C[b.cable];return c?String(c.spec||c.size||cableName(c)||''):'RN 포트'};
   if(pick)[pick,...(pick.mate?[pick.mate]:[])].forEach(b=>{const c=C[b.cable];if(!c)return;const pc=PKC(b);
     const d=c.d||(N[c.a]&&N[c.b]?`M ${N[c.a].x} ${N[c.a].y} L ${N[c.b].x} ${N[c.b].y}`:'');
     /* V418: pressed (orange) and partner (magenta) cables keep their colours but flow outward from the box's 함체 */
-    if(d){const oc=specColor(c),hi=el('path',{class:'rb-cable-hi','data-cable':c.id,d,fill:'none',stroke:oc,'stroke-width':TRACE_C.glowW,'stroke-opacity':TRACE_C.glowOp,'stroke-linecap':'round','stroke-linejoin':'round'},gPick);
+    if(d){const oc=specColor(c),hi=el('path',{class:'rb-cable-hi rb-cable-pair','data-cable':c.id,d,fill:'none',stroke:oc,'stroke-width':TRACE_C.glowW*1.15,'stroke-opacity':Math.min(.6,TRACE_C.glowOp*1.7),'stroke-linecap':'round','stroke-linejoin':'round'},gPick);
       traceFlow({...c,d},gPick,hi,chain&&chain.from&&chain.from[c.id]||routePick.split('|')[0],traceDark(oc))}
-    const [x,y]=edge(b,b.ax,b.ay);el('line',{x1:x,y1:y,x2:b.ax,y2:b.ay,stroke:pc,'stroke-width':2.4},gPick);
-    el('circle',{cx:b.ax,cy:b.ay,r:5,fill:pc,stroke:'#fff','stroke-width':1.5},gPick);
+    {const [x,y]=edge(b,b.ax,b.ay),gc=pairCol(b);el('line',{class:'rb-guide','data-key':b.key,x1:x,y1:y,x2:b.ax,y2:b.ay,stroke:gc,'stroke-width':2.6,'stroke-dasharray':'6 4','stroke-linecap':'round'},gPick);
+      el('circle',{class:'rb-guide-dot','data-key':b.key,cx:b.ax,cy:b.ay,r:6,fill:'#fff',stroke:gc,'stroke-width':3},gPick)}
     /* V549 (user: 접속보기 상자 클릭했더니 케이블 규격이 중복돼서 하나가 더 표시됨): no extra spec tag here — the cable's own pill shows it */});
   if(pick&&chain)chain.cables.forEach(id=>{const c=C[id];if(!c||!shown(c))return;const d=c.d||(N[c.a]&&N[c.b]?`M ${N[c.a].x} ${N[c.a].y} L ${N[c.b].x} ${N[c.b].y}`:'');
-    if(d){const oc=specColor(c),hi=el('path',{class:'rb-cable-hi rb-cable-next','data-cable':c.id,d,fill:'none',stroke:oc,'stroke-width':TRACE_C.glowW,'stroke-opacity':TRACE_C.glowOp,'stroke-linecap':'round','stroke-linejoin':'round'},gPick);
+    if(d){const oc=specColor(c),hi=el('path',{class:'rb-cable-hi rb-cable-next','data-cable':c.id,d,fill:'none',stroke:oc,'stroke-width':TRACE_C.glowW*.8,'stroke-opacity':TRACE_C.glowOp*.6,'stroke-linecap':'round','stroke-linejoin':'round'},gPick);
       traceFlow({...c,d},gPick,hi,chain.from[c.id],traceDark(oc))}});
   const gA=el('g',{'pointer-events':'none'},gR);
   if(xcap)boxes.forEach(b=>{const BL='#1d4ed8',lines=b.rows.map((row,i)=>[...(i===0&&b.head?[[b.head,BAD]]:[]),...row.map((k,j)=>{const gk=(b.gray||[])[k];
@@ -6224,11 +6229,14 @@ function routeBoxes(){
     if(b.hot)g.classList.add(b.anyHot?'rb-hot':'rb-cold');
     g.addEventListener('click',e=>e.stopPropagation());
     const tip=el('title',{},g);tip.textContent=`${rbName(b)} · ${b.stop?'여기서 끊김 · ':''}${b.full}${!b.stop&&b.bad.some(Boolean)?' · 빨간 번호 = 끝까지 안 이어짐':''}`;
-    const pc=on?PKC(b):null;
+    const pr=pairB(b),pc=on?(pr?pairCol(b):PKC(b)):null;
     if(on)el('rect',{x:b.x-b.w/2-5,y:b.y-b.h/2-5,width:b.w+10,height:b.h+10,rx:7,fill:'none',stroke:pc,'stroke-width':4,'stroke-opacity':.55},g);
     if(boxSel.has(b.key)){g.classList.add('route-sel');el('rect',{x:b.x-b.w/2-6,y:b.y-b.h/2-6,width:b.w+12,height:b.h+12,rx:8,fill:'none',stroke:'#16a34a','stroke-width':2.5,'stroke-dasharray':'6 4'},g)}
-    el('rect',{class:'rb-main',x:b.x-b.w/2,y:b.y-b.h/2,width:b.w,height:b.h,rx:4,fill:on?(b===pick?HL_C.bg:HL_C.bg2):b.stop?'#fef2f2':'#fff',stroke:on?(b===pick?HL_C.dark:HL_C.soft):b.hot?(b.anyHot?HOT_C:'#cbd5e1'):b.allGray?'#94a3b8':b.stop||b.bad.some((x,k)=>x&&!(b.gray||[])[k])?BAD:'#1d4ed8','stroke-width':on?(b===pick?3.2:2.4):b.anyHot?2:b.stop?2:1.4},g);
-    if(on){const kk=Math.min(4,Math.max(1,labK||1)),tag=el('text',{class:'rb-tag','data-top':b.y-b.h/2,x:b.x,y:b.y-b.h/2-6-6*kk,'text-anchor':'middle','font-size':+(11.5*kk).toFixed(1),'font-weight':'bold',fill:b===pick?HL_C.text:HL_C.text2,'font-family':'var(--font)'},g);tag.textContent=rbName(b)+(b===pick?' · 누른 상자':b===pick.mate?' · 반대편':' · 이어지는 쪽')}
+    el('rect',{class:'rb-main',x:b.x-b.w/2,y:b.y-b.h/2,width:b.w,height:b.h,rx:4,fill:on?(pr?'#fff':HL_C.bg2):b.stop?'#fef2f2':'#fff',stroke:on?(pr?pc:HL_C.soft):b.hot?(b.anyHot?HOT_C:'#cbd5e1'):b.allGray?'#94a3b8':b.stop||b.bad.some((x,k)=>x&&!(b.gray||[])[k])?BAD:'#1d4ed8','stroke-width':on?(pr?3.2:2.4):b.anyHot?2:b.stop?2:1.4},g);
+    if(on&&pr){const kk=Math.min(4,Math.max(1,labK||1)),gc=el('g',{class:'rb-chip','data-left':b.x-b.w/2,'data-top':b.y-b.h/2},g),t=pairSpec(b);
+      el('rect',{class:'rb-chip-bg',rx:3,fill:pc},gc);const tag=el('text',{class:'rb-tag rb-chip-t','data-top':b.y-b.h/2,'font-weight':'bold',fill:'#fff','font-family':'var(--font)','dominant-baseline':'central'},gc);
+      tag.textContent=t;const tt=el('title',{},gc);tt.textContent=rbName(b)+(b===pick?' · 누른 상자':' · 반대편');rbChipFit(gc,kk)}
+    else if(on){const kk=Math.min(4,Math.max(1,labK||1)),tag=el('text',{class:'rb-tag','data-top':b.y-b.h/2,x:b.x,y:b.y-b.h/2-6-6*kk,'text-anchor':'middle','font-size':+(11.5*kk).toFixed(1),'font-weight':'bold',fill:b===pick?HL_C.text:HL_C.text2,'font-family':'var(--font)'},g);tag.textContent=rbName(b)+(b===pick?' · 누른 상자':b===pick.mate?' · 반대편':' · 이어지는 쪽')}
     b.rows.forEach((row,i)=>{const fs=boxFs(),tx=el('text',{x:b.x,y:b.y-b.h/2+(13+i*17)*fs,'dominant-baseline':'central','text-anchor':'middle','font-size':+(13*fs).toFixed(1),'font-weight':'bold',fill:'#1d4ed8','font-family':'var(--font)'},g);
       if(i===0&&b.head){const h=el('tspan',{fill:BAD},tx);h.textContent=b.head}
       row.forEach((k,j)=>{const gk=(b.gray||[])[k],hk=b.hot?(b.hot[k]?1:-1):0,t=el('tspan',{fill:hk>0?HOT_C:hk<0?'#b8c2d1':gk?'#94a3b8':b.bad[k]?BAD:'#1d4ed8',class:hk>0?'rt-hot':hk<0?'rt-cold':gk?'rt-gray':b.bad[k]?'rt-bad':null},tx);t.textContent=b.items[k]+(j<row.length-1||i<b.rows.length-1?', ':'')})})});
@@ -6252,6 +6260,9 @@ function boxFs(){return boxFsClamp(boxFsPct)/100}
 function renderBoxFs(){const t=$('boxFsVal');if(t)t.value=boxFsClamp(boxFsPct);const a=$('boxFsDn'),b=$('boxFsUp');if(a)a.disabled=boxFsClamp(boxFsPct)<=BOX_FS_MIN;if(b)b.disabled=boxFsClamp(boxFsPct)>=BOX_FS_MAX}
 function setBoxFs(v,quiet){boxFsPct=boxFsClamp(v);try{localStorage.setItem('workview.boxFont',boxFsPct)}catch(e){}
   if(typeof savePrefs==='function')savePrefs({box_font:boxFsPct});renderBoxFs();draw();if(!quiet)toast(`연결상자 글자 크기 ${boxFsPct}%`+(route?'':' · 케이블을 누르거나 「접속 보기」에서 보여요'))}
+function rbChipFit(gc,kk){const t=gc.querySelector('text'),r=gc.querySelector('rect'),l=+gc.dataset.left,tp=+gc.dataset.top,fs=11.5*kk,h=fs*1.45,
+  w=Math.max(fs*2.2,String(t.textContent).length*fs*.62+fs*.9);t.setAttribute('font-size',+fs.toFixed(1));t.setAttribute('x',+(l+fs*.45).toFixed(1));t.setAttribute('y',+(tp-h/2).toFixed(1));
+  r.setAttribute('x',l);r.setAttribute('y',+(tp-h).toFixed(1));r.setAttribute('width',+w.toFixed(1));r.setAttribute('height',+h.toFixed(1))}
 function rbKey(node,cable,other){return `${node}|${cable}|${other}`}
 function rbSaved(){try{return ((prefs&&prefs.route_boxes)||{})[M.name||'']||{}}catch(e){return {}}}
 function rbStore(key,pos){try{prefs.route_boxes=prefs.route_boxes||{};const d=prefs.route_boxes[M.name||'']=prefs.route_boxes[M.name||'']||{};if(pos)d[key]=pos;else delete d[key]}catch(e){}
@@ -6750,7 +6761,7 @@ function fixLabels(){
   const svg=$('map');if(!svg||!svg.getBoundingClientRect)return;const r=svg.getBoundingClientRect();if(!r.width)return;
   const k=Math.max(1,(svg.viewBox&&svg.viewBox.baseVal&&svg.viewBox.baseVal.width||r.width)/r.width);labK=k;
   /* V551: captions over picked boxes (「누른 상자」·「반대편」) keep a readable size when zoomed out */
-  {const kk=Math.min(4,k);svg.querySelectorAll('text.rb-tag').forEach(t=>{t.setAttribute('font-size',+(11.5*kk).toFixed(1));t.setAttribute('y',+t.dataset.top-6-6*kk)})}
+  {const kk=Math.min(4,k);svg.querySelectorAll('g.rb-chip').forEach(gc=>rbChipFit(gc,kk));svg.querySelectorAll('text.rb-tag:not(.rb-chip-t)').forEach(t=>{t.setAttribute('font-size',+(11.5*kk).toFixed(1));t.setAttribute('y',+t.dataset.top-6-6*kk)})}
   const nodesG=[...svg.querySelectorAll('g.lab-node')],names=nodesG.map(g=>g.querySelector('g.lab-n')).filter(Boolean);
   const pad=2,hit=(a,b)=>!(a.right+pad<b.left||b.right+pad<a.left||a.bottom+pad<b.top||b.bottom+pad<a.top);
   const clash=()=>{if(names.length>400)return false;const bs=names.map(g=>g.getBoundingClientRect());for(let a=0;a<bs.length;a++)for(let b=a+1;b<bs.length;b++)if(hit(bs[a],bs[b]))return true;return false};

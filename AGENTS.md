@@ -1,4 +1,9 @@
 # Telecom Core updater project
+## V580 / 261228.48v (user 2026-12-28: 글상자 클릭 시 짝 상자가 어느 케이블인지 확실하게, 시안 「다」) — TEST CHANNEL
+- Box pick (routePick) pair = pick + pick.mate: rb-main stroke = specColor(own cable) (navy for RN PORT boxes), white fill; g.rb-chip (rect + text.rb-tag.rb-chip-t = spec) on the box top-left, resized by rbChipFit in fixLabels; dashed line.rb-guide + circle.rb-guide-dot (white, coloured ring) from the box edge to its anchor on the cable.
+- Pair cables: path.rb-cable-hi.rb-cable-pair (wider, opacity ~.54) over onward rb-cable-next (glowOp*.6). Onward chain boxes keep the old soft look + text caption. Numbers keep their rule. No pill at the cable (V549).
+- Check: check_box_font (pair colours/chip/guide, pair glow > onward).
+
 ## V579 / 261228.47v (user 2026-12-28 picked 「가」: 단계 설명 = 단추 바로 밑 한 줄)
 - TEST CHANNEL. #st5Guide now lives INSIDE header.top (after #tools, before .actions) as a flex item (flex 1 1 420px, nowrap, ellipsis):
   넣을 것 · 할 일 · 남은 코어 · ✓ 완료하기 (끝나면 text = hover title). Same line for done (green) / again / reopened (yellow).

@@ -180,6 +180,18 @@ function check(c,m){if(!c){console.log('FAIL '+m);process.exit(1)}}
   const ch=await pg.evaluate(([nb,xb,kb2])=>{route._hot=null;route._hotKey=null;routePick=rbKey(nb,xb,kb2);route._pickK=null;draw();const r=routeChain();
     return {first:r.first,cables:r.cables,keys:[...r.keys],picked:[...document.querySelectorAll('g.route-box.route-pick')].map(g=>g.dataset.key),
       tag:(document.querySelector('text.rb-tag')||{}).textContent||''}},[nb,xb,kb2]);
+  /* V578 (user 2026-12-28, 시안 「다」): pressed box + partner = own cable spec colour border, spec chip on top, dashed guide to a dot
+     on that cable; the pair's cables glow stronger than the onward path; numbers keep their colours (no extra pill at the cable) */
+  const pr=await pg.evaluate(()=>{const pk=[...document.querySelectorAll('g.route-box.route-pick')].filter(g=>g.querySelector('g.rb-chip'));
+    return {n:pk.length,ok:pk.map(g=>{const c=C[g.dataset.cable],col=specColor(c),r=g.querySelector('rect.rb-main'),ch=g.querySelector('g.rb-chip');
+      const gl=document.querySelector(`line.rb-guide[data-key="${CSS.escape(g.dataset.key)}"]`),dot=document.querySelector(`circle.rb-guide-dot[data-key="${CSS.escape(g.dataset.key)}"]`);
+      return r.getAttribute('stroke')===col&&ch.querySelector('rect').getAttribute('fill')===col&&ch.querySelector('text').textContent===String(c.spec||c.size)
+        &&!!gl&&gl.getAttribute('stroke')===col&&!!gl.getAttribute('stroke-dasharray')&&!!dot&&dot.getAttribute('stroke')===col}),
+      pairOp:Math.min(...[...document.querySelectorAll('path.rb-cable-pair')].map(p=>+p.getAttribute('stroke-opacity'))),
+      nextOp:Math.max(0,...[...document.querySelectorAll('path.rb-cable-next')].map(p=>+p.getAttribute('stroke-opacity'))),
+      extra:document.querySelectorAll('g.route-pick-cable g.rb-cable-tag').length}});
+  check(pr.n===2&&pr.ok.every(Boolean)&&pr.pairOp>pr.nextOp&&pr.extra===0,'box pair = own cable colour border/chip/dashed guide, pair cables stand out: '+JSON.stringify(pr));
+  if(process.env.BOXPAIR_SHOT){await pg.evaluate(()=>{const n=nodes.find(x=>x.name==='B');vb.w=360;vb.h=200;vb.x=n.x-200;vb.y=n.y-110;applyView();draw();fixLabels()});await pg.waitForTimeout(300);await pg.screenshot({path:process.env.BOXPAIR_SHOT,clip:{x:340,y:100,width:720,height:500}});await pg.evaluate(()=>{fit();draw()})}
   check(await pg.evaluate(()=>{const pk=document.querySelector('g.route-pick-cable'),nn=document.querySelector('g.lab-node'),lb=document.querySelector('g.lab-c');
     return !!pk&&!pk.closest('g.route-boxes')&&!!(pk.compareDocumentPosition(nn)&Node.DOCUMENT_POSITION_FOLLOWING)&&!!(pk.compareDocumentPosition(lb)&Node.DOCUMENT_POSITION_FOLLOWING)}),'picked path lies under 함체 and spec pills (not on top)');
   check(ch.cables.includes(kb1)&&ch.keys.some(k=>k.split('|')[1]===kb1)&&ch.picked.some(k=>k.split('|')[1]===kb1),'box at B on XB->KB2 also follows back over XB to KB1: '+JSON.stringify(ch));
