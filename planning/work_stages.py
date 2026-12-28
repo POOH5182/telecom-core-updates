@@ -14,6 +14,8 @@ existing tools (자동 배치, 최종확인·잠금, 현황, 실시간 작업) a
 import json
 import os
 import sqlite3
+import shutil
+from datetime import datetime
 from pathlib import Path
 
 STAGE_PAIR_KEY='stage_pair'
@@ -24,10 +26,11 @@ STAGE5_NAMES={1:'① 전도면(GIS)',2:'② 임시 후도면',3:'③ 전도면(�
 
 
 def stages5_on():
-    """The 5-step screen is only in the test program (CLOUD_TEST_CHANNEL) for now.
-    TELECOM_STAGES5=1 turns it on for checks."""
-    if os.environ.get('TELECOM_STAGES5')=='1':return True
-    return bool(globals().get('CLOUD_TEST_CHANNEL',False))
+    """The 5-step screen (user 2026-12-28: moved to the normal program). TELECOM_STAGES5=0 turns it off
+    (release check runner: older checks expect the 3-view page); =1 forces it on."""
+    v=os.environ.get('TELECOM_STAGES5')
+    if v=='0':return False
+    return True
 
 
 def stage_pair_of(conn):
@@ -66,6 +69,43 @@ def stage_new_empty(store_type,path,pair):
     finally:store.close()
     stage_mark(path,pair)
     return path
+
+
+STAGE_LEGACY_KEY='stage_legacy_moved'
+STAGE_LEGACY_MARK='stage_legacy_moved.txt'  # beside the files: once moved, never again (even if ① is emptied)
+
+
+def _stage_meta(path,key):
+    try:
+        conn=sqlite3.connect(Path(path).resolve().as_uri()+'?mode=ro',uri=True)
+        try:row=conn.execute('SELECT value FROM meta WHERE key=?',(key,)).fetchone()
+        finally:conn.close()
+        return row[0] if row else None
+    except sqlite3.Error:return None
+
+
+def stage_legacy_needed(stage1,before):
+    """User 2026-12-28: a drawing made before the 5 steps keeps its 전도면 in ① and its 후도면 in ②.
+    Needed once: ① missing or empty (never moved before) while the old 전도면 (③ file) has facilities."""
+    stage1=Path(stage1)
+    if stage_file_info(stage1)['nodes'] or not stage_file_info(before)['nodes']:return False
+    if (stage1.parent/STAGE_LEGACY_MARK).exists():return False
+    return not (stage1.exists() and _stage_meta(stage1,STAGE_LEGACY_KEY))
+
+
+def stage_copy_file(src,dst):
+    """Copy a drawing file (sqlite backup, WAL-safe). An old dst goes to backup/ first, never just deleted."""
+    src=Path(src);dst=Path(dst)
+    if dst.exists():
+        keep=dst.parent/'backup';keep.mkdir(exist_ok=True)
+        shutil.copy2(dst,keep/(dst.stem+'_before_move_'+datetime.now().strftime('%Y%m%d_%H%M%S_%f')+'.sqlite3'))
+    for old in (dst,dst.with_name(dst.name+'-wal'),dst.with_name(dst.name+'-shm')):
+        if old.exists():old.unlink()
+    source=sqlite3.connect(src.resolve().as_uri()+'?mode=ro',uri=True);target=sqlite3.connect(str(dst))
+    try:source.backup(target)
+    finally:
+        target.close();source.close()
+    return dst
 
 
 def stage_file_info(path):

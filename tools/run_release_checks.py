@@ -30,6 +30,10 @@ DEFAULT_SECONDS = 8.0
 CHECK_TIMEOUT = 600  # one hung check must not use up the whole job
 
 
+# The 5-step screen is on in the program (user 2026-12-28). Older checks drive the 3-view page, so they run with it off;
+# tools/check_work_stages.py turns it on for itself.
+os.environ.setdefault('TELECOM_STAGES5', '0')
+
 def load_checks(path: Path = LIST_FILE) -> list[tuple[str, str, float]]:
     checks = []
     for number, raw in enumerate(path.read_text(encoding='utf-8').splitlines(), 1):

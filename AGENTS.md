@@ -1,4 +1,12 @@
 # Telecom Core updater project
+## V590 / 261228.58v (user 2026-12-28 13:52Z: 기존 도면 전도면→①, 후도면→② + 지금까지 한 것 정식으로)
+- stages5_on() is now ON in every build (TELECOM_STAGES5=0 turns it off). tools/run_release_checks.py sets TELECOM_STAGES5=0 by
+  default because older checks drive the 3-view page; check_work_stages.py sets 1 for itself.
+- Legacy move (work_view_stage_legacy_move, from work_view_stage_info and on switching to ①): once per drawing when ① is missing/empty
+  and before.sqlite3 has facilities: copy before → stage1 (meta stage_pair=gis, stage_legacy_moved), after → stage2 if ② empty.
+  before/after (③④) are never written; old ①② files go to backup/*_before_move_*; marker file stage_legacy_moved.txt beside them
+  blocks a second move even if ① is emptied later. Copies drop stage5_done (steps start not done).
+
 ## V589 / 261228.57v (user 2026-12-28: 「기존 함체·RN에 자료 다시 넣으면 어디가 달라지는지만 체크, 내가 최종확인, 같은 건 말 안 해도 됨」 picked 나 한 표; 「처음 넣을 때 맞은편 코어가 안 나와 있으면 생성 안 되게」) — TEST CHANNEL
 - work_view_build_run(store,name,table,picks=None,one_side=True): `again` = node already real (not created, not 임시 확정).
   Re-import: work_view_reimport_diffs (keys id|cable|n · detail|cable|n · link|a|b · unlink|a|b · port|label; only cells on

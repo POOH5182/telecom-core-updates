@@ -27,6 +27,7 @@ class StageApp(FakeApp):
     scenario_path=App.scenario_path
     work_view_stage=App.work_view_stage
     work_view_stage_info=App.work_view_stage_info
+    work_view_stage_legacy_move=App.work_view_stage_legacy_move
     work_view_stage_after_make=App.work_view_stage_after_make
     work_view_stage_after=App.work_view_stage_after
     work_view_stage_last=App.work_view_stage_last
@@ -87,27 +88,87 @@ class WorkStageTests(unittest.TestCase):
         self.assertTrue(W.stages5_on())
         print('PASS stage files: 1=stage1 2=stage2 3=before 4=after, 5 = live on 4')
 
-    def test_existing_drawing_goes_to_3_and_1_starts_empty(self):
+    def legacy_drawing(self):
         drawing(self.folder/'before.sqlite3')
+        shutil.copy(self.folder/'before.sqlite3',self.folder/'after.sqlite3')
+        st=code['Store'](self.folder/'after.sqlite3')
+        try:
+            st.conn.execute("UPDATE meta SET value='after' WHERE key='active_scenario'");st.add_node('NEWA',0,300);st.conn.commit()
+        finally:st.close()
         shutil.copy(self.folder/'before.sqlite3',self.folder/'work.sqlite3')
+
+    def test_existing_drawing_moves_to_1_and_2(self):
+        # user 2026-12-28: 기존 도면 = 전도면 → ① 전도면(GIS), 후도면 → ② 임시 후도면; ③④ files untouched (copy only)
+        self.legacy_drawing();b0=(self.folder/'before.sqlite3').read_bytes();a0=(self.folder/'after.sqlite3').read_bytes()
         store=code['Store'](self.folder/'work.sqlite3');app=StageApp(store,self.folder)
         try:
-            self.assertEqual(app.scenario_pair(),'field');self.assertEqual(app.scenario_path('before').name,'before.sqlite3')
+            self.assertEqual(app.scenario_pair(),'field')
             info=app.work_view_stage_info();self.assertEqual(info['pair'],'field')
-            self.assertTrue(info['files']['3']['nodes']);self.assertFalse(info['files']['1']['exists'])
-            r=app.work_view_stage({'n':4});self.assertFalse(r['changed'])          # same pair: page only
-            r=app.work_view_stage({'n':1});self.assertTrue(r['changed']);self.assertEqual(r['made'],'①')
-            self.assertEqual(app.scenario_pair(),'gis');self.assertEqual(app.scenario_path('before').name,'stage1.sqlite3')
-            self.assertEqual(app.scenario_path('after').name,'stage2.sqlite3')
-            self.assertEqual(store.conn.execute('SELECT COUNT(*) FROM nodes').fetchone()[0],0)   # ① empty
-            self.assertEqual(nodes(self.folder/'before.sqlite3'),4)                                 # ③ kept
-            self.assertTrue(list((self.folder/'backup').iterdir()))                               # backed up first
-            store.add_node('G1',0,0);store.conn.commit()
-            r=app.work_view_stage({'n':3});self.assertTrue(r['changed']);self.assertEqual(r['made'],'')
-            self.assertEqual(app.scenario_pair(),'field');self.assertEqual(store.conn.execute('SELECT COUNT(*) FROM nodes').fetchone()[0],4)
-            self.assertEqual(nodes(self.folder/'stage1.sqlite3'),1)                                 # ① edit saved
+            self.assertEqual(info['files']['1']['nodes'],4);self.assertEqual(info['files']['2']['nodes'],5)
+            self.assertEqual(info['files']['3']['nodes'],4);self.assertEqual(info['files']['4']['nodes'],5)
+            self.assertEqual((self.folder/'after.sqlite3').read_bytes(),a0)
+            self.assertEqual(nodes(self.folder/'before.sqlite3'),4)
+            c=sqlite3.connect(self.folder/'stage1.sqlite3')
+            try:
+                meta=dict(c.execute('SELECT key,value FROM meta'))
+                self.assertEqual(meta.get('stage_pair'),'gis');self.assertEqual(meta.get('active_scenario'),'before');self.assertTrue(meta.get(W.STAGE_LEGACY_KEY))
+            finally:c.close()
+            c=sqlite3.connect(self.folder/'stage2.sqlite3')
+            try:
+                meta=dict(c.execute('SELECT key,value FROM meta'));self.assertEqual((meta.get('stage_pair'),meta.get('active_scenario')),('gis','after'))
+            finally:c.close()
+            r=app.work_view_stage({'n':1});self.assertTrue(r['changed'])
+            self.assertEqual(app.scenario_pair(),'gis');self.assertEqual(store.conn.execute('SELECT COUNT(*) FROM nodes').fetchone()[0],4)
+            # once only: emptying ① later never brings the old 전도면 back
+            W.stage_new_empty(code['Store'],self.folder/'empty.sqlite3','gis');app.replace_current_from(self.folder/'empty.sqlite3')
+            r=app.work_view_stage({'n':3});self.assertEqual(nodes(self.folder/'stage1.sqlite3'),0)
+            app.work_view_stage_info();self.assertEqual(nodes(self.folder/'stage1.sqlite3'),0)
+            self.assertEqual(store.conn.execute('SELECT COUNT(*) FROM nodes').fetchone()[0],4)              # ③ kept
         finally:store.close()
-        print('PASS existing drawing = 3/4; 1 starts empty; switching saves, backs up and keeps each file')
+        print('PASS existing drawing: 전도면 -> 1, 후도면 -> 2 (copies), 3/4 files untouched, moved only once')
+
+    def test_tested_drawing_keeps_3_4_work(self):
+        # opened in the 5-step test program before: empty ① file exists, ③ was edited -> ① gets ③, ③ ④ kept, empty ① kept in backup/
+        self.legacy_drawing()
+        W.stage_new_empty(code['Store'],self.folder/'stage1.sqlite3','gis')
+        store=code['Store'](self.folder/'work.sqlite3');app=StageApp(store,self.folder)
+        try:
+            store.add_node('FIELD-EDIT',0,0);store.conn.commit()
+            app.work_view_stage_info()
+            self.assertEqual(nodes(self.folder/'stage1.sqlite3'),5)                                   # latest ③ incl. edit
+            self.assertEqual(nodes(self.folder/'before.sqlite3'),5);self.assertEqual(store.conn.execute('SELECT COUNT(*) FROM nodes').fetchone()[0],5)
+            self.assertTrue([f for f in (self.folder/'backup').iterdir() if f.name.startswith('stage1_before_move_')])
+        finally:store.close()
+        # ① was already filled in the test program -> nothing moved
+        (self.folder/'stage1.sqlite3').unlink();(self.folder/'stage2.sqlite3').unlink()
+        (self.folder/W.STAGE_LEGACY_MARK).unlink()
+        W.stage_new_empty(code['Store'],self.folder/'stage1.sqlite3','gis')
+        st=code['Store'](self.folder/'stage1.sqlite3');st.add_node('G',0,0);st.conn.commit();st.close()
+        store=code['Store'](self.folder/'work.sqlite3');app=StageApp(store,self.folder)
+        try:
+            app.work_view_stage_info();self.assertEqual(nodes(self.folder/'stage1.sqlite3'),1);self.assertFalse((self.folder/'stage2.sqlite3').exists())
+        finally:store.close()
+        # ①② pair open (empty ① live) -> live store reloaded with the copy
+        for f in ('stage1.sqlite3','stage2.sqlite3'):
+            if (self.folder/f).exists():(self.folder/f).unlink()
+        if (self.folder/W.STAGE_LEGACY_MARK).exists():(self.folder/W.STAGE_LEGACY_MARK).unlink()
+        W.stage_new_empty(code['Store'],self.folder/'stage1.sqlite3','gis')
+        shutil.copy(self.folder/'stage1.sqlite3',self.folder/'work2.sqlite3')
+        store=code['Store'](self.folder/'work2.sqlite3');app=StageApp(store,self.folder)
+        try:
+            self.assertEqual(app.scenario_pair(),'gis');app.work_view_stage_info()
+            self.assertEqual(store.conn.execute('SELECT COUNT(*) FROM nodes').fetchone()[0],5);self.assertEqual(app.scenario_pair(),'gis')
+        finally:store.close()
+        print('PASS drawings tried in the test program: 3/4 work kept, empty 1 kept in backup, filled 1 never replaced, open 1 reloaded')
+
+    def test_new_drawing_starts_empty_1(self):
+        st=code['Store'](self.folder/'work.sqlite3')
+        st.conn.execute("INSERT OR REPLACE INTO meta VALUES('active_scenario','before')");st.conn.commit();st.close()
+        store=code['Store'](self.folder/'work.sqlite3');app=StageApp(store,self.folder)
+        try:
+            r=app.work_view_stage({'n':1});self.assertEqual(r['made'],'①');self.assertEqual(nodes(self.folder/'stage1.sqlite3'),0)
+        finally:store.close()
+        print('PASS a new (empty) drawing still starts with an empty 1')
 
     def test_new_3_is_copy_of_1(self):
         drawing(self.folder/'stage1.sqlite3')
