@@ -1646,6 +1646,11 @@ def work_view_open_end_groups(store):
     out={}
     try:
         opens={str(r[0]) for r in store.conn.execute('SELECT id,extra_json FROM nodes') if work_view_open_end({'extra_json':r[1]})}
+        # V586 (user 2026-12-28): RN 파일에 그 코어 내역이 없어도, 양쪽 케이블에서 같은 코어ID가 RN에서 만나면 지나가는 코어로
+        # 자동 연결. 그 RN 포트에 있는 코어ID는 포트 쪽 자동 연결이 맡아요 (여기서 빼요). 코어ID가 다르거나 없으면 안 이어요.
+        rns={str(r[0]) for r in store.conn.execute("SELECT id FROM nodes WHERE type='rn'")}
+        on_port={(str(r[0]),work_view_key(str(r[1]).strip())) for r in store.conn.execute("SELECT node_id,core_id FROM ports WHERE TRIM(COALESCE(core_id,''))<>''")}
+        opens|=rns
         if not opens:return out
         ends={}
         for r in store.conn.execute('SELECT id,n1id,n2id FROM cables'):
@@ -1657,7 +1662,9 @@ def work_view_open_end_groups(store):
         for r in store.conn.execute("SELECT cable_id,core_index,core_id FROM cores WHERE TRIM(COALESCE(core_id,''))<>''"):
             cid=str(r[0]);core=str(r[2]).strip()
             if cid not in ends or core.startswith('임시-'):continue
-            for nid in ends[cid]:out.setdefault((nid,work_view_key(core)),[]).append((cid,int(r[1]),core,(nid,cid,int(r[1])) in spliced))
+            for nid in ends[cid]:
+                if nid in rns and (nid,work_view_key(core)) in on_port:continue
+                out.setdefault((nid,work_view_key(core)),[]).append((cid,int(r[1]),core,(nid,cid,int(r[1])) in spliced))
     except Exception:return {}
     return out
 
@@ -7346,7 +7353,7 @@ if(LIVE)setTimeout(joinOpenPairs,900);
 let openJoinTried=false;
 async function joinOpenEnds(){if(!LIVE||openJoinTried||!(D.open_joins>0))return;
   if(busy||!pairsTried&&D.open_pairs>0){setTimeout(joinOpenEnds,1500);return}openJoinTried=true;
-  const res=await edit('open_end_join',{},'임시 함체에서 같은 코어ID를 이었어요',document.createElement('span'));if(res&&res.ok&&typeof res.result==='string')toast(res.result+' · 전도면 저장')}
+  const res=await edit('open_end_join',{},'임시 함체·RN에서 같은 코어ID를 이었어요',document.createElement('span'));if(res&&res.ok&&typeof res.result==='string')toast(res.result+' · 전도면 저장')}
 if(LIVE)setTimeout(joinOpenEnds,1300);
 /* V480: 전도면에서만 이어지고 후도면엔 안 간 접속(예전 버전)을 열 때 한 번 후도면에도 이어요 (Ctrl+Z로 되돌림) */
 let linkFixTried=false;

@@ -1,4 +1,9 @@
 # Telecom Core updater project
+## V586 (261228.54v, test-channel) RN 지나가는 코어 자동 연결
+- User 2026-12-28: RN has no core details for a core, the same core arrives from both sides (core 1 / core 1) but shows unjoined
+  -> join automatically. work_view_open_end_groups now also covers type 'rn' nodes (same V403 rules: real ID on exactly 2
+  cables, both free there, not autoSameNumberExcluded, remembered in work_view_open_end_joined, RN file build unjoins first),
+  skipping core IDs that sit on that RN's ports. Different/empty IDs never join. Check: check_rn_pass_join.
 ## V585 (261228.53v, test-channel) RN 차수 색
 - User 2026-12-28 picked 시안 2번 (only the 「N차」 badge changes colour): RN_LV_COL 1차 #111827/white, 2차 #7c3aed/white,
   3차 #facc15 with #1f2937 text; unknown = old RN_LV_C blue. Use rnLvCol(lv)/rnLvChip() for every 차수 badge/chip (map badge,
