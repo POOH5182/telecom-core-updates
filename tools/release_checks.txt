@@ -253,6 +253,6 @@ tools/check_work_stages.py | 5단계(테스트용): ①②=stage1/2·③④=befo
 tools/check_stage_cloud.py | 5단계 ①② 서버 저장: zip 이름 그대로·before 안에 실림, 다른 PC·복사·삭제 보관에 ①②, ①② 열린 채 저장하면 working=③, 예전 정식 프로그램이 고쳐 저장해도 ①② 남음, 테스트 프로그램은 서버에 안 씀 검증 | 4
 tools/check_open_end_attach.py | 끝 미정 케이블 끝 끌어 RN·함체에 붙이기(코어 그대로·끝 미정 지움·IN 같은 ID 자동·다르면 IN 고르기·후도면 같이·Ctrl+Z) + 절단 케이블 끝 손잡이 Ctrl 없이 끌기 검증 | 4
 tools/check_rn_second_level.py | 2차 RN 포트 이름(IN·SP·P), 포트 칸 병합 파일, 선로 칸 이름, 지나는 코어 이음, 아래 3차 RN, 선번조사 SP·M_P 둘 다 검증 | 3
-tools/check_fit_place.py | 파일로 넣는 새 함체·RN·임시 함체 자리(아는 끝 옆·줄 방향, 임시 함체 빈 쪽으로·선 위·겹침·가로지름 피함, RN은 IN 코어 케이블 옆, 나누는 함체 가운데, 모르면 도면 바깥, 기존 시설 안 옮김) 검증 | 2
+tools/check_fit_place.py | 파일로 넣는 새 함체·RN·임시 함체 자리(아는 끝 옆·줄 방향, 임시 함체 빈 쪽으로·선 위·겹침·가로지름 피함, 가로·세로 먼저·대각선은 막힐 때만, RN은 IN 코어 케이블 옆, 나누는 함체 가운데, 모르면 도면 바깥, 기존 시설 안 옮김) 검증 | 2
 tools/check_rn_pass_join.py | RN 지나가는 같은 코어ID 자동 연결 | 3
 tools/check_reimport_diff.py | 파일 다시 넣기 다른 곳만 한 표·고른 칸만 넣기, 처음 넣기 맞은편 없는 코어 줄 빼기(RN 포트 예외·나중 복원) 검증 | 3

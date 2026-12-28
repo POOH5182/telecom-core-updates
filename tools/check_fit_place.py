@@ -114,6 +114,18 @@ class FitPlaceTests(unittest.TestCase):
         self.assertLess(dist(rn[0],self.node('다')),560,'RN goes by the enclosure that has its IN core')
         print('PASS RN-only file: placed next to the enclosure carrying its IN core ID')
 
+    def test_axis_first(self):
+        # V592: 가로·세로 먼저, 대각선은 막힐 때만
+        self.chain()
+        for name,cabs in (('라',[('C-CD','12C','다'),('T1','12C','마'),('T2','12C','바')]),('마',[('T1','12C','라'),('T3','12C','사')])):
+            self.assertTrue(self.build(name,sys_table(cabs,[('1','하나',[1]*len(cabs))]))['ok'])
+        n={str(x['id']):x for x in self.s.nodes()}
+        for c in self.s.cables():
+            a,b=n[str(c['n1id'])],n[str(c['n2id'])]
+            self.assertTrue(float(a['x'])==float(b['x']) or float(a['y'])==float(b['y']),('diagonal',a['name'],b['name']))
+        self.assert_tidy('axis first')
+        print('PASS free spots: every new line is horizontal or vertical (diagonal only when blocked)')
+
 
 if __name__=='__main__':
     unittest.main()

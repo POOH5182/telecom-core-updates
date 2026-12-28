@@ -1,4 +1,8 @@
 # Telecom Core updater project
+## V592 / 261229.01v (user 2026-12-28: 「대각선이 아니라 가로세로로 우선, 대각선은 후순위」; 2026-12-29: 예시안은 원할 때만, 바로 작업)
+- work_view_fit_spot off-axis cost FIT_DIAG_COST=(260 for 45°, 400 other) (was 30/55): bigger than name-zone (≤144) and
+  direction (≤220) costs, smaller than on-a-line/crossing (300–900) → axis spots always first unless blocked.
+  check_fit_place: test_axis_first (every new line axis-aligned when free). Preview previews/html-시안/V586-가로세로우선/.
 ## V591 / 261228.59v (V590 test run failed: Korean PASS line) (user 2026-12-28 13:52Z: 기존 도면 전도면→①, 후도면→② + 지금까지 한 것 정식으로)
 - stages5_on() is now ON in every build (TELECOM_STAGES5=0 turns it off). tools/run_release_checks.py sets TELECOM_STAGES5=0 by
   default because older checks drive the 3-view page; check_work_stages.py sets 1 for itself.

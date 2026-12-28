@@ -3519,6 +3519,9 @@ def _build_free_point(store,x,y,skip=()):
 # V584 (user: 함체를 계속 넣으면 아무 데나 생김 → 기존 구성에 어울리게): 파일로 새로 생기는 함체·RN·임시 함체 자리.
 # 이을 시설(앵커) 옆, 도면 케이블 길이쯤, 기존 흐름 방향(앵커의 다른 연결 반대쪽)·가로세로 줄을 먼저 보고,
 # 다른 시설·이름표·케이블 선 위와 새 선이 기존 선을 가로지르는 자리는 피함. 이미 있는 시설은 옮기지 않음.
+# V586 (user: 대각선이 아니라 가로세로 우선, 대각선은 후순위): 가로·세로 줄이 막히지 않으면 늘 먼저.
+# 45° / 그 밖 각도 비용 — 시설 근처(최대 144)·방향(최대 220)보다 크고, 선 위·가로지름(300~900)보다 작음.
+FIT_DIAG_COST=(260,400)
 FIT_ANGLES=tuple(range(0,360,45))+tuple(a+22.5 for a in range(0,360,45))
 
 
@@ -3587,7 +3590,7 @@ def _fit_score(p,anchors,nodes,segs,L,prefer=None,origin=None,split=False):
             if key in akeys:continue
             if _fit_seg_dist(q,(ax,ay),p)<75:s+=700
         ang=math.degrees(math.atan2(y-ay,x-ax))%90
-        if min(ang,90-ang)>1:s+=30 if abs(ang-45)<1 else 55
+        if min(ang,90-ang)>1:s+=FIT_DIAG_COST[0] if abs(ang-45)<1 else FIT_DIAG_COST[1]
     if prefer is not None and origin is not None:
         ang=math.degrees(math.atan2(y-origin[1],x-origin[0]))
         s+=(1-math.cos(math.radians(ang-prefer)))*110
