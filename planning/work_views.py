@@ -9731,11 +9731,12 @@ let rnFocus=null;
 function rnHasS(id){if(!id)return false;const i=rnInfoNode===id?rnInfo:null;if(i)return i.rows.concat(i.out||[]).some(r=>/^S_?P\d/i.test(r.port));
   const n=N[id];return !!(n&&(((n.rnlv||{}).level===1)||(n.pids||[]).some(q=>/^S_?P\d/i.test(String(q[0])))))}
 /* V581 (user 2026-12-28: 2차 RN = M_P는 SP, U_P는 P, I_P는 IN · M_P만 달라짐): 2차면 M_Pn → SPn. 3차 1:4가 M_P1~4로 적혀 오면 P1~4.
-   1차는 아직 그대로 (M_P·S_P 원래 이름). 차수 = 도면 RN 차수 배지와 같은 값 (rnlv, rn_levels). 저장 이름은 그대로. */
+   1차 = IN · MP · SP · P (user 2026-12-28). 차수 = 도면 RN 차수 배지와 같은 값 (rnlv, rn_levels). 저장 이름은 그대로. */
 function rnLevel(id){const n=id&&N[id];return n?((n.rnlv||{}).level||0):0}
 function rnPortName(p,id){p=String(p||'');if(/^I_?P1$/i.test(p))return 'IN';let m=/^U_?P(\d+)$/i.exec(p);if(m)return 'P'+m[1];
-  m=/^M_?P(\d+)$/i.exec(p);if(m){const lv=rnLevel(id);if(lv===2)return 'SP'+m[1];if(lv===3)return 'P'+m[1]}return p}
-function rnPortText(t,id){return String(t||'').replace(/\b(I_?P1|U_?P\d+|M_?P\d+)\b/gi,x=>rnPortName(x,id))}
+  m=/^M_?P(\d+)$/i.exec(p);if(m){const lv=rnLevel(id);if(lv===1)return 'MP'+m[1];if(lv===2)return 'SP'+m[1];if(lv===3)return 'P'+m[1]}
+  m=/^S_?P(\d+)$/i.exec(p);if(m&&rnLevel(id)===1)return 'SP'+m[1];return p}  /* 1차 (user 2026-12-28) = IN · MP · SP · P */
+function rnPortText(t,id){return String(t||'').replace(/\b(I_?P1|U_?P\d+|M_?P\d+|S_?P\d+)\b/gi,x=>rnPortName(x,id))}
 /* V458 (user: 현황에서 RN 내부 안 이어진 코어를 누르면 그 RN이 눌러지면서 그 코어가 선택된 상태로 — 바로 코어 배분):
    RN 선택 + 오른쪽 RN 창 「RN 내부 포트·가입자」 그 포트 줄 + 케이블과 잇기(① 케이블 고르기) 펼침. 현황 목록은 그대로. */
 async function rnPickFromList(it,i,stay){const n=N[it.rn];if(!n)return;if(!nodeShown(n))setView('before');

@@ -1,7 +1,9 @@
 """V581 (user 2026-12-28): 2차 RN = I_P → IN, M_P → SP, U_P → P (M_P만 3차와 다름). 처음 받은 실제 2차 RN 파일 모양으로 확인.
 - 포트 칸 병합(A:B): 포트 | (빈 칸) | 상태 | 코어ID | 내역 | 번호 → 상태·코어ID가 밀리지 않음
 - 이름 줄 「T_시험 21-2_…」(띄어쓰기·국사명 빠짐)인데 선로 칸은 「T_시험동21-2_9999X422(1:8/4RN)」 → 선로 칸 이름
-- 규격 1-8:4 → 2차, 포트 이름 IN·SP1~8·P1~4 (화면·엑셀 복사), 3차 1:4 RN은 P1~P4, 1차는 원래 이름
+- 규격 1-8:4 → 2차, 포트 이름 IN·SP1~8·P1~4 (화면·엑셀 복사), 3차 1:4 RN은 P1~P4
+- 1차 (user 2026-12-28): I_P → IN, M_P → MP, S_P → SP, U_P → P. 1-2-8:4인데 S_P1~12만 있고 U_P가 없으면 S_P9~12 = P1~4
+  이름 줄 전산화번호(…X512)와 선로 칸(…X514)이 달라도 RN 하나, 1차 M_P1 코어 = 2차 IN 코어 → 2차의 상위 = 1차 (파일 순서 둘 다)
 - 지나가는 코어 4개 이음, 포트 코어(케이블 표에 없음)는 안 이어짐 표시, 아래 3차 RN 파일을 넣으면 그 RN = 3차, 상위 = 이 2차 RN
 - 선번조사결과입력 RN 내부 열: SP2·M_P2·MP2 모두 같은 포트
 All data here is made up."""
@@ -37,6 +39,21 @@ SECOND=[['RN(설치장소) 코어연결 정보','','','','','','','','',''],
         ['U_P3','','대기','','','','','','',''],
         ['U_P4','','대기','','','','','','','']]
 
+FIRST=[['RN(설치장소) 코어연결 정보','','','','','','','',''],
+       ['■  연결선로','','','','','','','',''],
+       ['순번','','선로ID','규격','연결 접속점','긍장(m)','선로NW구분','선로명','코어ID'],
+       ['1','','800000007601','72C','9999X513','80','가입자선로','T_시험동21_9999X514(1:2:8/4RN)~9999X513',''],
+       ['2','','800000007602','24C','T_시험동21-1-5_9999X501(1:4RN)','30','가입자선로','T_시험동21_9999X514(1:2:8/4RN)~T_시험동21-1-5_9999X501(1:4RN)',''],
+       ['■  코어연결정보','','','','','','','',''],
+       ['코어ID','','코어명','800000007601/72C','800000007602/24C','','','',''],
+       ['7400001','','(OK)지나가는 회선','5','6','','','',''],
+       ['T_시험동21_9999X512(1:2:8/4RN)_300000400','','','','','','','',''],
+       ['I_P1','사용','','7400100','T_국사~T_시험동21_9999X512(1:2:8/4RN)','1','','',''],
+       ['M_P1','사용','','7200000','T_시험동21_9999X512(1:2:8/4RN)~T_시험동21-2_'+CODE+'(1:8/4RN)','2','','',''],
+       ['M_P2','대기','','','','','','','']]+[
+       ['S_P%d'%i,'사용' if i in (1,2,9,11,12) else '대기','',('74002%02d'%i) if i in (1,2,11,12) else '',
+        ('T_시험동21~시험 법원' if i>8 else 'T_시험동21~T_시험동21-1-%d'%i) if i in (1,2,11,12) else '','',('가입자 %d'%i) if i==9 else '','',''] for i in range(1,13)]
+
 def third(name,code,in_core,ident):
     return [[f'T_{name}_{code}(1:4RN)_{ident}','','','','',''],
             ['I_P1','사용',in_core,f'T_시험동21-2_{CODE}(1-8:4RN)~T_{name}_{code}(1:4RN)','1',''],
@@ -54,9 +71,30 @@ class RnSecondLevel(unittest.TestCase):
         d=W.rn_port_display
         self.assertEqual([d(x,False,2) for x in ('I_P1','M_P1','M_P8','U_P1','U_P4')],['IN','SP1','SP8','P1','P4'])
         self.assertEqual([d(x,False,3) for x in ('I_P1','M_P2','U_P3')],['IN','P2','P3'])
-        self.assertEqual([d(x,True,1) for x in ('I_P1','M_P2','S_P3','U_P1')],['IN','M_P2','S_P3','P1'],'1차 stays as it is')
+        self.assertEqual([d(x,True,1) for x in ('I_P1','M_P2','S_P3','U_P1')],['IN','MP2','SP3','P1'],'1차 = IN · MP · SP · P')
         self.assertEqual({'m_p2','mp2','sp2'},W.rn_port_aliases('M_P2',2))
-        print('PASS 2nd-level names IN / SP / P, 3rd level P, 1st level unchanged')
+        self.assertEqual({'s_p3','sp3'},W.rn_port_aliases('S_P3',1))
+        print('PASS names: 1st IN / MP / SP / P, 2nd IN / SP / P, 3rd IN / P')
+
+    def check_first(self,order):
+        for k in order:self.assertTrue(self.build('file'+k,{'1':FIRST,'2':SECOND}[k])['ok'],k)
+        rns={n['name']:n for n in self.s.nodes() if n['type']=='rn'}
+        self.assertEqual(sorted(rns),['시험동21','시험동21-2'],f'{order}: one 1st-level RN although X512 / X514')
+        first,second=rns['시험동21'],rns['시험동21-2'];lv=W.rn_levels(self.s)
+        self.assertEqual((lv[first['id']]['level'],lv[second['id']]['level'],lv[second['id']]['parent']),(1,2,first['id']),order)
+        info=W.rn_ports_info(self.s,first['id']);rows={r['port']:r for r in info['rows']}
+        self.assertEqual(info['spec'],'1-2-8:4')
+        self.assertEqual([rows[x]['disp'] for x in ('I_P1','M_P1','S_P2','U_P1','U_P3','U_P4')],['IN','MP1','SP2','P1','P3','P4'])
+        self.assertFalse([r for r in info['rows'] if r['kind']=='out'],'S_P9~12 become P1~4, nothing out of spec')
+        self.assertEqual((rows['U_P1']['kind'],str(rows['U_P4']['core_id'])),('subonly','7400212'))
+        self.assertTrue(self.s.splice_for(first['id'],self.cable('800000007601')['id'],5),'pass-through core joined')
+        self.assertEqual(len([n for n in self.s.nodes() if '9999X513' in str(n['name'])]),1)
+
+    def test_first_level_file(self):
+        self.check_first('12');print('PASS 1st-level file then 2nd: one RN, MP/SP/P, S_P9~12 = P1~4, 2nd parent = 1st')
+
+    def test_first_level_file_reverse(self):
+        self.check_first('21');print('PASS 2nd-level file then 1st: same result')
 
     def test_second_level_file(self):
         res=self.build('file',SECOND);self.assertTrue(res['ok'],res)
@@ -134,7 +172,9 @@ function check(c,m){if(!c){console.log('FAIL '+m);process.exit(1)}}
   await pg.route('**/api/**',r=>r.fulfill({status:200,contentType:'application/json',body:JSON.stringify({ok:true,value:{}})}));
   await pg.route('http://local.test/',r=>r.fulfill({status:200,contentType:'text/html; charset=utf-8',body:html}));
   await pg.goto('http://local.test/');
-  const v=await pg.evaluate(([a,l])=>({lv:rnLevel(a),low:rnLevel(l),n:['I_P1','M_P2','M_P8','U_P3'].map(p=>rnPortName(p,a)),t:rnPortText('시험 / M_P8 · U_P1',a),lp:rnPortName('M_P2',l)}),[__RN__,__LOW__]);
+  const v=await pg.evaluate(([a,l])=>{N.__one={id:'__one',rnlv:{level:1}};return {lv:rnLevel(a),low:rnLevel(l),n:['I_P1','M_P2','M_P8','U_P3'].map(p=>rnPortName(p,a)),t:rnPortText('시험 / M_P8 · U_P1',a),lp:rnPortName('M_P2',l),
+    one:['I_P1','M_P2','S_P5','U_P1'].map(p=>rnPortName(p,'__one')),ot:rnPortText('M_P1~S_P3',  '__one'),ts:rnPortName('S_P3',a)}},[__RN__,__LOW__]);
+  check(JSON.stringify(v.one)==='["IN","MP2","SP5","P1"]'&&v.ot==='MP1~SP3'&&v.ts==='S_P3','1st names '+JSON.stringify(v));
   check(v.lv===2&&v.low===3,'levels '+JSON.stringify(v));
   check(JSON.stringify(v.n)==='["IN","SP2","SP8","P3"]'&&v.t==='시험 / SP8 · P1'&&v.lp==='P2','names '+JSON.stringify(v));
   check(!errors.length,'errors '+errors.join('|'));console.log('ALLOK');await b.close()})();

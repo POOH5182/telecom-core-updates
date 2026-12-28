@@ -174,11 +174,18 @@ def rn_ports_plan(store,node_id,text,spec_text=''):
     labels=rn_spec_labels(spec);index={l:i for i,l in enumerate(labels,1)}
     seen={};items=[];ports={};subs={};out_rows=[]
     direct=not spec['m'] and not spec['s']   # V427 3차 RN (분배 단계 없음): 포트 = 바로 가입자
+    # V581 (user 2026-12-28 1차 파일): 1-2-8:4인데 S_P1~12만 있고 U_P가 없음 → S_P9~12 = P1~4 (내역이 RN~가입자).
+    # 마지막 분배 단계(S, 없으면 M) 번호가 규격보다 많고 U_P 줄이 없고 넘친 번호가 가입자 포트 수 안이면 그 포트 = U_P. 아니면 규격 밖 그대로.
+    last=('S',spec['s']) if spec['s'] else ('M',spec['m']) if spec['m'] else None;over={}
+    if last and spec['u'] and not any(str(r['label']).startswith('U_') for r in rows):
+        nums=[int(r['label'][3:]) for r in rows if str(r['label']).startswith(last[0]+'_P') and r['label'][3:].isdigit() and int(r['label'][3:])>last[1]]
+        if nums and max(nums)<=last[1]+spec['u']:over={f"{last[0]}_P{k}":f"U_P{k-last[1]}" for k in nums}
     for r in rows:
         r=dict(r);used=r['state'].replace(' ','') in ('사용','使用','USE','사용중')
         if direct and r['label'].startswith('M_') and r['label'] not in index:
             # V427 (user): 시스템이 1:4 RN 가입자 포트를 M_P1~로 적기도 해요 → U_P 같은 번호
             r['alias']=r['label'];r['label']='U_'+r['label'][2:]
+        elif r['label'] in over:r['alias']=r['label'];r['label']=over[r['label']]
         has_id=bool(r['core_id'])
         if not r['label']:r.update(kind='bad',note=f"'{r['port']}'은 포트 이름이 아니에요 (I_P1, M_P1, S_P1, U_P1 형식)")
         elif r['label'] in seen:r.update(kind='bad',note=f"{r['label']} 포트가 {seen[r['label']]}행에도 있어요")
@@ -194,7 +201,7 @@ def rn_ports_plan(store,node_id,text,spec_text=''):
         if r['kind']=='use':
             r['join']=rn_join_plan(store,node_id,r['index'] if rn_port_slot_same(store,node_id,r['label'],r['index']) else 0,r['core_id'])
             r['peers']=rn_peers(store,node_id,r['core_id'])
-        if r.get('alias') and not r['note']:r['note']=f"{r['alias']} → {r['label']} (분배 없는 RN이라 가입자 포트)"
+        if r.get('alias') and not r['note']:r['note']=f"{r['alias']} → {r['label']} "+('(분배 없는 RN이라 가입자 포트)' if direct else '(규격보다 많은 분배 포트 · U_P가 없어 가입자 포트로 봄)')
         sub=r['sub'];has_sub=any(sub.values())
         if r['kind']=='out':out_rows.append(dict(port=r['label'] or r['port'],state=r['state'],core_id=r['core_id'],detail=r['detail'],**sub))
         elif has_sub and r['kind']!='bad':subs[r['label']]=dict(sub,only=r['kind']=='subonly')
@@ -308,14 +315,17 @@ def rn_ports_apply(store,node_id,text,spec_text=''):
 
 def rn_port_display(label,has_s,level=0):
     """V448 (user: 1:4 3차 RN에서 I_P1은 IN, U_P1은 P1로 표시 · 자료는 I_P1·U_P1 그대로 받음): 화면·복사용 이름.
-    V581 (user 2026-12-28): 2차 RN은 M_Pn → SPn (I_P → IN, U_P → P 같음). 3차가 M_P로 적혀 오면 Pn. 1차는 그대로."""
+    V581 (user 2026-12-28): 2차 RN은 M_Pn → SPn (I_P → IN, U_P → P 같음). 3차가 M_P로 적혀 오면 Pn. 1차 = IN · MPn · SPn · Pn."""
     label=str(label or '').strip()
     if re.fullmatch(r'I_?P1',label,re.I):return 'IN'
     m=re.fullmatch(r'U_?P(\d+)',label,re.I)
     if m:return 'P'+m.group(1)  # user 2026-12-25: SP 아니고 P
     m=re.fullmatch(r'M_?P(\d+)',label,re.I)
+    if m and level==1:return 'MP'+m.group(1)  # user 2026-12-28: 1차 = IN · MP · SP · P
     if m and level==2:return 'SP'+m.group(1)
     if m and level==3:return 'P'+m.group(1)
+    m=re.fullmatch(r'S_?P(\d+)',label,re.I)
+    if m and level==1:return 'SP'+m.group(1)
     return label
 
 

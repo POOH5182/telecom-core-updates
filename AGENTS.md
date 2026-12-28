@@ -1,4 +1,8 @@
 # Telecom Core updater project
+## V582 (261228.50v, test-channel) 1차 RN 포트 이름 + 넘친 S_P = U_P
+- User 2026-12-28: 1차 = I_P→IN, M_P→MP, S_P→SP, U_P→P (rn_port_display level 1, JS rnPortName lv 1; rnPortText also S_P).
+- rn_ports_plan: last split stage (S, else M) numbered over spec, NO U_ rows, overflow ≤ spec u → S_P(s+k) = U_Pk (alias kept,
+  note). With U_ rows present the old 규격 밖 rule stays (check_rn_ports). Proof: check_rn_second_level (1차 file both orders).
 ## V581 / 261228.49v (user 2026-12-28: 2차 RN = I_P → IN, M_P → SP, U_P → P · 「M_P만 달라짐」 + 첫 실제 2차 RN 파일)
 - Display only (stored labels stay): rn_port_display(label,has_s,level) / JS rnPortName(p,id) use the RN 차수 (rn_levels / n.rnlv, same as the 차수 badge): 2차 M_Pn → SPn, 3차 M_Pn → Pn, 1차 unchanged (M_P·S_P; user not asked yet). rn_ports_info passes the level; rn_impact passes per-RN level; rnPortText also maps M_P.
 - 선번조사결과입력 RN 내부 column accepts every alias (rn_port_aliases: I_P1/IP1/IN, M_P2/MP2/SP2 …); size = number of ports.

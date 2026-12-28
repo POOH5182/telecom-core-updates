@@ -166,7 +166,7 @@ function check(c,m){if(!c){console.log('FAIL '+m);process.exit(1)}}
   await pg.click('#spBox [data-spmode="range"]');  // V479: 눌러서 잇기가 기본, 번호 방식은 탭
   await pg.waitForFunction(()=>[...document.querySelectorAll('#spBox select[data-spk="b1"] option')].some(o=>o.textContent.startsWith('IN')),null,{timeout:5000});
   const sp=await pg.evaluate(()=>({b:document.querySelector('#spBox select[data-spk="b"]').selectedOptions[0].textContent,ports:[...document.querySelectorAll('#spBox select[data-spk="b1"] option')].map(o=>o.textContent)}));
-  check(sp.b.includes('RN 내부')&&sp.ports.some(x=>x.startsWith('M_P1')),'splice tool RN side: '+JSON.stringify(sp));
+  check(sp.b.includes('RN 내부')&&sp.ports.some(x=>x.startsWith('MP1')),'splice tool RN side: '+JSON.stringify(sp));
   if(process.env.SP_SHOT)await (await pg.$('#spBox')).screenshot({path:process.env.SP_SHOT});
   await pg.click('#spClose');
   await pg.click('#rnOpen');await pg.waitForSelector('#rnText');
