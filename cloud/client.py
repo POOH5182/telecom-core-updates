@@ -1436,7 +1436,15 @@ class CloudController:
                 if (self.session.profile or {}).get('role')!='admin':raise ValueError('관리자만 바꿀 수 있어요.')
                 status=str(payload.get('status') or '')
                 if status not in ('approved','blocked','pending'):raise ValueError('상태를 다시 골라 주세요.')
-                result=self.session.call('set_status',user_id=person(),status=status)
+                target=person()
+                try:result=self.session.call('set_status',user_id=target,status=status)
+                except CloudError as error:
+                    raise ValueError('서버가 바꾸지 않았어요: '+cloud_error_text(error)+(' ('+str(error.code)+')' if getattr(error,'code','') else ''))
+                # V534: read the list again and make sure the server really saved it.
+                now=next((r for r in (self.session.call('users') or []) if isinstance(r,dict) and str(r.get('user_id'))==target),None)
+                if now is None:raise ValueError('서버 목록에서 그 사람을 찾지 못했어요. 「새로고침」을 눌러 주세요.')
+                if str(now.get('status'))!=status:
+                    raise ValueError('서버가 「바꿨다」고 답했지만 실제 상태는 그대로예요 ('+str(now.get('status'))+'). 서버 답: '+json.dumps(result,ensure_ascii=False)[:200])
                 return {'ok':True,'status':status,'result':result}
             if op=='nickname':
                 name=str(payload.get('nickname') or '').strip()

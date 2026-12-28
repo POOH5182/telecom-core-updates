@@ -150,8 +150,8 @@ function usRender(msg,bad){
     const ask=st==='blocked'?`${row.email}\n\n차단할까요?\n이 사람은 프로그램에 들어오지 못해요. 도면은 지워지지 않아요.`:st==='approved'?`${row.email}\n\n승인할까요?\n이 사람이 로그인 화면에서 「승인 상태 다시 확인」을 누르면 들어와요.`:`${row.email}\n\n승인 대기로 되돌릴까요?\n다시 승인할 때까지 프로그램에 들어오지 못해요.`;
     if(!confirm(ask))return;
     body.querySelectorAll('[data-us]').forEach(x=>x.disabled=true);
-    let r;try{r=await shareApi('admin_set',{user_id:row.user_id,status:st})}catch(e){usRender('프로그램과 연결이 끊겼어요',true);return}
-    if(!r.ok){usRender(r.error||'바꾸지 못했어요',true);return}
+    let r;try{r=await shareApi('admin_set',{user_id:row.user_id,status:st})}catch(e){usRender('프로그램과 연결이 끊겼어요',true);alert('바꾸지 못했어요: 프로그램과 연결이 끊겼어요');return}
+    if(!r.ok){const t=`${row.email} → ${US_NAME[st]} 실패: ${r.error||'바꾸지 못했어요'}`;await usLoad(t,true);alert(t);return}
     shPeople=null;await usLoad(`${row.email} → ${US_NAME[st]}(으)로 바꿨어요.`);
   });
 }

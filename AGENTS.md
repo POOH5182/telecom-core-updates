@@ -1,5 +1,9 @@
 # Telecom Core updater project
 
+- V534 / 261228.02v (user 2026-12-28: 사용자관리 승인대기·차단이 상태가 아예 안 바뀜). Client path verified end to end (real
+  WorkViewServer + page + fake server) = works, so cause is on the live server (not visible from here). admin_set now re-reads 'users'
+  after set_status and raises a clear error if the status did not change (shows server answer); server errors keep their code;
+  page shows the failure in red + alert(). Check: tools/check_user_admin.py.
 - V532 / 261227.58v (user 2026-12-27: 「최종완료된 코어의 위치를 바꾸고 싶을 땐 자물쇠 풀어야 가능하게」 + 🔒 on the path). Replaces the
   V373 "user edit unlocks + notifies" rule. work_view_after_lock_sigs(store) = {key: ((slot,idkey)...), name} of confirmed cores whose
   single piece == saved path; work_view_after_lock_check(pre,store) raises WorkViewLocked(ValueError) ending "[[lock:k|k]]" when a

@@ -63,7 +63,14 @@ def cloud_checks():
     if ctl.calls:
         fail('non-admin admin_set must not call the server')
 
-    ctl = controller({'users': ROWS, 'set_status': {'ok': True}})
+    live = [dict(r) for r in ROWS]
+
+    def saved(kw):
+        for r in live:
+            if r['user_id'] == kw['user_id']:
+                r['status'] = kw['status']
+        return {'ok': True}
+    ctl = controller({'users': lambda kw: [dict(r) for r in live], 'set_status': saved})
     ctl.session.profile.update(role='admin', user_id=A)
     value = ctl.web_share({'op': 'admin_users'})
     if not value.get('admin') or value.get('pending') != 1 or len(value['rows']) != 3:
@@ -74,8 +81,17 @@ def cloud_checks():
     if rows[B]['created'] != '2026-12-27 00:00':
         fail('created time must be Korea time: ' + rows[B]['created'])
     ctl.web_share({'op': 'admin_set', 'user_id': B, 'status': 'approved'})
-    if ctl.calls[-1] != ('set_status', {'user_id': B, 'status': 'approved'}):
-        fail('admin_set call ' + repr(ctl.calls[-1]))
+    if ('set_status', {'user_id': B, 'status': 'approved'}) not in ctl.calls or ctl.calls[-1][0] != 'users':
+        fail('admin_set must call set_status then read users again ' + repr(ctl.calls[-2:]))
+    # V534: server answers ok but the status did not change -> the page gets a clear error
+    stuck = controller({'users': ROWS, 'set_status': {'ok': True}})
+    stuck.session.profile.update(role='admin', user_id=A)
+    try:
+        stuck.web_share({'op': 'admin_set', 'user_id': C, 'status': 'blocked'})
+        fail('unchanged status after set_status must be reported')
+    except ValueError as error:
+        if 'approved' not in str(error):
+            fail('unchanged status message should show the real status')
     for bad in ({'op': 'admin_set', 'user_id': B, 'status': 'admin'}, {'op': 'admin_set', 'user_id': 'x', 'status': 'blocked'}):
         n = len(ctl.calls)
         try:
@@ -91,7 +107,7 @@ def cloud_checks():
         ctl.web_share({'op': 'admin_set', 'user_id': A, 'status': 'blocked'})
         fail('server error must reach the page')
     except ValueError as error:
-        if '관리자' not in str(error):
+        if '관리자' not in str(error) or 'P0001' not in str(error):
             fail('server error text lost')
     print('PASS cloud: admin_users (non-admin no call, rows, pending, Korea time), admin_set, bad input, server error')
 
