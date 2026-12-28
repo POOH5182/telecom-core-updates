@@ -35,7 +35,7 @@ class ZoomLabelTests(unittest.TestCase):
 
     def test_page_marks(self):
         page=self.app.work_view_text(live='T')
-        for mark in ('function fixLabels','function labHover',"text=(c.spec||cableName(c))+lotTag","class:'lab-n'",'fixLabelsSoon()','s*.7',"svg.querySelectorAll('g.trace-num').forEach(g=>labScale(g,k))"):
+        for mark in ('function fixLabels','function labHover',"text=text0(c),","class:'lab-n'",'fixLabelsSoon()','s*.7',"svg.querySelectorAll('g.trace-num').forEach(g=>labScale(g,k))"):
             self.assertIn(mark,page)
         print('PASS page has fixed-size labels, spec-only pills and hover ID')
 

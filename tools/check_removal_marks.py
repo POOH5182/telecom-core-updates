@@ -22,7 +22,7 @@ class RemovalMarks(unittest.TestCase):
         self.assertTrue('removalMarks(c,rr,line).forEach(m=>{' in t or ('const rmk=removalMarks(c,rr,line);' in t and ('rmk.forEach(m=>{' in t or 'rmk.forEach(m=>rmBadge(' in t)),'draw uses the label-aware marks')
         self.assertNotIn('(c.marks||[]).forEach(m=>{',t,'old marks (hidden under label) not drawn directly')
         body=t[t.index('function removalMarks'):t.index('function star(')]
-        for need in ("rr==='철거'||rr==='철거대기'||rr==='절단'",'getTotalLength','getPointAtLength','cableName(c)','cableBadge(c)','Math.floor(L/(150*k))','.filter(free)'):
+        for need in ("rr==='철거'||rr==='철거대기'||rr==='절단'",'getTotalLength','getPointAtLength','text0(c)','cableBadge(c)','Math.floor(L/(150*k))','.filter(free)'):
             self.assertIn(need,body,need)
         # V517: X/star drawn as round badges (rmBadge); 철거 X black, 철거 대기 gray (V235 colours kept)
         self.assertIn("x:{ink:'#111',edge:null},wait:{ink:'#64748b',edge:null}",t,'X colour unchanged (V235)')
@@ -32,18 +32,18 @@ class RemovalMarks(unittest.TestCase):
         self.assertIn("const NEW_DASH='18 10'",t)
         body=t[t.index('function cableStyleRole(c)'):t.index('function cableBadge')]
         d=body[body.index("if(view==='during')"):]
-        self.assertIn("if(r==='신설')return {color:'#f59e0b',dash:NEW_DASH,cap:'butt',w:6,op:1}",d[:d.index('}\n')+400])
+        self.assertIn("if(r==='신설')return {color:specColor(c),dash:NEW_DASH,cap:'butt',w:6,op:1}",d[:d.index('}\n')+400])
         self.assertIn("'stroke-linecap':st.cap||'round'",t)
-        self.assertIn("['#f59e0b',NEW_DASH,'신설 (점선)',6]",t,'legend')
+        self.assertIn("['#94a3b8',NEW_DASH,'신설 (규격 색·점선)',6]",t,'legend')
 
     def test_new_cable_dashed_after(self):
         """V335 (user): 후도면 신설 케이블도 점선 (실선이던 것)."""
         t=page()
         body=t[t.index('function cableStyleRole(c)'):t.index('function cableBadge')]
         tail=body[body.rindex("if(r==='절단')"):]
-        self.assertIn("if(r==='신설')return {color:'#f59e0b',dash:NEW_DASH,cap:'butt',w:6,op:1}",tail)
+        self.assertIn("if(r==='신설')return {color:specColor(c),dash:NEW_DASH,cap:'butt',w:6,op:1}",tail)
         self.assertNotIn("dash:null,w:6",body)
-        self.assertIn("after:[['#1565c0',null,'기설'],['#f59e0b',NEW_DASH,'신설 (점선)',6]]",t,'after legend')
+        self.assertIn("after:[['#1565c0',null,'기설'],['#94a3b8',NEW_DASH,'신설 (규격 색·점선)',6]]",t,'after legend')
         self.assertNotIn("신설 굵게",t)
 
 

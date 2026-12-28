@@ -19,7 +19,7 @@ class Source(unittest.TestCase):
         t=wf.work_view_document(dict(nodes=[],cables=[],cores={},issues={},counts={},bounds=[0,0,100,100]),dict(name='t',version='x'))
         for need in ("const rmMovedKind=()=>view==='after'?'cut':'moved';","(mv?rmMovedKind():'cut')","rmKey(rmMovedKind())",
                      "function cableBand(c,g,cls,k){const col=specColor(c);","stroke:specColor(c),'stroke-width':TRACE_C.glowW",
-                     "st.length<2?'mid':k===0?entry[i]:k===st.length-1?exit[i]:'mid'","if(ga!==gb)out[route.cable]=ga?c0.b:c0.a","lc=on?TRACE_C.pill:rr==='철거'?specColor(c):ROLE_C[rr]"):
+                     "st.length<2?'mid':k===0?entry[i]:k===st.length-1?exit[i]:'mid'","if(ga!==gb)out[route.cable]=ga?c0.b:c0.a","lc=on?TRACE_C.pill:rr==='철거'||rr==='신설'?specColor(c):ROLE_C[rr]"):
             self.assertIn(need,t,need)
         self.assertNotIn('cableStyle(c).color',t)
         print('PASS V533 source')

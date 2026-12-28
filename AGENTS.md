@@ -1,5 +1,8 @@
 # Telecom Core updater project
 
+## V539 / 261228.07v (user 2026-12-28: 신설 케이블은 기설과 색 똑같이 + 규격 앞에 「신설 12C」)
+- newTag(c) = '신설 ' when roleOf(c)==='신설' and not movedCut; text0(c) = newTag + spec + =LOT= is THE spec label text (main pill text, hover full, traceNums pill 「신설 12C · 1번」 and its title, rmSpots pill width, xcap label). 신설 line = specColor(c) with NEW_DASH (both cableStyleRole places), pill lc = specColor for 철거 and 신설. Legend role item 「신설 (규격 색·점선)」. Stage 신설완료/철거대기 unchanged. Check: check_new_cable_label.py. (check_after_check browser test already failed on main before this - not related.)
+
 ## V538 / 261228.06v (user 2026-12-28: 축소하면 RN 옆 「IN」 글씨가 너무 작아 안 보임)
 - RN right-side port tag (rnSelTag not-pin: picking orange / not linked red / done fallback) = g.rn-port-tag.rn-side-tag[data-node]; placeRnSideTags(k) (called from fixLabels next to placeRnPins) scales it k (same screen size as 함체 names) and pushes it out to n.x+46*0.7k so the grown RN symbol / red focus ring never covers it. Drawn coords unchanged (left n.x+40, centre n.y). Purple pins already scaled (V506). Check: check_trace_rn_port.
 

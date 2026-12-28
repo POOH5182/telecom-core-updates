@@ -5693,13 +5693,13 @@ function cableStyleRole(c){
     if(r==='철거')return {color:specColor(c),dash:null,w:4,op:1};  /* V533 (user 2026-12-28: 철거 케이블 검정 말고 본래 색) */
     if(r==='절단')return {color:'#d32f2f',dash:null,w:4,op:1};
     /* V253 (user): 전+후도면에 그린 신설 케이블 = 점선 (프로그램 도면과 같은 긴 점선) */
-    if(r==='신설')return {color:'#f59e0b',dash:NEW_DASH,cap:'butt',w:6,op:1};
+    if(r==='신설')return {color:specColor(c),dash:NEW_DASH,cap:'butt',w:6,op:1};  /* V539: 신설 = 규격 색 (점선 그대로) */
     return {color:'#1565c0',dash:null,w:4,op:1};
   }
   if(r==='철거')return {color:specColor(c),dash:null,w:4,op:1};  /* V533 (user 2026-12-28: 철거 케이블 검정 말고 본래 색) */
   if(r==='절단')return {color:'#d32f2f',dash:null,w:4,op:1};
   /* V335 (user 2026-12-17): 후도면 신설 케이블도 전+후도면처럼 점선 */
-  if(r==='신설')return {color:'#f59e0b',dash:NEW_DASH,cap:'butt',w:6,op:1};
+  if(r==='신설')return {color:specColor(c),dash:NEW_DASH,cap:'butt',w:6,op:1};  /* V539: 신설 = 규격 색 (점선 그대로) */
   return {color:'#1565c0',dash:null,w:4,op:1};
 }
 function cableBadge(c){
@@ -6097,7 +6097,9 @@ async function showAllBoxes(force){
    then puts the screen back as it was and sends it to the program, which writes an .xlsx of Excel shapes (boxes = 글상자,
    lines = 연결선 glued to both boxes), saves it in 다운로드 and opens it. */
 let xcap=null,xlsxBusy=false;
-function text0(c){const lot=String(c.lot||'').trim()?' ='+String(c.lot).trim()+'=':'';return (c.spec||cableName(c))+lot}
+/* V539 (user 2026-12-28: 신설 케이블은 기설과 색 똑같이 + 규격 앞에 「신설 12C」): 규격 이름표 글 = 신설이면 「신설 」 + 규격 (+ =LOT=) */
+function newTag(c){return roleOf(c)==='신설'&&!movedCut(c)?'신설 ':''}
+function text0(c){const lot=String(c.lot||'').trim()?' ='+String(c.lot).trim()+'=':'';return newTag(c)+(c.spec||cableName(c))+lot}
 function xcapPoly(p){return String(p||'').trim().split(/\s+/).map(q=>q.split(',').map(Number)).filter(q=>q.length>=2&&isFinite(q[0])&&isFinite(q[1]))}
 function xcapPts(d,line){d=String(d||'');
   if(/^[\sML0-9.,eE+-]+$/.test(d)){const nums=d.match(/-?[0-9.]+(?:e[+-]?\d+)?/gi)||[],pts=[];for(let i=0;i+1<nums.length;i+=2)pts.push([+nums[i],+nums[i+1]]);if(pts.length>=2)return pts}
@@ -6218,7 +6220,7 @@ function draw(){flowArrowBudget=FLOW_ARROW_MAX;
        hovering the cable or its pill shows 「144C (케이블ID)」. Labels keep one screen size when zoomed out (fixLabels). */
     const L=el('g',{class:'cable lab-c'+(dim&&!pickMe?' dim':'')+((rOff||pickOff)&&!dim&&!pickMe?' route-off':''),'data-x':x0(c),'data-y':y0(c),'data-cid':c.id},gL),[x,y]=c.lab||c.mid;
     /* V349 (user): LOT 번호가 있으면 규격 옆에 =LOT= (예: 144C =111=) */
-    const lotTag=String(c.lot||'').trim()?' ='+String(c.lot).trim()+'=':'',full=cableName(c)+lotTag,text=(c.spec||cableName(c))+lotTag,w=Math.max(40,text.length*7.6+16),lc=on?TRACE_C.pill:rr==='철거'?specColor(c):ROLE_C[rr],open=view==='during'&&rr==='철거대기';
+    const lotTag=String(c.lot||'').trim()?' ='+String(c.lot).trim()+'=':'',full=newTag(c)+cableName(c)+lotTag,text=text0(c),w=Math.max(40,text.length*7.6+16),lc=on?TRACE_C.pill:rr==='철거'||rr==='신설'?specColor(c):ROLE_C[rr],open=view==='during'&&rr==='철거대기';
     el('rect',{x:x-w/2,y:y-11,width:w,height:22,rx:11,fill:open?'#fff':lc,stroke:open?lc:'#fff','stroke-width':open?1.8:2,'stroke-dasharray':open?'4 3':null},L);
     const t=el('text',{x,y,'dominant-baseline':'central','text-anchor':'middle','font-size':11.5,'font-weight':'bold',fill:open?lc:'#fff','font-family':'var(--font)'},L);t.textContent=text;
     L.dataset.short=text;L.dataset.full=full;L.dataset.w=w;L.dataset.fw=Math.max(48,full.length*7.2+16);
@@ -6591,7 +6593,7 @@ function traceNums(){
     /* V506 (user 2026-12-27, 예시 「나」): 규격 이름표·「N번」·신호 ON을 보라색 이름표 하나 「● 12C · 1번」으로 합침.
        이름표 자리에 그대로 덮어 그리고 (규격 이름표는 밑에 가려짐), 앞의 점 색 = 신호 (TRACE_SIG_C), 마우스 대면 「신호 ON」.
        누르면 그 케이블 그 번호 줄로 (V340/V346 그대로). 축소해도 같은 크기 (fixLabels, V316). */
-    const [x,y]=c.lab||c.mid,lot=String(c.lot||'').trim()?' ='+String(c.lot).trim()+'=':'',spec=(c.spec||cableName(c))+lot,num=traceNumText(list);
+    const [x,y]=c.lab||c.mid,spec=text0(c),num=traceNumText(list);  /* V539: 「신설 12C · 1번」 */
     const lk=afLockRow(traceResult.id||traceId),sg=traceNumSig(c,list[0]),dot=sg!==null,t=(lk?'🔒 ':'')+spec+' · '+num,tw=t.length*7.9,w=Math.max(46,tw+(dot?16:0)+20),x1=x-w/2;
     const g=el('g',{class:'trace-num','data-cable':c.id,'data-x':x,'data-y':y,style:'cursor:pointer'},gT);
     g.addEventListener('mousedown',e=>e.stopPropagation());
@@ -6600,7 +6602,7 @@ function traceNums(){
     if(dot){const sgG=el('g',{class:'trace-sig','data-sig':sg||'check'},g);
       el('circle',{cx:x1+13,cy:y,r:5.5,fill:TRACE_SIG_C[sg]||TRACE_SIG_C[''],stroke:'#fff','stroke-width':1.6},sgG)}
     const tx=el('text',{x:x1+(dot?24:10)+tw/2,y,'dominant-baseline':'central','text-anchor':'middle','font-size':12.5,'font-weight':'bold',fill:'#fff','font-family':'var(--font)'},g);tx.textContent=t;
-    el('title',{},g).textContent=`${cableName(c)+lot} · ${num}${dot?' · '+traceSigName(sg):''}\n누르면 이 케이블 ${list[0]}번 줄로 가서 신호를 바꿀 수 있어요`});
+    el('title',{},g).textContent=`${newTag(c)+cableName(c)+(String(c.lot||'').trim()?' ='+String(c.lot).trim()+'=':'')} · ${num}${dot?' · '+traceSigName(sg):''}\n누르면 이 케이블 ${list[0]}번 줄로 가서 신호를 바꿀 수 있어요`});
 }
 /* V506: 신호 = 점 색. 초록 ON · 회색 OFF · 노랑 신호확인필요(기본) · 주황 양단 안맞음 · 분홍 보류 · 하늘 예외 · 빨강 오류 */
 /* V515 (user 2026-12-27: 신호 ON을 도면과 같은 초록으로 통일): 모든 화면(코어 표·코어 카드·신호 메뉴·함체 창·현황·목록)의 신호 색 = 이 표 하나.
@@ -6629,7 +6631,7 @@ function removalMarks(c,rr,line){
 /* V524: 표시 자리 (s = 표시 배율, k = 이름표·이름 카드 배율). 축소하면 이름표·함체·이름 카드가 커진 만큼 피하고, 간격도 화면 기준 150 */
 function rmSpots(c,line,L,s,k){
   const at=t=>{const q=line.getPointAtLength(Math.max(0,Math.min(L,t)));return [q.x,q.y]},R=MARK_R*s,sn=Math.max(1,k*.7);
-  const [lx,ly]=c.lab||c.mid||at(L/2),lw=Math.max(40,((c.spec||cableName(c))+(String(c.lot||'').trim()?' ='+String(c.lot).trim()+'=':'')).length*7.6+16)*k,bd=cableBadge(c)  /* V524: 보이는 규격 이름표 넓이 (마우스 댈 때 긴 이름 아님) */,bw=bd?(bd[0].length*7+14)*k:0;
+  const [lx,ly]=c.lab||c.mid||at(L/2),lw=Math.max(40,text0(c).length*7.6+16)*k,bd=cableBadge(c)  /* V524: 보이는 규격 이름표 넓이 (마우스 댈 때 긴 이름 아님) */,bw=bd?(bd[0].length*7+14)*k:0;
   const boxes=[[lx-lw/2,ly-11*k,lx+lw/2,ly+11*k]];if(bd)boxes.push([lx-bw/2,ly+13*k,lx+bw/2,ly+30*k]);
   const ends=[N[c.a],N[c.b]].filter(Boolean).map(n=>[n.x,n.y]);
   /* V517: 끝 함체의 이름 카드 (함체 아래 y+41~69) 위에도 표시를 두지 않음 */
@@ -7505,8 +7507,8 @@ function renderLegend(){
   if(!legendOpen){lg.innerHTML='<button class="mini lg-open" id="lgOpen" title="선 색 · 칸 상태 · 끊김 표시 보기">범례 ▾</button>';$('lgOpen').onclick=()=>setLegendOpen(true);return}
   const line=(c,dash,w)=>`<svg width="28" height="10"><line x1="1" y1="5" x2="27" y2="5" stroke="${c}" stroke-width="${w||4}" stroke-linecap="round"${dash?` stroke-dasharray="${dash}"`:''}/></svg>`;
   const items={before:[['#1565c0',null,'기설'],['#94a3b8',null,'철거 (규격 색) '+rmKey('x')],['#d32f2f',null,'절단 '+rmKey('cut')]],
-    during:[['#1565c0',null,'기설'],['#94a3b8',null,'철거 (규격 색) '+rmKey('x')],['#d32f2f',null,'절단 '+rmKey('cut')],['#f59e0b',NEW_DASH,'신설 (점선)',6]],
-    after:[['#1565c0',null,'기설'],['#f59e0b',NEW_DASH,'신설 (점선)',6]]}[view];
+    during:[['#1565c0',null,'기설'],['#94a3b8',null,'철거 (규격 색) '+rmKey('x')],['#d32f2f',null,'절단 '+rmKey('cut')],['#94a3b8',NEW_DASH,'신설 (규격 색·점선)',6]],
+    after:[['#1565c0',null,'기설'],['#94a3b8',NEW_DASH,'신설 (규격 색·점선)',6]]}[view];
   if(stage&&!stage.final)items.push(['#64748b','6 6','철거 대기 (마지막에 철거) '+rmKey('wait')]);
   if(view!=='before'&&cables.some(movedCut))items.push(['#d32f2f',null,'옮긴 절단 '+rmKey(rmMovedKind())]);
   const tog=`<button class="mini lg-tog" id="lgColor" title="선 색을 규격별 / 상태별로 바꿔요">색: ${colorMode==='spec'?'규격별':'상태별'} ⇄</button>`;
