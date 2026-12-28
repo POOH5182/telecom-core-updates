@@ -1,5 +1,10 @@
 # Telecom Core updater project
 
+- V555 / 261228.23v (user 2026-12-28: 72C에서 6번 코어내역을 없앴는데 접속 보기 상자 6↔6이 남아 있음). core_clear now disconnects every
+  join of the cleared number (store.disconnect per node -> auto-join exclusion + history, so the V552 open sweep never rejoins) before
+  update_core, in both 전도면 and 후도면 (no more 임시코어 left behind in field drawings). Other cable keeps its details. Confirm text says
+  the join is cut; one Ctrl+Z restores both. Mirror to the other drawing uses the same clear. check_core_move test_clear_field updated.
+
 - V554 / 261228.22v (user 2026-12-28: 케이블 눌렀을 때 숨김코어 기능 없애줘). V501 empty-row hiding removed from renderCable:
   cabShowEmpty / cabRowEmpty / cabRowsShown / cabEmptyRow / #cabEmpty / .empty-tgl gone, rows = rowsFor(c) (바뀐 칸만 still works), old
   localStorage 'workview.cabEmpty' removed on load. Do not re-add hiding of cable core rows. 288C opens ~<1.5 s in the check.

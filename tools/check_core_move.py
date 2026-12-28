@@ -1,6 +1,6 @@
 """V483 케이블 코어 표: 내역 삭제 + 코어 줄 끌어 다른 번호로 옮기기.
 
-- core_clear: 고른 번호 코어ID·내역 비움, 신호 그대로, 후도면은 그 번호 접속 끊김, 전도면(현장)은 접속 남으면 임시코어
+- core_clear: 고른 번호 코어ID·내역 비움, 신호 그대로, 전도면·후도면 모두 그 번호 접속도 끊김 (V555)
 - core_move joins=True: 코어ID·내역·신호 + 함체 접속도 새 번호로 (빈 칸이면 옮김, 있으면 자리 바꿈)
 - core_move joins=False: 내역만 옮기고 접속은 번호에 그대로 (현장 도면: 접속 남은 빈 번호 = 임시코어)
 - 한 번 = Ctrl+Z 한 번, 같은 번호/없는 번호/빈 번호 오류
@@ -98,15 +98,20 @@ class CoreMoveTests(unittest.TestCase):
         print('PASS same number / missing number / empty source / nothing to clear are refused')
 
     def test_clear_field(self):
+        # V555 (user: 내역을 없앴는데 접속 상자가 남아 있음): 지우면 그 번호의 접속도 끊김 (임시코어로 남기지 않음)
         self.make('before',field=True)
+        self.assertIn(frozenset({(self.a,1),(self.b,1)}),links(self.app.store,self.nb))
         r=self.op('core_clear',ns=[1,6,7])
-        self.assertIn('3개',r['result']);self.assertIn('임시코어',r['result'])
+        self.assertIn('3개',r['result']);self.assertIn('접속',r['result']);self.assertNotIn('임시코어',r['result'])
         self.assertEqual(self.core(6)['core_id'] or '','');self.assertEqual(self.core(7)['core_id'] or '','')
-        self.assertTrue(str(self.core(1)['core_id']).startswith('임시-'));self.assertEqual(self.core(1)['detail'] or '','')
+        self.assertEqual(self.core(1)['core_id'] or '','','no temporary core left');self.assertEqual(self.core(1)['detail'] or '','')
+        self.assertNotIn(frozenset({(self.a,1),(self.b,1)}),links(self.app.store,self.nb),'join cut with the details')
+        self.assertEqual(self.app.store.core(self.b,1)['core_id'],'ID1','other cable keeps its details')
         self.assertEqual(self.core(1)['signal'],'on','signal kept')
         self.app.work_view_history({'view':'before'})
         self.assertEqual(self.core(6)['core_id'],'ID6');self.assertEqual(self.core(1)['core_id'],'ID1')
-        print('PASS clear (field): IDs/details emptied, joined one -> temporary, signal kept, one undo')
+        self.assertIn(frozenset({(self.a,1),(self.b,1)}),links(self.app.store,self.nb),'one undo brings the join back')
+        print('PASS clear (field): IDs/details emptied, joins cut too (no temporary core), other side kept, signal kept, one undo')
 
     def test_after_clear_and_move(self):
         self.make('after')

@@ -10592,7 +10592,7 @@ async function coreClear(c,ns,side){
   const plan=()=>sides.map(s=>({s,ns:(cores[c.id]||[]).filter(r=>ns.includes(r.n)&&cmHas(r,s)).map(r=>r.n)})).filter(p=>p.ns.length);
   const first=plan();if(!first.length){toast('고른 코어에 지울 코어ID·내역이 없어요');return}
   const lines=first.map(p=>{const r=(cores[c.id]||[]).find(x=>x.n===p.ns[0]);return `· ${p.s.name}: `+(p.ns.length===1?`${p.ns[0]}번 ${String(r[p.s.id]||'').trim()||'(내역만)'}`:`${p.ns.length}개 (${p.ns[0]}~${p.ns[p.ns.length-1]}번)`)}).join('\n');
-  if(!window.confirm(`${cableName(c)} 코어ID·내역을 지울까요?\n${lines}\n\n신호는 그대로예요. Ctrl+Z로 되돌릴 수 있어요.`))return;
+  if(!window.confirm(`${cableName(c)} 코어ID·내역을 지울까요?\n${lines}\n\n그 번호의 접속(연결)도 같이 끊어져요. 반대쪽 케이블 코어 내역은 그대로예요.\n신호는 그대로예요. Ctrl+Z 한 번으로 둘 다 되돌릴 수 있어요.`))return;
   const keep=editN,ks=rsel;closeMoveMenu();
   for(const s of sides){const p=plan().find(x=>x.s.v===s.v);if(!p)continue;   // 한쪽을 지우면 같은 내역인 다른 쪽도 같이 지워져요
     const res=await edit('core_clear',{view:s.v,cable:c.id,ns:p.ns},'코어 내역 삭제');if(!res||!res.ok)break}
