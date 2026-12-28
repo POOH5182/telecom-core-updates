@@ -62,7 +62,7 @@ function check(c,m){if(!c){console.log('FAIL '+m);process.exit(1)}}
   check(badge.length===1,'badge shown: '+badge);
   check((await hint()).length===0,'no hint before selecting');
   await pg.evaluate(k=>select('cable',k),K);
-  const h=await hint();check(h.length===1&&h[0]==='Ctrl + 케이블 끝을 끌어 → 새 함체에 놓기','hint on select: '+h);
+  const h=await hint();check(h.length===1&&h[0]==='케이블 끝 ◎를 끌어 → 새 함체에 놓기','hint on select: '+h);
   if(process.env.SHOT){await pg.evaluate(k=>{const c=C[k];focusOn((N[c.a].x+N[c.b].x)/2,(N[c.a].y+N[c.b].y)/2)},K);await pg.waitForTimeout(200);await pg.screenshot({path:process.env.SHOT})}
   await pg.evaluate(k=>select('cable',k),O);
   check((await hint()).length===0,'hint gone when another cable is selected');

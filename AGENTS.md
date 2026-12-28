@@ -1,4 +1,14 @@
 # Telecom Core updater project
+## V577 / 261228.45v (user 2026-12-28: 「12C 끝을 당겨서 놓으면 끝미정은 없어지게」 + 「절단케이블 당길 때도 그냥 당겨서」)
+- TEST CHANNEL. Op 'open_end_attach' {cable,to} -> work_view_open_end_attach (work_views.py): only the openEnd (끝 미정/임시) end moves
+  (direct SQL, joins at the old spot dropped), cores/코어ID/내역/신호 stay, openEnd node deleted when no cable is left; RN ports untouched.
+  Mirror moves the same cable in the other drawing. RN IN joins by the normal edit tail (rn_port_autojoin_edit, same ID only).
+  Reply 'attach' {node,rn,removed}; page: rnInAfterAttach -> joined toast, or RN selected + IN picker (rnFix, rnFixCable = dropped cable).
+- Grips (g.end-grip) only on the selected cable (endGrips): 'open' blue, 'cut' orange at both ends of an uncopied 절단/철거 cable,
+  'redo' at the moved end of a moved copy in 후도면. Plain drag (no Ctrl) -> startOpenDrag / startCopyDrag; Ctrl+drag on the cable body
+  still works. One window.confirm before attach; drop on nothing = no change. CUT_MOVE_HINT = 「케이블 끝 ◎를 끌어 → 새 함체에 놓기」.
+  check_open_end_attach (6 tests).
+
 ## V576 / 261228.44v (user 2026-12-28: 단계 설명 = 카드 3개 「다」, 단계 완료 = 초록 단추 「가」)
 - TEST CHANNEL. Step completion in workflow_state 'stage5_done' of the step's own file (STAGE5_FILE: ①stage1 ②stage2 ③before ④⑤after),
   so it travels with the drawing. Times use microseconds (again = a dep's at/reopen_at later than mine; STAGE5_DEPS 2<-1, 4<-2,3, 5<-4).

@@ -3429,6 +3429,43 @@ def work_view_open_rename_release(store,node_id,old_name):
     return str(node_id)
 
 
+OPEN_ATTACH_LABEL='끝 미정 케이블 끝 붙이기'
+
+
+def work_view_open_end_attach(store,cable_id,to_node):
+    """V577 (user 2026-12-28: 「12C끝을 당겨서 놓으면 끝미정은 없어지게」): the 「끝 미정」 / 「임시」 end of a
+    cable is dragged onto a real 함체·RN. Only that end moves (cores, 코어ID, 내역, 신호 stay on the cable;
+    the RN's ports·가입자 stay). Its joins at the old spot go. The 끝 미정 spot is removed when no other
+    cable is left on it. Same-ID joins at the new place come from the normal edit tail (RN IN 포트,
+    같은 코어ID 함체 자동 연결). Returns dict(node, name, old, removed, rn)."""
+    cable_id=str(cable_id);to_node=str(to_node)
+    c=store.cable(cable_id)
+    if not c:raise ValueError('케이블을 찾지 못했어요. 도면을 새로 열어 주세요.')
+    n1,n2=str(c['n1id']),str(c['n2id'])
+    a,b=store.node(n1),store.node(n2)
+    oa=bool(a) and work_view_open_end(a);ob=bool(b) and work_view_open_end(b)
+    if not (oa or ob):raise ValueError('이 케이블에는 「끝 미정」 끝이 없어요.')
+    if oa and ob:raise ValueError('양쪽 끝이 모두 끝 미정이라 어느 쪽인지 몰라요. 한쪽을 먼저 함체에 붙이세요.')
+    old=n1 if oa else n2;far=n2 if oa else n1
+    target=store.node(to_node)
+    if not target:raise ValueError('놓은 시설이 이 도면에 없어요.')
+    if to_node==old:raise ValueError('지금 붙어 있는 끝 미정 자리예요. 다른 시설 위에 놓으세요.')
+    if to_node==far:raise ValueError('케이블 반대쪽 끝과 같은 시설에는 놓을 수 없어요.')
+    if work_view_open_end(target):raise ValueError('끝 미정·임시 자리에는 붙일 수 없어요. 진짜 함체나 RN 위에 놓으세요.')
+    if node_locked(store,to_node) or node_locked(store,old):raise ValueError('잠긴 시설이에요. 잠금을 푼 뒤 붙이세요.')
+    old_name=str(store.node(old)['name'] or '')
+    store.conn.execute('DELETE FROM splices WHERE node_id=? AND (cable1_id=? OR cable2_id=?)',(old,cable_id,cable_id))
+    col='n1id' if oa else 'n2id'
+    store.conn.execute(f'UPDATE cables SET {col}=? WHERE id=?',(to_node,cable_id))
+    removed=False
+    if not store.conn.execute('SELECT 1 FROM cables WHERE n1id=? OR n2id=? LIMIT 1',(old,old)).fetchone():
+        store.conn.execute('DELETE FROM splices WHERE node_id=?',(old,))
+        store.conn.execute('DELETE FROM ports WHERE node_id=?',(old,))
+        store.conn.execute('DELETE FROM nodes WHERE id=?',(old,))
+        removed=True
+    return dict(node=to_node,name=str(target['name'] or ''),old=old,old_name=old_name,removed=removed,rn=str(target['type'] or '')=='rn')
+
+
 def _build_key(value):
     return str(value or '').strip().casefold()
 
@@ -5893,7 +5930,7 @@ function cableStyleRole(c){
   if(r==='신설')return {color:specColor(c),dash:NEW_DASH,cap:'butt',w:6,op:1};  /* V539: 신설 = 규격 색 (점선 그대로) */
   return {color:'#1565c0',dash:null,w:4,op:1};
 }
-const CUT_MOVE_HINT='Ctrl + 케이블 끝을 끌어 → 새 함체에 놓기';
+const CUT_MOVE_HINT='케이블 끝 ◎를 끌어 → 새 함체에 놓기';
 function cableBadge(c){
   const rows=cores[c.id]||[];
   if(stage){const r=roleOf(c),ns=stageNames().map(pshort),q=cablePhase(c);
@@ -6482,6 +6519,19 @@ function draw(){flowArrowBudget=FLOW_ARROW_MAX;try{renderAllBtn()}catch(e){}
     const ti=document.createElementNS('http://www.w3.org/2000/svg','title');ti.textContent=`${cableName(c)} 끝 (${n.name||''} 철거) · 끌어서 다른 함체에 놓으면 그 함체에 연결돼요`;g.appendChild(ti);
     g.addEventListener('mousedown',e=>{if(e.button!==0)return;e.stopPropagation();if(!LIVE||tool!=='select'){select('cable',c.id);return}startCopyDrag(c,e,x)});
     g.addEventListener('click',e=>e.stopPropagation())}));
+  /* V577 (user 2026-12-28): 누른 케이블의 끝 손잡이 ◎ — Ctrl 없이 그냥 끌어요. 「끝 미정」·「임시」 끝 = 함체·RN에 붙이기,
+     절단·철거 케이블 끝 = 지금까지 Ctrl+끌기와 같은 옮기기(신설 복사). 케이블을 눌렀을 때만 보여서 함체 옮기기·화면 끌기와 안 겹쳐요. */
+  if(LIVE&&tool==='select'&&sel.kind==='cable'&&C[sel.id]&&shown(C[sel.id]))endGrips(C[sel.id]).forEach(([x,kind])=>{
+    const c=C[sel.id],n=N[x],o=N[x===c.a?c.b:c.a];if(!n||!o)return;
+    const L0=Math.hypot(o.x-n.x,o.y-n.y)||1,k=Math.min(52,L0*0.3),hx=n.x+(o.x-n.x)/L0*k,hy=n.y+(o.y-n.y)/L0*k;
+    const col=kind==='open'?OPEN_GRIP_C:'#f59e0b',g=el('g',{class:'end-grip','data-cable':c.id,'data-end':x,'data-kind':kind,style:'cursor:grab'},gL);
+    el('circle',{cx:hx,cy:hy,r:17,fill:col,'fill-opacity':.16},g);
+    el('circle',{cx:hx,cy:hy,r:10,fill:'#fff',stroke:col,'stroke-width':4},g);
+    el('circle',{cx:hx,cy:hy,r:3.5,fill:col},g);
+    const ti=document.createElementNS('http://www.w3.org/2000/svg','title');
+    ti.textContent=kind==='open'?`${cableName(c)} 끝 (${n.name||''}) · 끌어서 함체나 RN 위에 놓으면 거기에 붙어요`:`${cableName(c)} ${n.name||''} 쪽 끝 · 끌어서 새 함체 위에 놓으세요`;g.appendChild(ti);
+    g.addEventListener('mousedown',e=>{if(e.button!==0)return;e.stopPropagation();e.preventDefault();if(kind==='open')startOpenDrag(c,x,e);else if(kind==='redo')startCopyDrag(c,e);else startCopyDrag(c,e,x)});
+    g.addEventListener('click',e=>e.stopPropagation())});
   const brk={};if(view!=='after')(issues.before||[]).forEach(i=>{if(i.kind==='끊김'&&i.node){(brk[i.node]=brk[i.node]||new Set()).add(i.id)}});
   /* V374 RN 교체: 전+후도면에서 기설 RN(철거) → 신설 RN 「교체」 화살표 */
   if(view==='during')(D.rnswap||[]).forEach(w=>{const a=N[w.old],b=N[w.new];if(!a||!b||!nodeShown(a)||!nodeShown(b))return;
@@ -6988,6 +7038,32 @@ svg.addEventListener('mousedown',e=>{
   if(cg){if(LIVE&&e.ctrlKey&&e.button===0&&(view==='during'||(view==='before'||view==='after')&&!stage)&&tool==='select'&&cg.dataset.id)startCopyDrag(C[cg.dataset.id],e);return}/* V466: 전+후도면 단추를 빼서 전도면에서도 (만든 신설은 후도면에서 보여줘요) */
   drag={x:e.clientX,y:e.clientY,vx:vb.x,vy:vb.y,moved:false};svg.classList.add('drag')});
 let copyDrag=null;
+/* V577: 누른 케이블에서 그냥 끌 수 있는 끝 [[끝 시설 id, 'open'|'cut'|'redo']] */
+const OPEN_GRIP_C='#2563eb';
+function endGrips(c){const out=[],ends=[c.a,c.b];
+  ends.forEach((x,i)=>{const n=N[x],o=N[ends[1-i]];if(n&&o&&n.open&&!o.open&&nodeShown(n))out.push([x,'open'])});
+  const has=x=>out.some(q=>q[0]===x);
+  if(view==='after'&&c.moved&&c.src){const s=C[c.src],old=s?[s.a,s.b]:[];ends.forEach(x=>{if(!old.includes(x)&&!has(x)&&N[x]&&nodeShown(N[x]))out.push([x,'redo'])});return out}
+  if((c.role==='절단'||c.role==='철거')&&!c.copied&&(view==='during'||(view==='before'||view==='after')&&!stage)){
+    const loose=view==='after'?cutLoose(c):[];ends.forEach(x=>{if(!has(x)&&!loose.includes(x)&&N[x]&&nodeShown(N[x]))out.push([x,'cut'])})}
+  return out}
+function startOpenDrag(c,end,e){
+  const far=end===c.a?c.b:c.a,F=N[far],p=worldPoint(e),g=el('g',{id:'copyGhost'},world);
+  copyDrag={c,end,far,g,open:true,line:el('line',{x1:F.x,y1:F.y,x2:p.x,y2:p.y,stroke:OPEN_GRIP_C,'stroke-width':5,'stroke-dasharray':'14 8','stroke-linecap':'round'},g),ring:el('circle',{r:42,cx:-99999,cy:-99999,fill:OPEN_GRIP_C,'fill-opacity':.14,stroke:OPEN_GRIP_C,'stroke-width':4},g),target:null};
+  toast(`${(N[end]||{}).name||''} 끝을 잡았어요 · 붙일 함체나 RN 위에 놓으세요 (코어ID·내역·신호는 그대로 따라가요)`)}
+async function dropOpenEnd(d){
+  const c=d.c,t=d.target,from=N[d.end]||{};
+  if(!window.confirm(`${cableName(c)} 케이블 끝을 「${t.name}」에 연결할까요?\n「${from.name||'끝 미정'}」 자리는 없어지고 코어ID·내역·신호는 그대로 따라가요.\n잘못 놓았으면 Ctrl+Z로 되돌릴 수 있어요.`))return;
+  const res=await edit('open_end_attach',{cable:c.id,to:t.id},`${cableName(c)} 케이블 끝을 「${t.name}」에 붙였어요`);
+  if(!(res&&res.ok))return;const at=res.attach||{};
+  if(at.rn&&N[at.node])await rnInAfterAttach(at.node,c.id);else if(C[c.id])select('cable',c.id)}
+/* 붙인 곳이 RN이면: IN이 같은 코어ID로 저절로 이어졌는지 보고, 아니면 IN 번호 고르는 칸을 바로 열어요 */
+async function rnInAfterAttach(nid,cid){
+  let info=null;try{const r=await api('rn_ports',{view,node:nid});if(r.ok)info=r.value}catch(e){}
+  const rows=(info&&info.rows)||[],inRow=rows.find(r=>/^(I_?P1|IN)$/i.test(String(r.port||'')))||rows.find(r=>/^IN$/i.test(String(r.disp||'')));
+  if(inRow&&inRow.link){select('node',nid);toast(`IN 코어ID가 같아서 자동으로 이었어요 · ${rnPortText(inRow.link,nid)}`);return}
+  if(inRow&&inRow.core_id){rnFixCable[nid+'|'+inRow.port]=cid;await rnPickFromList({rn:nid,rnport:inRow.port},null,false);toast('IN과 같은 코어ID가 케이블에 없어요 · 케이블 몇 번이 IN으로 들어가는지 골라 주세요');return}
+  select('node',nid);toast(inRow?'RN IN에 코어ID가 없어요 · RN 창에서 확인하세요':'RN에 IN 포트가 없어요 · RN 창에서 확인하세요')}
 function nodeAtPoint(p,skip){let best=null,bd=46;nodes.filter(nodeShown).forEach(n=>{if(skip.includes(n.id))return;const d=Math.hypot(n.x-p.x,n.y-p.y);if(d<bd){bd=d;best=n}});return best}
 function startCopyDrag(c,e,force){
   /* V495 후도면: 옮긴 절단 케이블(노란 ★)은 놓은 쪽 끝을 Ctrl+끌어 다른 함체로 다시 옮겨요 */
@@ -6997,7 +7073,7 @@ function startCopyDrag(c,e,force){
     const far=end===c.a?c.b:c.a,F=N[far],g=el('g',{id:'copyGhost'},world);
     copyDrag={c,end,far,g,redo:true,line:el('line',{x1:F.x,y1:F.y,x2:p.x,y2:p.y,stroke:'#f59e0b','stroke-width':5,'stroke-dasharray':'14 8','stroke-linecap':'round'},g),ring:el('circle',{r:40,cx:-99999,cy:-99999,fill:'#f59e0b','fill-opacity':.12,stroke:'#f59e0b','stroke-width':3},g),target:null};
     toast(`${(N[end]||{}).name||''} 쪽 끝을 잡았어요 · 다른 함체 위에 놓으면 그쪽으로 다시 옮겨요`);return}
-  if(!c||!(c.role==='절단'||c.role==='철거')){toast(view==='after'?'후도면에서는 절단 케이블 끝(●)을 끌어 다른 함체로 옮겨요':'전도면에서 절단·철거 케이블 끝을 Ctrl+끌면 다른 함체로 옮겨요');return}
+  if(!c||!(c.role==='절단'||c.role==='철거')){toast('절단·철거 케이블만 끝을 옮겨요 · 「끝 미정」 끝은 케이블을 누르고 ◎ 손잡이를 끌어요');return}
   if(c.copied){toast('이 케이블은 이미 옮겼어요. 한 번만 옮길 수 있어요 (다시 하려면 Ctrl+Z나 옮긴 케이블 삭제)');return}
   e.preventDefault();const p=worldPoint(e),A=N[c.a],Bn=N[c.b];if(!A||!Bn)return;
   const end=force&&(force===c.a||force===c.b)?force:Math.hypot(p.x-A.x,p.y-A.y)<=Math.hypot(p.x-Bn.x,p.y-Bn.y)?c.a:c.b,far=end===c.a?c.b:c.a,F=N[far];
@@ -7005,10 +7081,11 @@ function startCopyDrag(c,e,force){
   copyDrag={c,end,far,g,force:!!force,line:el('line',{x1:F.x,y1:F.y,x2:p.x,y2:p.y,stroke:'#f59e0b','stroke-width':5,'stroke-dasharray':'14 8','stroke-linecap':'round'},g),ring:el('circle',{r:40,cx:-99999,cy:-99999,fill:'#f59e0b','fill-opacity':.12,stroke:'#f59e0b','stroke-width':3},g),target:null};
   toast(view==='after'?`${(N[end]||{}).name||''} 쪽 끝을 잡았어요 · 붙일 함체 위에 놓으세요 (${(F||{}).name||''} 쪽 끝은 그대로, 코어·내역도 따라가요)`:`${(N[end]||{}).name||''} 쪽 끝을 잡았어요 · 붙일 함체 위에 놓으세요 (먼 끝 ${(F||{}).name||''}에서 새 신설 케이블)`)}
 window.addEventListener('mousemove',e=>{if(!copyDrag)return;const p=worldPoint(e),d=copyDrag;d.moved=true;d.line.setAttribute('x2',p.x);d.line.setAttribute('y2',p.y);
-  d.target=nodeAtPoint(p,d.redo?[d.far,d.end]:[d.c.a,d.c.b]);d.ring.setAttribute('cx',d.target?d.target.x:-99999);d.ring.setAttribute('cy',d.target?d.target.y:-99999)});
+  d.target=nodeAtPoint(p,d.redo?[d.far,d.end]:[d.c.a,d.c.b]);if(d.open&&d.target&&d.target.open)d.target=null;d.ring.setAttribute('cx',d.target?d.target.x:-99999);d.ring.setAttribute('cy',d.target?d.target.y:-99999)});
 window.addEventListener('mouseup',async e=>{if(!copyDrag)return;const d=copyDrag;copyDrag=null;d.g.remove();justBanded=true;setTimeout(()=>justBanded=false,0);
-  if(!d.target&&d.force&&!d.moved){select('cable',d.c.id);toast('검은 동그라미 ●를 끌어서 붙일 함체 위에 놓으세요');return}
-  if(!d.target){toast(view==='after'?'함체 위에 놓아야 붙어요. 다시 끌어 주세요.':'함체 위에 놓아야 붙어요. 다시 Ctrl+끌어 주세요.');return}
+  if(d.open){if(d.target)return dropOpenEnd(d);toast(d.moved?'함체나 RN 위에 놓아야 붙어요 · 아무것도 안 바뀌었어요':'◎ 손잡이를 끌어서 붙일 함체나 RN 위에 놓으세요');return}
+  if(!d.target&&d.force&&!d.moved){select('cable',d.c.id);toast('끝 손잡이를 끌어서 붙일 함체 위에 놓으세요');return}
+  if(!d.target){toast('함체 위에 놓아야 붙어요 · 아무것도 안 바뀌었어요. 케이블을 누르고 끝 손잡이 ◎를 다시 끌어 주세요.');return}
   if(d.redo){const res=await edit('cable_copy_move',{view:'after',cable:d.c.src,to:d.target.id},`${(N[d.far]||{}).name||''} → ${d.target.name} 으로 끝을 다시 옮겼어요`);
     if(res&&res.ok&&C[d.c.id])select('cable',d.c.id);return}
   const fromBefore=view==='before';
@@ -8303,7 +8380,7 @@ function renderCable(c){
       return `<tr data-row="${r.n}" class="${cls(k)}${sgc(r,b?'b':'a')}"><td class="no">${r.n}</td><td>${fiber(r.n)}</td><td class="sigc" title="눌러서 신호 바꾸기">${sigCell(r,b?'b':'a')}</td><td>${tag||dash}</td><td class="cid cid1">${id?esc(id):(b&&r.fb?`<span class="fp-id" title="현장 접속으로 이어진 코어예요 (저장된 코어ID·내역은 아직 빈칸)">${esc(r.fb)}</span>`:dash)}${emptyJoinTag(r,b?'b':'a')}${b&&r.lb?`<span class="sub fp-left" title="현장 연결이 다른 번호로 가요 · 이 번호의 코어ID·내역은 시스템 값 그대로 둬요 (끊김·미완료로 안 셈)">${esc(r.lb)}</span>`:''}${(r.ph||[]).map(p=>`<span class="ph-tag">${esc(p)}</span>`).join('')}${slotTags(c,r)}${saveMark(c,r)}${err?`<span class="sub badtxt">${esc(err)}</span>`:''}</td><td class="det">${det?esc(det):dash}</td><td>${b?doneCell(r.db,r.rb):doneCell(r.da,r.ra,r.dk)}</td></tr>`}).join('');
   }
   $('side').innerHTML=`<div class="side-h cable-h" data-cable="${esc(c.id)}"><div class="crumb">케이블 · ${esc(ends(c))}</div>
-   <div class="title-row"><h2>${esc(cableName(c))}</h2><span class="pill" style="--c:${ROLE_C[c.role]}">${esc(c.role)}</span>${movedCut(c)?'<span class="pill" style="--c:#ca8a04" title="전+후도면에서 절단 케이블 끝을 Ctrl+끌어 옮긴 케이블이에요 (전+후도면에는 절단 모양 + 노란 ★)">옮긴 절단</span>':''}${(c.phases||[]).map(p=>`<span class="pill" style="--c:#7c3aed">${esc(p)}</span>`).join('')}${autoMarksOn()&&isMain(c.id)?`<span class="pill" style="--c:${AUTO_MAIN_C}" title="자동 배치 때 이 케이블 코어를 먼저 넣고 번호를 지켜요">★ 메인</span>`:autoMarksOn()&&isAutoMain(c.id)?'<span class="pill" style="--c:#94a3b8" title="메인을 따로 안 정해서 가장 큰 용량 케이블을 메인으로 봐요">자동 메인</span>':''}${((D.field||{}).cables||{})[c.id]?`<span class="pill" style="--c:#b91c1c" title="시스템(임시도면)과 비교">${esc(D.field.cables[c.id])}</span>`:''}${tgRow(workTgl('cable',c))}${infoBtn('cable')}</div>
+   <div class="title-row"><h2>${esc(cableName(c))}</h2><span class="pill" style="--c:${ROLE_C[c.role]}">${esc(c.role)}</span>${movedCut(c)?'<span class="pill" style="--c:#ca8a04" title="전+후도면에서 절단 케이블 끝을 Ctrl+끌어 옮긴 케이블이에요 (전+후도면에는 절단 모양 + 노란 ★)">옮긴 절단</span>':''}${(c.phases||[]).map(p=>`<span class="pill" style="--c:#7c3aed">${esc(p)}</span>`).join('')}${autoMarksOn()&&isMain(c.id)?`<span class="pill" style="--c:${AUTO_MAIN_C}" title="자동 배치 때 이 케이블 코어를 먼저 넣고 번호를 지켜요">★ 메인</span>`:autoMarksOn()&&isAutoMain(c.id)?'<span class="pill" style="--c:#94a3b8" title="메인을 따로 안 정해서 가장 큰 용량 케이블을 메인으로 봐요">자동 메인</span>':''}${((D.field||{}).cables||{})[c.id]?`<span class="pill" style="--c:#b91c1c" title="시스템(임시도면)과 비교">${esc(D.field.cables[c.id])}</span>`:''}${tgRow(workTgl('cable',c))}${infoBtn('cable')}</div>${LIVE&&endGrips(c).some(q=>q[1]==='open')?`<div class="open-grip-tip" style="margin:4px 0 2px;padding:5px 9px;border-radius:8px;background:#eff6ff;color:#1d4ed8;font-size:12px;font-weight:600">◎ 도면에서 「${esc(endGrips(c).filter(q=>q[1]==='open').map(q=>(N[q[0]]||{}).name||'끝 미정').join(', '))}」 쪽 파란 손잡이를 끌어 함체나 RN 위에 놓으면 거기에 붙어요 (코어ID·내역·신호 그대로)</div>`:''}
    <div class="meta"><div><span>규격</span><b>${esc(c.spec)}</b></div><div><span>LOT</span><b>${esc(c.lot||'-')}</b></div><div title="${esc(uz.tip)}"><span>사용 코어 (${VIEWS.find(x=>x[0]===view)[1]})</span><b>${used} / ${c.size||all.length} <i class="use-pct">${usePct(used,c.size||all.length)}</i></b>${uz.skip?`<small class="use-skip">${esc(uz.skip)}</small>`:''}</div></div></div>
    <div class="split">${Object.entries(cnt).map(([k,v])=>`<span class="chip"><i style="--c:${STATE_C[k]}"></i>${esc(STATE_T[k]||k)} <b>${v}</b></span>`).join('')}
     ${view==='during'?`<span class="chip btn${onlyChanged?' on':''}" id="onlyChg">바뀐 칸만</span>`:''}${LIVE?`<button class="mini r" id="routeBtn" title="이 케이블의 사용 코어가 어디까지 가는지 도면에 표시">${route&&route.cable===c.id?'경로 끄기':'전체 경로'}</button>`:''}<button class="mini${LIVE?'':' r'}" id="copyOne">표 복사</button>${autoMarksOn()?`<button class="mini${isMain(c.id)?' primary':''}" id="mainBtn" title="자동 배치 때 메인 케이블 코어를 먼저 넣고, 번호가 겹치면 서브 쪽에서 틀어요">${isMain(c.id)?'★ 메인 풀기':'☆ 메인 케이블로'}</button>`:''}</div>

@@ -251,3 +251,4 @@ tools/check_name_card_fit.py | 함체·RN 이름 상자 = 글자 너비+양쪽 8
 tools/check_test_channel.py | 테스트 프로그램: 서버 쓰기(저장·삭제·잠금·공유) 전부 막힘·읽기만 허용, 테스트 폴더면 정식 빌드도 막힘, 설치가 정식 폴더 안 건드림, 테스트 아이콘 따로, 테스트 Release는 latest 안 됨, 설치 단추 관리자만 검증 | 3
 tools/check_work_stages.py | 5단계(테스트용): ①②=stage1/2·③④=before/after, 짝 바꾸기 저장·백업, ③=①복사·①안바뀜, ①신호·선번조사 막힘, ②처음~끝 이어진 코어만, ④ ②의 FIX 유지·바뀐 코어 풀림+이유·①②그대로, 단추 화면 검증 | 5
 tools/check_stage_cloud.py | 5단계 ①② 서버 저장: zip 이름 그대로·before 안에 실림, 다른 PC·복사·삭제 보관에 ①②, ①② 열린 채 저장하면 working=③, 예전 정식 프로그램이 고쳐 저장해도 ①② 남음, 테스트 프로그램은 서버에 안 씀 검증 | 4
+tools/check_open_end_attach.py | 끝 미정 케이블 끝 끌어 RN·함체에 붙이기(코어 그대로·끝 미정 지움·IN 같은 ID 자동·다르면 IN 고르기·후도면 같이·Ctrl+Z) + 절단 케이블 끝 손잡이 Ctrl 없이 끌기 검증 | 4
