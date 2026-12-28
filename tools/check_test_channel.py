@@ -201,7 +201,7 @@ def installer(ns_plan):
     result = ns_plan['test_channel_install'](normal, app, sys.executable, start=True, platform='linux',
                                              popen=lambda *a, **k: started.append((a, k)))
     target = ns_plan['test_channel_root'](normal)
-    check(result.get('ok') is True and target == tmp / '프로그램_테스트', 'install: test program goes to <program>_테스트 next to the normal folder')
+    check(result.get('ok') is True and target.resolve() == (tmp / '프로그램_테스트').resolve(), 'install: test program goes to <program>_테스트 next to the normal folder')
     check(snapshot() == before, 'install: no file of the normal program folder changed (drawings, settings, update address)')
     config = json.loads((target / 'update_config.json').read_text(encoding='utf-8'))
     check(config['source'] == ns_plan['TEST_CHANNEL_FEED'] and 'releases/latest' not in config['source'],
@@ -209,7 +209,7 @@ def installer(ns_plan):
     check((target / 'test_channel.json').is_file(), 'install: test folder marked (server read-only even for a normal build)')
     check((target / 'telecom_core_app.pyw').is_file() and (target / 'telecom_updater.py').is_file() and (target / 'telecom_start.pyw').is_file(),
           'install: test folder can start on its own')
-    check(len(started) == 1 and started[0][1]['cwd'] == str(target) and not any(k.startswith('TELECOM_') for k in started[0][1]['env']),
+    check(len(started) == 1 and Path(started[0][1]['cwd']).resolve() == target.resolve() and not any(k.startswith('TELECOM_') for k in started[0][1]['env']),
           'install: starts the test program from its own folder with a clean environment')
     again = ns_plan['test_channel_install'](target, target, sys.executable, start=False, platform='linux')
     check(again.get('ok') is False, 'install: refused from inside the test program')

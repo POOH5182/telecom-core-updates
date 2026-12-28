@@ -71,7 +71,7 @@ class FieldPathWins(unittest.TestCase):
         v=wf.work_view_trace_field(self.s,'1123',wf.work_view_trace_value(self.s.trace_core_paths('1123')))
         self.assertEqual(v['nums'],{self.c[0]:[3],self.c[1]:[3],self.c[2]:[8]},v)
         self.assertTrue(v['complete']);self.assertEqual(v['issues'],[])
-        self.assertEqual(len(v['groups']),1);self.assertEqual([st['n'] for st in v['groups'][0]['paths'][0]],[3,3,8])
+        self.assertEqual(len(v['groups']),1);self.assertIn([st['n'] for st in v['groups'][0]['paths'][0]],([3,3,8],[8,3,3]))  # path direction depends on set order (hash seed)
         other=wf.work_view_trace_value(self.s.trace_core_paths('3332'))
         self.assertEqual(wf.work_view_trace_field(self.s,'3332',other),other)
         print('PASS core path pills follow the field path 3-3-8 (no 3 on the third cable, no stop)')
