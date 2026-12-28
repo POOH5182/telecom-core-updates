@@ -27,7 +27,8 @@ FAILS = []
 
 
 def check(ok, text):
-    print(('PASS ' if ok else '::error::FAIL ') + text)
+    line = ('PASS ' if ok else '::error::FAIL ') + text
+    print(line.encode('ascii', 'backslashreplace').decode('ascii'))
     if not ok:
         FAILS.append(text)
 
