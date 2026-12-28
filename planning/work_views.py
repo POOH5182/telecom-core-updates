@@ -4771,6 +4771,8 @@ svg.map.drag{cursor:grabbing}
 .dash-vgrip:hover,.dash-vgrip.on{background:linear-gradient(180deg,transparent 3px,#3b82f6 3px,#3b82f6 6px,transparent 6px)}
 /* V354 (user): 현황 칸 아래로도 늘리기 · 높이를 정하면 그 높이로 고정 */
 .dash.tall{height:var(--dash-h);max-height:calc(100% - 24px)}.dash.tall>.dash-b{max-height:none}
+/* V567 (user 2026-12-28 「나」): 현황 칸을 길게 늘리면 코어 목록도 아래 끝까지 */
+.dash.tall>.dash-b{display:flex;flex-direction:column}.dash.tall>.dash-b>*{flex:none}.dash.tall>.dash-b>.kpi-list{flex:1 1 auto;min-height:220px;display:flex;flex-direction:column}.dash.tall .kpi-list>*{flex:none}.dash.tall .kpi-list>.wc-list{flex:1 1 0;max-height:none;min-height:140px}
 body.vresizing{cursor:row-resize;user-select:none}
 /* V448 (user): 현황 칸 오른쪽 아래 모서리를 끌면 넓이·높이 같이 (대각선) */
 .dash-cgrip{position:absolute;right:-6px;bottom:-6px;width:18px;height:18px;cursor:nwse-resize;z-index:7;border-radius:0 0 14px 0;background:linear-gradient(135deg,transparent 55%,#94a3b8 55%,#94a3b8 62%,transparent 62%,transparent 72%,#94a3b8 72%,#94a3b8 79%,transparent 79%)}
@@ -4785,6 +4787,7 @@ body.cresizing{cursor:nwse-resize;user-select:none}
 .kpi-list{margin-top:10px;border:1px solid var(--line-2);border-radius:10px;padding:8px}.kpi-list .kl-h{display:flex;align-items:center;gap:6px;font-size:12.5px}.kpi-list .kl-h .d{color:var(--ink-3);font-size:11.5px}.kpi-list .kl-h button{margin-left:auto}.kpi-list .d{color:var(--ink-3);font-size:11px}
 .wc-box{margin-top:12px;border-top:1px solid var(--line-2);padding-top:8px}.wc-box summary{cursor:pointer;font-size:12.5px}.wc-box summary .d{color:var(--ink-3);font-size:11.5px}
 .wc-list{max-height:30vh;overflow:auto;margin-top:6px;display:flex;flex-direction:column;gap:2px}
+.kl-act.cf-head{flex-wrap:nowrap}.kl-act.cf-head>#cfGo{margin-left:auto;flex:none}.cf-one{padding:2px 2px 4px}.cf-one .cf-det{font-size:12.5px;line-height:1.45;color:var(--ink-1,#0f172a);word-break:break-all}.cf-one .cf-path{display:flex;flex-wrap:wrap;align-items:center;gap:2px 6px;font-size:12px;font-weight:700;margin-top:3px}.cf-one .cf-path i{font-style:normal;color:#94a3b8}.cf-one .cf-path b{font-weight:800}
 .wc-list>#klAct.kl-under{margin:0 0 6px 12px;padding-left:6px;border-left:3px solid #a855f7;flex:none}.wc-list>#klAct.kl-under:empty{display:none}
 .wc-it{display:flex;align-items:center;gap:6px;padding:4px 6px;border:0;background:transparent;border-radius:6px;cursor:pointer;text-align:left;font:inherit;font-size:12px}.wc-it:hover{background:var(--line-2)}.wc-it.on{background:#f3e8ff;box-shadow:inset 3px 0 0 #a855f7}.wc-it.wc-mixed .t{color:#7c3aed}.wc-it.wc-multi .t{color:#0e7490}.wc-it.wc-mixed.wc-multi .t{color:#7c3aed}.wc-it .st{flex:0 0 auto}
 .wc-it .t{font-weight:700;flex:0 0 auto;white-space:nowrap}.wc-it .d{color:var(--ink-3);font-size:11px;white-space:nowrap;min-width:0;overflow:hidden;text-overflow:ellipsis}.wc-it .st{margin-left:auto}.wc-it .st+.d{margin-left:0}
@@ -7452,11 +7455,18 @@ function klActsBv0(it,st,B,bs,und){
     return row([B('off','신호없음(OFF)','신호가 없어요')])+exGo}
 /* V306 (user): 전도면 미완료 안에서 최종확인. 양쪽 신호 ON 코어는 칸마다 내역을 보여 주고 같음/다름 표시 */
 function cfSlots(it){const sl=it.bslots||[];if(!sl.length)return '';
+  /* V567 (user 「나」): 칸마다 내역이 같으면 내역은 한 번만, 케이블·번호·신호는 한 줄로 (다르면 예전처럼 칸마다) */
+  const norm=x=>String(x[2]||'').split(/\s+/).join(' ').trim(),d0=norm(sl[0]);
+  const sgC=x=>x[3]==='on'?SIG_C.on:x[3]==='off'?SIG_C.off:x[3]==='mismatch'?SIG_C.mismatch:x[3]==='errcore'?'#a16207':'#94a3b8';
+  const sgT=x=>x[3]==='on'?'ON':x[3]==='off'?'OFF':x[3]==='mismatch'?'안맞음':x[3]==='errcore'?'보류':x[4]==='wait'?'확인필요':'확인 전';
+  if(sl.every(x=>norm(x)===d0))return `<div class="cf-sl cf-one"><div class="cf-det">${esc(d0||'내역 없음')}</div><div class="cf-path">${sl.map(x=>`<span class="cf-at">${esc(cableName(C[x[0]]||{}))} ${x[1]}번 <b style="color:${sgC(x)}">${sgT(x)}</b></span>`).join('<i>→</i>')}</div></div>`;
   return `<div class="cf-sl">${sl.map(x=>`<div class="mm-sl"><span>${esc(cableName(C[x[0]]||{}))} ${x[1]}번</span><b style="color:${x[3]==='on'?SIG_C.on:x[3]==='off'?SIG_C.off:x[3]==='mismatch'?SIG_C.mismatch:'#a16207'}">${x[3]==='on'?'ON':x[3]==='off'?'OFF':x[3]==='mismatch'?'안맞음':x[3]==='errcore'?'보류':x[4]==='wait'?'확인필요':'-'}</b><span class="d">${esc(x[2]||'내역 없음')}</span></div>`).join('')}</div>`}
 function cfActs(it){
   const same=it.bsame,bs=it.bsig||'ready',kind=bs==='off'?'<span class="st" style="--c:#64748b">신호없음</span>':bs==='exc'?`<span class="st" style="--c:${SIG_C.exception}">예외</span>`:'',tag=kind+(bs==='ready'?`<span class="st" style="--c:${same?'#15803d':'#c2410c'}">${same?'내역 같음':'내역다름 · 나중에 확인'}</span>`:'');
   const btn=!LIVE?'':(it.state==='done'||it.state==='off')?`<button class="mini" id="cfGo" data-on="0" title="다시 미완료로 돌려요">확정 풀기</button>`:`<button class="mini primary" id="cfGo" data-on="1" title="확인했어요 · 완료로 넘겨요">최종확인</button>`;
-  return `<div class="kl-act"><b>${esc(it.id)}</b>${tag}${it.bconf?`<span class="d">${it.bconf==='자동'?'자동 완료 (양쪽 신호·코어내역 같음) · 「확정 풀기」 하면 미완료로 남아요':'확인 '+esc(it.bconf)}</span>`:''}${btn}</div>${cfSlots(it)}`}
+  /* V567 (user 「나」): 확정 풀기·최종확인은 제목 줄 오른쪽, 긴 설명은 마우스를 대면 */
+  const tip=it.bconf?(it.bconf==='자동'?'자동 완료 (양쪽 신호·코어내역 같음) · 「확정 풀기」 하면 미완료로 남아요':'확인 '+it.bconf):'';
+  return `<div class="kl-act cf-head"${tip?` title="${esc(tip)}"`:''}><b>${esc(it.id)}</b>${tag}${btn}</div>${cfSlots(it)}`}
 async function cfSet(it,on){if(busy)return;busy=true;
   try{const res=await api('edit',{op:'core_confirm',view:'before',keys:[it.id],on});if(!res.ok){toast(res.error||'저장하지 못했어요');return}
     applyScene(res.scene);toast(`${it.id} ${on?'최종확인 → 완료':'확정 풀기 → 미완료'}`)}catch(e){toast('프로그램과 연결이 끊겼어요.')}finally{busy=false;kpiPick=null;renderAll()}}

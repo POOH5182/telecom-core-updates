@@ -1,5 +1,9 @@
 # Telecom Core updater project
 
+- V567 / 261228.35v (user 2026-12-28, picked 「나」): .dash.tall -> .dash-b flex column, .kpi-list flex:1, .wc-list flex:1
+  (no 30vh cap) so the core list fills a dragged-tall 현황 card; normal size unchanged. cfActs: heading .cf-head with
+  확정 풀기/최종확인 at the right, bconf text -> title. cfSlots: all slot details equal -> .cf-one (detail once + one
+  line 「cable n번 SIG → …」, '-' = 확인 전); different details keep per-slot .mm-sl lines. Check: check_detail_under_row.py.
 - V566 / 261228.34v (user 2026-12-28: 시스템 1-1-1/2-2-2/3-3-3, 현장 3-3-8로 넣었더니 8번 양단 안맞음·미완료·끊김 3; user chose 「가」):
   전도면 field 접속 decides the path. completion.field_path_identities(net,options) (kind 'before' only, Network copy only):
   empty number spliced into a one-real-ID piece = virtual that ID (report['field_ids']); when a piece of an ID is complete and another
