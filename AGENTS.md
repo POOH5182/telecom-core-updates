@@ -1,4 +1,13 @@
 # Telecom Core updater project
+## V584 / 261228.52v (user 2026-12-28: 「함체를 계속 넣으면 아무데나 자꾸 만들어지는데 기존 구성에서 어울리게 배치」) — TEST CHANNEL
+- work_view_fit_spot(store, anchors, prefer, mid, skip_cables) = one place picker for file-made 함체·RN·임시 함체: candidates around
+  anchors (16 angles × cable length L·0.75–2.5, L = median real cable length clamped 240–480), scored: node+name zone ellipse
+  (150×110), near cable lines (<70), new line crossing old lines, new line passing other nodes, |len−L|, off-axis angle, away from
+  the anchor's other joins (prefer). mid mode (split pass-through) = near the midpoint, no length cost, split cable skipped.
+- _build_anchor_ids: 연결 접속점 names already on the drawing (real first, then temp); RN-only file → nodes of cables carrying its
+  port core IDs (real end of an open cable weighs 3). No anchors → just outside the drawing bbox (_build_new_place).
+- _build_open_node no longer uses BUILD_OPEN_ANGLES/radius; temps placed one by one so each avoids the previous. Existing nodes
+  never move; 이음 (hole) / 임시 확정 keep the hole spot. Check: check_fit_place (made-up data). Preview: previews/html-시안/V584-새함체자리/.
 ## V583 / 261228.51v (user 2026-12-28 picked 「가」 top bar: previews/html-시안/윗줄-정리/)
 - TEST CHANNEL only (ST5): header.top gets class st5-top. .brand hidden; #fname + #ver moved into .file > .st5-id (name over version,
   'telecom_core · ' prefix dropped), flex order views 1 → tools 2 → actions 3 → file 4 (far right) → #st5Guide 5 (basis 100% = row 2).

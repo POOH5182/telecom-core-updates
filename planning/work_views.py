@@ -3489,11 +3489,163 @@ def _build_free_point(store,x,y,skip=()):
     return x,y
 
 
+# V584 (user: 함체를 계속 넣으면 아무 데나 생김 → 기존 구성에 어울리게): 파일로 새로 생기는 함체·RN·임시 함체 자리.
+# 이을 시설(앵커) 옆, 도면 케이블 길이쯤, 기존 흐름 방향(앵커의 다른 연결 반대쪽)·가로세로 줄을 먼저 보고,
+# 다른 시설·이름표·케이블 선 위와 새 선이 기존 선을 가로지르는 자리는 피함. 이미 있는 시설은 옮기지 않음.
+FIT_ANGLES=tuple(range(0,360,45))+tuple(a+22.5 for a in range(0,360,45))
+
+
+def _fit_world(store,skip=(),skip_cables=()):
+    skip={str(s) for s in skip};skip_cables={str(c) for c in skip_cables}
+    nodes={str(n['id']):(float(n['x']),float(n['y'])) for n in store.nodes() if str(n['id']) not in skip}
+    segs=[];lens=[]
+    real={str(n['id']) for n in store.nodes() if not work_view_open_end(n)}
+    for c in store.cables():
+        a,b=str(c['n1id']),str(c['n2id'])
+        if str(c['id']) in skip_cables:continue
+        if a in nodes and b in nodes and a!=b:
+            segs.append((a,b,nodes[a],nodes[b]))
+            if a in real and b in real:lens.append(((nodes[a][0]-nodes[b][0])**2+(nodes[a][1]-nodes[b][1])**2)**0.5)
+    lens.sort();L=lens[len(lens)//2] if lens else 320.0
+    L=max(240.0,min(480.0,L))
+    return nodes,segs,L
+
+
+def _fit_seg_dist(p,a,b):
+    ax,ay=a;bx,by=b;px,py=p;dx,dy=bx-ax,by-ay;q=dx*dx+dy*dy
+    t=0.0 if q<1e-9 else max(0.0,min(1.0,((px-ax)*dx+(py-ay)*dy)/q))
+    return ((px-ax-t*dx)**2+(py-ay-t*dy)**2)**0.5
+
+
+def _fit_cross(p1,p2,q1,q2):
+    def o(a,b,c):return (b[0]-a[0])*(c[1]-a[1])-(b[1]-a[1])*(c[0]-a[0])
+    d1,d2,d3,d4=o(q1,q2,p1),o(q1,q2,p2),o(p1,p2,q1),o(p1,p2,q2)
+    return ((d1>0)!=(d2>0)) and ((d3>0)!=(d4>0)) and min(abs(d1),abs(d2),abs(d3),abs(d4))>1e-6
+
+
+def _fit_away(store,node_id,nodes):
+    """Direction (degrees) away from the facilities node_id is already joined to (None = no joins)."""
+    import math
+    me=nodes.get(str(node_id))
+    if not me:return None
+    pts=[]
+    for c in store.node_cables(node_id):
+        other=str(c['n2id'] if str(c['n1id'])==str(node_id) else c['n1id'])
+        if other in nodes:pts.append(nodes[other])
+    if not pts:return None
+    ax=sum(p[0] for p in pts)/len(pts);ay=sum(p[1] for p in pts)/len(pts)
+    if abs(ax-me[0])<1 and abs(ay-me[1])<1:return None
+    return math.degrees(math.atan2(me[1]-ay,me[0]-ax))
+
+
+def _fit_score(p,anchors,nodes,segs,L,prefer=None,origin=None,split=False):
+    import math
+    x,y=p;s=0.0;akeys={k for k,_ in anchors}
+    for key,(a,b) in nodes.items():
+        # 시설 + 이름표 자리 (가로로 넓게). 케이블을 나눌 때는 그 두 끝 사이 한가운데도 괜찮음
+        w,h=(110.0,80.0) if split and key in akeys else (150.0,110.0)
+        e=((x-a)/w)**2+((y-b)/h)**2
+        if e<1:s+=2000*(1-e)+600
+        elif e<2.2:s+=120*(2.2-e)
+    for _,_,a,b in segs:
+        d=_fit_seg_dist(p,a,b)
+        if d<70:s+=900*(70-d)/70+300
+    for k,(ax,ay) in anchors:
+        dist=((x-ax)**2+(y-ay)**2)**0.5
+        if not split:s+=abs(dist-L)/L*120
+        for k1,k2,a,b in segs:
+            if k in (k1,k2):continue
+            if _fit_cross((ax,ay),p,a,b):s+=450
+        for key,q in nodes.items():
+            if key in akeys:continue
+            if _fit_seg_dist(q,(ax,ay),p)<75:s+=700
+        ang=math.degrees(math.atan2(y-ay,x-ax))%90
+        if min(ang,90-ang)>1:s+=30 if abs(ang-45)<1 else 55
+    if prefer is not None and origin is not None:
+        ang=math.degrees(math.atan2(y-origin[1],x-origin[0]))
+        s+=(1-math.cos(math.radians(ang-prefer)))*110
+    return s
+
+
+def work_view_fit_spot(store,anchors=(),prefer=None,skip=(),mid=None,skip_cables=()):
+    """V584 자리 고르기. anchors = 이을 시설 id 목록 (앞이 먼저). prefer = 원하는 방향(도) — 없으면 첫 앵커의
+    다른 연결 반대쪽. mid = (x,y) 이 점 근처가 좋음 (케이블을 나눌 때 가운데). Returns (x, y) on the 40 grid."""
+    import math
+    nodes,segs,L=_fit_world(store,skip,skip_cables)
+    anc=[(str(a),nodes[str(a)]) for a in anchors if str(a) in nodes]
+    seen=set();cands=[]
+    def add(x,y):
+        q=(_build_snap(x),_build_snap(y))
+        if q not in seen:seen.add(q);cands.append(q)
+    origin=None
+    if mid is not None:
+        origin=None
+        for r in (0,40,80,120,160):
+            for a in FIT_ANGLES:add(mid[0]+r*math.cos(math.radians(a)),mid[1]+r*math.sin(math.radians(a)))
+    if anc:
+        origin=anc[0][1]
+        if prefer is None and mid is None:prefer=_fit_away(store,anc[0][0],nodes)
+        for _,(ax,ay) in anc[:3]:
+            for k in (1.0,0.75,1.25,1.5,2.0,2.5):
+                for a in FIT_ANGLES:add(ax+L*k*math.cos(math.radians(a)),ay+L*k*math.sin(math.radians(a)))
+        if len(anc)>1:
+            cx=sum(p[0] for _,p in anc)/len(anc);cy=sum(p[1] for _,p in anc)/len(anc)
+            for r in (0,80,160,240):
+                for a in FIT_ANGLES:add(cx+r*math.cos(math.radians(a)),cy+r*math.sin(math.radians(a)))
+    if not cands:
+        if not nodes:return 320,320
+        xs=[p[0] for p in nodes.values()];ys=[p[1] for p in nodes.values()]
+        cx=(min(xs)+max(xs))/2;cy=(min(ys)+max(ys))/2
+        # 이을 곳을 모르면 도면 가장자리 바로 바깥 (오른쪽·아래·왼쪽·위), 가운데 가까운 곳
+        for k in (1.0,1.5,2.0,3.0):
+            for y in sorted({p[1] for p in nodes.values()},key=lambda v:abs(v-cy)):
+                add(max(xs)+L*k,y);add(min(xs)-L*k,y)
+            for x in sorted({p[0] for p in nodes.values()},key=lambda v:abs(v-cx)):
+                add(x,max(ys)+L*k*0.75);add(x,min(ys)-L*k*0.75)
+        best=min(cands,key=lambda q:(_fit_score(q,[],nodes,segs,L)+abs(q[0]-cx)*0.05+abs(q[1]-cy)*0.08+(0 if q[0]>max(xs) else 40)))
+        return best
+    def total(q):
+        s=_fit_score(q,anc,nodes,segs,L,prefer,origin,split=mid is not None)
+        if mid is not None:s+=((q[0]-mid[0])**2+(q[1]-mid[1])**2)**0.5*1.5
+        return s
+    return min(cands,key=total)
+
+
+def _build_anchor_ids(store,name,columns,sys_ends,rn):
+    """V584: 새로 넣는 함체·RN이 이어질 시설 (자리 잡는 기준). 1) 연결 접속점 이름이 도면에 있는 시설
+    (진짜 먼저, 없으면 임시), 2) RN 파일이면 포트 코어ID가 있는 케이블의 끝 시설 (끝 미정 쪽 진짜 끝 먼저)."""
+    real=[];temp=[]
+    for col in columns:
+        if col.get('action')!='새로' or col.get('error'):continue
+        label=sys_ends.get(_build_key(col['ident']),'')
+        if label.startswith(BUILD_TEMP_PREFIX):label=label[len(BUILD_TEMP_PREFIX):].strip()
+        if not label or _build_name_eq(label,name):continue
+        for n in store.nodes():
+            if work_view_open_end(n):
+                if _build_name_eq(work_view_temp_name(n) or '',label):temp.append(str(n['id']))
+            elif _build_name_eq(str(n['name'] or '').strip(),label):real.append(str(n['id']))
+    if not real and rn and rn.get('rows'):
+        keys={work_view_key(r.get('core_id')) for r in rn['rows'] if r.get('core_id')}-{''}
+        if keys:
+            count={};nodes={str(n['id']):n for n in store.nodes()}
+            for r in store.conn.execute("SELECT DISTINCT cable_id,core_id FROM cores WHERE TRIM(COALESCE(core_id,''))<>''"):
+                if work_view_key(r['core_id']) not in keys:continue
+                c=store.cable(r['cable_id'])
+                if not c:continue
+                a,b=nodes.get(str(c['n1id'])),nodes.get(str(c['n2id']))
+                if not a or not b:continue
+                oa,ob=work_view_open_end(a),work_view_open_end(b)
+                for n,w in ((a,3 if ob else 1),(b,3 if oa else 1)):
+                    if not work_view_open_end(n) and n['type']!='sub':count[str(n['id'])]=count.get(str(n['id']),0)+w
+            real=sorted(count,key=lambda k:-count[k])[:2]
+    out=[]
+    for k in real+temp:
+        if k not in out:out.append(k)
+    return out
+
+
 def _build_new_place(store):
-    rows=[n for n in store.nodes()]
-    if not rows:return 320,320
-    xs=sorted(float(n['x']) for n in rows);ys=sorted(float(n['y']) for n in rows)
-    return _build_free_point(store,xs[-1]+320,ys[len(ys)//2])
+    return work_view_fit_spot(store)
 
 
 def _build_away_angle(store,node_id):
@@ -3510,12 +3662,20 @@ def _build_away_angle(store,node_id):
     return math.degrees(math.atan2(float(node['y'])-ay,float(node['x'])-ax))
 
 
+def _build_away_from(store,node_id,others):
+    """V584: direction (degrees) from the others' middle to node_id (0 = right)."""
+    import math
+    me=store.node(node_id);pts=[store.node(o) for o in others];pts=[p for p in pts if p]
+    if not me or not pts:return 0.0
+    ax=sum(float(p['x']) for p in pts)/len(pts);ay=sum(float(p['y']) for p in pts)/len(pts)
+    if abs(ax-float(me['x']))<1 and abs(ay-float(me['y']))<1:return 0.0
+    return math.degrees(math.atan2(float(me['y'])-ay,float(me['x'])-ax))
+
 def _build_open_node(store,node_id,count,base=0.0,label=''):
     node=store.node(node_id);angle=base+BUILD_OPEN_ANGLES[count%len(BUILD_OPEN_ANGLES)]
     import math
-    radius=250+70*(count//len(BUILD_OPEN_ANGLES))
-    x=float(node['x'])+radius*math.cos(math.radians(angle));y=float(node['y'])+radius*math.sin(math.radians(angle))
-    x,y=_build_free_point(store,x,y)
+    # V584: 정해진 각도 대신 비어 있고 어울리는 자리 (앞으로 뻗는 쪽 먼저, 시설·선·이름표 피함)
+    x,y=work_view_fit_spot(store,[node_id],prefer=base)
     nid=store.add_node(BUILD_TEMP_PREFIX+label if label else BUILD_OPEN_NAME,x,y,'hamche')
     extra={'openEnd':True}
     if label:extra['tempName']=label
@@ -3788,6 +3948,7 @@ def work_view_build_run(store,name,table):
             if store.node(nid) and store.node(nid)['type']!='rn':
                 store.conn.execute("UPDATE nodes SET type='rn' WHERE id=?",(nid,));store.ensure_ports(nid)
             if store.node(nid) and str(store.node(nid)['name'] or '')!=name:store.conn.execute('UPDATE nodes SET name=? WHERE id=?',(name,nid))
+    near=[]
     if created:
         hole=next((c for c in columns if c['action']=='이음'),None)
         split=next((c for c in columns if c['action']=='나눔' and c['pass_']=='in'),None)
@@ -3796,8 +3957,10 @@ def work_view_build_run(store,name,table):
             x,y=_build_snap(spot['x']),_build_snap(spot['y'])
         elif split:
             c=next(x for x in cables if x['id']==split['cable']);a=nodes[str(c['n1id'])];b=nodes[str(c['n2id'])]
-            x,y=_build_free_point(store,(float(a['x'])+float(b['x']))/2,(float(a['y'])+float(b['y']))/2+60)
-        else:x,y=_build_new_place(store)
+            x,y=work_view_fit_spot(store,[str(a['id']),str(b['id'])],mid=((float(a['x'])+float(b['x']))/2,(float(a['y'])+float(b['y']))/2),skip_cables=[c['id']])
+        else:
+            near=_build_anchor_ids(store,name,columns,sys_ends,rn)
+            x,y=work_view_fit_spot(store,near) if near else _build_new_place(store)
         nid=store.add_node(name,round(x),round(y),kind)
     # 3) cables: join an open end, or make a new one
     made=0;base=None
@@ -3836,6 +3999,7 @@ def work_view_build_run(store,name,table):
             if not hole:
                 if base is None:
                     base=_build_away_angle(store,nid)
+                    if near and not store.node_cables(nid):base=_build_away_from(store,nid,near)
                     made=sum(1 for c in store.node_cables(nid) if work_view_open_end(store.node(c['n2id'] if c['n1id']==nid else c['n1id'])))
                 hole=_build_open_node(store,nid,made,base,label);made+=1
                 if label:col['temp']=BUILD_TEMP_PREFIX+label
