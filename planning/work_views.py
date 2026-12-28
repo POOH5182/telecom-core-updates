@@ -5728,6 +5728,7 @@ function cableStyleRole(c){
   if(r==='신설')return {color:specColor(c),dash:NEW_DASH,cap:'butt',w:6,op:1};  /* V539: 신설 = 규격 색 (점선 그대로) */
   return {color:'#1565c0',dash:null,w:4,op:1};
 }
+const CUT_MOVE_HINT='Ctrl + 케이블 끝을 끌어 → 새 함체에 놓기';
 function cableBadge(c){
   const rows=cores[c.id]||[];
   if(stage){const r=roleOf(c),ns=stageNames().map(pshort),q=cablePhase(c);
@@ -6252,6 +6253,12 @@ function draw(){flowArrowBudget=FLOW_ARROW_MAX;
     L.dataset.short=text;L.dataset.full=full;L.dataset.w=w;L.dataset.fw=Math.max(48,full.length*7.2+16);
     const hov=on=>labHover(L,on);[g,L].forEach(q=>{q.addEventListener('mouseenter',()=>hov(true));q.addEventListener('mouseleave',()=>hov(false))});
     const b=cableBadge(c);
+    /* V542 (user 2026-12-28): 후도면 「절단 · 옮기기 전」 케이블을 눌렀을 때만 그 아래에 옮기는 방법 한 줄 */
+    if(b&&b[0]==='절단 · 옮기기 전'&&sel&&sel.kind==='cable'&&sel.id===c.id){const ht=CUT_MOVE_HINT,hw=ht.length*7.4+18,A1=N[c.a]||{x:0,y:0},B1=N[c.b]||{x:0,y:0},flat=Math.abs(B1.x-A1.x)>=Math.abs(B1.y-A1.y);
+      /* 세로 케이블 = 배지 오른쪽 옆, 가로 케이블 = 배지 바로 아래 (케이블 선·함체를 덜 가림) */
+      const hx0=flat?x-hw/2:x+(b[0].length*7+14)/2+6,hy0=flat?y+32:y+12,hg=el('g',{class:'cut-hint'},L);
+      el('rect',{x:hx0,y:hy0,width:hw,height:19,rx:9.5,fill:'#fff',stroke:'#c62828','stroke-width':1.5},hg);
+      const hx=el('text',{x:hx0+hw/2,y:hy0+9.5,'dominant-baseline':'central','text-anchor':'middle','font-size':11,'font-weight':'bold',fill:'#c62828','font-family':'var(--font)'},hg);hx.textContent=ht}
     if(b){const bw=b[0].length*7+14;el('rect',{x:x-bw/2,y:y+13,width:bw,height:17,rx:8.5,fill:b[1],stroke:'#fff','stroke-width':1.5},L);const bt=el('text',{x,y:y+21.5,'dominant-baseline':'central','text-anchor':'middle','font-size':10,'font-weight':'bold',fill:'#fff','font-family':'var(--font)'},L);bt.textContent=b[0]}
     {const mb=msBadCable(c.id);if(mb){const t='측정 다름 '+mb,bw=t.length*8+16,mg=el('g',{class:'ms-badge'},L);el('rect',{x:x-bw/2,y:y-34,width:bw,height:19,rx:9.5,fill:'#c62828',stroke:'#fff','stroke-width':2},mg);const mt=el('text',{x,y:y-24.5,'dominant-baseline':'central','text-anchor':'middle','font-size':10.5,'font-weight':'bold',fill:'#fff','font-family':'var(--font)'},mg);mt.textContent=t}}
     if(autoMarksOn()&&isMain(c.id)){const mx=x-w/2-4,mg=el('g',{class:'main-mark'},L);el('rect',{x:mx-38,y:y-10,width:38,height:20,rx:10,fill:AUTO_MAIN_C,stroke:'#fff','stroke-width':2},mg);const mt=el('text',{x:mx-19,y,'dominant-baseline':'central','text-anchor':'middle','font-size':10.5,'font-weight':'bold',fill:'#fff','font-family':'var(--font)'},mg);mt.textContent='★메인'}
@@ -6478,16 +6485,21 @@ function fixLabels(){
   keep.push(...tKeep,...pinB);
   const moves=[];
   labs.forEach(L=>{if(L.classList.contains('lab-hover'))return;
-    const x=+L.dataset.x,y=+L.dataset.y,b0=L._bb||(L._bb=L.getBBox());
+    const x=+L.dataset.x,y=+L.dataset.y,b0=L._bb||(L._bb=labBB(L));
     const bb=M?scrBox(x+(b0.x-x)*k,y+(b0.y-y)*k,x+(b0.x+b0.width-x)*k,y+(b0.y+b0.height-y)*k):L.getBoundingClientRect();
     if(traced.has(L.dataset.cid)){if(movedT.has(L.dataset.cid))L.style.display='none';else if(k>1)keep.push(bb);return}
     if(!obs.some(n=>hit(bb,n))&&!keep.some(n=>hit(bb,n))){keep.push(bb);return}
     const spot=M&&labSpot(L,k,M,obs,keep,hit);
     if(spot)keep.push(spot.box);moves.push([L,spot])});
   moves.forEach(([L,spot])=>{if(spot)labPlace(L,spot.s,spot.x,spot.y);else L.style.display='none'});
+  /* V542: the 절단 move hint goes on the top layer (above 함체), following its pill's place and size */
+  world.querySelectorAll('g.cut-hint-top').forEach(g=>g.remove());
+  labs.forEach(L=>{const h=L.querySelector('g.cut-hint');if(!h||L.style.display==='none')return;const top=el('g',{class:'cut-hint-top',transform:L.getAttribute('transform')||'','pointer-events':'none'},world);const cl=h.cloneNode(true);cl.style.display='';top.appendChild(cl);h.style.display='none'});
   /* V520: 실시간 작업 배지는 이름표가 자리 잡은 뒤에 (실제 이름표 자리를 피함) */
   if(typeof lvPlace==='function')try{lvPlace(k)}catch(e){}
 }
+/* V542: the 절단 move hint beside the badge is not part of the pill size (it may stick out over a 함체) */
+function labBB(L){const h=L.querySelector('g.cut-hint');if(!h)return L.getBBox();const d=h.style.display;h.style.display='none';try{return L.getBBox()}finally{h.style.display=d}}
 /* V398: place pill L (scale s) with its centre at drawing point (px,py) */
 function labPlace(L,s,px,py){const x=+L.dataset.x,y=+L.dataset.y;L.setAttribute('transform',`translate(${px} ${py}) scale(${s}) translate(${-x} ${-y})`)}
 /* V398: first free spot for a pill along its cable (screen boxes worked out from its own size, no re-layout per try).
@@ -6499,7 +6511,7 @@ function labPts(line){let m=labPtsMemo.get(line);if(m)return m;let len=0;try{len
 function labSpot(L,k,M,obs,keep,hit){
   const line=world.querySelector(`g.cable[data-id="${CSS.escape(L.dataset.cid)}"] path`);if(!line||!line.getTotalLength)return null;
   const {len,pts}=labPts(line);if(!(len>1)||pts.length<2)return null;const N=pts.length-1;
-  const x=+L.dataset.x,y=+L.dataset.y,b0=L._bb||(L._bb=L.getBBox()),dl=b0.x-x,dt=b0.y-y,dr=b0.x+b0.width-x,db=b0.y+b0.height-y;
+  const x=+L.dataset.x,y=+L.dataset.y,b0=L._bb||(L._bb=labBB(L)),dl=b0.x-x,dt=b0.y-y,dr=b0.x+b0.width-x,db=b0.y+b0.height-y;
   const pill=L.querySelector('rect'),ph=pill?(+pill.getAttribute('height')||22):22;
   const scr=(px,py,s)=>{const l=M.a*(px+dl*s)+M.e,r=M.a*(px+dr*s)+M.e,t=M.d*(py+dt*s)+M.f,bo=M.d*(py+db*s)+M.f;return {left:Math.min(l,r),right:Math.max(l,r),top:Math.min(t,bo),bottom:Math.max(t,bo)}};
   /* only obstacles near this cable are tested */

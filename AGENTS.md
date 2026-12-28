@@ -1,5 +1,9 @@
 # Telecom Core updater project
 
+- V543 / 261228.11v (user 2026-12-28 picked the words): 후도면 「절단 · 옮기기 전」 badge + selected cable (sel.id===c.id) -> hint pill
+  CUT_MOVE_HINT 「Ctrl + 케이블 끝을 끌어 → 새 함체에 놓기」 (vertical cable: right of the badge; horizontal: under it). Drawn as g.cut-hint
+  inside the label L, left out of the pill size (labBB) and cloned after layout into g.cut-hint-top on the top layer with L's transform
+  (above 함체). Gesture = Ctrl+mousedown on the cable grabs the nearer end -> drop on a 함체 = cable_copy_to. check_cut_move_hint.
 ## V542 / 261228.10v (user 2026-12-28: 「수정 가능」 -> 「수정 모드」, 그 왼쪽에 되돌리기 — 예시 2번 글자 단추)
 - Header .actions: span#undoPair (#undoBtn 「↶ 되돌리기」, #redoBtn 「↷ 다시 하기」, text in span.ut hidden under 1520px) left of #mode-badge. Click = undoRedo() (same as Ctrl+Z/Y). Badge text 「수정 모드」 (both places + footer); no 「수정 가능」 left.
 - Dim state: scene `hist` = {before|after: workflow.work_view_hist_state(store)} (same pick as Store.undo/redo); App.work_view_scene_build adds it AND the scene dict return must carry hist=. renderUndo() runs in renderHeader and after shApply; hidden when !LIVE or share strip on (보기 전용). Dim click does nothing.
