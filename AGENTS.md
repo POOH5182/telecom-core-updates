@@ -1,5 +1,8 @@
 # Telecom Core updater project
 
+## V562 / 261228.30v (user 2026-12-28: 36C 와 36C 몇 번 같이 나와 있는 것 수정)
+- fixLabels: a cable with a g.trace-num path pill always hides its plain g.lab-c (was: shown unless the path pill moved — V316 rule replaced). labHover skips such cables. Cause it showed: V558 g.sel-top raised the clicked cable's pill over the path pill. check_zoom_labels updated.
+
 - V561 / 261228.29v (user 2026-12-28: 안 끊었는데 끊김, 몇 번이나 말했는데 안 고쳐짐; 빈 신설 번호에 접속이 남아 지울 수도 없음).
   Cause found on the real drawing (another thread, read-only copy): 「코어 접속 (두 케이블)」 joined 신설 n ↔ 기설 at a 함체 and the
   자동 배치 in the same save moved that core to another number of the same 신설 cable -> hand join left on an EMPTY number. V527 stops new

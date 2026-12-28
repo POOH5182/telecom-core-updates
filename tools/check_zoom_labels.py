@@ -96,7 +96,11 @@ function check(c,m){if(!c){console.log('FAIL '+m);process.exit(1)}}
   const tb=await pg.evaluate(()=>{const c=cables[0];traceSet=new Set([c.id]);traceResult={nums:{[c.id]:[3]}};draw();fixLabels();
     const g=document.querySelector('g.trace-num'),L=document.querySelector('g.lab-c[data-cid="'+c.id+'"]');
     return g?{h:g.querySelector('rect').getBoundingClientRect().height,t:g.textContent,shown:L&&L.style.display!=='none'}:null});
-  check(tb&&tb.h>20&&tb.h<28&&tb.shown,'trace badge ~24px when zoomed out, its pill shown: '+JSON.stringify(tb));
+  check(tb&&tb.h>20&&tb.h<28&&!tb.shown,'trace badge ~24px when zoomed out, plain spec pill hidden (V561: path pill shows the spec): '+JSON.stringify(tb));
+  // V561 (user: 36C 와 36C 몇 번이 같이 나옴): at 100% too, and with 접속 보기 + the cable picked; no path -> the plain pill is back
+  const t2=await pg.evaluate(()=>{const c=cables[0];fit();sel={kind:'cable',id:c.id};draw();fixLabels();const L=()=>document.querySelector('g.lab-c[data-cid="'+c.id+'"]');
+    const a=L().style.display;traceSet=new Set();traceResult=null;draw();fixLabels();return [a,L().style.display]});
+  check(t2[0]==='none'&&t2[1]!=='none','pill hidden while the path pill is on, back after: '+JSON.stringify(t2));
   check(errors.length===0,'page errors: '+errors.join(' | '));
   await browser.close();console.log('ALLOK');
 })().catch(e=>{console.log('FAIL '+e);process.exit(1)});

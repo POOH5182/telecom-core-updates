@@ -6518,6 +6518,7 @@ let labK=1;
 function labScale(g,s){const x=+g.dataset.x,y=+g.dataset.y;if(s===1)g.removeAttribute('transform');else g.setAttribute('transform',`translate(${x} ${y}) scale(${s}) translate(${-x} ${-y})`)}
 function labText(L,txt,w){const r=L.querySelector('rect'),t=L.querySelector('text'),x=+L.dataset.x;t.textContent=txt;r.setAttribute('x',x-w/2);r.setAttribute('width',w)}
 function labHover(L,on){
+  if(on&&document.querySelector(`g.trace-num[data-cable="${CSS.escape(L.dataset.cid||'')}"]`))return;  // V561: path pill already shows it
   if(on){labText(L,L.dataset.full,+L.dataset.fw);L.classList.add('lab-hover');L.style.display='';if(L.parentNode.lastChild!==L)L.parentNode.appendChild(L)}
   else{labText(L,L.dataset.short,+L.dataset.w);L.classList.remove('lab-hover');fixLabels()}
 }
@@ -6588,7 +6589,8 @@ function fixLabels(){
   labs.forEach(L=>{if(L.classList.contains('lab-hover'))return;
     const x=+L.dataset.x,y=+L.dataset.y,b0=L._bb||(L._bb=labBB(L));
     const bb=M?scrBox(x+(b0.x-x)*k,y+(b0.y-y)*k,x+(b0.x+b0.width-x)*k,y+(b0.y+b0.height-y)*k):L.getBoundingClientRect();
-    if(traced.has(L.dataset.cid)){if(movedT.has(L.dataset.cid))L.style.display='none';else if(k>1)keep.push(bb);return}
+    /* V561 (user: 「36C」와 「36C · N번」이 같이 나옴): a cable with a core-path pill shows only that pill (it has the spec) — plain pill hidden at every zoom */
+    if(traced.has(L.dataset.cid)){L.style.display='none';return}
     if(!obs.some(n=>hit(bb,n))&&!keep.some(n=>hit(bb,n))){keep.push(bb);return}
     const spot=M&&labSpot(L,k,M,obs,keep,hit);
     if(spot)keep.push(spot.box);moves.push([L,spot])});
