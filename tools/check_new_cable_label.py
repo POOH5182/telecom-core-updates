@@ -52,7 +52,7 @@ function check(c,m){if(!c){console.log('FAIL '+m);process.exit(1)}}
   for(const v of ['after','during'])for(const mode of ['spec']){
     const r=await pg.evaluate(([id,v,mode])=>{select(null,null);setView(v);renderAll();const c=C[id];if(!c)return null;
       const g=document.querySelector(`g.cable[data-id="${id}"]`),L=document.querySelector(`g.lab-c[data-cid="${id}"]`);
-      const line=g&&[...g.querySelectorAll('path')].find(p=>p.getAttribute('stroke-dasharray')==='18 10');
+      const line=g&&[...g.querySelectorAll(':scope > path.cw-main')].find(p=>p.getAttribute('stroke-dasharray'));
       return {line:line&&line.getAttribute('stroke'),pill:L&&L.querySelector('rect').getAttribute('fill'),text:L&&L.querySelector('text').textContent,spec:specColor(c)}},[KN,v,mode]);
     check(r,'new cable shown in '+v);
     check(r.line===r.spec&&r.pill===r.spec,v+'/'+mode+': new cable line + pill = spec colour, dashed: '+JSON.stringify(r));

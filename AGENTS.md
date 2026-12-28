@@ -1,5 +1,9 @@
 # Telecom Core updater project
 
+## V553 / 261228.21v (user 2026-12-28: 축소하면 케이블이 너무 얇음, 평소에도 좀 굵게 → 예시 「다」)
+- cableWidthFit(svg,k) in fixLabels after rmFit: every g.cable path keeps data-sw0/da0; factor f=max(1,8*max(1,k)/sw0(main)) so the main line is >= 8 screen px always (about 2x the old 4 at 100%). cw-line (rim+main) and trace-flow width x f, cw-line dasharray x f (trace-flow dash gap NOT scaled, keeps 26 loop); cw-hit >= 14*k; other bands (sel-glow, route-glow, break...) only >= 22*k.
+- Checks that find the cable line must use `path.cw-main` (not stroke-width===cableStyle().w or dash '18 10'). check_cable_min_width.
+- Marks count 0 after select(cable)->select(null) zoom-in in tests is pre-existing (same on V551), not this change.
 - V552 / 261228.20v (user 2026-12-28: 후도면에서 코어가 쭉 연결은 돼 있는데 함체에서 안 이어짐, 자동연결 돼야 하는 것 아니야?). Cause: 후도면
   same-ID join (V102 after_auto_changed) only looks at facilities touched by an edit, so old breaks stay. planning/after_same_id.py (bundled >=551):
   after_same_id_activate runs once per 후도면 on 작업도면 open (work_view_after_takeover_once loop; meta after_same_id_sweep_v552 only written

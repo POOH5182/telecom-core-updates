@@ -77,7 +77,7 @@ function check(c,m){if(!c){console.log('FAIL '+m);process.exit(1)}}
   check(await pg.evaluate(()=>colorMode)==='spec','colour mode stays spec after loading prefs role');
   const look=v=>pg.evaluate(([v,CABS])=>{select(null,null);setView(v);renderAll();const out={};
     for(const k in CABS){const id=CABS[k],g=document.querySelector(`g.cable[data-id="${id}"]`);if(!g)continue;
-      const st=cableStyle(C[id]),paths=[...g.querySelectorAll(':scope > path')],line=paths.find(p=>+p.getAttribute('stroke-width')===st.w&&p.getAttribute('stroke')!=='#fff'&&p.getAttribute('stroke')!=='transparent');
+      const st=cableStyle(C[id]),paths=[...g.querySelectorAll(':scope > path')],line=g.querySelector(':scope > path.cw-main');
       const L=document.querySelector(`g.lab-c[data-cid="${id}"] rect`);out[k]={line:line&&line.getAttribute('stroke'),pill:L&&L.getAttribute('fill'),role:C[id].role}}
     return out},[v,CABS]);
   const verify=(v,o,tag)=>{let n=0;for(const k in o){const spec=k.split('/')[0],e=EXP[spec];n++;
@@ -88,7 +88,7 @@ function check(c,m){if(!c){console.log('FAIL '+m);process.exit(1)}}
     // zoomed out: still the same colours
     await pg.evaluate(()=>{const b=svg.getBoundingClientRect();for(let i=0;i<5;i++)zoomAt(1.15,b.left+b.width/2,b.top+b.height/2)});await pg.waitForTimeout(100);
     verify(v,await pg.evaluate(([CABS])=>{const out={};for(const k in CABS){const id=CABS[k],g=document.querySelector(`g.cable[data-id="${id}"]`);if(!g)continue;const st=cableStyle(C[id]);
-      const line=[...g.querySelectorAll(':scope > path')].find(p=>+p.getAttribute('stroke-width')===st.w&&p.getAttribute('stroke')!=='#fff'&&p.getAttribute('stroke')!=='transparent');
+      const line=g.querySelector(':scope > path.cw-main');
       const L=document.querySelector(`g.lab-c[data-cid="${id}"] rect`);out[k]={line:line&&line.getAttribute('stroke'),pill:L&&L.getAttribute('fill')}}return out},[CABS]),'zoomed-out')}
   check(seen.before.includes('12C/절단')&&seen.before.includes('36C/철거'),'before shows cut + removed: '+seen.before);
   check(seen.after.some(k=>k.endsWith('/신설')),'after shows new cables: '+seen.after);

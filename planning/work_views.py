@@ -6263,9 +6263,9 @@ function draw(){flowArrowBudget=FLOW_ARROW_MAX;try{renderAllBtn()}catch(e){}
     if(on&&!rOn&&!trOn)cableBand(c,g,'sel-glow');
     if(query&&hits.has('c:'+c.id)&&!rOn&&!trOn)cableBand(c,g,'hit-glow');
     const mv=movedCut(c),rr=mv?'절단':roleOf(c);
-    el('path',{d:c.d,fill:'none',stroke:'#fff','stroke-width':(on?st.w+2:st.w)+4,'stroke-opacity':view==='during'&&rr==='신설'?1:.85,'stroke-linecap':'round','stroke-linejoin':'round'},g);
+    el('path',{d:c.d,class:'cw-line',fill:'none',stroke:'#fff','stroke-width':(on?st.w+2:st.w)+4,'stroke-opacity':view==='during'&&rr==='신설'?1:.85,'stroke-linecap':'round','stroke-linejoin':'round'},g);
     const hiOn=trOn||rOn||pickMe||on||(nrOn&&!!nodeRoute.by[c.id])||!!(corePick&&corePick.list.includes(c.id));
-    const line=el('path',{d:c.d,fill:'none',stroke:st.color,'stroke-width':st.w+(pickMe?4:hiOn?2:0),'stroke-dasharray':pickMe?null:st.dash,'stroke-opacity':pickMe?1:st.op,'stroke-linecap':st.cap||'round','stroke-linejoin':'round'},g);
+    const line=el('path',{d:c.d,class:'cw-line cw-main',fill:'none',stroke:st.color,'stroke-width':st.w+(pickMe?4:hiOn?2:0),'stroke-dasharray':pickMe?null:st.dash,'stroke-opacity':pickMe?1:st.op,'stroke-linecap':st.cap||'round','stroke-linejoin':'round'},g);
     if(trOn)traceFlow(c,g,line,tDirs[c.id],traceDark(specColor(c)));
     if(rFlow&&!trOn)traceFlow(c,g,line,routeFrom()[c.id],traceDark(specColor(c)));
     if(nrOn&&!pickMe)nodeRouteFlow(c,g,line);
@@ -6273,7 +6273,7 @@ function draw(){flowArrowBudget=FLOW_ARROW_MAX;try{renderAllBtn()}catch(e){}
     if(xcap)xcap.cables.push({id:c.id,name:cableName(c),pts:xcapPts(c.d,line),color:st.color,w:st.w,dash:!!st.dash,label:text0(c),label_fill:ROLE_C[rr]||'#475569',lab:c.lab||c.mid||null,
       mark:rr==='철거'||rr==='철거대기'?'x':rr==='절단'?'star':'',mark_fill:rr==='철거대기'?'#64748b':rr==='절단'?(mv?'#facc15':'#ff1744'):'#111111',marks:rmk.map(m=>[m[0],m[1]])});
     rmk.forEach(m=>rmBadge(g,m[0],m[1],rr==='철거대기'?'wait':rr==='절단'?(mv?rmMovedKind():'cut'):'x'));
-    el('path',{d:c.d,fill:'none',stroke:'transparent','stroke-width':22},g);
+    el('path',{d:c.d,class:'cw-hit',fill:'none',stroke:'transparent','stroke-width':22},g);
     g.addEventListener('click',e=>{e.stopPropagation();if(cutPick&&cutClick(c))return;if(corePick&&pickRouteCable(c))return;if(prioPick&&pickPrioCable(c))return;select('cable',c.id);autoRoute(c)});
     g.addEventListener('contextmenu',e=>openCtx('cable',c,e));
     /* label. V308 (user: 케이블은 규격만, 마우스를 대면 케이블ID도): the pill shows only the spec (144C);
@@ -6494,6 +6494,7 @@ function fixLabels(){
   svg.querySelectorAll('g.trace-num').forEach(g=>labScale(g,k));
   placeRnPins(k);placeRnSideTags(k);
   rmFit(svg,k);
+  cableWidthFit(svg,k);
   svg.querySelectorAll('g.prio-num').forEach(g=>labScale(g,k));
   svg.querySelectorAll('g.nr-pill').forEach(g=>labScale(g,k));
   svg.querySelectorAll('g.nr-cut').forEach(g=>labScale(g,k));
@@ -6750,6 +6751,21 @@ function rmFit(svg,k){
     for(const q of sc){pts=rmSpots(c,line,L,q,k);if(pts.length){s=q;break}}
     const hit=cg.querySelector('path[stroke="transparent"]');
     pts.forEach(p=>{const g=rmBadge(cg,p[0],p[1],kind);if(hit)cg.insertBefore(g,hit);labScale(g,s)})})}
+/* V553 (user 2026-12-28: 축소하니 케이블이 너무 얇아짐, 평소에도 좀 굵게 → 예시 「다」): 케이블 선은 화면에서 늘 CABLE_MIN_PX(8px) 이상.
+   평소(100% 근처)에도 8px라 전(4)보다 약 2배 굵고, 축소해도 그대로 8px. 흰 테두리·흐르는 점선 굵기·신설 점선 간격도 같은 비율로,
+   강조 띠(규격 색 옅은 띠·끊김·작업 중 등)는 화면 22px 이상만 지킴 (너무 뚱뚱해지지 않게). 누르는 자리도 화면 14px 이상. */
+const CABLE_MIN_PX=8;
+function cableWidthFit(svg,k){const kk=Math.max(1,k);
+  svg.querySelectorAll('#world g.cable').forEach(g=>{const main=g.querySelector(':scope > path.cw-main');if(!main)return;
+    if(!main.dataset.sw0)g.querySelectorAll(':scope > path').forEach(p=>{p.dataset.sw0=p.getAttribute('stroke-width')||'0';const da=p.getAttribute('stroke-dasharray');if(da)p.dataset.da0=da});
+    const f=Math.max(1,CABLE_MIN_PX*kk/(+main.dataset.sw0||4));
+    g.querySelectorAll(':scope > path').forEach(p=>{const w0=+p.dataset.sw0||0;if(!w0)return;let w;
+      if(p.classList.contains('cw-hit'))w=Math.max(w0,14*kk);
+      else if(p.classList.contains('cw-line')||p.classList.contains('trace-flow'))w=w0*f;
+      else w=Math.max(w0,22*kk);
+      p.setAttribute('stroke-width',w.toFixed(2));
+      /* 흐르는 점선(trace-flow)은 움직임 주기(26)가 깨지지 않게 간격은 그대로 */
+      if(p.dataset.da0&&p.classList.contains('cw-line'))p.setAttribute('stroke-dasharray',p.dataset.da0.split(/[ ,]+/).map(x=>(+x*f).toFixed(1)).join(' '))})})}
 function star(cx,cy,o,i){const p=[];for(let k=0;k<10;k++){const r=k%2?i:o,a=-Math.PI/2+k*Math.PI/5;p.push((cx+Math.cos(a)*r).toFixed(1)+','+(cy+Math.sin(a)*r).toFixed(1))}return p.join(' ')}
 
 /* pan & zoom */
