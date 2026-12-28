@@ -1,4 +1,9 @@
 # Telecom Core updater project
+## V575 / 261228.43v (user 2026-12-28: 전도면(GIS)부터 시작, 그 뒤엔 마지막 종료한 단계로)
+- TEST CHANNEL (stages5_on). Scenario folder file stage5_last.json {n,at} (this PC, per drawing). Page posts route 'stage_seen' {n}
+  each time the shown step changes (only after the boot step, st5Boot); meta stages5.last. Boot: last (0 -> 1); same pair = setView,
+  other pair = st5Go (switch + reload). Replaces "도면 열면 기본 보기 = 전도면" in the test program. check_work_stages (11 tests).
+
 ## V572 / 261228.40v (coordinator for user 2026-12-28: ①② saved on the server too, before promoting; old program must not lose them)
 - ①② ride INSIDE the bundle, never as new zip names (old clients refuse names outside the old CLOUD_FILES): cloud_stage_pack puts table
   cloud_stage_files(name,stamp,data) into the bundle's before.sqlite3 (else working). Older programs keep before.sqlite3 whole (load, edit,

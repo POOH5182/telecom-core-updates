@@ -18,6 +18,7 @@ from pathlib import Path
 STAGE_PAIR_KEY='stage_pair'
 STAGE_GIS_FILES={'before':'stage1','after':'stage2'}
 STAGE_GIS_BLOCKED=frozenset(('코어 신호 변경','코어 신호 한번에 변경','선번조사결과입력','현장 코어 확정','작업정책: 현장·시스템 비교 확정'))
+STAGE5_LAST_FILE='stage5_last.json'  # 도면마다 마지막으로 보던 단계 (이 PC)
 STAGE5_NAMES={1:'① 전도면(GIS)',2:'② 임시 후도면',3:'③ 전도면(현장)',4:'④ 후도면',5:'⑤ 실시간 작업'}
 
 

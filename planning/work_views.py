@@ -11214,7 +11214,9 @@ async function st5Go(n){if(!ST5)return;const v=ST5_VIEW[n];
     if(r.made)try{sessionStorage.setItem('workview.stage5made',r.made)}catch(e){}
     location.reload()}
   catch(e){toast('프로그램과 연결이 끊겼어요.')}finally{st5Busy=false}}
+let st5Seen=0,st5Boot=false;
 function renderStage5Bar(){if(!ST5)return;const now=st5Now();
+  if(st5Boot&&LIVE&&now&&now!==st5Seen&&!st5Busy){st5Seen=now;api('stage_seen',{n:now,__q:1}).catch(()=>{})}
   $('views').classList.add('st5');
   $('views').innerHTML=[1,2,3,4,5].map(n=>{const e=st5State(n);
     return `${n>1?'<span class="st5-arr">▶</span>':''}<button class="view st5b${n===now&&!stage?' on':''}${e==='empty'&&n!==5?' st5-empty':''}" data-st5="${n}" style="--vc:${ST5_C[n]}" title="${esc(ST5_SHORT[n])}${e==='empty'&&n!==5?' · 아직 비어 있어요':''}">${esc(ST5.names[n])}${e==='empty'&&n!==5?' <small class="st5-e">비어 있음</small>':''}</button>`}).join('');
@@ -11250,7 +11252,9 @@ header.top .views.st5 .st5-e{display:inline!important;font-size:10px;color:#94a3
 .st5-bar .st5-list{max-height:220px;overflow:auto;margin-top:6px;border-top:1px solid #e2e8f0;padding-top:4px}
 .st5-bar .st5-li{display:flex;gap:10px;padding:2px 0}.st5-bar .st5-li span{color:#dc2626}`;document.head.appendChild(ks);
   let want=0,made='';try{want=+(sessionStorage.getItem('workview.stage5')||0);made=sessionStorage.getItem('workview.stage5made')||'';sessionStorage.removeItem('workview.stage5');sessionStorage.removeItem('workview.stage5made')}catch(e){}
-  setTimeout(()=>{if(want&&ST5_VIEW[want]&&st5Pair(want)===ST5.pair){setView(ST5_VIEW[want])}else renderHeader();
+  /* user 2026-12-28: 처음 여는 도면은 ① 전도면(GIS)부터, 그다음부터는 마지막에 보던 단계로 (도면마다 기억) */
+  setTimeout(()=>{st5Boot=true;if(want&&ST5_VIEW[want]&&st5Pair(want)===ST5.pair){setView(ST5_VIEW[want])}
+    else{const n=ST5.last||1;if(st5Pair(n)===ST5.pair)setView(ST5_VIEW[n]);else if(LIVE){st5Boot=false;renderHeader();st5Go(n);return}else renderHeader()}
     if(made)toast(made.startsWith('④ 후도면을')?made:`${made} 새로 만들었어요`,made.startsWith('④ 후도면을')?6000:2200)},0)}
 /* 도면: 작업 중 = 주황 굵은 띠(깜빡임 없음) + 흐르는 점선 + 「🔧 작업 중」, 작업 끝 = 초록 */
 function lvBadge(g,x,y,t,col,k){const w=(t.length*13+22)*k,h=26*k,wh=col===LV_DONE_C;el('rect',{x:x-w/2,y:y-h/2,width:w,height:h,rx:h/2,fill:wh?'#fff':col,stroke:wh?col:'#fff','stroke-width':(wh?2.6:2)*k},g);

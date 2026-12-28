@@ -29,6 +29,8 @@ class StageApp(FakeApp):
     work_view_stage_info=App.work_view_stage_info
     work_view_stage_after_make=App.work_view_stage_after_make
     work_view_stage_after=App.work_view_stage_after
+    work_view_stage_last=App.work_view_stage_last
+    work_view_stage_seen=App.work_view_stage_seen
     def __init__(self,store,folder):
         super().__init__(store,'before',folder);self.scenario_saved_revision=None
     def scenario_kind(self):
@@ -228,7 +230,7 @@ class WorkStageTests(unittest.TestCase):
         node_bin=shutil.which('node')
         if not node_bin or subprocess.run([node_bin,'-e',"require('playwright')"],capture_output=True,text=True).returncode:print('SKIP playwright (node) not installed');return
         s,app,ids=self.build_1_2_3()
-        try:app.work_view_stage_after({});page=app.work_view_text(live='T')
+        try:app.work_view_stage_after({});app.work_view_stage_seen({'n':3});page=app.work_view_text(live='T')
         finally:s.close()
         with tempfile.TemporaryDirectory() as d:
             d=Path(d);(d/'page.html').write_text(page,encoding='utf-8')
@@ -240,6 +242,37 @@ class WorkStageTests(unittest.TestCase):
         self.assertEqual(r.returncode,0,(r.stdout+r.stderr)[-1500:].encode('ascii','replace'))
         self.assertIn('ALLOK',r.stdout)
         print('PASS browser: 4 shows kept / released counts, reasons and the rebuild button (two presses)')
+
+    def test_remembers_last_step_per_drawing(self):
+        drawing(self.folder/'before.sqlite3')
+        store=code['Store'](self.folder/'before.sqlite3');app=StageApp(store,self.folder)
+        try:
+            self.assertEqual(app.work_view_stage_info()['last'],0)          # first open -> page goes to 1
+            app.work_view_stage_seen({'n':4});self.assertEqual(app.work_view_stage_last(),4)
+            self.assertEqual(app.work_view_stage_info()['last'],4)
+            with self.assertRaises(ValueError):app.work_view_stage_seen({'n':9})
+            other=self.folder/'other';other.mkdir()
+            app2=StageApp(store,other);self.assertEqual(app2.work_view_stage_last(),0)   # each drawing its own
+        finally:store.close()
+        print('PASS last step remembered per drawing (first open = 0 -> step 1)')
+
+    def test_browser_opens_on_last_step(self):
+        node_bin=shutil.which('node')
+        if not node_bin or subprocess.run([node_bin,'-e',"require('playwright')"],capture_output=True,text=True).returncode:print('SKIP playwright (node) not installed');return
+        drawing(self.folder/'before.sqlite3',new_cable=True)
+        store=code['Store'](self.folder/'before.sqlite3');app=StageApp(store,self.folder)
+        try:
+            first=app.work_view_text(live='T')
+            app.work_view_stage_seen({'n':4});again=app.work_view_text(live='T')
+        finally:store.close()
+        with tempfile.TemporaryDirectory() as d:
+            d=Path(d);(d/'first.html').write_text(first,encoding='utf-8');(d/'again.html').write_text(again,encoding='utf-8')
+            js=d/'run.js';js.write_text(BROWSER_JS_LAST,encoding='utf-8')
+            r=subprocess.run([node_bin,str(js),str(d)],capture_output=True,text=True,timeout=120,encoding='utf-8')
+        if 'SKIPBROWSER' in r.stdout:print('SKIP chromium not available');return
+        self.assertEqual(r.returncode,0,(r.stdout+r.stderr)[-1500:].encode('ascii','replace'))
+        self.assertIn('ALLOK',r.stdout)
+        print('PASS browser: first open goes to 1 (GIS), next open goes to the last step and remembers it')
 
     def test_browser_stage_bar(self):
         node_bin=shutil.which('node')
@@ -270,7 +303,7 @@ function check(c,m){if(!c){console.log('FAIL '+m);process.exit(1)}}
   let browser;try{browser=await chromium.launch()}catch(e){console.log('SKIPBROWSER');return}
   const pg=await browser.newPage({viewport:{width:1500,height:900},deviceScaleFactor:1});const errors=[];const calls=[];
   pg.on('pageerror',e=>errors.push(String(e)));
-  await pg.route('**/api/**',r=>{const u=r.request().url();if(u.includes('/api/stage'))calls.push(r.request().postData());r.fulfill({status:200,contentType:'application/json',body:JSON.stringify({ok:true,changed:true,made:''})})});
+  await pg.route('**/api/**',r=>{const u=r.request().url();if(/\/api\/stage$/.test(u))calls.push(r.request().postData());r.fulfill({status:200,contentType:'application/json',body:JSON.stringify({ok:true,changed:true,made:''})})});
   await pg.route('http://local.test/',r=>r.fulfill({status:200,contentType:'text/html; charset=utf-8',body:html}));
   await pg.goto('http://local.test/');await pg.waitForTimeout(300);
   const btns=await pg.$$eval('#views [data-st5]',a=>a.map(b=>b.textContent));
@@ -298,7 +331,7 @@ function check(c,m){if(!c){console.log('FAIL '+m);process.exit(1)}}
   let browser;try{browser=await chromium.launch()}catch(e){console.log('SKIPBROWSER');return}
   const pg=await browser.newPage({viewport:{width:1500,height:900},deviceScaleFactor:2});const errors=[];const calls=[];
   pg.on('pageerror',e=>errors.push(String(e)));
-  await pg.route('**/api/**',r=>{const u=r.request().url();if(u.includes('/api/stage_after'))calls.push(1);r.fulfill({status:200,contentType:'application/json',body:JSON.stringify({ok:true,text:'x'})})});
+  await pg.route('**/api/**',r=>{const u=r.request().url();if(/\/api\/stage_after$/.test(u))calls.push(1);r.fulfill({status:200,contentType:'application/json',body:JSON.stringify({ok:true,text:'x'})})});
   await pg.route('http://local.test/',r=>r.fulfill({status:200,contentType:'text/html; charset=utf-8',body:html}));
   await pg.goto('http://local.test/');await pg.waitForTimeout(300);
   check((await pg.$eval('#views .view.on',b=>b.dataset.st5))==='3','3 on at start (field pair)');
@@ -315,6 +348,36 @@ function check(c,m){if(!c){console.log('FAIL '+m);process.exit(1)}}
   const nav=pg.waitForNavigation({timeout:5000}).catch(()=>null);await pg.click('#st5Build');await nav;
   check(calls.length===1,'second press builds');
   check(!errors.length,'errors: '+errors.join('|'));
+  console.log('ALLOK');await browser.close();
+})();
+"""
+
+
+BROWSER_JS_LAST=r"""
+const {chromium}=require('playwright');const fs=require('fs'),path=require('path');
+const dir=process.argv[2];
+function check(c,m){if(!c){console.log('FAIL '+m);process.exit(1)}}
+async function open(browser,file){const html=fs.readFileSync(path.join(dir,file),'utf8');const pg=await browser.newPage();const calls=[];const errors=[];
+  pg.on('pageerror',e=>errors.push(String(e)));
+  await pg.route('**/api/**',r=>{const u=r.request().url();const name=u.split('/api/')[1];calls.push([name,r.request().postData()]);
+    r.fulfill({status:200,contentType:'application/json',body:JSON.stringify(name==='stage'?{ok:false,error:'stop here'}:{ok:true})})});
+  await pg.route('http://local.test/',r=>r.fulfill({status:200,contentType:'text/html; charset=utf-8',body:html}));
+  await pg.goto('http://local.test/');await pg.waitForTimeout(500);return {pg,calls,errors}}
+(async()=>{
+  let browser;try{browser=await chromium.launch()}catch(e){console.log('SKIPBROWSER');return}
+  let o=await open(browser,'first.html');
+  const st=o.calls.filter(c=>c[0]==='stage');
+  check(st.length===1&&JSON.parse(st[0][1]).n===1,'first open asks for step 1: '+JSON.stringify(o.calls));
+  check(!o.calls.some(c=>c[0]==='stage_seen'),'nothing remembered before the switch: '+JSON.stringify(o.calls));
+  check(!o.errors.length,'errors: '+o.errors.join('|'));
+  o=await open(browser,'again.html');
+  check(!o.calls.some(c=>c[0]==='stage'),'same pair: no switch');
+  check(await o.pg.evaluate(()=>view)==='after','opens on 4 (after view)');
+  check((await o.pg.$eval('#views .view.on',b=>b.dataset.st5))==='4','4 is on');
+  await o.pg.click('#views [data-st5="3"]');await o.pg.waitForTimeout(200);
+  const seen=o.calls.filter(c=>c[0]==='stage_seen').map(c=>JSON.parse(c[1]).n);
+  check(JSON.stringify(seen)==='[4,3]','remembers each step shown: '+JSON.stringify(seen));
+  check(!o.errors.length,'errors: '+o.errors.join('|'));
   console.log('ALLOK');await browser.close();
 })();
 """
