@@ -5769,7 +5769,7 @@ function routeLabels(){
    together are merged). The clicked cable itself has no pill. Escape / 경로 끄기 / another click clears it. */
 function routeRuns(pairs){
   const p=(pairs||[]).slice().sort((x,y)=>x[0]-y[0]||x[1]-y[1]),out=[];
-  p.forEach(([a,b,f,w])=>{const r=out[out.length-1];f=(f?1:0)|(w?2:0);if(r&&a===r[1]+1&&b===r[3]+1&&f===r[4]){r[1]=a;r[3]=b}else out.push([a,a,b,b,f])});
+  p.forEach(([a,b,f,w,h])=>{const r=out[out.length-1];f=(f?1:0)|(w?2:0)|(h?4:0);if(r&&a===r[1]+1&&b===r[3]+1&&f===r[4]){r[1]=a;r[3]=b}else out.push([a,a,b,b,f])});
   return out;
 }
 function routeNumText(pairs){
@@ -5794,6 +5794,21 @@ function rbPortCable(sp,n,b,geo){let ux=1,uy=0;try{const q=geo(b,n).at(40),l=Mat
 function routeBoxBad(pairs){return routeRuns(pairs).map(r=>!!(r[4]&1))}
 /* V328 (user: 전체연결상자에서 작업코어가 아닌 연결은 글자색·테두리 회색): 4th pair flag = not a work core */
 function routeBoxGray(pairs){return routeRuns(pairs).map(r=>!!(r[4]&2))}
+/* V544 (user: 접속 보기 켠 채 케이블·함체 누르면 그 코어만 빨간 숫자 + 나머지 흐리게 — 시안 나): 5th pair flag = core of the
+   clicked cable / 함체 (allHot). Hot runs red, other numbers pale, boxes with none faded; broken numbers get ✕ then. */
+function routeBoxHot(pairs){return routeRuns(pairs).map(r=>!!(r[4]&4))}
+const HOT_C='#dc2626';
+function allFocus(){return route&&route.all&&LIVE&&(sel.kind==='cable'&&C[sel.id]||sel.kind==='node'&&N[sel.id])?sel:null}
+function allHot(){
+  const f=allFocus();if(!f)return null;const key=f.kind+'|'+f.id;if(route._hotKey===key&&route._hot)return route._hot;
+  let adj=route._adj;if(!adj){adj=new Map();const add=(x,y)=>{let l=adj.get(x);if(!l)adj.set(x,l=[]);l.push(y)};
+    (route.splices||[]).forEach(sp=>sp.pairs.forEach(p=>{const x=sp.frm+'#'+p[0],y=sp.to+'#'+p[1];add(x,y);add(y,x)}));route._adj=adj}
+  const on=new Set(),q=[];const seed=x=>{if(!on.has(x)){on.add(x);q.push(x)}};
+  (route.splices||[]).forEach(sp=>sp.pairs.forEach(p=>{
+    if(f.kind==='cable'){if(sp.frm===f.id)seed(sp.frm+'#'+p[0]);if(sp.to===f.id)seed(sp.to+'#'+p[1])}
+    else if(sp.node===f.id){seed(sp.frm+'#'+p[0]);seed(sp.to+'#'+p[1])}}));
+  while(q.length){const x=q.pop();(adj.get(x)||[]).forEach(seed)}
+  route._hotKey=key;route._hot=on;return on}
 function routeWorkSet(){const s=new Set();cables.forEach(c=>{if(c.role!=='철거'&&c.role!=='절단')return;(cores[c.id]||[]).forEach(r=>{const id=(r.b||'').trim().toLowerCase();if(id)s.add(id)})});return s}
 function routeIsWork(ws,cid,n){const c=C[cid];if(!c)return false;if(c.role==='철거'||c.role==='절단')return true;const r=(cores[cid]||[]).find(x=>x.n===n);if(!r)return false;
   return [r.b,r.a].some(v=>v&&ws.has(String(v).trim().toLowerCase()))}
@@ -5910,17 +5925,20 @@ function routeBoxes(){
     solid.push([b.x-w/2,b.y-h/2,b.x+w/2,b.y+h/2]);boxes.push(b);return b};
   const edge=(b,tx,ty)=>{const dx=tx-b.x,dy=ty-b.y;if(!dx&&!dy)return [b.x,b.y];const t=Math.min(dx?(b.w/2+3)/Math.abs(dx):1e9,dy?(b.h/2+3)/Math.abs(dy):1e9);return [b.x+dx*t,b.y+dy*t]};
   const arrows=[],reqs=[],grays=[];
-  list.forEach(sp=>{const n=N[sp.node],b=C[sp.to],a=sp.port&&n&&b?rbPortCable(sp,n,b,geo):C[sp.frm];if(!n||!a||!b||!nodeShown(n)||!(sp.port||shown(a))||!shown(b))return;
+  const hotOn=allHot(),hots=[];
+  list.forEach(sp0=>{const n=N[sp0.node],b=C[sp0.to],a=sp0.port&&n&&b?rbPortCable(sp0,n,b,geo):C[sp0.frm];if(!n||!a||!b||!nodeShown(n)||!(sp0.port||shown(a))||!shown(b))return;
+    const sp=hotOn?{...sp0,pairs:sp0.pairs.map(p=>[p[0],p[1],p[2],p[3],hotOn.has(sp0.frm+'#'+p[0])])}:sp0;
     let [ta,tb]=routeBoxText(sp.pairs);
     if(sp.port){const nm=k=>rnPortName((sp.names||{})[k]||('#'+k),n.id);ta=routeRuns(sp.pairs).map(r=>r[0]===r[1]?nm(r[0]):nm(r[0])+'~'+nm(r[1]))}
     const bd=routeBoxBad(sp.pairs),gy=routeBoxGray(sp.pairs),i=reqs.length;grays[i]=gy;grays[i+1]=gy;
+    if(hotOn){const ht=routeBoxHot(sp.pairs);hots[i]=ht;hots[i+1]=ht;const x=(t,k)=>bd[k]?t+'✕':t;ta=ta.map(x);tb=tb.map(x)}
     reqs.push([a,n,ta,b,bd,false,rbKey(n.id,a.id,b.id)],[b,n,tb,a,bd,false,rbKey(n.id,b.id,a.id)]);arrows.push([i,i+1,n])});
   // V284: where a core stops without a splice: a red 「끊김 …」 box on that cable at that enclosure
   /* V487 (user: 코어연결도 보기 때 끊김 코어 몇 번인지는 말 안 해도 됨): 코어연결도(route.all)에선 끊김 상자 안 그림 */
   if(!(route&&route.all))stops.forEach(st=>{const n=N[st.node],c=C[st.cable];if(!n||!c||!nodeShown(n)||!shown(c))return;const it=routeNumRuns(st.nums);reqs.push([c,n,it,null,it.map(()=>true),true,rbKey(n.id,c.id,'끊김')])});
   // boxes the user placed go first, the others find free spots around them
   const made=[];reqs.forEach((q,i)=>{if(saved[q[6]])made[i]=place(...q)});reqs.forEach((q,i)=>{if(!made[i])made[i]=place(...q)});
-  made.forEach((b,i)=>{b.gray=grays[i]||[];b.allGray=!!(b.gray.length&&b.gray.every(Boolean))});
+  made.forEach((b,i)=>{b.gray=grays[i]||[];b.allGray=!!(b.gray.length&&b.gray.every(Boolean));b.hot=hotOn?(hots[i]||[]):null;b.anyHot=!!(b.hot&&b.hot.some(Boolean))});
   arrows.forEach(a=>{a[0]=made[a[0]];a[1]=made[a[1]];a[0].mate=a[1];a[1].mate=a[0]});
   /* V292 (user): click a box -> that box and the box it connects to on the other cable stand out */
   const pick=routePick&&boxes.find(b=>b.key===routePick),chain=pick?routeChain():null,pickSet=new Set(pick?[pick.key,...(pick.mate?[pick.mate.key]:[]),...(chain?chain.keys:[])]:[]);
@@ -5988,17 +6006,18 @@ function routeBoxes(){
       const c1=crossN(o1,A,B)*1000+len2(o1),c2=crossN(o2,A,B)*1000+len2(o2);pts=c1<=c2?o1:o2}
     for(let i=0;i<pts.length-1;i++)segs.push([pts[i][0],pts[i][1],pts[i+1][0],pts[i+1][1]]);
     el('path',{...sty,d:'M '+pts.map(p=>p.join(' ')).join(' L ')},on?gR:gA)});
-  boxes.forEach(b=>{const on=pickSet.has(b.key),g=el('g',{class:'route-box'+(b.stop?' route-stop':'')+(on?' route-pick':'')+(b.allGray?' route-gray':''),'data-cable':b.cable,'data-node':b.node,'data-key':b.key,style:(LIVE?'cursor:move;':'')+(pick&&!on?'opacity:.35;filter:grayscale(1)':'')},gR);
+  boxes.forEach(b=>{const on=pickSet.has(b.key),g=el('g',{class:'route-box'+(b.stop?' route-stop':'')+(on?' route-pick':'')+(b.allGray?' route-gray':''),'data-cable':b.cable,'data-node':b.node,'data-key':b.key,style:(LIVE?'cursor:move;':'')+(pick&&!on?'opacity:.35;filter:grayscale(1)':b.hot&&!b.anyHot&&!on?'opacity:.3':'')},gR);
+    if(b.hot)g.classList.add(b.anyHot?'rb-hot':'rb-cold');
     g.addEventListener('click',e=>e.stopPropagation());
     const tip=el('title',{},g);tip.textContent=`${rbName(b)} · ${b.stop?'여기서 끊김 · ':''}${b.full}${!b.stop&&b.bad.some(Boolean)?' · 빨간 번호 = 끝까지 안 이어짐':''}`;
     const pc=on?PKC(b):null;
     if(on)el('rect',{x:b.x-b.w/2-5,y:b.y-b.h/2-5,width:b.w+10,height:b.h+10,rx:7,fill:'none',stroke:pc,'stroke-width':4,'stroke-opacity':.55},g);
     if(boxSel.has(b.key)){g.classList.add('route-sel');el('rect',{x:b.x-b.w/2-6,y:b.y-b.h/2-6,width:b.w+12,height:b.h+12,rx:8,fill:'none',stroke:'#16a34a','stroke-width':2.5,'stroke-dasharray':'6 4'},g)}
-    el('rect',{class:'rb-main',x:b.x-b.w/2,y:b.y-b.h/2,width:b.w,height:b.h,rx:4,fill:on?(b===pick?HL_C.bg:HL_C.bg2):b.stop?'#fef2f2':'#fff',stroke:on?(b===pick?HL_C.dark:HL_C.soft):b.allGray?'#94a3b8':b.stop||b.bad.some((x,k)=>x&&!(b.gray||[])[k])?BAD:'#1d4ed8','stroke-width':on?(b===pick?3.2:2.4):b.stop?2:1.4},g);
+    el('rect',{class:'rb-main',x:b.x-b.w/2,y:b.y-b.h/2,width:b.w,height:b.h,rx:4,fill:on?(b===pick?HL_C.bg:HL_C.bg2):b.stop?'#fef2f2':'#fff',stroke:on?(b===pick?HL_C.dark:HL_C.soft):b.hot?(b.anyHot?HOT_C:'#cbd5e1'):b.allGray?'#94a3b8':b.stop||b.bad.some((x,k)=>x&&!(b.gray||[])[k])?BAD:'#1d4ed8','stroke-width':on?(b===pick?3.2:2.4):b.anyHot?2:b.stop?2:1.4},g);
     if(on){const tag=el('text',{x:b.x,y:b.y-b.h/2-12,'text-anchor':'middle','font-size':11.5,'font-weight':'bold',fill:b===pick?HL_C.text:HL_C.text2,'font-family':'var(--font)'},g);tag.textContent=rbName(b)+(b===pick?' · 누른 상자':b===pick.mate?' · 반대편':' · 이어지는 쪽')}
     b.rows.forEach((row,i)=>{const fs=boxFs(),tx=el('text',{x:b.x,y:b.y-b.h/2+(13+i*17)*fs,'dominant-baseline':'central','text-anchor':'middle','font-size':+(13*fs).toFixed(1),'font-weight':'bold',fill:'#1d4ed8','font-family':'var(--font)'},g);
       if(i===0&&b.head){const h=el('tspan',{fill:BAD},tx);h.textContent=b.head}
-      row.forEach((k,j)=>{const gk=(b.gray||[])[k],t=el('tspan',{fill:gk?'#94a3b8':b.bad[k]?BAD:'#1d4ed8',class:gk?'rt-gray':b.bad[k]?'rt-bad':null},tx);t.textContent=b.items[k]+(j<row.length-1||i<b.rows.length-1?', ':'')})})});
+      row.forEach((k,j)=>{const gk=(b.gray||[])[k],hk=b.hot?(b.hot[k]?1:-1):0,t=el('tspan',{fill:hk>0?HOT_C:hk<0?'#b8c2d1':gk?'#94a3b8':b.bad[k]?BAD:'#1d4ed8',class:hk>0?'rt-hot':hk<0?'rt-cold':gk?'rt-gray':b.bad[k]?'rt-bad':null},tx);t.textContent=b.items[k]+(j<row.length-1||i<b.rows.length-1?', ':'')})})});
 }
 /* V290 (user: 전도면에서 케이블 클릭 때 나오는 네모박스를 끌어서 옮기고 그 위치가 고정되게 + 전체 코어경로
    네모박스를 한꺼번에 보는 것, 그 기준으로 다른 케이블을 눌러도 같은 위치): each box has a key = enclosure +
@@ -6127,6 +6146,7 @@ async function showAllBoxes(force){
   allWant=true;
   const seq=++routeSeq;routeBusy=true;
   try{const r=await api('route',{view,all:true});if(seq!==routeSeq)return;if(!r.ok){toast(r.error||'상자를 만들지 못했어요');return}
+    if(!r.value||!Array.isArray(r.value.splices)){if(!force)toast('상자를 만들지 못했어요');return}
     if(!allWant&&force)return;route=r.value;route.view=view;route.all=true;routeEnd=null;routeCore=null;draw();renderAllBtn();
     if(force)return;toast(`${route.summary} · 상자를 끌어 옮기면 그 자리에 고정돼요`)}catch(e){if(seq===routeSeq)toast('프로그램과 연결이 끊겼어요')}finally{if(seq===routeSeq)routeBusy=false}
 }
@@ -6161,10 +6181,10 @@ async function xlsxExport(){
 }
 /* V544 (user: 접속보기를 되돌리기 옆에 · 시안 나): 「접속 보기」 (old ☰ 더보기 「코어연결도 보기」) sits left of 되돌리기,
    blue while on; the 연결상자 글자 가− N% 가+ control shows beside it only while it is on. */
-function renderAllBtn(){const b=$('allBoxes'),on=!!(route&&route.all);if(b){b.classList.toggle('on',on);b.setAttribute('aria-pressed',on?'true':'false')}
+function renderAllBtn(){const b=$('allBoxes'),on=!!(route&&route.all)||!!allWant;if(b){b.classList.toggle('on',on);b.setAttribute('aria-pressed',on?'true':'false')}
   const f=$('boxFs');if(f)f.style.display=on?'':'none';
   const r=$('allBoxReset');if(r)r.style.display=route&&route.all?'':'none'}
-function autoRoute(c){if(LIVE&&tool==='select'&&!(drag&&drag.moved)&&!(route&&route.cable===c.id))showRoute(c)}
+function autoRoute(c){if(LIVE&&tool==='select'&&!(drag&&drag.moved)&&!(route&&route.cable===c.id)&&!(route&&route.all))showRoute(c)}
 async function showRoute(c){
   if(route&&route.cable===c.id){route=null;routeEnd=null;routeSeq++;draw();renderCable(c);if(allWant)showAllBoxes(true);return}
   const seq=++routeSeq;routeBusy=true;
@@ -6838,7 +6858,8 @@ function openBuild(){if(view!=='before')setView('before');sel={kind:null,id:null
   const sd=$('side');if(sd)sd.scrollTop=0}
 function fileInCount(){const b=$('fileInCnt');if(!b)return;const st=bdStatus||{},n=(st.open||[]).length+(st.issues||[]).length;b.textContent=n?' '+n:''}
 if(LIVE){const fb=$('fileIn');if(fb){fb.style.display='';fb.onclick=()=>{if(sideTab==='build'&&!sel.kind&&view==='before'&&!document.body.classList.contains('side-off')){sideTab='work';renderSide()}else openBuild()}}}
-if(LIVE){$('connPair').style.display='';$('allBoxes').style.display='';$('allBoxes').onclick=()=>showAllBoxes();$('xlsxOut').style.display='';$('xlsxOut').onclick=()=>xlsxExport();
+/* V544 (user: 코어연결도보기가 기본으로 켜진 채 시작 + 켜짐/꺼짐 항상 저장): prefs box_all (1/0); nothing saved = on. */
+if(LIVE){$('connPair').style.display='';$('allBoxes').style.display='';$('allBoxes').onclick=()=>{const was=!!(route&&route.all)||allWant;if(was&&!(route&&route.all)){allWant=false;draw();renderAllBtn()}else showAllBoxes();savePrefs({box_all:was?0:1})};$('xlsxOut').style.display='';$('xlsxOut').onclick=()=>xlsxExport();
   $('allBoxReset').onclick=()=>{try{if(prefs.route_boxes)delete prefs.route_boxes[M.name||'']}catch(e){}api('prefs',{set:{route_box_reset:M.name||''}}).catch(()=>{});draw();toast('상자 위치를 자동으로 되돌렸어요')}}window.addEventListener('resize',fit);
 /* V264 (user): drag the right edge of the left 현황 card to make it wider (saved in prefs) */
 const dashClamp=w=>Math.round(Math.max(260,Math.min(w,window.innerWidth-(parseFloat(getComputedStyle(document.documentElement).getPropertyValue('--side-w'))||440)-120)));
@@ -6909,7 +6930,7 @@ function select(k,id,rows){
   if(k==='cable'&&!(sel.kind==='cable'&&sel.id===id)&&(rowTrace||traceResult||traceSet.size||routeCore!=null)){clearRowTrace();durBlink=false;kpiPick=null}
   /* V308 (user: 케이블 눌러 연결 상자가 떠 있을 때 빈 곳을 눌러도 꺼지지 않게): an empty-floor click (k null) keeps the
      route boxes; another cable / a 함체 / Esc / 경로 끄기 still change or clear them */
-  if(route&&k!==null&&!(k==='cable'&&id===route.cable)&&!(route.all&&k!=='cable')){route=null;routeEnd=null;renderAllBtn()}
+  if(route&&k!==null&&!(k==='cable'&&id===route.cable)&&!route.all){route=null;routeEnd=null;renderAllBtn()}
   /* V455 (user: 케이블·함체를 눌렀다가 다른 함체·케이블로 넘어가면 앞에 것과 연관된 표시는 안 나오고 다음 것만 — 예: RN 빨간 테두리가 남음):
      다른 시설·케이블을 누르면 앞 코어 경로·보라 케이블·RN 강조·배정 중 케이블·멈춘 함체 점·미완료 깜빡임·정리함 강조를 모두 지워요.
      같은 것을 다시 누르거나 빈 곳(k null)은 그대로, 현황 목록·Ctrl 여러 선택은 따로 유지. */
@@ -11061,6 +11082,7 @@ async function loadPrefs(){
   if(prefs.dash_width)setDashW(+prefs.dash_width);
   if('side_off' in prefs)setSideOff(!!prefs.side_off,true);
   if(prefs.dash_height)setDashH(+prefs.dash_height);
+  if(r.value&&typeof r.value==='object'&&prefs.box_all!==0&&!allWant&&!(route&&route.all))showAllBoxes(true);  // V544: 접속 보기 기본 켜짐, 끈 사람은 꺼진 채
   if(prefs.box_font&&boxFsClamp(prefs.box_font)!==boxFsClamp(boxFsPct)){boxFsPct=boxFsClamp(prefs.box_font);try{localStorage.setItem('workview.boxFont',boxFsPct)}catch(e){}renderBoxFs();draw()}
   /* V541: prefs.color_mode (옛 「상태별」)는 무시 — 늘 규격 색 */
   if((prefs.measures||{})[M.name||'']&&!msRows){msEnsure();draw();renderSide()}

@@ -1,5 +1,11 @@
 # Telecom Core updater project
 
+## V548 / 261228.16v (user 2026-12-28: 접속 보기 기본 켜짐+켜짐/꺼짐 저장, 케이블·함체 누르면 그 코어만 빨간 숫자 — 시안 나)
+- prefs box_all (1/0, app whitelist). loadPrefs: only when the prefs reply has a value object and box_all!==0 -> showAllBoxes(true). Button click saves box_all. Button lit = route.all || allWant.
+- With route.all, a cable click no longer swaps to the cable route (autoRoute skips; select() keeps route.all for any kind). allFocus() = sel (cable/node) while route.all; allHot() floods route.splices from that cable's / 함체's pairs (adjacency cached on route._adj). Pair 5th flag -> routeRuns bit 4 -> b.hot: hot numbers #dc2626 (tspan.rt-hot), others pale (rt-cold), boxes with none g.rb-cold opacity .3, hot boxes g.rb-hot red rim. Broken (bad) items get 「✕」 only while focused. Empty click (sel null) = all blue.
+- showAllBoxes ignores a route reply without splices (old test mocks). Big drawing (120 함체, 144C all spliced): route all 0.6s, draw 0.2s.
+- Check: check_box_font.py (red/pale/faded, node click, empty click, ✕, start on/off by saved box_all).
+
 - V547 / 261228.15v (user 2026-12-28: 「맞는 것 모두 확정 없애」). Removed #afAllTop (후도면 summary green bar, whole bar gone) and
   #afAll (af-groups row now 「하나씩 최종확인」 text) + afConfirmAll. One-by-one 최종확인 and V373 lock unchanged; 실시간 작업
   「작업완료 모두 최종확인」 (lvConfAll) not touched. Do not bring a bulk confirm back. Check: tools/check_after_lock_bundle.py.

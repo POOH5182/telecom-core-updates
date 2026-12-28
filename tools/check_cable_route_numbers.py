@@ -248,7 +248,7 @@ function check(c,m){if(!c){console.log('FAIL '+m);process.exit(1)}}
   check(await pg.evaluate("document.querySelectorAll('g.route-box.route-sel').length")===0,'Escape clears box selection');
   /* V328: in 전체 연결 상자, connections that are not work cores (no 철거·절단 cable, ID not on one) are grey */
   check(await pg.evaluate("document.querySelectorAll('g.route-box.route-gray').length")===0,'no grey boxes while no cable is 철거/절단');
-  const gr=await pg.evaluate(k=>{const c=C[k],old=c.role;c.role='절단';cores[k].forEach(r=>{r._b=r.b;r.b=''});draw();
+  const gr=await pg.evaluate(k=>{sel={kind:null,id:null};/* V544: a picked cable now paints its cores red in 접속 보기 */const c=C[k],old=c.role;c.role='절단';cores[k].forEach(r=>{r._b=r.b;r.b=''});draw();
     const keys=[...document.querySelectorAll('g.route-box')].map(g=>[g.dataset.key,g.classList.contains('route-gray'),g.querySelector('rect.rb-main').getAttribute('stroke')]);
     const lines=document.querySelectorAll('g.route-boxes path.rt-gray-line').length;
     c.role=old;cores[k].forEach(r=>{r.b=r._b;delete r._b});return {keys,lines}},String(__R__));

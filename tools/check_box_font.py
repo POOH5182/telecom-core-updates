@@ -86,7 +86,7 @@ function check(c,m){if(!c){console.log('FAIL '+m);process.exit(1)}}
   let browser;try{browser=await chromium.launch()}catch(e){console.log('SKIPBROWSER');return}
   const pg=await browser.newPage({viewport:{width:1500,height:850}});const errors=[];const sent=[];
   pg.on('pageerror',e=>errors.push(String(e)));
-  await pg.route('**/api/**',r=>{const b=r.request().postData()||'';if(b.includes('box_font'))sent.push(b);
+  await pg.route('**/api/**',r=>{const b=r.request().postData()||'';if(b.includes('box_font')||b.includes('box_all'))sent.push(b);
     if(r.request().url().endsWith('/api/route'))return r.fulfill({status:200,contentType:'application/json',body:'{"ok":true,"value":'+route+'}'});r.fulfill({status:200,contentType:'application/json',body:'{"ok":true}'})});
   await pg.route('http://local.test/',r=>r.fulfill({status:200,contentType:'text/html; charset=utf-8',body:html}));
   await pg.goto('http://local.test/');await pg.waitForTimeout(400);
@@ -136,11 +136,47 @@ function check(c,m){if(!c){console.log('FAIL '+m);process.exit(1)}}
   // a reload with prefs box_font restores it
   await pg.evaluate(()=>{prefs.box_font=120;boxFsPct=boxFsClamp(prefs.box_font);renderBoxFs()});
   check(await pg.evaluate("document.getElementById('boxFsVal').value")==='120','prefs value shown');
+  // V547 (user: 케이블·함체 누르면 그 코어만 빨간 숫자, 나머지 흐리게 — 시안 나)
+  await pg.evaluate(()=>setBoxFs(100,true));await pg.waitForTimeout(100);
+  const hot=()=>pg.evaluate(()=>({hot:[...document.querySelectorAll('g.route-box.rb-hot')].map(g=>g.dataset.key),cold:[...document.querySelectorAll('g.route-box.rb-cold')].map(g=>g.dataset.key),
+    n:document.querySelectorAll('g.route-box').length,red:document.querySelectorAll('tspan.rt-hot').length,pale:document.querySelectorAll('tspan.rt-cold').length,all:!!(route&&route.all),
+    op:[...document.querySelectorAll('g.route-box.rb-cold')].map(g=>g.style.opacity),stroke:[...document.querySelectorAll('g.route-box.rb-hot rect.rb-main')].map(r=>r.getAttribute('stroke'))}));
+  const h0=await hot();check(h0.n>=4&&!h0.hot.length&&!h0.cold.length&&!h0.red,'nothing picked: all blue: '+JSON.stringify(h0));
+  const kb1=await pg.evaluate(()=>cables.find(c=>c.cable_id==='KB1').id),xb=await pg.evaluate(()=>cables.find(c=>c.cable_id==='XB').id);
+  await pg.evaluate(k=>{select('cable',k);autoRoute(C[k])},kb1);await pg.waitForTimeout(300);
+  const h1=await hot();if(process.env.BOXFS_SHOT)await pg.screenshot({path:process.env.BOXFS_SHOT+'-hot.png'});check(h1.all&&h1.n===h0.n,'접속 보기 stays (all boxes) after a cable click: '+JSON.stringify(h1));
+  check(h1.hot.length>0&&h1.cold.length>0,'some boxes red, the rest faded: '+JSON.stringify(h1));
+  check(h1.hot.some(k=>k.includes(kb1))&&h1.cold.every(k=>!k.includes(kb1)),'clicked cable boxes are red: '+JSON.stringify(h1));
+  check(h1.red>0&&h1.op.every(o=>o==='0.3')&&h1.stroke.every(c=>c==='#dc2626'),'red numbers, red rim, other boxes faded: '+JSON.stringify(h1));
+  // a 함체 click replaces it; empty floor returns all to blue
+  const nm=await pg.evaluate(()=>nodes.find(n=>n.name==='M').id);
+  await pg.evaluate(k=>select('node',k),nm);await pg.waitForTimeout(200);const h2=await hot();
+  check(h2.all&&h2.hot.length>0&&h2.hot.some(k=>k.startsWith(nm+'|')),'함체 click: its cores red: '+JSON.stringify(h2));
+  await pg.evaluate(()=>select(null,null));await pg.waitForTimeout(200);const h3=await hot();
+  check(h3.all&&!h3.hot.length&&!h3.cold.length&&!h3.red,'empty click: all blue again: '+JSON.stringify(h3));
+  // broken numbers get ✕ while something is picked
+  await pg.evaluate(k=>{route.splices.forEach(sp=>{if(sp.frm===k||sp.to===k)sp.pairs.forEach(p=>p[2]=1)});route._hot=null;route._hotKey=null;select('cable',k)},kb1);await pg.waitForTimeout(200);
+  check(await pg.evaluate(()=>[...document.querySelectorAll('g.route-box.rb-hot text')].some(t=>t.textContent.includes('✕'))),'broken numbers get the x mark');
+  await pg.evaluate(()=>select(null,null));await pg.waitForTimeout(100);
+  check(!(await pg.evaluate(()=>[...document.querySelectorAll('g.route-box text')].some(t=>t.textContent.includes('✕')))),'no x mark when nothing is picked');
   await pg.click('#allBoxes');await pg.waitForTimeout(200);
   check(!(await pg.evaluate("document.getElementById('allBoxes').classList.contains('on')"))&&!(await pg.isVisible('#boxFs')),'click again: off, font control hidden');
+  check(sent.some(b=>b.includes('"box_all":0')),'off is saved: '+sent.join('|'));
   check(!errors.length,'page errors: '+errors.join(' | '));
   if(process.env.BOXFS_SHOT){await pg.evaluate(()=>setBoxFs(100,true));await pg.waitForTimeout(200);await pg.screenshot({path:process.env.BOXFS_SHOT+'-100.png'});
     await pg.evaluate(()=>setBoxFs(170,true));await pg.waitForTimeout(200);await pg.screenshot({path:process.env.BOXFS_SHOT+'-170.png'})}
+  // V547 (user: 접속 보기 기본으로 켜진 채 시작 + 켜짐/꺼짐 항상 저장): prefs with nothing saved -> on; saved 0 -> off
+  for(const [saved,want] of [['{}',true],['{"box_all":1}',true],['{"box_all":0}',false]]){
+    const p2=await browser.newPage({viewport:{width:1500,height:850}});const calls=[];
+    await p2.route('**/api/**',r=>{const u=r.request().url();calls.push(u.split('/api/')[1]);
+      if(u.endsWith('/api/route'))return r.fulfill({status:200,contentType:'application/json',body:'{"ok":true,"value":'+route+'}'});
+      if(u.endsWith('/api/prefs')&&!(r.request().postData()||'').includes('"set"'))return r.fulfill({status:200,contentType:'application/json',body:'{"ok":true,"value":'+saved+'}'});
+      r.fulfill({status:200,contentType:'application/json',body:'{"ok":true}'})});
+    await p2.route('http://local.test/',r=>r.fulfill({status:200,contentType:'text/html; charset=utf-8',body:html}));
+    await p2.goto('http://local.test/');await p2.waitForTimeout(600);
+    const st=await p2.evaluate(()=>({all:!!(route&&route.all),on:document.getElementById('allBoxes').classList.contains('on'),boxes:document.querySelectorAll('g.route-box').length,fs:getComputedStyle(document.getElementById('boxFs')).display!=='none'}));
+    check(st.all===want&&st.on===want&&st.fs===want&&(want?st.boxes>0:st.boxes===0),'start with saved '+saved+': '+JSON.stringify(st));
+    await p2.close()}
   console.log('ALLOK');await browser.close();
 })().catch(e=>{console.log('FAIL '+e);process.exit(1)});
 """
