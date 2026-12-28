@@ -257,7 +257,7 @@ def build_branch_test_drawing(store_type,folder,name=None):
         s.conn.execute("INSERT OR REPLACE INTO meta VALUES('test_drawing','v247-branch')");s.conn.commit()
         for node,head,rows in BRANCH_TEST_TABLES:
             with s.action('표로 도면 만들기'):
-                run,states,text=work_view_build_commit(s,node,branch_test_table(head,rows),'테스트 도면')
+                run,states,text=work_view_build_commit(s,node,branch_test_table(head,rows),'테스트 도면',one_side=False)  # V589: 연습 도면은 끝나는 코어도 그대로
             texts.append((node,text))
         for node in s.nodes():
             spot=BRANCH_TEST_PLACES.get(str(node['name'] or ''))

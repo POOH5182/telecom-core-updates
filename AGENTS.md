@@ -1,4 +1,16 @@
 # Telecom Core updater project
+## V589 / 261228.57v (user 2026-12-28: 「기존 함체·RN에 자료 다시 넣으면 어디가 달라지는지만 체크, 내가 최종확인, 같은 건 말 안 해도 됨」 picked 나 한 표; 「처음 넣을 때 맞은편 코어가 안 나와 있으면 생성 안 되게」) — TEST CHANNEL
+- work_view_build_run(store,name,table,picks=None,one_side=True): `again` = node already real (not created, not 임시 확정).
+  Re-import: work_view_reimport_diffs (keys id|cable|n · detail|cable|n · link|a|b · unlink|a|b · port|label; only cells on
+  cables already there, new cables always go in). Preview value: again, diffs, same. Commit op node_build with `picks` list =
+  cells to take from the file; _reimport_mark_items flags rows (keep_id/keep_det/nolink/pick_id/relink → work_view_bulk_row),
+  _reimport_after cuts picked unlinks and restores unpicked RN ports (+ their joins). No `picks` = old behaviour (test drawings).
+  Picking an id conflict rewrites the whole joined component (store._write_core_identity), else 오류코어.
+- First import (created/confirmed): work_view_one_side_skip — table with ≥2 cable columns, row with one number only, real core ID,
+  not on this RN's ports (file or drawing) → item error BUILD_ONE_SIDE_TEXT, remembered in workflow_state work_view_build_one_side;
+  work_view_one_side_restore puts them back when a later RN file brings that ID on a port. Branch practice drawing passes one_side=False.
+- Page: rdHtml/bindRd (one table 칸·도면 지금·파일·고르기, kind chips, 「보이는 것 모두 도면/파일」, footer 최종확인 · 도면에 넣기 with
+  confirm); fiRun skips existing nodes (「따로 열기」). Check: check_reimport_diff.
 ## V588 / 261228.56v (user 2026-12-28: 글상자는 회색인데 해당 글상자 연결선은 파란색 그대로) — TEST CHANNEL
 - Box-to-box line dims (class rt-dim-line, element opacity .22 so the marker arrowheads fade too) when a box pick leaves it out, or when core focus (allHot) makes both its boxes cold. Lit lines unchanged. Check: check_box_font.
 
