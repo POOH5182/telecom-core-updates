@@ -71,6 +71,11 @@
   (App.work_view_core_move_preview -> workflow.core_move_preview: before/after of n and to for both ways joins/only, links texts
   '함체 · spec (ID) N번', swap, field, other {name,exists,follow=core_move_mirror_ok}). openMoveMenu loads it (cmPrev), table
   지금(전)→옮긴 후 with .cm-d marks, mode buttons [data-cmm] repaint only, save only via #cmGo (「✔ 이대로 옮기기」). check_core_move.
+## V533 / 261228.01v (user 2026-12-28: 후도면 옮긴 절단도 빨간 별 + 선택 테두리 색 = 규격 색 + 한쪽으로만 이어지면 그쪽으로만 화살표)
+- rmMovedKind(): moved cut mark = 'cut' (red) in 후도면, 'moved' (yellow) elsewhere; legend rmKey(rmMovedKind()). Line/role colours unchanged.
+- Highlight bands/dashes use specColor(c) (not cableStyle(c).color) in every place: cableBand, trace-glow, traceFlow colours, box-pick rb-cable-hi, nodeRoute flow, live lv-cflow. Never cableStyle(c).color for highlights (check_after_star_band_dir asserts absent).
+- traceDirs: clicked cable k = first of the path -> from entry (flows toward next cable), last -> from exit (toward previous), only cable or middle -> 'mid'; cores disagreeing on the clicked cable -> 'mid'. routeFrom: clicked cable with splices at only one end flows toward that end; none/both -> 'mid'. check_trace_flow updated (K one way; wait 200ms before reading box-pick arrows - SMIL timing), check_cable_copy_drag (after stars red, ignore halo #f6f8fb).
+
 ## V524 / 261227.50v (user 2026-12-27: X 크기가 다 다름 — 기존 작은 것을 키워야 하는데 큰 부호를 하나 더 추가한 것 같음)
 - Cause: V517 rmFit shrank each mark separately (k, .7k, .5k, world) near facilities -> big + tiny marks on one cable.
 - Now rmFit(svg,k) re-places marks per cable on every fixLabels: rmSpots(c,line,L,s,k) (removalMarks = rmSpots(...,1,1)) avoids the visible spec pill (short spec width, scaled k), badge, end name cards (scaled k), facility symbols (34*max(1,.7k)) with radius MARK_R*s, spacing 150*k. s = first of [k,.7k,.5k] (min 1) where the cable has any spot; ALL marks of that cable use that s; no spot -> no marks (never tiny). Old marks are removed and redrawn (before the transparent hit path). Check: check_removal_badges (same size per cable at every zoom step).

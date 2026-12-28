@@ -110,8 +110,9 @@ function check(c,m){if(!c){console.log('FAIL '+m);process.exit(1)}}
   const m=await pg.evaluate(([K,R])=>{const q=(id,s)=>[...document.querySelectorAll(`g.cable[data-id="${id}"] ${s}`)];
     return {kMid:q(K,'path.trace-flow.mid').length,kWhole:q(K,'path.trace-flow:not(.mid)').length,ka:__arw(`g.cable[data-id="${K}"]`).map(a=>a[1]),
       rA:__arw(`g.cable[data-id="${R}"]`).map(a=>a[1])}},[K,R]);
-  check(m.kMid===2&&m.kWhole===0&&m.ka.length>=2,'clicked cable K = two half lines from the middle: '+JSON.stringify(m));
-  check(m.ka.some(a=>Math.abs(Math.abs(a)-180)<5)&&m.ka.some(a=>Math.abs(a)<5)&&m.ka.every(a=>Math.abs(Math.abs(a)-180)<5||Math.abs(a)<5),'K arrows run away from its middle both ways: '+m.ka.join(' / '));
+  /* V533 (user 2026-12-28): K is the first cable and the core goes on only at B -> K flows one way, MDF -> B (not both ways) */
+  check(m.kMid===0&&m.kWhole===1&&m.ka.length>=1,'clicked cable K (cores go on only at B) = one way: '+JSON.stringify(m));
+  check(m.ka.every(a=>Math.abs(rot(a))<5),'K arrows run toward B only: '+m.ka.join(' / '));
   check(m.rA.length>=1&&m.rA.every(t=>Math.abs(rot(t)-90)<5),'R runs on from B to C: '+m.rA.join(' / '));
   await pg.evaluate(b=>{sel={kind:'node',id:b};draw()},String(__B__));
   const n2=await pg.evaluate(([K,R])=>({ka:__arw(`g.cable[data-id="${K}"]`).map(a=>a[1]),ra:__arw(`g.cable[data-id="${R}"]`).map(a=>a[1])}),[K,R]);
@@ -128,7 +129,7 @@ function check(c,m){if(!c){console.log('FAIL '+m);process.exit(1)}}
   const r1=await pg.evaluate(([K,R])=>({mid:document.querySelectorAll(`g.cable[data-id="${K}"] path.trace-flow.mid`).length,
     ra:__arw(`g.cable[data-id="${R}"]`).map(a=>a[1]),
     glow:document.querySelectorAll('path.route-glow').length,boxes:document.querySelectorAll('g.route-boxes g').length}),[K,R]);
-  check(r1.mid===2&&r1.glow>=2&&r1.boxes>0,'cable route flows from the clicked cable, boxes shown: '+JSON.stringify(r1)+' '+errors.join('|'));
+  check(r1.mid===0&&r1.glow>=2&&r1.boxes>0,'cable route: K goes on only at B -> one way (V533), boxes shown: '+JSON.stringify(r1)+' '+errors.join('|'));
   check(r1.ra.length>=1&&r1.ra.every(t=>Math.abs(rot(t)-90)<5),'route: R runs on from B to C: '+r1.ra.join(' / '));
   /* one core picked inside that route: boxes, end pills and the route glow step aside, purple path only */
   await pg.click('tr[data-row="1"]');
@@ -140,12 +141,13 @@ function check(c,m){if(!c){console.log('FAIL '+m);process.exit(1)}}
   check(r3.boxes>0&&r3.glow>=2,'Esc back to the cable brings the boxes back: '+JSON.stringify(r3));
   /* box pick at B (K's box): pressed K orange flows from B back to MDF, partner R magenta from B to C */
   const key=await pg.evaluate(([K,R,B])=>{routePick=rbKey(B,K,R);draw();return routePick},[K,R,String(__B__)]);
+  await pg.waitForTimeout(200);
   const r4=await pg.evaluate(([K,R])=>{const q=(id,s)=>[...document.querySelectorAll(`g.route-pick-cable ${s}`)].filter(p=>p.previousElementSibling&&p.previousElementSibling.dataset&&p.previousElementSibling.dataset.cable===id||p.dataset.cable===id);
     const arrows=__arw('g.route-pick-cable');
     return {arrows,flows:[...document.querySelectorAll('g.route-pick-cable path.trace-flow')].map(p=>p.getAttribute('stroke'))}},[K,R]);
   const own=await pg.evaluate(()=>traceDark(cableStyle(cables[0]).color)),orange=r4.arrows.filter(a=>Math.abs(Math.abs(rot(a[1]))-180)<5),mag=r4.arrows.filter(a=>Math.abs(rot(a[1])-90)<5);
   check(r4.flows.length>=2&&r4.flows.every(f=>/^#[0-9a-f]{6}$/.test(f))&&r4.flows.includes(own),'box pick = cable own colour (V519) as flowing dashes: '+JSON.stringify(r4));
-  check(orange.length>=1,'pressed K flows from B to MDF: '+JSON.stringify(orange));
+  check(orange.length>=1,'pressed K flows from B to MDF: '+JSON.stringify(orange)+' '+JSON.stringify(r4));
   check(mag.length>=1&&orange.length+mag.length===r4.arrows.length,'partner R flows from B to C: '+JSON.stringify(mag));
   check(errors.length===0,'page errors: '+errors.join(' | '));
   await browser.close();console.log('ALLOK');

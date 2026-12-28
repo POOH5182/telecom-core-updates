@@ -20,7 +20,7 @@ class LiveBadges(base.fm.Fixture):
     def test_source(self):
         src=(Path(__file__).resolve().parents[1]/'planning'/'work_views.py').read_text(encoding='utf-8')
         for mark in ("const LV_ON_C='#f97316',LV_DONE_C='#15803d'","function lvCableBadge(","function lvPlace(","cableBand(c,g,'lv-cglow'",
-                     "class:'lv-cflow',fill:'none',stroke:traceDark(cableStyle(c).color)","try{lvPlace(k)}catch(e){}","function lvNodeLay(","function lvNodeTop(","bx=LY?x+LY.w/2+4:x-12"):
+                     "class:'lv-cflow',fill:'none',stroke:traceDark(specColor(c))","try{lvPlace(k)}catch(e){}","function lvNodeLay(","function lvNodeTop(","bx=LY?x+LY.w/2+4:x-12"):
             self.assertIn(mark,src,mark)
         print('PASS source: live work band = own colour, wrench / check badges placed clear of labels')
 

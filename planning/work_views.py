@@ -5361,6 +5361,9 @@ let traceOrigin=null;
    the clicked cable (that cable itself = 'mid', both ways). Cached on the route object. */
 function routeFrom(){if(!route||route.all||!route.cable)return {};if(route._from)return route._from;
   const out={[route.cable]:'mid'},q=[],list=route.splices||[];
+  /* V533: 누른 케이블이 한쪽 끝에서만 이어지면 그쪽으로만 흐름 (이어지는 끝이 없거나 양쪽이면 가운데에서 양쪽) */
+  {const c0=C[route.cable];if(c0){const go=m=>list.some(x=>x.node===m&&(x.frm===route.cable||x.to===route.cable)),ga=go(c0.a),gb=go(c0.b);
+    if(ga!==gb)out[route.cable]=ga?c0.b:c0.a}}
   [C[route.cable]].filter(Boolean).forEach(c=>{q.push([c.id,c.a]);q.push([c.id,c.b])});
   for(let i=0;i<q.length&&i<4000;i++){const [B,m]=q[i];
     list.forEach(x=>{if(x.node!==m||(x.frm!==B&&x.to!==B))return;const D=x.frm===B?x.to:x.frm,c=C[D];if(!c||out[D]!=null)return;
@@ -5385,13 +5388,15 @@ function traceDirs(){const out={},tr=traceResult,groups=[...(tr&&tr.groups||[]),
        the old rule (toward RN/가입자, away from MDF/FDF/OFD/국사, else as listed). */
     const k=oc!=null?st.findIndex(x=>x.cable_id===oc):-1,j=k<0&&on!=null?walk.indexOf(on):-1;
     let pick;
-    if(k>=0)pick=i=>i<k?exit[i]:i>k?entry[i]:'mid';
+    /* V533 (user 2026-12-28: 누른 케이블의 코어가 한쪽으로만 이어지면 그쪽으로만 화살표): 경로 맨 앞이면 다음 케이블 쪽으로, 맨 끝이면
+       앞 케이블 쪽으로만 흐름. 양쪽으로 이어질 때(가운데)만 가운데에서 양쪽으로 */
+    if(k>=0)pick=i=>i<k?exit[i]:i>k?entry[i]:st.length<2?'mid':k===0?entry[i]:k===st.length-1?exit[i]:'mid';
     else if(j>=0)pick=i=>i<j?exit[i]:entry[i];
     else{const tip=n=>{const o=N[n]||{};return o.type==='rn'||o.type==='sub'},office=n=>OFFICE_RE.test(String((N[n]||{}).name||''));
       const flip=(tip(start)&&!tip(end))||(!tip(end)&&!tip(start)&&office(end)&&!office(start));
       pick=i=>flip?exit[i]:entry[i]}
     st.forEach((x,i)=>{const c=C[x.cable_id],from=pick(i);
-      if(out[c.id]!=null&&out[c.id]!==from)out[c.id]=0;else if(out[c.id]!==0)out[c.id]=from})}));
+      if(out[c.id]!=null&&out[c.id]!==from)out[c.id]=c.id===oc?'mid':0;else if(out[c.id]!==0)out[c.id]=from})}));  /* V533: 누른 케이블이 코어마다 다른 쪽이면 양쪽 */
   return out}
 /* V440 (user: 축소하면 흐르는 방향 화살표가 너무 작아 안 보임 + 화살표가 진행 방향으로 쭉쭉 가게): arrows ride along the
    line (SMIL animateMotion, begin at document time 0 so a redraw keeps the same place), one screen speed, and keep a
@@ -5433,7 +5438,8 @@ function traceDark(hex,f){const m=/^#?([0-9a-f]{6})$/i.exec(String(hex||''));if(
 /* V519 (user 2026-12-27: 케이블 강조는 다 똑같은 식으로): 도면에서 케이블을 강조하는 곳은 모두 이 띠 — 그 케이블 규격 색(옅게) +
    (경로면) 같은 색 진한 흐르는 점선·화살표 + 선 조금 굵게, 나머지 케이블은 흐리게. 케이블 누름(전체 경로·코어연결도), 함체 누름(코어 길),
    코어 경로·Shift 범위, 연결 상자 누름, 경로 지정, RN 포트에 이을 케이블 고르기, 찾기, 고른 케이블. 끊김 빨강·작업 중 띠·신호 색은 뜻이 있어 그대로. */
-function cableBand(c,g,cls,k){const col=cableStyle(c).color;return el('path',{d:c.d,class:cls||'hl-band',fill:'none',stroke:col,'stroke-width':TRACE_C.glowW*(k||1),'stroke-opacity':TRACE_C.glowOp,'stroke-linecap':'round','stroke-linejoin':'round'},g)}
+/* V533 (user 2026-12-28: 케이블 선택해서 테두리 그려지는 색 = 절단·철거도 케이블 규격과 같은 색): 띠·흐르는 점선은 「색: 상태별」이어도 규격 색 */
+function cableBand(c,g,cls,k){const col=specColor(c);return el('path',{d:c.d,class:cls||'hl-band',fill:'none',stroke:col,'stroke-width':TRACE_C.glowW*(k||1),'stroke-opacity':TRACE_C.glowOp,'stroke-linecap':'round','stroke-linejoin':'round'},g)}
 function traceFlow(c,g,line,from,col){col=col||TRACE_C.pill;
   let dir=0,L=0;try{L=line.getTotalLength()}catch(e){}
   if(from==='mid'&&L>0)return traceFlowMid(c,g,line,col,L);
@@ -5442,6 +5448,8 @@ function traceFlow(c,g,line,from,col){col=col||TRACE_C.pill;
   el('path',{d:c.d,class:'trace-flow'+(dir===-1?' rev':'')+(dir?'':' still'),fill:'none',stroke:col,'stroke-width':6,'stroke-dasharray':'14 12','stroke-linecap':'round',style:dir?flowPhase():''},g);
   if(dir)flowArrows(g,c.d,L,dir===-1,col)}
 const movedCut=c=>!stage&&!!c.moved&&c.role==='신설';
+/* V533 (user 2026-12-28: 후도면에 절단케이블 옮긴 후에도 빨간색 별로 표시): 옮긴 절단 ★ = 후도면 빨강, 전도면·실시간 작업은 노랑 그대로 */
+const rmMovedKind=()=>view==='after'?'cut':'moved';
 // V264 (user): the moved cut cable exists only in 전+후도면/후도면, never in 전도면.
 /* V495 (user 2026-12-27: 전도면에서 절단으로 해 두면 후도면에도 그 절단 케이블이 있어야): 아직 안 옮긴 절단 케이블은
    후도면에도 나와요. 끝의 함체가 철거라 후도면에 없으면 그 끝 = 검은 동그라미 ● (끌어서 다른 함체에 놓으면 그 함체로). */
@@ -5891,7 +5899,7 @@ function routeBoxes(){
   if(pick)[pick,...(pick.mate?[pick.mate]:[])].forEach(b=>{const c=C[b.cable];if(!c)return;const pc=PKC(b);
     const d=c.d||(N[c.a]&&N[c.b]?`M ${N[c.a].x} ${N[c.a].y} L ${N[c.b].x} ${N[c.b].y}`:'');
     /* V418: pressed (orange) and partner (magenta) cables keep their colours but flow outward from the box's 함체 */
-    if(d){const oc=cableStyle(c).color,hi=el('path',{class:'rb-cable-hi','data-cable':c.id,d,fill:'none',stroke:oc,'stroke-width':TRACE_C.glowW*(b===pick?1.15:1),'stroke-opacity':TRACE_C.glowOp+(b===pick?.08:0),'stroke-linecap':'round','stroke-linejoin':'round'},gPick);
+    if(d){const oc=specColor(c),hi=el('path',{class:'rb-cable-hi','data-cable':c.id,d,fill:'none',stroke:oc,'stroke-width':TRACE_C.glowW*(b===pick?1.15:1),'stroke-opacity':TRACE_C.glowOp+(b===pick?.08:0),'stroke-linecap':'round','stroke-linejoin':'round'},gPick);
       traceFlow({...c,d},gPick,hi,chain&&chain.from&&chain.from[c.id]||routePick.split('|')[0],traceDark(oc))}
     const [x,y]=edge(b,b.ax,b.ay);el('line',{x1:x,y1:y,x2:b.ax,y2:b.ay,stroke:pc,'stroke-width':2.4},gPick);
     el('circle',{cx:b.ax,cy:b.ay,r:5,fill:pc,stroke:'#fff','stroke-width':1.5},gPick);
@@ -5899,7 +5907,7 @@ function routeBoxes(){
     el('rect',{x:b.ax-tw/2,y:b.ay+8,width:tw,height:20,rx:10,fill:TRACE_C.pill,stroke:'#fff','stroke-width':2},tg);
     const t=el('text',{x:b.ax,y:b.ay+18,'dominant-baseline':'central','text-anchor':'middle','font-size':12,'font-weight':'bold',fill:'#fff','font-family':'var(--font)'},tg);t.textContent=nm});
   if(pick&&chain)chain.cables.forEach(id=>{const c=C[id];if(!c||!shown(c))return;const d=c.d||(N[c.a]&&N[c.b]?`M ${N[c.a].x} ${N[c.a].y} L ${N[c.b].x} ${N[c.b].y}`:'');
-    if(d){const oc=cableStyle(c).color,hi=el('path',{class:'rb-cable-hi rb-cable-next','data-cable':c.id,d,fill:'none',stroke:oc,'stroke-width':TRACE_C.glowW*.8,'stroke-opacity':TRACE_C.glowOp,'stroke-linecap':'round','stroke-linejoin':'round'},gPick);
+    if(d){const oc=specColor(c),hi=el('path',{class:'rb-cable-hi rb-cable-next','data-cable':c.id,d,fill:'none',stroke:oc,'stroke-width':TRACE_C.glowW*.8,'stroke-opacity':TRACE_C.glowOp,'stroke-linecap':'round','stroke-linejoin':'round'},gPick);
       traceFlow({...c,d},gPick,hi,chain.from[c.id],traceDark(oc))}});
   const gA=el('g',{'pointer-events':'none'},gR);
   if(xcap)boxes.forEach(b=>{const BL='#1d4ed8',lines=b.rows.map((row,i)=>[...(i===0&&b.head?[[b.head,BAD]]:[]),...row.map((k,j)=>{const gk=(b.gray||[])[k];
@@ -6182,7 +6190,7 @@ function draw(){flowArrowBudget=FLOW_ARROW_MAX;
     if(impMarked('cable',c.id)){el('path',{d:c.d,class:'imp-work',fill:'none',stroke:'#facc15','stroke-width':22,'stroke-opacity':.85,'stroke-linecap':'round'},g);el('path',{d:c.d,class:'imp-work',fill:'none',stroke:'#111827','stroke-width':22,'stroke-opacity':.55,'stroke-dasharray':'10 10'},g)}
     if(corePick&&corePick.list.includes(c.id))cableBand(c,g,'route-pick');
     const trOn=traceSet.has(c.id);
-    if(trOn)el('path',{d:c.d,class:'trace-glow',fill:'none',stroke:st.color,'stroke-width':TRACE_C.glowW,'stroke-opacity':TRACE_C.glowOp,'stroke-linecap':'round'},g);
+    if(trOn)el('path',{d:c.d,class:'trace-glow',fill:'none',stroke:specColor(c),'stroke-width':TRACE_C.glowW,'stroke-opacity':TRACE_C.glowOp,'stroke-linecap':'round'},g);
     /* V455 (user: RN 포트에 이을 케이블이 도면에서 잘 안 보임 → 「선택한 케이블」 표시): 굵은 주황 띠 + 이름표 */
     if(rnPickCable()===c.id)cableBand(c,g,'rn-pick-glow');
     if(nrOn&&!pickMe)nodeRouteCable(c,g);
@@ -6196,13 +6204,13 @@ function draw(){flowArrowBudget=FLOW_ARROW_MAX;
     el('path',{d:c.d,fill:'none',stroke:'#fff','stroke-width':(on?st.w+2:st.w)+4,'stroke-opacity':view==='during'&&rr==='신설'?1:.85,'stroke-linecap':'round','stroke-linejoin':'round'},g);
     const hiOn=trOn||rOn||pickMe||on||(nrOn&&!!nodeRoute.by[c.id])||!!(corePick&&corePick.list.includes(c.id));
     const line=el('path',{d:c.d,fill:'none',stroke:st.color,'stroke-width':st.w+(pickMe?4:hiOn?2:0),'stroke-dasharray':pickMe?null:st.dash,'stroke-opacity':pickMe?1:st.op,'stroke-linecap':st.cap||'round','stroke-linejoin':'round'},g);
-    if(trOn)traceFlow(c,g,line,tDirs[c.id],traceDark(st.color));
-    if(rFlow&&!trOn)traceFlow(c,g,line,routeFrom()[c.id],traceDark(st.color));
+    if(trOn)traceFlow(c,g,line,tDirs[c.id],traceDark(specColor(c)));
+    if(rFlow&&!trOn)traceFlow(c,g,line,routeFrom()[c.id],traceDark(specColor(c)));
     if(nrOn&&!pickMe)nodeRouteFlow(c,g,line);
     const rmk=removalMarks(c,rr,line);
     if(xcap)xcap.cables.push({id:c.id,name:cableName(c),pts:xcapPts(c.d,line),color:st.color,w:st.w,dash:!!st.dash,label:text0(c),label_fill:ROLE_C[rr]||'#475569',lab:c.lab||c.mid||null,
       mark:rr==='철거'||rr==='철거대기'?'x':rr==='절단'?'star':'',mark_fill:rr==='철거대기'?'#64748b':rr==='절단'?(mv?'#facc15':'#ff1744'):'#111111',marks:rmk.map(m=>[m[0],m[1]])});
-    rmk.forEach(m=>rmBadge(g,m[0],m[1],rr==='철거대기'?'wait':rr==='절단'?(mv?'moved':'cut'):'x'));
+    rmk.forEach(m=>rmBadge(g,m[0],m[1],rr==='철거대기'?'wait':rr==='절단'?(mv?rmMovedKind():'cut'):'x'));
     el('path',{d:c.d,fill:'none',stroke:'transparent','stroke-width':22},g);
     g.addEventListener('click',e=>{e.stopPropagation();if(cutPick&&cutClick(c))return;if(corePick&&pickRouteCable(c))return;if(prioPick&&pickPrioCable(c))return;select('cable',c.id);autoRoute(c)});
     g.addEventListener('contextmenu',e=>openCtx('cable',c,e));
@@ -7493,9 +7501,9 @@ function renderLegend(){
     during:[['#1565c0',null,'기설'],['#424242',null,'철거 '+rmKey('x')],['#d32f2f',null,'절단 '+rmKey('cut')],['#f59e0b',NEW_DASH,'신설 (점선)',6]],
     after:[['#1565c0',null,'기설'],['#f59e0b',NEW_DASH,'신설 (점선)',6]]}[view];
   if(stage&&!stage.final)items.push(['#64748b','6 6','철거 대기 (마지막에 철거) '+rmKey('wait')]);
-  if(view!=='before'&&cables.some(movedCut))items.push(['#d32f2f',null,'옮긴 절단 '+rmKey('moved')]);
+  if(view!=='before'&&cables.some(movedCut))items.push(['#d32f2f',null,'옮긴 절단 '+rmKey(rmMovedKind())]);
   const tog=`<button class="mini lg-tog" id="lgColor" title="선 색을 규격별 / 상태별로 바꿔요">색: ${colorMode==='spec'?'규격별':'상태별'} ⇄</button>`;
-  const specItems=SPEC_C.map(t=>`<span class="sw">${line(t[1])}${t[2]}</span>`).join('')+`<span class="sw" style="color:var(--ink-3)">· 철거 ${rmKey('x')} · 절단 ${rmKey('cut')}${view!=='before'&&cables.some(movedCut)?' · 옮긴 절단 '+rmKey('moved'):''}${view==='before'?'':' · 신설 굵은 점선'}</span>`;
+  const specItems=SPEC_C.map(t=>`<span class="sw">${line(t[1])}${t[2]}</span>`).join('')+`<span class="sw" style="color:var(--ink-3)">· 철거 ${rmKey('x')} · 절단 ${rmKey('cut')}${view!=='before'&&cables.some(movedCut)?' · 옮긴 절단 '+rmKey(rmMovedKind()):''}${view==='before'?'':' · 신설 굵은 점선'}</span>`;
   $('legend').innerHTML=tog+'<span class="grp">선</span>'+(colorMode==='spec'?specItems:items.map(x=>`<span class="sw">${line(x[0],x[1],x[3])}${x[2]}</span>`).join(''))+
    `<span class="grp">· 칸 상태</span>`+['유지','코어절체','신규배정','해제'].map(s=>`<span class="sw"><span class="st" style="--c:${STATE_C[s]}">${STATE_T[s]}</span></span>`).join('')+
    `<span class="sw" style="color:var(--bad)">■ 빨간 줄 = 이 보기 안의 충돌</span>`+(view!=='after'?`<span class="sw"><span class="brk-key">끊김</span> 함체에서 끊긴 코어</span>`:'');
@@ -8319,7 +8327,7 @@ function nodeRouteCable(c,g){
 }
 function nodeRouteFlow(c,g,line){
   const L=nodeRoute.by[c.id];if(!L)return;
-  const it=nodeRoute.list[L[0]],f=it&&it.route[c.id];traceFlow(c,g,line,f?f:null,traceDark(cableStyle(c).color));
+  const it=nodeRoute.list[L[0]],f=it&&it.route[c.id];traceFlow(c,g,line,f?f:null,traceDark(specColor(c)));
 }
 /* V481: 「4,5번」 (runs of 3+ as 1~12), and which side of the 함체 a cable leaves on screen + a point on it next to the 함체 */
 function nrNums(list){const v=[...new Set((list||[]).map(Number))].sort((a,b)=>a-b),out=[];let i=0;
@@ -10880,7 +10888,7 @@ function drawLive(){try{lvFadeApply()}catch(e){}const its=lvData().items||[];if(
          배지로만 구별 — 작업 중 = 남색 「🔧 작업 중」, 작업 끝 = 흰 바탕 초록 테두리 「✓ 작업 끝」. 배지는 규격 이름표·철거/절단 배지·
          함체를 피해 케이블 옆에 (lvPlace, 축소해도 같은 화면 크기) */
       cableBand(c,g,'lv-cglow'+(on?' on':' done'));
-      if(on)el('path',{d:c.d,class:'lv-cflow',fill:'none',stroke:traceDark(cableStyle(c).color),'stroke-width':5,'stroke-dasharray':'14 12','stroke-linecap':'round'},g);
+      if(on)el('path',{d:c.d,class:'lv-cflow',fill:'none',stroke:traceDark(specColor(c)),'stroke-width':5,'stroke-dasharray':'14 12','stroke-linecap':'round'},g);
       lvCableBadge(c,t,on)}
     else{const n=N[x.id];if(!n||!nodeShown(n))return;const r=30;
       /* V528: 함체 링·배지는 함체 기준 묶음 (g.lv-node) — 확대·축소할 때 함체 기호·「작업 N」·🚧 표시와 같은 배율로 (lvPlace에서 맞춤) */

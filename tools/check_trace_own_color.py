@@ -14,7 +14,7 @@ import check_trace_rn_port as base
 class TraceOwnColor(base.TraceRnPort):
     def test_source(self):
         src=(Path(__file__).resolve().parents[1]/'planning'/'work_views.py').read_text(encoding='utf-8')
-        for mark in ("var TRACE_C={glowOp:.32,glowW:26,pill:'#1e293b',fade:.14}",'function traceDark','traceDark(st.color)',"stroke:st.color,'stroke-width':TRACE_C.glowW",'.cable.route-off.trace-off{opacity:.14}'):
+        for mark in ("var TRACE_C={glowOp:.32,glowW:26,pill:'#1e293b',fade:.14}",'function traceDark','traceDark(specColor(c))',"stroke:specColor(c),'stroke-width':TRACE_C.glowW",'.cable.route-off.trace-off{opacity:.14}'):
             self.assertIn(mark,src,mark)
         self.assertNotIn("stroke:'#a855f7','stroke-width':26",src)
         print('PASS source: trace uses the cable own colour, navy pill')
@@ -51,7 +51,7 @@ function check(c,m){if(!c){console.log('FAIL '+m);process.exit(1)}}
   await pg.evaluate(()=>{sel={kind:null,id:null};editN=null;renderSide();draw()});await pg.waitForTimeout(150);
   const r=await pg.evaluate(id=>{const g=document.querySelector(`#world g.cable[data-id="${id}"]`),glow=g.querySelector('path.trace-glow'),flow=g.querySelector('path.trace-flow'),c=C[id],st=cableStyle(c);
     const other=[...document.querySelectorAll('#world g.cable')].filter(x=>x.dataset.id&&!traceSet.has(x.dataset.id));
-    return {glow:glow&&glow.getAttribute('stroke'),flow:flow&&flow.getAttribute('stroke'),own:st.color,dark:traceDark(st.color),
+    return {glow:glow&&glow.getAttribute('stroke'),flow:flow&&flow.getAttribute('stroke'),own:specColor(c),dark:traceDark(specColor(c)),
       pill:(document.querySelector('#world g.trace-num rect')||{getAttribute:()=>''}).getAttribute('fill'),pin:(document.querySelector('#world g.rn-port-pin rect')||{getAttribute:()=>''}).getAttribute('fill'),
       off:other.map(x=>x.classList.contains('trace-off')),purple:[...document.querySelectorAll('#world path,#world rect')].some(p=>['#7c3aed','#a855f7'].includes(p.getAttribute('stroke'))||['#7c3aed','#a855f7'].includes(p.getAttribute('fill')))}},k);
   check(r.glow===r.own&&r.flow===r.dark&&r.dark!==r.own,'band own colour, dashes darker: '+JSON.stringify(r));

@@ -210,7 +210,7 @@ class CopyDragTests(unittest.TestCase):
             r=subprocess.run([node,str(js),str(d)],capture_output=True,text=True,timeout=120,encoding='utf-8')
         if 'SKIPBROWSER' in r.stdout:print('SKIP chromium not available');return
         self.assertEqual(r.returncode,0,(r.stdout+r.stderr)[-1500:]);self.assertIn('ALLOK',r.stdout,r.stdout[-1500:])
-        print('PASS browser: moved cable drawn as cut (solid red) with yellow stars in during and after views, hidden in before')
+        print('PASS browser: moved cable drawn as cut (solid red) with yellow stars in during view, red in after (V533), hidden in before')
 
     def test_browser(self):
         node=shutil.which('node')
@@ -273,10 +273,10 @@ function check(c,m){if(!c){console.log('FAIL '+m);process.exit(1)}}
   check(!(await pg.evaluate(k=>!!document.querySelector(`g.cable[data-id="${k}"]`),K)),'moved cable must not be shown in before');
   for(const v of ['during','after']){
     await pg.evaluate(v=>{setView(v);renderAll()},v);
-    const info=await pg.evaluate(k=>{const g=document.querySelector(`g.cable[data-id="${k}"]`);if(!g)return null;const stars=[...g.querySelectorAll('polygon')].map(p=>p.getAttribute('fill'));
+    const info=await pg.evaluate(k=>{const g=document.querySelector(`g.cable[data-id="${k}"]`);if(!g)return null;const stars=[...g.querySelectorAll('polygon')].map(p=>p.getAttribute('fill')).filter(f=>f!=='#f6f8fb');  /* V523 halo */
       const dashes=[...g.querySelectorAll('path')].map(p=>p.getAttribute('stroke-dasharray')).filter(Boolean);return {stars,dashes}},K);
     check(info,'moved cable shown in '+v);
-    check(info.stars.length&&info.stars.every(f=>f==='#facc15'),v+' yellow stars: '+JSON.stringify(info));
+    check(info.stars.length&&info.stars.every(f=>f===(v==='after'?'#ff1744':'#facc15')),v+' stars (V533: 후도면 red, during yellow): '+JSON.stringify(info));
     check(!info.dashes.length,v+' solid like a cut cable: '+JSON.stringify(info));
     if(process.env.COPY_SHOT)await pg.screenshot({path:process.env.COPY_SHOT.replace('.png','-'+v+'.png')});
   }

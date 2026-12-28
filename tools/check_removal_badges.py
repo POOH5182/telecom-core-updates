@@ -24,8 +24,8 @@ class RemovalBadgeSource(unittest.TestCase):
     def test_source(self):
         t=wf.work_view_document(dict(nodes=[],cables=[],cores={},issues={},counts={},bounds=[0,0,100,100]),dict(name='t',version='x'))
         for need in ('function rmBadge(parent,x,y,k)','function rmGlyph(','function rmKey(k)','function rmFit(svg,k)','const RM_HALO=','rmFit(svg,k);',
-                     "rmBadge(g,m[0],m[1],rr==='철거대기'?'wait':rr==='절단'?(mv?'moved':'cut'):'x')",'const MARK_R=17;',
-                     "'철거 '+rmKey('x')","'절단 '+rmKey('cut')","'옮긴 절단 '+rmKey('moved')"):
+                     "rmBadge(g,m[0],m[1],rr==='철거대기'?'wait':rr==='절단'?(mv?rmMovedKind():'cut'):'x')",'const MARK_R=17;',
+                     "'철거 '+rmKey('x')","'절단 '+rmKey('cut')","'옮긴 절단 '+rmKey(rmMovedKind())"):
             self.assertIn(need,t,need)
         self.assertNotIn("'옮긴 절단 노란★'",t)
         body=t[t.index('function rmGlyph('):t.index('function rmBadge(')]
