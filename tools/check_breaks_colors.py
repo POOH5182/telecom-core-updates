@@ -56,7 +56,7 @@ class BreakTests(unittest.TestCase):
 
     def test_page_marks(self):
         html=W.WORK_VIEW_TEMPLATE
-        for mark in ('const SPEC_C','#e53935','#1e63d6','#2e9d4a','#e8559a','#8d5a2b','brk-badge','끊긴 코어','id="lgColor"','function loadPrefs','function showUpdated',"api('prefs'"):
+        for mark in ('const SPEC_C','#e53935','#1e63d6','#2e9d4a','#e8559a','#8d5a2b','brk-badge','끊긴 코어','function loadPrefs','function showUpdated',"api('prefs'"):
             self.assertIn(mark,html)
 
 

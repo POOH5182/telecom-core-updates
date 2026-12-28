@@ -5671,7 +5671,7 @@ document.addEventListener('keydown',e=>{
 const world=$('world');
 /* V245 케이블 규격별 색: 12C 이하 빨강, 36C 이하 파랑, 72C 이하 초록, 144C 이하 분홍, 288C 이하 갈색 */
 const SPEC_C=[[12,'#e53935','12C 이하'],[36,'#1e63d6','36C 이하'],[72,'#2e9d4a','72C 이하'],[144,'#e8559a','144C 이하'],[288,'#8d5a2b','288C 이하']];
-let colorMode='spec';
+const colorMode='spec';  /* V541: 늘 규격 색 (상태별 전환 없앰) */
 function specColor(c){const n=+c.size||parseInt(c.spec,10)||0;const x=SPEC_C.find(t=>n<=t[0]);return x?x[1]:'#64748b'}
 function cableStyle(c){
   const st=cableStyleRole(c);
@@ -6220,7 +6220,7 @@ function draw(){flowArrowBudget=FLOW_ARROW_MAX;
        hovering the cable or its pill shows 「144C (케이블ID)」. Labels keep one screen size when zoomed out (fixLabels). */
     const L=el('g',{class:'cable lab-c'+(dim&&!pickMe?' dim':'')+((rOff||pickOff)&&!dim&&!pickMe?' route-off':''),'data-x':x0(c),'data-y':y0(c),'data-cid':c.id},gL),[x,y]=c.lab||c.mid;
     /* V349 (user): LOT 번호가 있으면 규격 옆에 =LOT= (예: 144C =111=) */
-    const lotTag=String(c.lot||'').trim()?' ='+String(c.lot).trim()+'=':'',full=newTag(c)+cableName(c)+lotTag,text=text0(c),w=Math.max(40,text.length*7.6+16),lc=on?TRACE_C.pill:rr==='철거'||rr==='신설'?specColor(c):ROLE_C[rr],open=view==='during'&&rr==='철거대기';
+    const lotTag=String(c.lot||'').trim()?' ='+String(c.lot).trim()+'=':'',full=newTag(c)+cableName(c)+lotTag,text=text0(c),w=Math.max(40,text.length*7.6+16),lc=on?TRACE_C.pill:specColor(c),open=view==='during'&&rr==='철거대기';
     el('rect',{x:x-w/2,y:y-11,width:w,height:22,rx:11,fill:open?'#fff':lc,stroke:open?lc:'#fff','stroke-width':open?1.8:2,'stroke-dasharray':open?'4 3':null},L);
     const t=el('text',{x,y,'dominant-baseline':'central','text-anchor':'middle','font-size':11.5,'font-weight':'bold',fill:open?lc:'#fff','font-family':'var(--font)'},L);t.textContent=text;
     L.dataset.short=text;L.dataset.full=full;L.dataset.w=w;L.dataset.fw=Math.max(48,full.length*7.2+16);
@@ -7518,12 +7518,12 @@ function renderLegend(){
     after:[['#1565c0',null,'기설'],['#94a3b8',NEW_DASH,'신설 (규격 색·점선)',6]]}[view];
   if(stage&&!stage.final)items.push(['#64748b','6 6','철거 대기 (마지막에 철거) '+rmKey('wait')]);
   if(view!=='before'&&cables.some(movedCut))items.push(['#d32f2f',null,'옮긴 절단 '+rmKey(rmMovedKind())]);
-  const tog=`<button class="mini lg-tog" id="lgColor" title="선 색을 규격별 / 상태별로 바꿔요">색: ${colorMode==='spec'?'규격별':'상태별'} ⇄</button>`;
+  /* V541 (user 2026-12-28: 케이블은 항상 규격 색 12C 빨강·36C 파랑·72C 초록·144C 분홍·288C 갈색): 「색: 상태별」 전환은 없앰 (저장된 값도 무시) */
+  const tog='';
   const specItems=SPEC_C.map(t=>`<span class="sw">${line(t[1])}${t[2]}</span>`).join('')+`<span class="sw" style="color:var(--ink-3)">· 철거 ${rmKey('x')} · 절단 ${rmKey('cut')}${view!=='before'&&cables.some(movedCut)?' · 옮긴 절단 '+rmKey(rmMovedKind()):''}${view==='before'?'':' · 신설 굵은 점선'}</span>`;
   $('legend').innerHTML=tog+'<span class="grp">선</span>'+(colorMode==='spec'?specItems:items.map(x=>`<span class="sw">${line(x[0],x[1],x[3])}${x[2]}</span>`).join(''))+
    `<span class="grp">· 칸 상태</span>`+['유지','코어절체','신규배정','해제'].map(s=>`<span class="sw"><span class="st" style="--c:${STATE_C[s]}">${STATE_T[s]}</span></span>`).join('')+
    `<span class="sw" style="color:var(--bad)">■ 빨간 줄 = 이 보기 안의 충돌</span>`+(view!=='after'?`<span class="sw"><span class="brk-key">끊김</span> 함체에서 끊긴 코어</span>`:'');
-  const b=$('lgColor');if(b)b.onclick=()=>{colorMode=colorMode==='spec'?'role':'spec';savePrefs({color_mode:colorMode});renderLegend();draw()};
   $('legend').insertAdjacentHTML('afterbegin','<button class="mini lg-close" id="lgClose" title="범례 접기">접기 ▴</button>');$('lgClose').onclick=()=>setLegendOpen(false);
 }
 
@@ -11006,7 +11006,7 @@ async function loadPrefs(){
   if('side_off' in prefs)setSideOff(!!prefs.side_off,true);
   if(prefs.dash_height)setDashH(+prefs.dash_height);
   if(prefs.box_font&&boxFsClamp(prefs.box_font)!==boxFsClamp(boxFsPct)){boxFsPct=boxFsClamp(prefs.box_font);try{localStorage.setItem('workview.boxFont',boxFsPct)}catch(e){}renderBoxFs();draw()}
-  if(prefs.color_mode&&prefs.color_mode!==colorMode){colorMode=prefs.color_mode==='role'?'role':'spec';renderLegend();draw()}
+  /* V541: prefs.color_mode (옛 「상태별」)는 무시 — 늘 규격 색 */
   if((prefs.measures||{})[M.name||'']&&!msRows){msEnsure();draw();renderSide()}
   if(prefs.seen_version&&prefs.seen_version!==M.version){let notes=prefs.update_notes||'';
     if(!notes){try{const n=await api('update',{action:'notes'});notes=(n&&n.ok&&n.value&&n.value.notes)||''}catch(e){}}

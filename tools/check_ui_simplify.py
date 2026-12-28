@@ -134,8 +134,8 @@ function check(c,m){if(!c){console.log('FAIL '+m);process.exit(1)}}
   await pg.keyboard.press('Alt+2');await pg.waitForTimeout(100);
   check(await pg.$eval('#tools [data-t="rn"]',e=>e.classList.contains('on'))&&await pg.isVisible('#toolHint'),'the active tool is lit + hint shown (Alt+2 = + RN)');await pg.keyboard.press('Escape');await pg.waitForTimeout(100);
   check(!(await pg.isVisible('#toolHint')),'hint gone after Esc');
-  check(await pg.isVisible('#lgOpen')&&!(await pg.$('#lgColor')),'legend folded');
-  await pg.click('#lgOpen');check(await pg.isVisible('#lgColor'),'legend opens');await pg.click('#lgClose');check(await pg.isVisible('#lgOpen'),'legend folds again');
+  check(await pg.isVisible('#lgOpen')&&!(await pg.$('#lgClose')),'legend folded');
+  await pg.click('#lgOpen');check(await pg.isVisible('#lgClose'),'legend opens');await pg.click('#lgClose');check(await pg.isVisible('#lgOpen'),'legend folds again');
   // 함체 창
   await pg.evaluate(nb=>select('node',nb),__NB__);await pg.waitForSelector('.node-top',{timeout:5000});
   const top=await pg.$$eval('.node-top > .nt-big',b=>b.map(x=>x.id));check(top.join(',')==='spOpen,svOpen,ntCopy','top buttons: '+top);

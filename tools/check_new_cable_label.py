@@ -14,7 +14,7 @@ class Source(unittest.TestCase):
     def test_source(self):
         t=wf.work_view_document(dict(nodes=[],cables=[],cores={},issues={},counts={},bounds=[0,0,100,100]),dict(name='t',version='x'))
         for need in ("function newTag(c){return roleOf(c)==='신설'&&!movedCut(c)?'신설 ':''}","return newTag(c)+(c.spec||cableName(c))+lot}",
-                     "text=text0(c),","spec=text0(c),num=traceNumText(list);","rr==='철거'||rr==='신설'?specColor(c):ROLE_C[rr]",
+                     "text=text0(c),","spec=text0(c),num=traceNumText(list);","lc=on?TRACE_C.pill:specColor(c)",
                      "if(r==='신설')return {color:specColor(c),dash:NEW_DASH,cap:'butt',w:6,op:1}"):
             self.assertIn(need,t,need)
         self.assertNotIn("color:'#f59e0b',dash:NEW_DASH",t)
@@ -49,8 +49,8 @@ function check(c,m){if(!c){console.log('FAIL '+m);process.exit(1)}}
   await pg.route('http://local.test/',r=>r.fulfill({status:200,contentType:'text/html; charset=utf-8',body:html}));
   await pg.goto('http://local.test/');
   const KN=__KN__;
-  for(const v of ['after','during'])for(const mode of ['spec','role']){
-    const r=await pg.evaluate(([id,v,mode])=>{colorMode=mode;select(null,null);setView(v);renderAll();const c=C[id];if(!c)return null;
+  for(const v of ['after','during'])for(const mode of ['spec']){
+    const r=await pg.evaluate(([id,v,mode])=>{select(null,null);setView(v);renderAll();const c=C[id];if(!c)return null;
       const g=document.querySelector(`g.cable[data-id="${id}"]`),L=document.querySelector(`g.lab-c[data-cid="${id}"]`);
       const line=g&&[...g.querySelectorAll('path')].find(p=>p.getAttribute('stroke-dasharray')==='18 10');
       return {line:line&&line.getAttribute('stroke'),pill:L&&L.querySelector('rect').getAttribute('fill'),text:L&&L.querySelector('text').textContent,spec:specColor(c)}},[KN,v,mode]);

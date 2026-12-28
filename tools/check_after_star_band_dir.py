@@ -19,7 +19,7 @@ class Source(unittest.TestCase):
         t=wf.work_view_document(dict(nodes=[],cables=[],cores={},issues={},counts={},bounds=[0,0,100,100]),dict(name='t',version='x'))
         for need in ("const rmMovedKind=()=>view==='after'?'cut':'moved';","(mv?rmMovedKind():'cut')","rmKey(rmMovedKind())",
                      "function cableBand(c,g,cls,k){const col=specColor(c);","stroke:specColor(c),'stroke-width':TRACE_C.glowW",
-                     "st.length<2?'mid':k===0?entry[i]:k===st.length-1?exit[i]:'mid'","if(ga!==gb)out[route.cable]=ga?c0.b:c0.a","lc=on?TRACE_C.pill:rr==='철거'||rr==='신설'?specColor(c):ROLE_C[rr]"):
+                     "st.length<2?'mid':k===0?entry[i]:k===st.length-1?exit[i]:'mid'","if(ga!==gb)out[route.cable]=ga?c0.b:c0.a","lc=on?TRACE_C.pill:specColor(c)"):
             self.assertIn(need,t,need)
         self.assertNotIn('cableStyle(c).color',t)
         print('PASS V533 source')
@@ -58,17 +58,17 @@ function check(c,m){if(!c){console.log('FAIL '+m);process.exit(1)}}
   if(process.env.RM_SHOT)await pg.screenshot({path:path.join(process.env.RM_SHOT,'1-후도면-옮긴절단-빨간별.png')});
   k=await kinds('during');check(k.length&&k.every(x=>x==='moved'),'live view keeps yellow '+k);
   // band colour = spec colour even in role colour mode (cut cable: role red #d32f2f vs 12C red)
-  const b=await pg.evaluate(id=>{colorMode='role';setView('before');renderAll();select('cable',id);draw();
+  const b=await pg.evaluate(id=>{setView('before');renderAll();select('cable',id);draw();
     const g=document.querySelector(`g.cable[data-id="${id}"]`),band=g.querySelector('path.sel-glow,path.route-glow');return [band&&band.getAttribute('stroke'),specColor(C[id]),cableStyle(C[id]).color]},K1);
-  check(b[0]===b[1]&&b[1]!==b[2],'band = spec colour, not role colour: '+JSON.stringify(b));
+  check(b[0]===b[1]&&b[1]===b[2],'band = spec colour (V540: lines always spec colour): '+JSON.stringify(b));
   if(process.env.RM_SHOT)await pg.screenshot({path:path.join(process.env.RM_SHOT,'2-철거케이블-선택-규격색.png')});
   // 철거 cable = own spec colour (line + spec pill), both colour modes; X marks stay
-  for(const mode of ['role','spec']){const rc=await pg.evaluate(([id,mode])=>{colorMode=mode;select(null,null);setView('before');renderAll();
+  for(const mode of ['spec']){const rc=await pg.evaluate(([id,mode])=>{select(null,null);setView('before');renderAll();
       const g=document.querySelector(`g.cable[data-id="${id}"]`),L=document.querySelector(`g.lab-c[data-cid="${id}"] rect`);
       return [cableStyle(C[id]).color,L&&L.getAttribute('fill'),specColor(C[id]),g.querySelectorAll('g.rm-mark').length]},[K3,mode]);
     check(rc[0]===rc[2]&&rc[1]===rc[2]&&rc[3]>0,'removed cable own colour ('+mode+'): '+JSON.stringify(rc))}
   // route arrows: clicked cable continues only at GA -> flows toward GA (from the other end)
-  const rf=await pg.evaluate(([cp,k0,ga])=>{colorMode='spec';route={cable:cp,splices:[{node:ga,frm:cp,to:k0}],colors:{}};const one=routeFrom()[cp];
+  const rf=await pg.evaluate(([cp,k0,ga])=>{route={cable:cp,splices:[{node:ga,frm:cp,to:k0}],colors:{}};const one=routeFrom()[cp];
     route={cable:cp,splices:[],colors:{}};const none=routeFrom()[cp];return [one,none,C[cp].a,C[cp].b]},[CP,K0,GA]);
   check(rf[0]!=='mid'&&rf[0]!==GA&&(rf[0]===rf[2]||rf[0]===rf[3]),'route: one-way from far end '+JSON.stringify(rf));
   check(rf[1]==='mid','route: no continuation -> both ways');

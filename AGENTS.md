@@ -1,5 +1,9 @@
 # Telecom Core updater project
 
+## V541 / 261228.09v (user 2026-12-28: 케이블 자체가 12C 이하 빨강·36C 파랑·72C 초록·144C 분홍·288C 갈색 — 무조건 규격 색)
+- Cause: legend 「색: 상태별」 was saved in prefs (color_mode role) -> lines by status (기설 blue, 절단 red); and pills used ROLE_C for 기설/절단 even in 규격별.
+- Now `const colorMode='spec'` (switch #lgColor removed from legend, prefs.color_mode ignored; server prefs key kept harmless). Spec pill lc = specColor(c) for every state (selected = navy). Marks/dash/「신설」 text distinguish states. Do not bring back status colours for cable lines/pills. Check: check_spec_colors_always.py (all states x sizes, 3 views, zoomed out, saved role ignored).
+
 ## V540 / 261228.08v (user 2026-12-28: 축소하면 「IN」과 다음 케이블 「12C · 1번」·함체 이름표가 겹쳐 안 보임)
 - fixLabels: after obs (함체 기호·이름표·rm-mark) is built, every g.trace-num path pill that hits obs, a port badge (g.rn-port-pin / g.rn-side-tag) or another path pill moves along its own cable with labSpot (data-cid set = data-cable), same as V398 spec pills; a moved pill hides that cable's lab-c (spec is in the pill). Path pills + badges go into keep so spec pills avoid them.
 - placeRnPins: starts right outside the RN symbol (30*0.7k), marches along the cable until clear of BOTH end facilities' real name cards (folded/zoomed size) and the far symbol; no room -> beside the line; else at start. Node groups now carry data-id. Check: check_trace_rn_port (zoom x1.6/x2.5 no overlap).
