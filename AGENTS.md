@@ -1,4 +1,8 @@
 # Telecom Core updater project
+## V585 (261228.53v, test-channel) RN 차수 색
+- User 2026-12-28 picked 시안 2번 (only the 「N차」 badge changes colour): RN_LV_COL 1차 #111827/white, 2차 #7c3aed/white,
+  3차 #facc15 with #1f2937 text; unknown = old RN_LV_C blue. Use rnLvCol(lv)/rnLvChip() for every 차수 badge/chip (map badge,
+  RN panel chip, 불통 list). Proof: check_rn_second_level browser test.
 ## V584 / 261228.52v (user 2026-12-28: 「함체를 계속 넣으면 아무데나 자꾸 만들어지는데 기존 구성에서 어울리게 배치」) — TEST CHANNEL
 - work_view_fit_spot(store, anchors, prefer, mid, skip_cables) = one place picker for file-made 함체·RN·임시 함체: candidates around
   anchors (16 angles × cable length L·0.75–2.5, L = median real cable length clamped 240–480), scored: node+name zone ellipse

@@ -160,7 +160,7 @@ class RnSecondLevel(unittest.TestCase):
             r=subprocess.run([node,str(d/'run.js'),str(d)],capture_output=True,text=True,timeout=120,encoding='utf-8')
         if 'SKIPBROWSER' in r.stdout:print('SKIP chromium');return
         self.assertIn('ALLOK',r.stdout,(r.stdout+r.stderr)[-1200:])
-        print('PASS page: 2nd-level RN shows SP (M_P), 3rd level P, map badge 2차')
+        print('PASS page: 2nd-level RN shows SP (M_P), 3rd level P, badge colours 1차 black / 2차 purple / 3차 yellow')
 
 
 BROWSER_JS=r"""
@@ -177,6 +177,11 @@ function check(c,m){if(!c){console.log('FAIL '+m);process.exit(1)}}
   check(JSON.stringify(v.one)==='["IN","MP2","SP5","P1"]'&&v.ot==='MP1~SP3'&&v.ts==='S_P3','1st names '+JSON.stringify(v));
   check(v.lv===2&&v.low===3,'levels '+JSON.stringify(v));
   check(JSON.stringify(v.n)==='["IN","SP2","SP8","P3"]'&&v.t==='시험 / SP8 · P1'&&v.lp==='P2','names '+JSON.stringify(v));
+  const col=await pg.evaluate(([a,l])=>{const f=lv=>{const g=document.querySelector(`g.rn-level[data-lv="${lv}"]`);return g?[g.querySelector('rect').getAttribute('fill'),g.querySelector('text').getAttribute('fill')]:null};
+    return {two:f(2),three:f(3),chip:rnLvChip(1,'RN 1차','rn-lv'),c:[1,2,3,0].map(x=>rnLvCol(x).bg)}},[__RN__,__LOW__]);
+  /* V585 (user, 시안 2번): 1차 검정 · 2차 보라 · 3차 노랑(진한 글자) */
+  check(JSON.stringify(col.two)==='["#7c3aed","#fff"]'&&JSON.stringify(col.three)==='["#facc15","#1f2937"]','badge colours '+JSON.stringify(col));
+  check(JSON.stringify(col.c)==='["#111827","#7c3aed","#facc15","#0369a1"]'&&col.chip.includes('background:#111827')&&col.chip.includes('color:#fff'),'chip colours '+JSON.stringify(col));
   check(!errors.length,'errors '+errors.join('|'));console.log('ALLOK');await b.close()})();
 """
 

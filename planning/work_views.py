@@ -6817,7 +6817,7 @@ function draw(){flowArrowBudget=FLOW_ARROW_MAX;try{renderAllBtn()}catch(e){}
       const ti=document.createElementNS('http://www.w3.org/2000/svg','title');ti.textContent=(issues.before||[]).filter(i=>i.kind==='끊김'&&i.node===n.id).map(i=>i.text).join('\n');bg.appendChild(ti);
       bg.addEventListener('click',e=>{e.stopPropagation();const i=(issues.before||[]).find(i=>i.kind==='끊김'&&i.node===n.id);if(i)goIssue(i)})}
     /* V365 (user: RN은 몇차인지 보이게) RN 차수 배지 = 왼쪽 위 */
-    if(n.type==='rn'&&n.rnlv&&n.rnlv.level){const t=n.rnlv.level+'차',bw=t.length*9+18,bx=x-22-bw,by=y-44,lg=el('g',{class:'rn-level'},g);el('rect',{x:bx,y:by,width:bw,height:20,rx:10,fill:RN_LV_C,stroke:'#fff','stroke-width':2},lg);const lt=el('text',{x:bx+bw/2,y:by+10,'dominant-baseline':'central','text-anchor':'middle','font-size':11,'font-weight':'bold',fill:'#fff','font-family':'var(--font)'},lg);lt.textContent=t;const li=document.createElementNS('http://www.w3.org/2000/svg','title');li.textContent='RN '+t+' · '+(n.rnlv.why||'');lg.appendChild(li)}
+    if(n.type==='rn'&&n.rnlv&&n.rnlv.level){const t=n.rnlv.level+'차',bw=t.length*9+18,bx=x-22-bw,by=y-44,lg=el('g',{class:'rn-level','data-lv':n.rnlv.level},g),lc=rnLvCol(n.rnlv.level);el('rect',{x:bx,y:by,width:bw,height:20,rx:10,fill:lc.bg,stroke:'#fff','stroke-width':2},lg);const lt=el('text',{x:bx+bw/2,y:by+10,'dominant-baseline':'central','text-anchor':'middle','font-size':11,'font-weight':'bold',fill:lc.fg,'font-family':'var(--font)'},lg);lt.textContent=t;const li=document.createElementNS('http://www.w3.org/2000/svg','title');li.textContent='RN '+t+' · '+(n.rnlv.why||'');lg.appendChild(li)}
     /* V439 (user: RN 내부 코어가 끝까지 안 이어지면 도면 RN에도 표시): 깜빡임 없는 빨강 배지, N차 배지 반대쪽(오른쪽 위).
        「⚠ N」 = 케이블과 안 이어진 포트 + 이어졌는데 중간에 멈춘 포트. 마우스를 대면 포트별 이유. */
     if(n.type==='rn'&&n.rnbad&&((n.rnbad.nolink||[]).length+(n.rnbad.stop||[]).length)){const nb=(n.rnbad.nolink||[]).length,ns=(n.rnbad.stop||[]).length,t='⚠ '+(nb+ns),bw=t.length*8+16,bx=x+22,by=y-44,bg=el('g',{class:'rn-bad'},g);
@@ -9266,6 +9266,10 @@ function isAutoMain(id){return!((D.auto||{}).main||[]).length&&(D.auto||{}).auto
 function isTurn(id){return((D.auto||{}).turn||[]).includes(id)}
 /* V331 (user): 전+후도면·후도면 함체 설정 「중접함체」: 중접 안 되는 코어 빼고 같은 번호끼리 모두 중접, 내역 없으면 임시코어. */
 const MID_C='#0f766e';const RN_LV_C='#0369a1';
+/* V585 (user 2026-12-28, 시안 2번): RN 차수 색 = 1차 검정 · 2차 보라 · 3차 노랑(글자 진하게). 모르는 차수 = 예전 파랑. */
+const RN_LV_COL={1:{bg:'#111827',fg:'#fff'},2:{bg:'#7c3aed',fg:'#fff'},3:{bg:'#facc15',fg:'#1f2937'}};
+function rnLvCol(lv){return RN_LV_COL[lv]||{bg:RN_LV_C,fg:'#fff'}}
+function rnLvChip(lv,txt,cls){const c=rnLvCol(lv);return `<span class="bk-chip${cls?' '+cls:''}" data-lv="${lv||0}" style="--c:${c.bg};background:${c.bg};color:${c.fg}">${txt}</span>`}
 function midOf(id){return((D.mid||{}).nodes||{})[id]||null}
 function isMid(id){return!!midOf(id)}
 function midBox(n){
@@ -9885,7 +9889,7 @@ async function rnLoad(n){const seq=++rnSeq;rnInfoAt={d:D,view};
     if(r.ok&&r.value){rnInfo=r.value;rnInfoNode=n.id;if(sel.kind==='node'&&sel.id===n.id){renderSide();if(rnBoxPorts&&rnBoxPorts.node===n.id)rnBoxScroll()}}}catch(e){}}
 /* V433 (user): RN 차수·규격·전산화번호·장비ID는 제목 줄 이름·기설 오른쪽에 (사용·빈 포트 개수는 아래 RN 칸에) */
 function rnHeadChips(n){if(n.type!=='rn')return '';const lv=n.rnlv||{},i=rnInfoNode===n.id?rnInfo:null;
-  return `<span class="rn-head" style="display:inline-flex;gap:4px;flex-wrap:wrap;align-items:center"><span class="bk-chip rn-lv" style="--c:${RN_LV_C}">RN ${lv.level?lv.level+'차':'차수 모름'}</span>${i&&i.spec?`<span class="bk-chip" style="--c:${RN_LV_C}">규격 ${esc(i.spec)}</span>`:''}${i&&i.code?`<span class="bk-chip rn-code" style="--c:#475569">전산화번호 ${esc(i.code)}</span>`:''}${i&&i.rid?`<span class="bk-chip rn-id" style="--c:#475569">장비ID ${esc(i.rid)}</span>`:''}</span>`}
+  return `<span class="rn-head" style="display:inline-flex;gap:4px;flex-wrap:wrap;align-items:center">${rnLvChip(lv.level,'RN '+(lv.level?lv.level+'차':'차수 모름'),'rn-lv')}${i&&i.spec?`<span class="bk-chip" style="--c:${RN_LV_C}">규격 ${esc(i.spec)}</span>`:''}${i&&i.code?`<span class="bk-chip rn-code" style="--c:#475569">전산화번호 ${esc(i.code)}</span>`:''}${i&&i.rid?`<span class="bk-chip rn-id" style="--c:#475569">장비ID ${esc(i.rid)}</span>`:''}</span>`}
 /* V439: 현황 미완료의 RN 코어 → 그 RN을 고르고 포트 목록(케이블과 잇기)을 열어요 */
 /* V443: 가입자 포트 = 마지막 단 U_P (옛 이름 P1…) 중 코어ID 있는 것 [[포트, 코어ID]] */
 function rnSubPorts(n){return (n.pids||[]).filter(q=>/^(U_?)?P\d+$/i.test(String(q[0]||''))&&String(q[1]||'').trim())}
@@ -10488,7 +10492,7 @@ function bindRnUp(n){
   const cl=$('rnUpClear');if(cl)cl.onclick=async()=>{const res=await edit('rn_upper',{node:n.id,upper:'',core:''},'상위 RN 직접 지정 지움',$('rnUpMsg'));if(res&&res.ok)reload()}}
 function impRnRows(v){
   return (v.rns||[]).map(r=>`<div class="imp-rn" style="border-top:1px solid #e2e8f0;padding:5px 2px">
-    <div style="display:flex;gap:6px;align-items:center;flex-wrap:wrap"><a href="#" class="imp-go" data-impgo="${esc(r.id)}"><b>${esc(r.name)}</b></a>${r.level?`<span class="bk-chip" style="--c:${RN_LV_C}">${r.level}차</span>`:''}<span class="bk-chip" style="--c:${r.kind==='all'?'#dc2626':'#ea580c'}">${r.kind==='all'?'RN 전체 불통':'포트 일부'}</span><span class="bk-chip" style="--c:#0e7490">가입자 ${r.subs}명</span></div>
+    <div style="display:flex;gap:6px;align-items:center;flex-wrap:wrap"><a href="#" class="imp-go" data-impgo="${esc(r.id)}"><b>${esc(r.name)}</b></a>${r.level?rnLvChip(r.level,r.level+'차'):''}<span class="bk-chip" style="--c:${r.kind==='all'?'#dc2626':'#ea580c'}">${r.kind==='all'?'RN 전체 불통':'포트 일부'}</span><span class="bk-chip" style="--c:#0e7490">가입자 ${r.subs}명</span></div>
     <small style="color:#475569">${(r.why||[]).map(esc).join(' / ')}</small>
     ${r.ports.length?`<table style="width:100%;border-collapse:collapse;font-size:12px;margin-top:3px">${r.ports.map(p=>`<tr><td style="width:44px;color:#0e7490"><b>${esc(p.disp)}</b></td><td>${esc(p.core_id)}</td><td>${esc(p.name||'')}</td><td style="color:#64748b">${esc(p.no||'')}</td></tr>`).join('')}</table>`:''}</div>`).join('')}
 function impSumText(v){if(!v)return '계산 중…';if(!(v.rns||[]).length)return '<span style="color:#15803d">불통되는 RN 없음</span>';
