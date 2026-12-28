@@ -106,6 +106,15 @@ def after_same_id_why(store,core_id):
             if reason.startswith(name+' · '):reason=reason[len(name)+3:]
             out.append(dict(node=nid,name=name,reason=reason,slots=[dict(slot=list(s),title=net.title(s),free=s in free) for s in slots],
                             pairs=[dict(a=p[0],b=p[1],text=net.title(tuple(p[0]))+' ↔ '+net.title(tuple(p[1]))) for p in pairs]))
+        # V561: a join left on an EMPTY number of a 신설 cable while this core moved to another number of it
+        for nid,q,k,_ in after_dangling_plan(store,tried=set()):
+            if k!=key:continue
+            row=store.splice_for(nid,*q);other=None
+            if row:other=(str(row['cable2_id']),int(row['core2_index'])) if (str(row['cable1_id']),int(row['core1_index']))==q else (str(row['cable1_id']),int(row['core1_index']))
+            here=[(str(c),int(m)) for c,m in store.conn.execute('SELECT cable_id,core_index FROM cores WHERE cable_id=?',(q[0],)) if work_view_key((store.core(c,m) or {'core_id':''})['core_id'])==key]
+            out.append(dict(node=nid,name=str((net.nodes.get(nid) or {}).get('name') or nid),mend=True,
+                            reason=f'직접 이은 접속이 빈 {q[1]}번에 남아 있고, 이 코어는 {", ".join(str(x[1])+"번" for x in here)}으로 옮겨져 있어요 (자동 배치가 옮김).',
+                            slots=[dict(slot=list(q),title=net.title(q)+' (비어 있음)',free=False)]+([dict(slot=list(other),title=net.title(other),free=False)] if other else []),pairs=[]))
         try:log=_wv_state_dict(store,AFTER_SAME_ID_LOG)
         except Exception:log={}
         logs=[x for x in (log.get('items') or []) if isinstance(x,dict) and work_view_key(x.get('id'))==key][-20:]
@@ -140,3 +149,72 @@ def after_same_id_join(store,node,a,b):
     store.connect(node,a,b)
     net=Network(store.conn,resolve_rn_ports=True);_after_same_id_log_add(store,net,[(node,a,b)],'직접')
     return f"{row['name']}에서 {net.title(a)} ↔ {net.title(b)} 이음"+(' (자동접속 제외 표시 풀음)' if changed else '')
+
+
+# V561 (user 2026-12-28 「이 코어도 안 끊었는데 왜 끊김이야, 몇 번이나 얘기했는데 안 고쳐져」, 실제 도면 확인):
+# 「코어 접속 (두 케이블)」로 함체에서 신설 n번 ↔ 기설 번호를 이었는데, 같은 저장 안에서 신설 자동 배치가 그 코어를
+# 같은 신설 케이블의 다른 번호로 옮겨, 직접 이은 접속이 빈 번호에 남아 끊김. V527이 앞으로는 막지만 이미 이렇게 된
+# 도면은 「자동 배치로 고치기」를 눌러야만 고쳐졌음. -> 도면을 열 때 찾아서 그 코어만 자동 배치로 다시 맞춤
+# (= 직접 이은 번호로 돌아감, 백업 + Ctrl+Z 한 번). 한 번 시도한 곳은 기록해 두고 다시 시도하지 않음.
+AFTER_DANGLING_LABEL='후도면 빈 번호에 남은 접속 고치기'
+AFTER_DANGLING_TRIED='work_view_dangling_tried'
+
+
+def after_dangling_plan(store,tried=None):
+    """[(node, empty slot, core key, title text)] : a join at `node` holds an EMPTY number q of a cable while the
+    core the 자동 배치 placed on that same cable sits on another number that has no join at `node`.
+    Only when exactly one such core fits (else the user picks)."""
+    out=[]
+    try:
+        if completion_kind(store)!='after' or locked(store):return out
+        st=auto_new_state(store)
+        if tried is None:tried=after_dangling_tried(store.conn)
+        on_cable={}
+        for r in st['records'].values():
+            key=_auto_key(r.get('id')) or _auto_key(r.get('idkey'))
+            if not key or r.get('fixed'):continue
+            for x in r.get('path') or []:
+                s=_auto_slot(x)
+                if s and not s[0].startswith('PORT:'):on_cable.setdefault(s[0],[]).append((s[1],key))
+        rows=store.conn.execute('SELECT node_id,cable1_id,core1_index,cable2_id,core2_index FROM splices').fetchall()
+        joined={}
+        for r in rows:
+            for s in ((str(r[1]),int(r[2])),(str(r[3]),int(r[4]))):joined.setdefault(s,set()).add(str(r[0]))
+        for r in rows:
+            nid=str(r[0])
+            if node_locked(store,nid):continue
+            for q,p in (((str(r[1]),int(r[2])),(str(r[3]),int(r[4]))),((str(r[3]),int(r[4])),(str(r[1]),int(r[2])))):
+                if q[0].startswith('PORT:') or q[0] not in on_cable or len(joined.get(q,()))!=1:continue
+                row=store.core(*q)
+                if row is None or str(row['core_id'] or '').strip() or str(row['detail'] or '').strip():continue
+                cab=store.cable(q[0])
+                if cab is None or nid not in (str(cab['n1id']),str(cab['n2id'])) or not _after_same_id_live(store,q):continue
+                keys={k for m,k in on_cable[q[0]] if m!=q[1] and nid not in joined.get((q[0],m),())
+                      and work_view_key((store.core(q[0],m) or {'core_id':''})['core_id'])==k}
+                if len(keys)!=1:continue
+                key=keys.pop();sig=f'{nid}|{q[0]}::{q[1]}|{key}'
+                if sig in tried:continue
+                out.append((nid,q,key,sig))
+    except Exception:return []
+    return out
+
+
+def after_dangling_tried(conn):
+    """Spots already mended once. Kept in meta (outside the undo history) so Ctrl+Z after a mend is not redone."""
+    try:
+        row=conn.execute('SELECT value FROM meta WHERE key=?',(AFTER_DANGLING_TRIED,)).fetchone()
+        return set(json.loads(row[0]).get('items') or []) if row else set()
+    except Exception:return set()
+
+
+def after_dangling_remember(conn,plan):
+    items=sorted(after_dangling_tried(conn)|{p[3] for p in plan})[-500:]
+    conn.execute('INSERT OR REPLACE INTO meta VALUES(?,?)',(AFTER_DANGLING_TRIED,json.dumps(dict(items=items),ensure_ascii=False)));conn.commit()
+
+
+def after_dangling_mark(store,plan):
+    """Inside the repair step: ask the 자동 배치 to place those cores again (it then goes back onto the joined number)."""
+    keys=sorted({p[2] for p in plan})
+    if not keys:raise ValueError('고칠 곳이 없어요.')
+    auto_new_setting(store,'redo_ids',extra=keys)
+    return f'빈 번호에 남은 접속 {len(plan)}곳: 코어 {len(keys)}개를 자동 배치로 다시 맞춤'

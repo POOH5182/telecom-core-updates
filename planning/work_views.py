@@ -174,6 +174,12 @@ def work_view_data(before,after,work=None):
         for r in before.conn.execute('SELECT cable1_id,core1_index,cable2_id,core2_index FROM splices'):
             for x in ((str(r[0]),int(r[1])),(str(r[2]),int(r[3]))):deg_before[x]=deg_before.get(x,0)+1
     except Exception:pass
+    # V561 (user: 빈 번호에 접속이 남아 있는데 안 보이고 지울 수도 없음): 후도면 접속 수도 번호마다
+    deg_after={}
+    try:
+        for r in ((after.conn.execute('SELECT cable1_id,core1_index,cable2_id,core2_index FROM splices').fetchall()) if (has_after and after is not None) else []):
+            for x in ((str(r[0]),int(r[1])),(str(r[2]),int(r[3]))):deg_after[x]=deg_after.get(x,0)+1
+    except Exception:pass
     # V500: RN 쪽 번호 (RN에서 다른 케이블과 안 이어지고 포트로 들어가거나 멈춤) -> 한쪽 신호만 있어도 됨
     rn_before=work_view_rn_side_slots(before)
     # V285 (user): 완전히 연결 안 된 코어 = 신호 「시스템상 끊김」 (자동, 신호확인필요일 때만)
@@ -233,7 +239,7 @@ def work_view_data(before,after,work=None):
                                sb=str(b.get('signal') or '') if bc else '',sa=str(a.get('signal') or '') if (has_after and ac) else str(b.get('signal') or ''),
                                xb=x_before.get(slot,'') if bc else '',kb=(sys_before.get(slot,'') if bc and not str(b.get('signal') or '').strip() else ''),ks=(sys_before.get(slot,'') if bc else ''),kx=bool(bc) and slot in b_stops,xa=x_after.get(slot,'') if (ac or not has_after) else '',
                                xd=(x_before.get(slot,'') if (role in WORK_VIEW_REMOVED or not (has_after and ac)) else x_after.get(slot,'')),
-                               hb=h_before.get(slot,'') if bc else '',jb=deg_before.get(slot,0) if bc else 0,nb=bool(bc) and slot in rn_before,ha=h_after.get(slot,'') if (ac or not has_after) else '',
+                               hb=h_before.get(slot,'') if bc else '',jb=deg_before.get(slot,0) if bc else 0,ja=(deg_after.get(slot,0) if ac else 0) if has_after else (deg_before.get(slot,0) if bc else 0),nb=bool(bc) and slot in rn_before,ha=h_after.get(slot,'') if (ac or not has_after) else '',
                                hd=(h_before.get(slot,'') if (role in WORK_VIEW_REMOVED or not (has_after and ac)) else h_after.get(slot,'')),
                                s=work_view_state(role,bid,aid),m=methods.get(slot,''),db=db,rb=rb,da=da,ra=ra,
                                eb=b_errors.get(slot,'') if bc else '',ea=a_errors.get(slot,'') if (has_after and ac) else '',
@@ -8128,12 +8134,12 @@ function renderCable(c){
       const pair=same?esc(r.a):(r.b||r.a)?`${r.b?esc(r.b):'<span style="color:#cbd5e1">빈칸</span>'}<span class="arrow">→</span>${r.a?esc(r.a):(c.role==='철거'||c.role==='절단')?'<s>철거</s>':'<span style="color:#cbd5e1">빈칸</span>'}`:dash;
       const err=[r.eb&&('전도면: '+r.eb),r.ea&&('후도면: '+r.ea)].filter(Boolean).join(' / ');
       const det=(r.bd&&r.ad&&r.bd!==r.ad&&!same)?`${esc(r.bd)}<span class="arrow">→</span>${esc(r.ad)}`:(r.ad||r.bd)?esc(r.ad||r.bd):dash;
-      return `<tr data-row="${r.n}" class="${cls(k)}${sgc(r,'d')}"><td class="no">${r.n}</td><td>${fiber(r.n)}</td><td class="sigc" title="눌러서 신호 바꾸기">${sigCell(r,'d')}</td><td>${stateTag(r.s)}${r.m?`<span class="sub" style="color:${METHOD_C[r.m]}">${esc(r.m)}</span>`:''}</td><td class="cid cid1">${pair}${(r.ph||[]).map(p=>`<span class="ph-tag">${esc(p)}</span>`).join('')}${slotTags(c,r)}${saveMark(c,r)}${err?`<span class="sub badtxt">${esc(err)}</span>`:''}</td><td class="det">${det}</td><td>${doneCell(r.da,r.ra,r.dk)}</td></tr>`}).join('');
+      return `<tr data-row="${r.n}" class="${cls(k)}${sgc(r,'d')}"><td class="no">${r.n}</td><td>${fiber(r.n)}</td><td class="sigc" title="눌러서 신호 바꾸기">${sigCell(r,'d')}</td><td>${stateTag(r.s)}${r.m?`<span class="sub" style="color:${METHOD_C[r.m]}">${esc(r.m)}</span>`:''}</td><td class="cid cid1">${pair}${emptyJoinTag(r,'a')}${(r.ph||[]).map(p=>`<span class="ph-tag">${esc(p)}</span>`).join('')}${slotTags(c,r)}${saveMark(c,r)}${err?`<span class="sub badtxt">${esc(err)}</span>`:''}</td><td class="det">${det}</td><td>${doneCell(r.da,r.ra,r.dk)}</td></tr>`}).join('');
   }else{
     const b=view==='before';
     body=rows.map(r=>{const k=c.id+'#'+r.n,id=b?r.b:r.a,det=b?r.bd:r.ad,err=b?r.eb:r.ea;
       const tag=b?(r.m?`<span class="st" style="--c:${METHOD_C[r.m]}">${esc(r.m)}</span>`:(r.s==='코어절체'?`<span class="st ghost" style="--c:#7c3aed">후: ${esc(r.a||'빈칸')}</span>`:'')):(stateTag(r.s)+(r.s==='코어절체'?`<span class="sub">전: ${esc(r.b)}</span>`:''));
-      return `<tr data-row="${r.n}" class="${cls(k)}${sgc(r,b?'b':'a')}"><td class="no">${r.n}</td><td>${fiber(r.n)}</td><td class="sigc" title="눌러서 신호 바꾸기">${sigCell(r,b?'b':'a')}</td><td>${tag||dash}</td><td class="cid cid1">${id?esc(id):dash}${(r.ph||[]).map(p=>`<span class="ph-tag">${esc(p)}</span>`).join('')}${slotTags(c,r)}${saveMark(c,r)}${err?`<span class="sub badtxt">${esc(err)}</span>`:''}</td><td class="det">${det?esc(det):dash}</td><td>${b?doneCell(r.db,r.rb):doneCell(r.da,r.ra,r.dk)}</td></tr>`}).join('');
+      return `<tr data-row="${r.n}" class="${cls(k)}${sgc(r,b?'b':'a')}"><td class="no">${r.n}</td><td>${fiber(r.n)}</td><td class="sigc" title="눌러서 신호 바꾸기">${sigCell(r,b?'b':'a')}</td><td>${tag||dash}</td><td class="cid cid1">${id?esc(id):dash}${emptyJoinTag(r,b?'b':'a')}${(r.ph||[]).map(p=>`<span class="ph-tag">${esc(p)}</span>`).join('')}${slotTags(c,r)}${saveMark(c,r)}${err?`<span class="sub badtxt">${esc(err)}</span>`:''}</td><td class="det">${det?esc(det):dash}</td><td>${b?doneCell(r.db,r.rb):doneCell(r.da,r.ra,r.dk)}</td></tr>`}).join('');
   }
   $('side').innerHTML=`<div class="side-h cable-h" data-cable="${esc(c.id)}"><div class="crumb">케이블 · ${esc(ends(c))}</div>
    <div class="title-row"><h2>${esc(cableName(c))}</h2><span class="pill" style="--c:${ROLE_C[c.role]}">${esc(c.role)}</span>${movedCut(c)?'<span class="pill" style="--c:#ca8a04" title="전+후도면에서 절단 케이블 끝을 Ctrl+끌어 옮긴 케이블이에요 (전+후도면에는 절단 모양 + 노란 ★)">옮긴 절단</span>':''}${(c.phases||[]).map(p=>`<span class="pill" style="--c:#7c3aed">${esc(p)}</span>`).join('')}${autoMarksOn()&&isMain(c.id)?`<span class="pill" style="--c:${AUTO_MAIN_C}" title="자동 배치 때 이 케이블 코어를 먼저 넣고 번호를 지켜요">★ 메인</span>`:autoMarksOn()&&isAutoMain(c.id)?'<span class="pill" style="--c:#94a3b8" title="메인을 따로 안 정해서 가장 큰 용량 케이블을 메인으로 봐요">자동 메인</span>':''}${((D.field||{}).cables||{})[c.id]?`<span class="pill" style="--c:#b91c1c" title="시스템(임시도면)과 비교">${esc(D.field.cables[c.id])}</span>`:''}${tgRow(workTgl('cable',c))}${infoBtn('cable')}</div>
@@ -10417,7 +10423,7 @@ function editBox(c){
   const tid=[r.b,r.a].find(x=>String(x||'').startsWith('임시-'));
   const temp=tid?`<div class="ed-row"><span class="ed-l" style="--c:#0d9488">임시</span><input id="tmpId" placeholder="${esc(tid)}의 실제 코어ID"><input id="tmpDet" placeholder="실제 내역 (비우면 그대로)"><button class="mini" id="tmpGo" title="같은 임시번호가 붙은 칸 전체(전도면·후도면)를 한 번에 바꿔요">실제 코어ID로 확정</button></div>`:'';
   return `<div class="editbox"><div class="ed-h"><b>${editN}번 코어 고치기</b><span>${esc(cableName(c))}</span></div>${body}${align}${phase}${temp}${sidBox(c,r)}${routeTool(c,r)}${autoEditTools(c,r)}
-    <div class="ed-b"><span class="ed-msg" id="edMsg"></span>${sides.filter(s=>cmHas(r,{id:s[3],det:s[4]})).map(s=>`<button class="mini" data-eddel="${s[0]}" title="${esc(s[1])} ${editN}번 코어ID·내역을 지워요 (신호는 그대로 · Delete 키도 같아요 · Ctrl+Z로 되돌려요)">🗑 ${sides.length>1?esc(s[1])+' ':''}내역 삭제</button>`).join('')}<button class="mini" id="edCancel">닫기</button>${sides.length?'<button class="mini primary" id="edSave">저장 (Enter)</button>':''}</div></div>`;
+    <div class="ed-b"><span class="ed-msg" id="edMsg"></span>${sides.filter(s=>cmHas(r,{id:s[3],det:s[4]})||cmJoin(r,{v:s[0],id:s[3],det:s[4]})).map(s=>cmHas(r,{id:s[3],det:s[4]})?`<button class="mini" data-eddel="${s[0]}" title="${esc(s[1])} ${editN}번 코어ID·내역을 지워요 · 그 번호 접속도 같이 끊겨요 (신호는 그대로 · Delete 키도 같아요 · Ctrl+Z로 되돌려요)">🗑 ${sides.length>1?esc(s[1])+' ':''}내역 삭제</button>`:`<button class="mini" data-eddel="${s[0]}" title="${esc(s[1])} ${editN}번은 비어 있는데 접속이 남아 있어요. 그 접속을 끊어요 (Ctrl+Z로 되돌려요)">🔗 ${sides.length>1?esc(s[1])+' ':''}빈 번호 접속 끊기</button>`).join('')}<button class="mini" id="edCancel">닫기</button>${sides.length?'<button class="mini primary" id="edSave">저장 (Enter)</button>':''}</div></div>`;
 }
 /* V351 (user: 자동 배분 중 마음에 드는 건 고정, 안 드는 건 쉽게 옮기기, 경로가 다른 건 새로 돌리기,
    함체마다 케이블 우선순위) */
@@ -10579,13 +10585,16 @@ function sidBox(c,r){const id=view==='before'||stage?'':String(r.a||'').trim();i
   if(s.error||!s.value)return '';const v=s.value;if(!v.places.length&&!v.log.length)return '';
   return `<div class="sid-box" id="sidBox"><div class="sid-h">🔗 같은 코어ID <b>${esc(id)}</b> ${v.places.length?`· 후도면에서 안 이어진 곳 <b class="badtxt">${v.places.length}</b>`:'· 안 이어진 곳 없음'}</div>
     ${v.places.map((p,i)=>`<div class="sid-p"><div><b>${esc(p.name)}</b> · <span class="badtxt">${esc(p.reason)}</span></div><div class="d">${p.slots.map(x=>esc(x.title)+(x.free?'':' (여기서 다른 코어와 이어짐)')).join(' · ')}</div>
-      ${p.pairs.length?p.pairs.map((q,j)=>`<button class="mini primary" data-sidj="${i}:${j}" title="두 번호의 자동접속 제외 표시를 풀고 이어요 · Ctrl+Z로 되돌려요">이 두 번호 잇기: ${esc(q.text)}</button>`).join(' '):'<span class="d">비어 있는 번호 짝이 없어요. 다른 코어와 이어진 쪽을 먼저 끊으세요.</span>'}</div>`).join('')}
+      ${p.mend?`<button class="mini primary" data-sidm="${i}" title="이 코어만 자동 배치로 다시 맞춰요 (직접 이은 번호로 돌아가요) · Ctrl+Z로 되돌려요">빈 번호 접속에 다시 맞추기</button>`:p.pairs.length?p.pairs.map((q,j)=>`<button class="mini primary" data-sidj="${i}:${j}" title="두 번호의 자동접속 제외 표시를 풀고 이어요 · Ctrl+Z로 되돌려요">이 두 번호 잇기: ${esc(q.text)}</button>`).join(' '):'<span class="d">비어 있는 번호 짝이 없어요. 다른 코어와 이어진 쪽을 먼저 끊으세요.</span>'}</div>`).join('')}
     ${v.log.length?`<details><summary>이은 기록 ${v.log.length}개</summary>${v.log.slice().reverse().map(x=>`<div class="d">${esc(x.at)} · ${esc(x.how)} · ${esc(x.name)}: ${esc(x.a)} ↔ ${esc(x.b)}</div>`).join('')}</details>`:''}</div>`}
 async function sidLoad(id){
   try{const res=await api('same_id_why',{view:'after',id});if(!sidCache||sidCache.id!==id)return;sidCache.busy=false;if(res.ok)sidCache.value=res.value;else sidCache.error=res.error||'확인 못 함'}
   catch(e){if(!sidCache||sidCache.id!==id)return;sidCache.busy=false;sidCache.error='연결 끊김'}
   const c=sel.kind==='cable'&&C[sel.id];if(c&&editN!=null&&$('sidBox')){const snap=sideSnap();renderCable(c);sideRestore(snap)}}
-function bindSid(c){$('side').querySelectorAll('[data-sidj]').forEach(b=>b.onclick=async()=>{const [i,j]=b.dataset.sidj.split(':').map(Number),p=((sidCache||{}).value||{places:[]}).places[i],q=p&&p.pairs[j];if(!q)return;
+function bindSid(c){$('side').querySelectorAll('[data-sidm]').forEach(b=>b.onclick=async()=>{const p=((sidCache||{}).value||{places:[]}).places[+b.dataset.sidm];if(!p)return;
+  if(!window.confirm(`${p.name}: 코어 ${sidCache.id}를 자동 배치로 다시 맞출까요?\n직접 이은 번호로 돌아가 끊김이 없어져요.\n\n후도면에 저장 · Ctrl+Z로 되돌려요`))return;const keep=editN;
+  const res=await edit('auto_new',{what:'redo_ids',ids:[sidCache.id]},`코어 ${sidCache.id} 다시 맞춤`);if(res&&res.ok&&C[c.id]){sidCache=null;editN=keep;renderCable(C[c.id])}});
+$('side').querySelectorAll('[data-sidj]').forEach(b=>b.onclick=async()=>{const [i,j]=b.dataset.sidj.split(':').map(Number),p=((sidCache||{}).value||{places:[]}).places[i],q=p&&p.pairs[j];if(!q)return;
   if(!window.confirm(`${p.name}에서 이을까요?\n${q.text}\n\n같은 코어ID ${sidCache.id} · 후도면에 저장 · Ctrl+Z로 되돌려요`))return;const keep=editN;
   const res=await edit('after_same_id_join',{view:'after',node:p.node,a:q.a,b:q.b},`${p.name} 이음`);if(res&&res.ok&&C[c.id]){sidCache=null;editN=keep;renderCable(C[c.id])}})}
 function bindEdit(c){
@@ -10644,14 +10653,17 @@ function bindEdit(c){
    놓은 번호에 코어가 있으면 서로 자리를 바꿔요. 전+후도면은 전도면·후도면 중 고르기. Ctrl+Z 한 번. */
 function cmSides(c){return editSides(c).map(s=>({v:s[0],name:s[1],id:s[3],det:s[4]}))}
 function cmHas(r,s){return !!(r&&(String(r[s.id]||'').trim()||String(r[s.det]||'').trim()))}
+/* V561: 빈 번호인데 접속이 남은 줄 (지우면 접속만 끊김) */
+function cmJoin(r,s){return !!r&&!cmHas(r,s)&&((s.v==='before'||s.id==='b'?r.jb:r.ja)||0)>0}
+function emptyJoinTag(r,side){const id=side==='b'?r.b:r.a,d=side==='b'?r.bd:r.ad,j=(side==='b'?r.jb:r.ja)||0;return !String(id||'').trim()&&!String(d||'').trim()&&j>0?`<span class="sub badtxt ej-tag" title="코어ID·내역은 없는데 함체에서 다른 코어와 이어져 있어요. 줄을 눌러 「🔗 빈 번호 접속 끊기」로 끊을 수 있어요">빈 번호 · 접속 ${j}곳 남음</span>`:''}
 function cmVal(r,s){const id=String(r[s.id]||'').trim(),d=String(r[s.det]||'').trim();return id?esc(id)+(d?` <span class="d">${esc(d.length>18?d.slice(0,18)+'…':d)}</span>`:''):d?`<i>내역만</i> ${esc(d.slice(0,18))}`:'<span class="d">빈 칸</span>'}
 function cmBusy(){if(busy||saveCount){toast('저장 중이에요. 잠시 후 다시 해 주세요');return true}return false}
 async function coreClear(c,ns,side){
   if(cmBusy())return;
   const sides=cmSides(c).filter(s=>!side||s.v===side);if(!sides.length){toast('이 보기에서는 이 케이블을 고칠 수 없어요');return}
-  const plan=()=>sides.map(s=>({s,ns:(cores[c.id]||[]).filter(r=>ns.includes(r.n)&&cmHas(r,s)).map(r=>r.n)})).filter(p=>p.ns.length);
+  const plan=()=>sides.map(s=>({s,ns:(cores[c.id]||[]).filter(r=>ns.includes(r.n)&&(cmHas(r,s)||cmJoin(r,s))).map(r=>r.n)})).filter(p=>p.ns.length);
   const first=plan();if(!first.length){toast('고른 코어에 지울 코어ID·내역이 없어요');return}
-  const lines=first.map(p=>{const r=(cores[c.id]||[]).find(x=>x.n===p.ns[0]);return `· ${p.s.name}: `+(p.ns.length===1?`${p.ns[0]}번 ${String(r[p.s.id]||'').trim()||'(내역만)'}`:`${p.ns.length}개 (${p.ns[0]}~${p.ns[p.ns.length-1]}번)`)}).join('\n');
+  const lines=first.map(p=>{const r=(cores[c.id]||[]).find(x=>x.n===p.ns[0]);return `· ${p.s.name}: `+(p.ns.length===1?`${p.ns[0]}번 ${String(r[p.s.id]||'').trim()||(cmHas(r,p.s)?'(내역만)':'(빈 번호 · 남은 접속만 끊기)')}`:`${p.ns.length}개 (${p.ns[0]}~${p.ns[p.ns.length-1]}번)`)}).join('\n');
   if(!window.confirm(`${cableName(c)} 코어ID·내역을 지울까요?\n${lines}\n\n그 번호의 접속(연결)도 같이 끊어져요. 반대쪽 케이블 코어 내역은 그대로예요.\n신호는 그대로예요. Ctrl+Z 한 번으로 둘 다 되돌릴 수 있어요.`))return;
   const keep=editN,ks=rsel;closeMoveMenu();
   for(const s of sides){const p=plan().find(x=>x.s.v===s.v);if(!p)continue;   // 한쪽을 지우면 같은 내역인 다른 쪽도 같이 지워져요

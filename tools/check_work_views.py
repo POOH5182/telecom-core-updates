@@ -59,6 +59,7 @@ class FakeApp:
     work_view_last_group=code['App'].work_view_last_group
     work_view_link_mirror=code['App'].work_view_link_mirror
     work_view_off_sync_open=code['App'].work_view_off_sync_open
+    work_view_dangling_open=code['App'].work_view_dangling_open
     def work_view_show_app(self,payload=None):self.shown=getattr(self,'shown',0)+1;return {'ok':True}
     def after(self,ms,fn):self.later=getattr(self,'later',[])+[fn]
     def load_scenario(self,kind):self.switched=kind;return True

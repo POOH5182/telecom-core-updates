@@ -1,5 +1,17 @@
 # Telecom Core updater project
 
+- V561 / 261228.29v (user 2026-12-28: 안 끊었는데 끊김, 몇 번이나 말했는데 안 고쳐짐; 빈 신설 번호에 접속이 남아 지울 수도 없음).
+  Cause found on the real drawing (another thread, read-only copy): 「코어 접속 (두 케이블)」 joined 신설 n ↔ 기설 at a 함체 and the
+  자동 배치 in the same save moved that core to another number of the same 신설 cable -> hand join left on an EMPTY number. V527 stops new
+  cases; old ones only mended by 「자동 배치로 고치기」. V552 same-ID sweep can't (기설 number not free).
+  Now: after_dangling_plan (planning/after_same_id.py) finds a join holding an empty number q of a cable with exactly one 자동 배치 core
+  (not 📌 fixed) on another number of it that has no join at that node -> App.work_view_dangling_open (from work_view_scene) backs up,
+  remembers the spot in meta work_view_dangling_tried (outside undo: Ctrl+Z is not redone), and runs work_view_apply('after') with
+  auto_new_setting redo_ids (V527 hand_join puts the core back). Core already joined there (user 틀기) -> nothing. why-box: place with
+  mend=true + 「빈 번호 접속에 다시 맞추기」 (op auto_new redo_ids). Core rows carry ja (후도면 splice count); table tag 「빈 번호 · 접속 N곳
+  남음」; core_clear accepts empty numbers with joins (cuts joins only, no mirror to the other drawing). FakeApp in check_work_views got
+  work_view_dangling_open; App calls it via getattr. Check: check_after_dangling.py. Proven on a pre-fix copy of the real drawing: one spot found, mended, da=True; the drawing the user fixed with 틀기 -> [] (left alone).
+
 - V560 / 261228.28v (user 2026-12-28: 취소하고 원래대로): V559 nwork rule REVERTED. 전도면 현황 counts 작업코어 (+RN port
   rows) only again; no 「작업코어 아님」 tag; check_nonwork_at_cut_node.py removed; check_final_confirm / check_status_work_only
   fixtures back to V558. Stored confirmations for those keys are simply ignored (no row). Do not re-add without the user.
