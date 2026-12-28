@@ -1,5 +1,8 @@
 # Telecom Core updater project
 
+## V550 / 261228.18v (user 2026-12-28: 「IN」 표가 너무 큼 → 예시 「다」 = 36C 규격 이름표보다 조금 크게)
+- RN side port tag (rn-side-tag) = height 26, font 14 (「→ N번」 10.5), arrow tip still n.x+40 (placeRnSideTags unchanged); purple pin (rn-port-pin) = height 26, font 14 too. Cable spec pill is 22 / 11.5 -> ratio ~1.18 at every zoom (both scale k). placeRnPins hh/half 13; if no clear spot it may slide a little toward the RN symbol (to 22*0.7k) before giving up. Check: check_trace_rn_port (ratio 1.1-1.3).
+
 ## V549 / 261228.17v (user 2026-12-28: 접속보기 상자 클릭 → 케이블 규격 중복 표시)
 - Picked box (V321) drew g.rb-cable-tag (spec pill) at the box line's cable end, doubling the cable's own pill and covering box captions. Removed; line + dot stay. check_cable_route_numbers expects 0 tags.
 

@@ -92,7 +92,11 @@ function check(c,m){if(!c){console.log('FAIL '+m);process.exit(1)}}
   const side=await pg.evaluate(async()=>{const rn=nodes.find(x=>x.type==='rn');rnFocus={id:rn.id,port:'I_P1',cid:'X'};draw();
     const m=()=>{const t=document.querySelector('#world g.rn-side-tag rect'),r=document.querySelector('#world g.rn-focus circle');if(!t||!r)return null;const a=t.getBoundingClientRect(),b=r.getBoundingClientRect();return {h:a.height,left:a.left,ringR:b.right,txt:document.querySelector('#world g.rn-side-tag').textContent}};
     const z1=m();vb.x-=vb.w*2;vb.y-=vb.h*2;vb.w*=5;vb.h*=5;applyView();fixLabels();const z5=m();rnFocus=null;draw();return {z1,z5}});
-  check(side.z1&&side.z5&&side.z5.h>30&&Math.abs(side.z5.h-side.z1.h)<3&&side.z5.left>=side.z5.ringR-1&&side.z1.left>=side.z1.ringR-1,'side port tag same size when zoomed out and outside the RN ring: '+JSON.stringify(side));
+  check(side.z1&&side.z5&&side.z5.h>23&&side.z5.h<30&&Math.abs(side.z5.h-side.z1.h)<3&&side.z5.left>=side.z5.ringR-1&&side.z1.left>=side.z1.ringR-1,'side port tag same size when zoomed out and outside the RN ring: '+JSON.stringify(side));
+  /* V550 (user: 예시 「다」): 포트 표·보라 배지 = 케이블 규격 이름표보다 조금 크게 (높이 비율 1.1~1.3) */
+  const rel=await pg.evaluate(()=>{const rn=nodes.find(x=>x.type==='rn');rnFocus={id:rn.id,port:'I_P1',cid:'X'};draw();
+    const t=+document.querySelector('#world g.rn-side-tag rect').getAttribute('height'),c=+document.querySelector('#world g.lab-c rect').getAttribute('height');rnFocus=null;draw();return {t,c}});
+  check(rel.t/rel.c>1.1&&rel.t/rel.c<1.3,'port tag a little bigger than the cable pill: '+JSON.stringify(rel));
   check(!errors.length,'errors: '+errors.join('|'));
   console.log('ALLOK');await browser.close();
 })();

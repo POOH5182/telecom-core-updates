@@ -6427,19 +6427,20 @@ function draw(){flowArrowBudget=FLOW_ARROW_MAX;try{renderAllBtn()}catch(e){}
   /* V506 (user 2026-12-27, 예시 1번): 이어진 포트(코어를 눌렀을 때·배정 뒤) = RN 오른쪽 초록 표 대신, 케이블이 RN에 닿는 자리에
      경로와 같은 보라색 「P1」(「IN」) 배지 → 보라 경로가 거기서 시작해 「● 12C · 2번」으로 이어져 보임. 고르는 중(주황)·안 이어짐(빨강)은 그대로. */
   {const tg=rnSelTag(),n=tg&&N[tg.node];if(n&&nodeShown(n)&&tg.done&&rnPortLine(tg)){const big=tg.name,pg=el('g',{class:'rn-port-tag done rn-port-pin','data-node':n.id,'data-cable':tg.cable},world);
-    const w=Math.max(30,big.length*9.5+16);pg.dataset.w=w;
-    el('rect',{x:-w/2,y:-12,width:w,height:24,rx:12,fill:TRACE_C.pill,stroke:'#fff','stroke-width':2.5},pg);
-    const tx=el('text',{x:0,y:0,'dominant-baseline':'central','text-anchor':'middle','font-size':13,'font-weight':800,fill:'#fff','font-family':'var(--font)'},pg);tx.textContent=big;
+    const w=Math.max(30,big.length*9.5+16);pg.dataset.w=w;  /* V550: 예시 「다」 높이 26·글자 14 (RN 옆 표와 같음) */
+    el('rect',{x:-w/2,y:-13,width:w,height:26,rx:13,fill:TRACE_C.pill,stroke:'#fff','stroke-width':2},pg);
+    const tx=el('text',{x:0,y:0,'dominant-baseline':'central','text-anchor':'middle','font-size':14,'font-weight':800,fill:'#fff','font-family':'var(--font)'},pg);tx.textContent=big;
     const ti=el('title',{},pg);ti.textContent=`${n.name} · ${big} 포트${tg.num?` → ${tg.num}번 이음`:''}${tg.cid?' · '+tg.cid:''}`;
     placeRnPins(1)}
-  else if(n&&nodeShown(n)){const x=n.x+50,y=n.y-18,big=tg.name,small=tg.num?` → ${tg.num}번${tg.done?' 이음':''}`:'';
-    const w=big.length*13+small.length*8.5+26,fill=tg.done?'#15803d':tg.pick?'#ea580c':'#be123c';
+  /* V550 (user 2026-12-28: 「IN」이 너무 큼 → 예시 「다」 = 케이블 규격 이름표(높이 22·글자 11.5)보다 조금 크게): 높이 26·글자 14 (뒤 「→ N번」 10.5) */
+  else if(n&&nodeShown(n)){const x=n.x+48,y=n.y-13,big=tg.name,small=tg.num?` → ${tg.num}번${tg.done?' 이음':''}`:'';
+    const w=big.length*9.5+small.length*6.6+18,fill=tg.done?'#15803d':tg.pick?'#ea580c':'#be123c';
     const pg=el('g',{class:'rn-port-tag rn-side-tag'+(tg.done?' done':tg.pick?' pick':''),'data-node':n.id},world);
-    el('path',{d:`M ${x} ${y+18} L ${x-10} ${y+18} L ${x} ${y+12}`,fill},pg);
-    el('rect',{x,y,width:w,height:36,rx:10,fill,stroke:'#fff','stroke-width':2.5},pg);
-    const tx=el('text',{x:x+13,y:y+18,'dominant-baseline':'central','font-family':'var(--font)',fill:'#fff'},pg);
-    const a=el('tspan',{'font-size':20,'font-weight':800},tx);a.textContent=big;
-    if(small){const b=el('tspan',{'font-size':13,'font-weight':700},tx);b.textContent=small}
+    el('path',{d:`M ${x} ${y+13} L ${x-8} ${y+13} L ${x} ${y+8}`,fill},pg);
+    el('rect',{x,y,width:w,height:26,rx:8,fill,stroke:'#fff','stroke-width':2},pg);
+    const tx=el('text',{x:x+9,y:y+13,'dominant-baseline':'central','font-family':'var(--font)',fill:'#fff'},pg);
+    const a=el('tspan',{'font-size':14,'font-weight':800},tx);a.textContent=big;
+    if(small){const b=el('tspan',{'font-size':10.5,'font-weight':700},tx);b.textContent=small}
     const ti=el('title',{},pg);ti.textContent=`${n.name} · ${big} 포트${tg.cid?' · '+tg.cid:''}${small}`}}
   fixLabels();
 }
@@ -9535,9 +9536,9 @@ function rnPortLine(tg){const c=tg&&tg.cable&&C[tg.cable];if(!c||!shown(c)||(c.a
 function placeRnPins(k){world.querySelectorAll('g.rn-port-pin').forEach(g=>{const n=N[g.dataset.node],line=rnPortLine({cable:g.dataset.cable,node:g.dataset.node});if(!n||!line)return;
   let L=0;try{L=line.getTotalLength()}catch(e){L=0}if(!(L>1))return;const s=Math.max(1,k),sn=Math.max(1,k*.7);
   const p0=line.getPointAtLength(0),p1=line.getPointAtLength(L),fromStart=Math.hypot(p0.x-n.x,p0.y-n.y)<=Math.hypot(p1.x-n.x,p1.y-n.y);
-  const far=fromStart?p1:p0,ang=Math.abs(far.x-n.x)>Math.abs(far.y-n.y)?'side':far.y>n.y?'down':'up',half=ang==='side'?(+g.dataset.w||30)/2:12;
+  const far=fromStart?p1:p0,ang=Math.abs(far.x-n.x)>Math.abs(far.y-n.y)?'side':far.y>n.y?'down':'up',half=ang==='side'?(+g.dataset.w||30)/2:13;
   /* V539: RN 기호 바로 바깥에서 시작해, 그 RN 이름표(축소하면 두 줄로 접혀 더 높아짐 · 실제 크기로 봄)와 안 겹칠 때까지 케이블 따라 밀기 */
-  const hw=(+g.dataset.w||30)/2*s,hh=12*s,M=world.getScreenCTM&&world.getScreenCTM();
+  const hw=(+g.dataset.w||30)/2*s,hh=13*s,M=world.getScreenCTM&&world.getScreenCTM();
   /* 막는 것 = 이 케이블 양끝 함체의 기호와 이름표 (실제 화면 크기) */
   const cards=[];if(M&&M.a&&M.d){const c=C[g.dataset.cable],ids=c?[c.a,c.b]:[n.id];ids.forEach(id=>{const G=world.querySelector(`g.lab-node[data-id="${CSS.escape(String(id))}"]`),m=N[id];if(!G||!m)return;
     const NG=G.querySelector('g.lab-n');if(NG){const r=NG.getBoundingClientRect();cards.push([(r.left-M.e)/M.a,(r.top-M.f)/M.d,(r.right-M.e)/M.a,(r.bottom-M.f)/M.d])}
@@ -9545,6 +9546,8 @@ function placeRnPins(k){world.querySelectorAll('g.rn-port-pin').forEach(g=>{cons
   const at=d=>line.getPointAtLength(fromStart?d:L-d),pad=3*s,free=q=>cards.every(b=>q.x+hw+pad<b[0]||q.x-hw-pad>b[2]||q.y+hh+pad<b[1]||q.y-hh-pad>b[3]);
   const d0=Math.min(L/2,30*sn+(half+2)*s);let d=d0,q=at(d);  /* RN 기호(반지름 약 28) 바로 바깥부터 */
   if(!free(q)){let ok=false;for(let t=d0;t<=L-d0;t+=3*s){const p=at(t);if(free(p)){d=t;q=p;ok=true;break}}
+    /* V550: 그래도 없으면 RN 기호 쪽으로 조금 더 붙여 봄 (글자를 가리는 것보다 기호 가장자리에 살짝 닿는 게 나음) */
+    for(let t=d0-s;!ok&&t>=22*sn+half*s;t-=s){const p=at(t);if(free(p)){d=t;q=p;ok=true}}
     /* 자리가 없으면 (축소해서 두 함체가 아주 가까움) 선 바로 옆에 붙임 — RN 기호도 피함 */
     if(!ok){const R=35*sn;cards.push([n.x-R,n.y-R,n.x+R,n.y+R]);
       for(let t=d0;t<=L-d0&&!ok;t+=3*s){const p=at(t),a2=at(Math.max(0,t-2)),b2=at(Math.min(L,t+2));let nx=-(b2.y-a2.y),ny=b2.x-a2.x;const nl=Math.hypot(nx,ny)||1;nx/=nl;ny/=nl;
