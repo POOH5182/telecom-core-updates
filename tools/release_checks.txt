@@ -76,7 +76,7 @@ tools/check_mid_splice.py | 작업중·작업후 중접함체(같은 번호 모�
 tools/check_main_turn_allocation.py | 작업후 코어 자동배분 기준(메인 케이블 먼저, 용량 큰 순, 기설 같은 선번, 틀기 함체에서만 틀기, 12코어 유니트 통째로) 검증 | 8
 tools/check_auto_fix_move.py | 자동 배분 손보기(고정, 번호 옮기기·유니트 통째로, 경로 다시 돌리기, 함체별 케이블 우선순위) 검증 | 9
 tools/check_prio_numbers.py | 후도면 함체 케이블 우선순위 숫자(도면 케이블 위 1·2·3, 차례로 누르기) 검증 | 2
-tools/check_xlsx_drawing.py | 엑셀 도형 내보내기 = 보고 있는 화면 그대로(보기·보이는 연결 상자·같은 자리·꺾인 선, 상자=글상자+번호) 검증 | 2
+tools/check_xlsx_drawing.py | 엑셀 도형 내보내기 = 보고 있는 화면 그대로(보기·보이는 연결 상자·같은 자리·꺾인 선, 상자=글상자+번호, V577 화면 크기·색·확대 그대로) 검증 | 2
 tools/check_detail_bulk.py | 코어내역 일괄 수정(같은 코어ID 전체·전도면후도면, 원래 내역 보관·시스템 비교, 찾아 바꾸기, 한 번에 되돌리기) 검증 | 4
 tools/check_hamche_details.py | 함체 정보 규격·함체 ID 칸(전도면·후도면 저장, 신설은 함체 ID 숨김·옛 값 유지, 함체 창 제목 밑 표시) 검증 | 3
 tools/check_cable_use_pct.py | 케이블 사용 코어 %((ER)·해지·신호없음 제외) + 케이블 머리 상자 위 고정 검증 | 2

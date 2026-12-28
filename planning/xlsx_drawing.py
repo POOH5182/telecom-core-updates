@@ -32,6 +32,13 @@ def _xd_hex(value,default='000000'):
     return default
 
 
+def _xd_paint(value):
+    """V577: SVG paint -> colour or None (none / transparent / url(#…) = no paint)."""
+    text=str(value or '').strip().lower()
+    if not text or text in ('none','transparent') or text.startswith('url('):return None
+    return value
+
+
 def _xd_num(value,default=0.0):
     try:
         out=float(value)
@@ -72,9 +79,10 @@ class _XdSheet:
 
     @staticmethod
     def line_xml(color,width,dash=False,head=None,tail=None,cap=None):
+        color=_xd_paint(color)
         if not color:return '<a:ln><a:noFill/></a:ln>'
         out=f'<a:ln w="{int(max(0.25,width)*XLSX_EMU)}"'+(f' cap="{cap}"' if cap else '')+f'><a:solidFill><a:srgbClr val="{_xd_hex(color)}"/></a:solidFill>'
-        if dash:out+='<a:prstDash val="dash"/>'
+        if dash:out+=f'<a:prstDash val="{dash if isinstance(dash,str) else "dash"}"/>'
         out+='<a:round/>'
         if head:out+=f'<a:headEnd type="{head}" w="med" len="med"/>'
         if tail:out+=f'<a:tailEnd type="{tail}" w="med" len="med"/>'
@@ -96,6 +104,7 @@ class _XdSheet:
         sid=self.new_id();ex,ey=self.emu(x,y);cx=max(1,int(round(w*XLSX_EMU)));cy=max(1,int(round(h*XLSX_EMU)))
         if custom:geo=custom
         else:geo=f'<a:prstGeom prst="{geom}"><a:avLst>'+(f'<a:gd name="adj" fmla="val {int(adj)}"/>' if adj is not None else '')+'</a:avLst></a:prstGeom>'
+        fill=_xd_paint(fill)
         fill_xml=f'<a:solidFill><a:srgbClr val="{_xd_hex(fill)}"/></a:solidFill>' if fill else '<a:noFill/>'
         body=(f'<xdr:sp macro="" textlink=""><xdr:nvSpPr><xdr:cNvPr id="{sid}" name="{_xd_text(name,80)} {sid}"/>'
               +('<xdr:cNvSpPr txBox="1"/>' if text_box else '<xdr:cNvSpPr/>')+'</xdr:nvSpPr>'
@@ -145,17 +154,42 @@ def _xd_box_side(box,tx,ty):
 
 def _xd_bounds(data):
     xs=[];ys=[]
+    def rect(p):
+        if isinstance(p,dict):
+            x=_xd_num(p.get('x'));y=_xd_num(p.get('y'));xs.extend([x,x+_xd_num(p.get('w'))]);ys.extend([y,y+_xd_num(p.get('h'))])
     for n in data.get('nodes') or []:
-        x=_xd_num(n.get('x'));y=_xd_num(n.get('y'));xs+=[x-40,x+max(60,_xd_num(n.get('nw'),60))/2+10];ys+=[y-40,y+70]
-        xs.append(x-max(60,_xd_num(n.get('nw'),60))/2-10)
+        if not isinstance(n,dict):continue
+        x=_xd_num(n.get('x'));y=_xd_num(n.get('y'));k=max(1.0,_xd_num(n.get('sc'),1));nw=max(60,_xd_num(n.get('nw'),60))
+        xs+=[x-40*k,x+40*k,x-nw/2-10,x+nw/2+10];ys+=[y-40*k,y+70]
+        rect(n.get('card'));[rect(p) for p in n.get('badges') or []]
     for c in data.get('cables') or []:
+        if not isinstance(c,dict):continue
         for p in c.get('pts') or []:
             if isinstance(p,(list,tuple)) and len(p)>=2:xs.append(_xd_num(p[0]));ys.append(_xd_num(p[1]))
+        [rect(p) for p in c.get('pills') or []]
     for b in data.get('boxes') or []:
+        if not isinstance(b,dict):continue
         x=_xd_num(b.get('x'));y=_xd_num(b.get('y'));w=_xd_num(b.get('w'));h=_xd_num(b.get('h'))
         xs+=[x-w/2,x+w/2];ys+=[y-h/2,y+h/2]
+    [rect(p) for p in data.get('pills') or []]
     if not xs:return 0.0,0.0
     return min(xs),min(ys)
+
+
+def _xd_round_adj(rx,w,h):
+    """roundRect corner (0..50000) from an SVG rx."""
+    m=min(_xd_num(w,1),_xd_num(h,1))
+    return int(max(0,min(50000,_xd_num(rx)/max(m,1)*100000)))
+
+
+def _xd_pill(sh,name,p):
+    """V577: a screen pill (rounded rect + text) at its drawn place and size; px font -> pt."""
+    w=_xd_num(p.get('w'));h=_xd_num(p.get('h'))
+    if w<1 or h<1:return None
+    sw=_xd_num(p.get('sw'))
+    return sh.shape(name,_xd_num(p.get('x')),_xd_num(p.get('y')),w,h,geom='roundRect',adj=_xd_round_adj(p.get('rx'),w,h),
+                    fill=p.get('fill') or None,line=(p.get('stroke') or None) if sw>0 else None,line_w=sw,dash=bool(p.get('dash')),
+                    paras=[[(str(p.get('text') or ''),p.get('ink') or '#ffffff')]],size=max(1.0,_xd_num(p.get('fs'),11)*0.75),text_box=True)
 
 
 def drawing_xlsx(data,now=None):
@@ -175,6 +209,18 @@ def drawing_xlsx(data,now=None):
         pts=c.get('pts') or []
         sh.path('케이블 '+str(c.get('name') or ''),pts,c.get('color') or '#334155',_xd_num(c.get('w'),4),dash=bool(c.get('dash')))
         for m in c.get('marks') or []:
+            if isinstance(m,dict):
+                # V577: the mark as the screen drew it (rmFit spot, size at this zoom, its own colours)
+                mx,my=_xd_num(m.get('x')),_xd_num(m.get('y'));f=max(0.2,_xd_num(m.get('s'),1));ink=m.get('ink') or '#111111'
+                if m.get('kind')=='x':
+                    d=10*f
+                    for a,b in (((mx-d,my-d),(mx+d,my+d)),((mx-d,my+d),(mx+d,my-d))):sh.path('철거 테두리',[a,b],'#ffffff',10*f)
+                    for a,b in (((mx-d,my-d),(mx+d,my+d)),((mx-d,my+d),(mx+d,my-d))):sh.path('철거',[a,b],ink,4.6*f)
+                else:
+                    star=[(mx+_xd_math.cos(-_xd_math.pi/2+k*_xd_math.pi/5)*(15*f if k%2==0 else 6.4*f),
+                           my+_xd_math.sin(-_xd_math.pi/2+k*_xd_math.pi/5)*(15*f if k%2==0 else 6.4*f)) for k in range(10)]
+                    sh.path('절단',star,m.get('edge') or '#111111',1.6*f,closed=True,fill=ink)
+                continue
             if not isinstance(m,(list,tuple)) or len(m)<2:continue
             mx,my=_xd_num(m[0]),_xd_num(m[1])
             if c.get('mark')=='star':
@@ -184,12 +230,62 @@ def drawing_xlsx(data,now=None):
                 sh.path('철거',[(mx-9,my+9),(mx+9,my-9)],c.get('mark_fill') or '#111111',3)
     # 2) cable name pills
     for c in cables:
+        if isinstance(c.get('pills'),list):
+            # V577: pills exactly as on screen (spec colour, size at this zoom, slid along the cable or hidden)
+            for p in c['pills']:
+                if isinstance(p,dict):_xd_pill(sh,'케이블 이름',p)
+            continue
         lab=c.get('lab')
         if not isinstance(lab,(list,tuple)) or len(lab)<2 or not str(c.get('label') or ''):continue
         text=str(c.get('label'));w=max(40.0,len(text)*7.6+16);x,y=_xd_num(lab[0]),_xd_num(lab[1])
         sh.shape('케이블 이름',x-w/2,y-11,w,22,geom='roundRect',adj=50000,fill=c.get('label_fill') or '#475569',line='#ffffff',line_w=1.5,
                  paras=[[(text,'#ffffff')]],size=8.5)
-    # 3) box-to-box connectors need the box ids: draw boxes first in a list, connectors after (Excel keeps glue by id)
+    # 3) 함체 (symbol + name card on top)
+    for n in nodes:
+        x=_xd_num(n.get('x'));y=_xd_num(n.get('y'));name=str(n.get('name') or '')
+        fill=n.get('fill') or '#ffffff';line=n.get('line') or '#1565c0'
+        # V577: screen size of the symbol (zoomed out = 70% of the zoom), dashed ring for 임시·끝 미정·철거
+        k=max(0.2,_xd_num(n.get('sc'),1)) if 'sc' in n else 1.0;dash=bool(n.get('dash'))
+        sym_pt=_xd_num(n.get('sym_fs'),0)*0.75*k if n.get('sym_fs') else 12*k
+        sym=[[(str(n.get('text')),n.get('text_fill') or '#ffffff')]] if str(n.get('text') or '') else None
+        poly=n.get('poly')
+        if n.get('open'):
+            sh.shape('끝 미정',x-20*k,y-20*k,40*k,40*k,geom='ellipse',fill='#ffffff',line='#94a3b8',line_w=3*k,dash=True,paras=[[('?','#64748b')]],size=13*k)
+        elif isinstance(poly,list) and len(poly)>=3:
+            pp=[(x+(_xd_num(q[0])-x)*k,y+(_xd_num(q[1])-y)*k) for q in poly if isinstance(q,(list,tuple)) and len(q)>=2]
+            if 'sc' in n:sh.path('함체 테두리',pp,'#ffffff',14*k,closed=True,fill='#ffffff')
+            sh.path('함체 '+name,pp,line,(4.5 if 'sc' in n else 4)*k,dash='sysDash' if dash else False,closed=True,fill=fill)
+            if sym:sh.shape('함체 글자',x-20*k,y-12*k,40*k,24*k,paras=sym,size=sym_pt)
+        else:
+            r=_xd_num(n.get('r'),28)*k
+            if 'sc' in n:sh.shape('함체 테두리',x-r-7*k,y-r-7*k,2*r+14*k,2*r+14*k,geom='ellipse',fill='#ffffff')
+            sh.shape('함체 '+name,x-r,y-r,2*r,2*r,geom='ellipse',fill=fill,line=line,line_w=_xd_num(n.get('ring'),5)*k,dash='sysDash' if dash else False,paras=sym,size=sym_pt)
+            if n.get('cross'):
+                d=11*k;sh.path('함체 X',[(x-d,y-d),(x+d,y+d)],line,4.5*k);sh.path('함체 X',[(x-d,y+d),(x+d,y-d)],line,4.5*k)
+        card=n.get('card')
+        if isinstance(card,dict) and name:
+            # V577: the name card as drawn (measured width, size at this zoom, one or two lines, top bar, 철거 tag)
+            cx=_xd_num(card.get('x'));cy=_xd_num(card.get('y'));cw=max(4.0,_xd_num(card.get('w'),60));ch=max(4.0,_xd_num(card.get('h'),26))
+            fs=_xd_num(card.get('fs'),15)*0.75;tag=card.get('tag') if isinstance(card.get('tag'),dict) else None;tw=_xd_num(tag.get('w')) if tag else 0
+            lines=[str(t) for t in (card.get('lines') or [name]) if str(t)] or [name]
+            sh.shape('함체 이름',cx,cy,cw,ch,geom='roundRect',adj=_xd_round_adj(card.get('rx'),cw,ch),fill=card.get('fill') or '#ffffff',
+                     line=card.get('stroke') or '#d5dde8',line_w=max(0.5,_xd_num(card.get('s'),1)))
+            sh.shape('함체 이름',cx+tw,cy,cw-tw,ch,paras=[[(t,card.get('ink') or '#222222')] for t in lines],size=fs,text_box=True)
+            bh=_xd_num(card.get('bar_h'),4)
+            if bh>0:sh.shape('함체 이름 줄',cx,cy,cw,bh,fill=card.get('bar') or '#1565c0')
+            if tag:
+                s0=_xd_num(card.get('s'),1)
+                sh.shape('철거',cx+5*s0,cy+ch/2-9*s0,tw-10*s0,18*s0,geom='roundRect',adj=33000,fill=tag.get('fill') or '#0f172a',
+                         paras=[[(str(tag.get('text') or '철거'),'#ffffff')]],size=11*0.75*s0)
+        elif name:
+            lw=max(60.0,min(230.0,len(name)*13+22))
+            sh.shape('함체 이름',x-lw/2,y+41,lw,26,geom='roundRect',adj=20000,fill=n.get('name_fill') or '#ffffff',line=n.get('border') or '#1565c0',line_w=1.2,
+                     paras=[[(name,n.get('name_ink') or '#222222')]],size=9.5,text_box=True)
+        for p in n.get('badges') or []:
+            if isinstance(p,dict):_xd_pill(sh,'함체 표시',p)
+    for p in data.get('pills') or []:
+        if isinstance(p,dict):_xd_pill(sh,'경로 표시',p)
+    # 4) 접속 보기 boxes on top (V550: the page puts them above everything); box-to-box connectors need the box ids: draw boxes first in a list, connectors after (Excel keeps glue by id)
     box_ids={};box_geo={}
     box_xml_start=len(sh.parts)
     for b in boxes:
@@ -224,33 +320,14 @@ def drawing_xlsx(data,now=None):
         if isinstance(fr,(list,tuple)) and len(fr)>=2:p=(_xd_num(fr[0]),_xd_num(fr[1]))
         sh.connector('상자 표시선',p,(tx,ty),l.get('color') or '#dc2626',1.2,start=(box_ids[k],s),dash=True,tail='oval')
     sh.parts.extend(box_parts)
-    # 4) 함체 (symbol + name card on top)
-    for n in nodes:
-        x=_xd_num(n.get('x'));y=_xd_num(n.get('y'));name=str(n.get('name') or '')
-        fill=n.get('fill') or '#ffffff';line=n.get('line') or '#1565c0'
-        sym=[[(str(n.get('text')),n.get('text_fill') or '#ffffff')]] if str(n.get('text') or '') else None
-        poly=n.get('poly')
-        if n.get('open'):
-            sh.shape('끝 미정',x-20,y-20,40,40,geom='ellipse',fill='#ffffff',line='#94a3b8',line_w=3,dash=True,paras=[[('?','#64748b')]],size=13)
-        elif isinstance(poly,list) and len(poly)>=3:
-            sh.path('함체 '+name,poly,line,4,closed=True,fill=fill)
-            if sym:sh.shape('함체 글자',x-20,y-12,40,24,paras=sym,size=11)
-        else:
-            r=_xd_num(n.get('r'),28)
-            sh.shape('함체 '+name,x-r,y-r,2*r,2*r,geom='ellipse',fill=fill,line=line,line_w=_xd_num(n.get('ring'),5),paras=sym,size=12)
-            if n.get('cross'):
-                sh.path('함체 X',[(x-11,y-11),(x+11,y+11)],line,4.5);sh.path('함체 X',[(x-11,y+11),(x+11,y-11)],line,4.5)
-        if name:
-            lw=max(60.0,min(230.0,len(name)*13+22))
-            sh.shape('함체 이름',x-lw/2,y+41,lw,26,geom='roundRect',adj=20000,fill=n.get('name_fill') or '#ffffff',line=n.get('border') or '#1565c0',line_w=1.2,
-                     paras=[[(name,n.get('name_ink') or '#222222')]],size=9.5,text_box=True)
     summary=dict(nodes=len(nodes),cables=len(cables),boxes=len(boxes),links=made_links,shapes=sh.count)
     title=str(data.get('title') or '도면')
     stamp=(now or _xd_dt.now()).strftime('%Y-%m-%d %H:%M')
-    return _xd_package(title,f'{title} · {stamp} · 함체 {len(nodes)} · 케이블 {len(cables)} · 연결상자 {len(boxes)} · 연결선 {made_links}',sh),summary
+    zoom=int(max(10,min(400,round(100/max(0.25,_xd_num(data.get('zoom'),1))))))
+    return _xd_package(title,f'{title} · {stamp} · 함체 {len(nodes)} · 케이블 {len(cables)} · 연결상자 {len(boxes)} · 연결선 {made_links}',sh,zoom),summary
 
 
-def _xd_package(sheet_title,caption,sh):
+def _xd_package(sheet_title,caption,sh,zoom=85):
     sheet_name=_xd_re.sub(r'[\[\]\*\?/\\:]','_',sheet_title)[:31] or '전도면'
     ns_main='http://schemas.openxmlformats.org/spreadsheetml/2006/main'
     ns_r='http://schemas.openxmlformats.org/officeDocument/2006/relationships'
@@ -280,12 +357,12 @@ def _xd_package(sheet_title,caption,sh):
         '<cellXfs count="2"><xf numFmtId="0" fontId="0" fillId="0" borderId="0" xfId="0"/><xf numFmtId="0" fontId="1" fillId="0" borderId="0" xfId="0" applyFont="1"/></cellXfs>'
         '<cellStyles count="1"><cellStyle name="Normal" xfId="0" builtinId="0"/></cellStyles></styleSheet>')
     files['xl/worksheets/sheet1.xml']=(f'<?xml version="1.0" encoding="UTF-8" standalone="yes"?><worksheet xmlns="{ns_main}" xmlns:r="{ns_r}">'
-        '<sheetViews><sheetView workbookViewId="0" showGridLines="0" zoomScale="85" zoomScaleNormal="85"/></sheetViews>'
+        f'<sheetPr><pageSetUpPr fitToPage="1"/></sheetPr><sheetViews><sheetView workbookViewId="0" showGridLines="0" zoomScale="{zoom}" zoomScaleNormal="{zoom}"/></sheetViews>'
         '<sheetFormatPr defaultRowHeight="15" customHeight="1"/>'
         '<cols><col min="1" max="16384" width="9.140625" customWidth="1"/></cols>'
         f'<sheetData><row r="1"><c r="A1" t="inlineStr" s="1"><is><t>{_xd_text(caption)}</t></is></c></row></sheetData>'
         '<pageMargins left="0.3" right="0.3" top="0.3" bottom="0.3" header="0.2" footer="0.2"/>'
-        '<pageSetup orientation="landscape"/><drawing r:id="rId1"/></worksheet>')
+        '<pageSetup paperSize="9" orientation="landscape" fitToWidth="1" fitToHeight="1"/><drawing r:id="rId1"/></worksheet>')
     files['xl/worksheets/_rels/sheet1.xml.rels']=(f'<?xml version="1.0" encoding="UTF-8" standalone="yes"?><Relationships xmlns="{ns_pr}">'
         '<Relationship Id="rId1" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/drawing" Target="../drawings/drawing1.xml"/></Relationships>')
     files['xl/drawings/drawing1.xml']=('<?xml version="1.0" encoding="UTF-8" standalone="yes"?>'
