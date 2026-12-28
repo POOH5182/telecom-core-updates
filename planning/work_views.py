@@ -6339,6 +6339,37 @@ function xcapPoly(p){return String(p||'').trim().split(/\s+/).map(q=>q.split(','
 function xcapPts(d,line){d=String(d||'');
   if(/^[\sML0-9.,eE+-]+$/.test(d)){const nums=d.match(/-?[0-9.]+(?:e[+-]?\d+)?/gi)||[],pts=[];for(let i=0;i+1<nums.length;i+=2)pts.push([+nums[i],+nums[i+1]]);if(pts.length>=2)return pts}
   let L=0;try{L=line.getTotalLength()}catch(e){}if(!(L>0))return [];const pts=[];for(let k=0;k<=48;k++){const q=line.getPointAtLength(L*k/48);pts.push([+q.x.toFixed(1),+q.y.toFixed(1)])}return pts}
+/* V577 (user 2026-12-28: 크기 조절해 놓은 화면 그대로 엑셀로 안 나오고 따로 기준이 있는 것처럼 다르게 나옴): after draw() (fixLabels done)
+   read what is really on screen, in drawing units: cable line width (V553 8px), spec pills as placed (spec colour, size at this zoom,
+   moved or hidden), ✕/★ marks where rmFit put them, 함체 symbol size (70% of zoom), dashed 임시·끝 미정·철거 rings, name cards
+   (measured width, two lines, 철거 tag, top bar), badges (RN 차수·⚠·끝단·끊김…) and path pills. The writer draws these as they are. */
+function xcapMat(e){try{const w=world.getCTM(),m=e.getCTM();return w&&m?w.inverse().multiply(m):null}catch(_){return null}}
+function xcapVis(e){for(;e&&e!==world;e=e.parentNode){if(e.style&&e.style.display==='none')return false;if(e.classList&&e.classList.contains('cw-hit'))return false}return true}
+function xcapRect(r){const m=xcapMat(r);if(!m)return null;const x=+r.getAttribute('x')||0,y=+r.getAttribute('y')||0,w=+r.getAttribute('width')||0,h=+r.getAttribute('height')||0,s=Math.abs(m.a)||1;
+  return {x:+(m.a*x+m.c*y+m.e).toFixed(1),y:+(m.b*x+m.d*y+m.f).toFixed(1),w:+(w*s).toFixed(1),h:+(h*s).toFixed(1),rx:+((+r.getAttribute('rx')||0)*s).toFixed(1),s}}
+function xcapPills(root,skip){const out=[];root.querySelectorAll('rect').forEach(r=>{const t=r.nextElementSibling;
+  if(!t||t.tagName.toLowerCase()!=='text'||(skip&&skip(r))||!xcapVis(r))return;const b=xcapRect(r);if(!b||b.w<1)return;
+  out.push({...b,fill:r.getAttribute('fill')||'',stroke:r.getAttribute('stroke')||'',sw:+((+r.getAttribute('stroke-width')||0)*b.s).toFixed(2),dash:!!r.getAttribute('stroke-dasharray'),
+    text:t.textContent||'',ink:t.getAttribute('fill')||'#ffffff',fs:+((+t.getAttribute('font-size')||(t.firstElementChild&&+t.firstElementChild.getAttribute('font-size'))||11)*b.s).toFixed(1)})});return out}
+function xcapScreen(cap){
+  cap.screen=1;cap.zoom=+(typeof labK==='number'?labK:1).toFixed(3);
+  cap.cables.forEach(c=>{const g=world.querySelector(`g.cable[data-id="${CSS.escape(c.id)}"]`);if(!g)return;
+    const main=g.querySelector(':scope > path.cw-main');if(main){c.w=+(+main.getAttribute('stroke-width')||c.w).toFixed(2);const da=main.getAttribute('stroke-dasharray');c.dash=!!da}
+    c.marks=[...g.querySelectorAll('g.rm-mark')].filter(xcapVis).map(m=>{const mm=xcapMat(m),s=mm?Math.abs(mm.a):1,pa=m.querySelectorAll('path,polygon'),ink=pa[1]||pa[0],x=m.dataset.k==='x'||m.dataset.k==='wait';
+      return {x:+m.dataset.x,y:+m.dataset.y,s:+s.toFixed(3),kind:x?'x':'star',ink:ink?ink.getAttribute(x?'stroke':'fill'):'#111111',edge:ink&&!x?ink.getAttribute('stroke'):''}});
+    const L=world.querySelector(`g.lab-c[data-cid="${CSS.escape(c.id)}"]`);c.pills=L&&xcapVis(L)?xcapPills(L):[]});
+  cap.nodes.forEach(n=>{const g=world.querySelector(`g.lab-node[data-id="${CSS.escape(n.id)}"]`);if(!g)return;
+    const m=xcapMat(g);n.sc=m?+Math.abs(m.a).toFixed(3):1;
+    const ring=g.querySelector(':scope > circle[stroke-dasharray],:scope > polygon[stroke-dasharray]');n.dash=!!ring;
+    const st=[...g.children].find(e=>e.tagName.toLowerCase()==='text');if(st)n.sym_fs=+(+st.getAttribute('font-size')||17);
+    const NG=g.querySelector('g.lab-n');
+    if(NG&&n.name){const [sh,rc,bar,tx]=NG.children,b=xcapRect(rc);if(b){const ts=[...tx.querySelectorAll('tspan')].map(t=>t.textContent).filter(Boolean),tag=NG.querySelector('g.rm-node-tag');
+      n.card={...b,fill:rc.getAttribute('fill')||'#ffffff',stroke:rc.getAttribute('stroke')||'#d5dde8',bar:bar.getAttribute('fill')||n.border||'#1565c0',bar_h:+((+bar.getAttribute('height')||4)*b.s).toFixed(1),
+        lines:ts.length?ts:[tx.textContent||n.name],ink:tx.getAttribute('fill')||'#222222',fs:+((+tx.getAttribute('font-size')||15)*b.s).toFixed(1),
+        tag:tag?{w:+(RM_NODE_TAG_W*b.s).toFixed(1),fill:RM_NODE_V.outline,text:'철거'}:null}}}
+    n.badges=xcapPills(g,r=>!!r.closest('g.lab-n'))});
+  cap.pills=[];world.querySelectorAll(':scope > g.trace-num, :scope > g.rn-port-tag, :scope > g.prio-num, g.trace-num').forEach(g=>{if(g.dataset.xcap)return;g.dataset.xcap=1;cap.pills.push(...xcapPills(g))});
+  world.querySelectorAll('[data-xcap]').forEach(g=>delete g.dataset.xcap)}
 async function xlsxExport(){
   /* V389 (user: 엑셀 도형으로 뺄 때 지금 보고 있는 화면 그대로 · 연결상자가 뒤죽박죽): no view switch and no extra boxes —
      the view that is open, the boxes that are showing (전체 연결 상자 / 한 케이블 / 코어 하나 / 없음) in the same places,
@@ -6347,7 +6378,7 @@ async function xlsxExport(){
   xlsxBusy=true;const btn=$('xlsxOut');if(btn){btn.disabled=true;btn.textContent='⏳ 만드는 중…'}
   try{
     const cap={nodes:[],cables:[],boxes:[],links:[],leaders:[]};
-    xcap=cap;try{draw()}finally{xcap=null}
+    xcap=cap;try{draw();xcapScreen(cap)}finally{xcap=null}
     if(!cap.nodes.length&&!cap.cables.length){toast('화면에 함체·케이블이 없어요');return}
     const r=await api('xlsx_export',{view,name:M.name||'',drawing:cap});
     if(!r||!r.ok){toast((r&&r.error)||'엑셀 파일을 만들지 못했어요');return}

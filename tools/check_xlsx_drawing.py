@@ -83,6 +83,36 @@ class Writer(unittest.TestCase):
         self.assertTrue(bent[0].getElementsByTagNameNS(NS_A,'headEnd') and bent[0].getElementsByTagNameNS(NS_A,'tailEnd'))
         print('PASS writer: bent box line drawn with the same corners as the screen')
 
+    def test_screen_sizes(self):
+        """V577 (user: 크기 조절해 놓은 화면 그대로 엑셀로): sizes, colours and places read from the screen are used as they are."""
+        data=dict(SAMPLE,zoom=2,screen=1)
+        data['cables']=[dict(SAMPLE['cables'][0],w=16,pills=[{'x':170,'y':-22,'w':60,'h':44,'rx':22,'fill':'#e8559a','stroke':'#fff','sw':4,'text':'144C','ink':'#fff','fs':23}],
+                             marks=[{'x':150,'y':0,'s':2,'kind':'star','ink':'#ff1744','edge':'#111'}]),
+                        dict(SAMPLE['cables'][1],pills=[],marks=[{'x':0,'y':100,'s':2,'kind':'x','ink':'#111111'}])]
+        data['nodes']=[dict(SAMPLE['nodes'][0],sc=1.4,dash=True,sym_fs=17,card={'x':-40,'y':82,'w':80,'h':52,'rx':14,'s':2,'fill':'#fff','stroke':'#d5dde8','bar':'#0f172a','bar_h':8,
+                             'lines':['A','함체'],'ink':'#222','fs':30,'tag':{'w':88,'fill':'#0f172a','text':'철거'}},badges=[{'x':-70,'y':-88,'w':40,'h':40,'rx':20,'fill':'#0e7490','stroke':'#fff','sw':4,'text':'3차','ink':'#fff','fs':22}]),
+                       SAMPLE['nodes'][1],SAMPLE['nodes'][2]]
+        files=parts(wf.drawing_xlsx(data)[0]);xml=files['xl/drawings/drawing1.xml'].decode('utf-8');dom=minidom.parseString(xml)
+        sps=dom.getElementsByTagNameNS(NS_X,'sp');name=lambda sp:sp.getElementsByTagNameNS(NS_X,'cNvPr')[0].getAttribute('name')
+        ext=lambda sp:sp.getElementsByTagNameNS(NS_A,'ext')[0];off=lambda sp:sp.getElementsByTagNameNS(NS_A,'off')[0]
+        pill=[sp for sp in sps if name(sp).startswith('케이블 이름')]
+        self.assertEqual(len(pill),1,'only the pills shown on screen (a hidden pill is not drawn)')
+        self.assertEqual(int(ext(pill[0]).getAttribute('cx')),60*9525);self.assertEqual(int(ext(pill[0]).getAttribute('cy')),44*9525)
+        self.assertIn('val="E8559A"',pill[0].toxml(),'spec colour from the screen');self.assertIn('sz="1725"',pill[0].toxml(),'23px -> 17.25pt')
+        cab=[sp for sp in sps if name(sp).startswith('케이블 C1')][0];self.assertIn(f'w="{16*9525}"',cab.toxml(),'screen line width (V553 8px+)')
+        ring=[sp for sp in sps if name(sp).startswith('함체 A함체')][0]
+        self.assertEqual(int(ext(ring).getAttribute('cx')),int(round(2*28*1.4*9525)),'symbol at screen scale');self.assertIn('sysDash',ring.toxml(),'dashed ring (임시·끝 미정)')
+        cards=[sp for sp in sps if name(sp).startswith('함체 이름 ') and sp.getElementsByTagNameNS(NS_A,'t')]
+        texts=[[t.firstChild.data for t in sp.getElementsByTagNameNS(NS_A,'t')] for sp in cards]
+        self.assertIn(['A','함체'],texts,'two-line name card as on screen')
+        self.assertTrue(any(name(sp).startswith('철거') and '철거' in sp.toxml() for sp in sps),'철거 tag in the name card')
+        self.assertTrue(any(name(sp).startswith('함체 표시') and '3차' in sp.toxml() for sp in sps),'badges (RN 차수 …) exported')
+        self.assertEqual(len([sp for sp in sps if name(sp).startswith('절단')]),1);self.assertEqual(len([sp for sp in sps if name(sp).startswith('철거 ')]),2+2+1,'X = 2 white halo + 2 ink strokes, + 철거 tag')
+        order=[name(sp).split(' ')[0] for sp in sps];self.assertGreater(min(i for i,n in enumerate(order) if n=='연결상자'),max(i for i,n in enumerate(order) if n=='함체'),'boxes on top (V550)')
+        sheet=files['xl/worksheets/sheet1.xml'].decode('utf-8')
+        self.assertIn('zoomScale="50"',sheet,'Excel opens at the same zoom as the screen');self.assertIn('fitToPage="1"',sheet)
+        print('PASS writer: screen sizes kept (line width, pills, symbol scale, dashed ring, name card, badges, zoom)')
+
     def test_bad_input_and_name(self):
         with self.assertRaises(ValueError):wf.drawing_xlsx({})
         with self.assertRaises(ValueError):wf.drawing_xlsx(None)
@@ -117,7 +147,7 @@ class AppExport(fm.Fixture):
 
     def test_page(self):
         page=self.app.work_view_text(live='T')
-        for name in ('id="xlsxOut"','function xlsxExport','xcap.boxes.push','xcap.links.push',"api('xlsx_export'"):self.assertIn(name,page)
+        for name in ('id="xlsxOut"','function xlsxExport','xcap.boxes.push','xcap.links.push',"api('xlsx_export'",'function xcapScreen','draw();xcapScreen(cap)'):self.assertIn(name,page)
         node=shutil.which('node')
         if not node or subprocess.run([node,'-e',"require('playwright')"],capture_output=True).returncode:
             print('SKIP playwright (node) not installed');return
@@ -129,7 +159,7 @@ class AppExport(fm.Fixture):
             if 'SKIPBROWSER' in r.stdout:print('SKIP chromium not available');return
             self.assertEqual(r.returncode,0,(r.stdout+r.stderr)[-1500:]);self.assertIn('ALLOK',r.stdout,r.stdout[-1500:])
             body=json.loads((d/'sent.json').read_text(encoding='utf-8'))
-            if os.environ.get('XLSX_SHOT'):shutil.copy(d/'shot.png',os.environ['XLSX_SHOT']+'-page.png')
+            if os.environ.get('XLSX_SHOT'):shutil.copy(d/'shot.png',os.environ['XLSX_SHOT']+'-page.png');shutil.copy(d/'sent.json',os.environ['XLSX_SHOT']+'-sent.json')
         self.assertEqual(body['view'],'before');cap=body['drawing']
         self.assertTrue(all(len(l.get('pts') or [])>=2 for l in cap['links']),'screen line corners sent')
         self.assertEqual(len(cap['nodes']),7);self.assertEqual(len(cap['cables']),6)
@@ -138,6 +168,14 @@ class AppExport(fm.Fixture):
         self.assertTrue(all(l['a'] in keys and l['b'] in keys for l in cap['links']))
         self.assertTrue(all(len(c['pts'])>=2 for c in cap['cables']))
         self.assertTrue(any(c['mark']=='star' and c['marks'] for c in cap['cables']),'절단 star captured')
+        self.assertEqual(cap.get('screen'),1,'V577 screen pass ran');z=cap['zoom'];self.assertGreaterEqual(z,1)
+        self.assertTrue(all(c['w']>=8*z-0.05 for c in cap['cables']),'line width = screen (8px at this zoom)')
+        spec={'144':'#e8559a','36':'#1e63d6'}
+        for c in cap['cables']:
+            for p in c['pills']:self.assertEqual(p['fill'],spec[p['text'].rstrip('C')],'pill in spec colour as on screen');self.assertGreater(p['w'],30*z*0.6)
+        self.assertTrue(all(abs(n['sc']-max(1,z*.7))<0.01 for n in cap['nodes']),'symbol scale = screen (70% of zoom)')
+        self.assertTrue(all(n['card']['lines'] and n['card']['w']>0 for n in cap['nodes']),'name cards read from screen')
+        self.assertTrue(any(isinstance(m,dict) and m['s']>=1 for c in cap['cables'] for m in c['marks']),'marks where the screen drew them')
         data,summary=wf.drawing_xlsx(dict(cap,title='시험'))
         self.assertEqual(summary['links'],len(cap['links']))
         if os.environ.get('XLSX_SHOT'):Path(os.environ['XLSX_SHOT']+'.xlsx').write_bytes(data)

@@ -1,4 +1,13 @@
 # Telecom Core updater project
+## V577 / 261228.45v (user 2026-12-28: 크기 조절해 놓은 화면 그대로 엑셀로 안 나오고 따로 기준이 있는 것처럼 다르게 나옴)
+- TEST CHANNEL. xlsxExport: draw() with xcap, then xcapScreen(cap) reads the finished SVG (after fixLabels) in drawing units via
+  world.getCTM().inverse()*el.getCTM(): cable cw-main stroke-width (V553), every visible pill rect+text in g.lab-c (spec colour,
+  labSpot place/scale, hidden = none), g.rm-mark spots/scale (rmFit), node symbol scale (labScale ~0.7k), dashed ring, name card
+  (measured width, tspans, bar, 철거 tag), node badges (rect followed by text, outside lab-n), path pills. cap.screen=1, cap.zoom=labK.
+- xlsx_drawing uses those when present (old fields still work): boxes now drawn AFTER nodes (V550 top), sheet zoom = 100/zoom,
+  fitToPage 1x1 A4 landscape, 'none'/url() paints = no fill. check_xlsx_drawing test_screen_sizes + browser asserts.
+- Local run needs tkinter: apt-get install python3-tk then xvfb-run -a /usr/bin/python3.12 tools/check_xlsx_drawing.py.
+
 ## V576 / 261228.44v (user 2026-12-28: 단계 설명 = 카드 3개 「다」, 단계 완료 = 초록 단추 「가」)
 - TEST CHANNEL. Step completion in workflow_state 'stage5_done' of the step's own file (STAGE5_FILE: ①stage1 ②stage2 ③before ④⑤after),
   so it travels with the drawing. Times use microseconds (again = a dep's at/reopen_at later than mine; STAGE5_DEPS 2<-1, 4<-2,3, 5<-4).
