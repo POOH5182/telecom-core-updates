@@ -28,6 +28,7 @@ class StageApp(FakeApp):
     work_view_stage=App.work_view_stage
     work_view_stage_info=App.work_view_stage_info
     work_view_stage_legacy_move=App.work_view_stage_legacy_move
+    work_view_stage_legacy_clear=App.work_view_stage_legacy_clear
     work_view_stage_after_make=App.work_view_stage_after_make
     work_view_stage_after=App.work_view_stage_after
     work_view_stage_last=App.work_view_stage_last
@@ -89,6 +90,9 @@ class WorkStageTests(unittest.TestCase):
         print('PASS stage files: 1=stage1 2=stage2 3=before 4=after, 5 = live on 4')
 
     def legacy_drawing(self):
+        for f in ('before','after','work'):
+            for ext in ('.sqlite3','.sqlite3-wal','.sqlite3-shm'):
+                if (self.folder/(f+ext)).exists():(self.folder/(f+ext)).unlink()
         drawing(self.folder/'before.sqlite3')
         shutil.copy(self.folder/'before.sqlite3',self.folder/'after.sqlite3')
         st=code['Store'](self.folder/'after.sqlite3')
@@ -97,38 +101,65 @@ class WorkStageTests(unittest.TestCase):
         finally:st.close()
         shutil.copy(self.folder/'before.sqlite3',self.folder/'work.sqlite3')
 
-    def test_existing_drawing_moves_to_1_and_2(self):
-        # user 2026-12-28: 기존 도면 = 전도면 → ① 전도면(GIS), 후도면 → ② 임시 후도면; ③④ files untouched (copy only)
-        self.legacy_drawing();b0=(self.folder/'before.sqlite3').read_bytes();a0=(self.folder/'after.sqlite3').read_bytes()
+    def test_existing_drawing_moves_to_1_and_2_then_3_4_emptied(self):
+        # user 2026-12-28: 기존 도면 = 전도면 → ①, 후도면 → ②, then 「비워줘」: ③④ emptied (old content kept in backup/)
+        self.legacy_drawing()
         store=code['Store'](self.folder/'work.sqlite3');app=StageApp(store,self.folder)
         try:
             self.assertEqual(app.scenario_pair(),'field')
             info=app.work_view_stage_info();self.assertEqual(info['pair'],'field')
             self.assertEqual(info['files']['1']['nodes'],4);self.assertEqual(info['files']['2']['nodes'],5)
-            self.assertEqual(info['files']['3']['nodes'],4);self.assertEqual(info['files']['4']['nodes'],5)
-            self.assertEqual((self.folder/'after.sqlite3').read_bytes(),a0)
-            self.assertEqual(nodes(self.folder/'before.sqlite3'),4)
+            self.assertEqual(info['files']['3']['nodes'],0);self.assertEqual(info['files']['4']['nodes'],0)
+            self.assertTrue(info['cleared']['cleared'])
+            self.assertEqual(store.conn.execute('SELECT COUNT(*) FROM nodes').fetchone()[0],0)              # open ③ is empty too
+            bk=sorted(f.name for f in (self.folder/'backup').iterdir())
+            bc=[f for f in bk if f.startswith('before_cleared_')];ac=[f for f in bk if f.startswith('after_cleared_')]
+            self.assertTrue(bc and ac,bk)
+            self.assertEqual(nodes(self.folder/'backup'/bc[0]),4);self.assertEqual(nodes(self.folder/'backup'/ac[0]),5)  # undo-able
             c=sqlite3.connect(self.folder/'stage1.sqlite3')
             try:
                 meta=dict(c.execute('SELECT key,value FROM meta'))
                 self.assertEqual(meta.get('stage_pair'),'gis');self.assertEqual(meta.get('active_scenario'),'before');self.assertTrue(meta.get(W.STAGE_LEGACY_KEY))
             finally:c.close()
-            c=sqlite3.connect(self.folder/'stage2.sqlite3')
-            try:
-                meta=dict(c.execute('SELECT key,value FROM meta'));self.assertEqual((meta.get('stage_pair'),meta.get('active_scenario')),('gis','after'))
+            c=sqlite3.connect(self.folder/'after.sqlite3')
+            try:self.assertEqual(dict(c.execute('SELECT key,value FROM meta')).get('active_scenario'),'after')
             finally:c.close()
+            # once only: later field work in ③ is never emptied again
+            store.add_node('NEW-FIELD',0,0);store.conn.commit()
+            self.assertIsNone(app.work_view_stage_info()['cleared']);self.assertEqual(store.conn.execute('SELECT COUNT(*) FROM nodes').fetchone()[0],1)
             r=app.work_view_stage({'n':1});self.assertTrue(r['changed'])
             self.assertEqual(app.scenario_pair(),'gis');self.assertEqual(store.conn.execute('SELECT COUNT(*) FROM nodes').fetchone()[0],4)
-            # once only: emptying ① later never brings the old 전도면 back
-            W.stage_new_empty(code['Store'],self.folder/'empty.sqlite3','gis');app.replace_current_from(self.folder/'empty.sqlite3')
-            r=app.work_view_stage({'n':3});self.assertEqual(nodes(self.folder/'stage1.sqlite3'),0)
-            app.work_view_stage_info();self.assertEqual(nodes(self.folder/'stage1.sqlite3'),0)
-            self.assertEqual(store.conn.execute('SELECT COUNT(*) FROM nodes').fetchone()[0],4)              # ③ kept
+            r=app.work_view_stage({'n':3});self.assertEqual(store.conn.execute('SELECT COUNT(*) FROM nodes').fetchone()[0],1)
         finally:store.close()
-        print('PASS existing drawing: before -> 1, after -> 2 (copies), 3/4 files untouched, moved only once')
+        print('PASS existing drawing: before -> 1, after -> 2, then 3/4 emptied once (old 3/4 in backup), later field work kept')
+
+    def test_moved_drawing_with_new_field_work_is_not_emptied(self):
+        # updated to the version before (moved, not emptied) and then put new work into ③ -> 3/4 kept + reason
+        self.legacy_drawing()
+        store=code['Store'](self.folder/'work.sqlite3');app=StageApp(store,self.folder)
+        try:
+            app.work_view_stage_legacy_move()
+            store.add_node('AFTER-UPDATE',0,0);store.conn.commit()
+            info=app.work_view_stage_info()
+            self.assertFalse(info['cleared']['cleared']);self.assertIn('③',info['cleared']['why'])
+            self.assertEqual(nodes(self.folder/'before.sqlite3'),5);self.assertEqual(nodes(self.folder/'after.sqlite3'),5)
+            self.assertIsNone(app.work_view_stage_info()['cleared'])                                     # told once
+        finally:store.close()
+        print('PASS moved drawing with new 3 work: 3/4 kept, reason told once')
+
+    def test_4_differs_keeps_both(self):
+        self.legacy_drawing()
+        store=code['Store'](self.folder/'work.sqlite3');app=StageApp(store,self.folder)
+        try:
+            app.work_view_stage_legacy_move()
+            st=code['Store'](self.folder/'after.sqlite3');st.add_node('A4',0,0);st.conn.commit();st.close()
+            info=app.work_view_stage_info();self.assertFalse(info['cleared']['cleared']);self.assertIn('④',info['cleared']['why'])
+            self.assertEqual(nodes(self.folder/'before.sqlite3'),4)
+        finally:store.close()
+        print('PASS 4 differs from 2: nothing emptied')
 
     def test_tested_drawing_keeps_3_4_work(self):
-        # opened in the 5-step test program before: empty ① file exists, ③ was edited -> ① gets ③, ③ ④ kept, empty ① kept in backup/
+        # opened in the 5-step test program before: empty ① file exists, ③ was edited -> ① gets ③ (with the edit), then ③④ emptied
         self.legacy_drawing()
         W.stage_new_empty(code['Store'],self.folder/'stage1.sqlite3','gis')
         store=code['Store'](self.folder/'work.sqlite3');app=StageApp(store,self.folder)
@@ -136,30 +167,31 @@ class WorkStageTests(unittest.TestCase):
             store.add_node('FIELD-EDIT',0,0);store.conn.commit()
             app.work_view_stage_info()
             self.assertEqual(nodes(self.folder/'stage1.sqlite3'),5)                                   # latest ③ incl. edit
-            self.assertEqual(nodes(self.folder/'before.sqlite3'),5);self.assertEqual(store.conn.execute('SELECT COUNT(*) FROM nodes').fetchone()[0],5)
+            self.assertEqual(nodes(self.folder/'before.sqlite3'),0)
             self.assertTrue([f for f in (self.folder/'backup').iterdir() if f.name.startswith('stage1_before_move_')])
         finally:store.close()
-        # ① was already filled in the test program -> nothing moved
-        (self.folder/'stage1.sqlite3').unlink();(self.folder/'stage2.sqlite3').unlink()
-        (self.folder/W.STAGE_LEGACY_MARK).unlink()
+        # ① was already filled in the test program (differs from ③) -> nothing moved, nothing emptied
+        for f in ('stage1.sqlite3','stage2.sqlite3',W.STAGE_LEGACY_MARK,W.STAGE_CLEAR_MARK):(self.folder/f).unlink()
+        self.legacy_drawing()
         W.stage_new_empty(code['Store'],self.folder/'stage1.sqlite3','gis')
         st=code['Store'](self.folder/'stage1.sqlite3');st.add_node('G',0,0);st.conn.commit();st.close()
         store=code['Store'](self.folder/'work.sqlite3');app=StageApp(store,self.folder)
         try:
-            app.work_view_stage_info();self.assertEqual(nodes(self.folder/'stage1.sqlite3'),1);self.assertFalse((self.folder/'stage2.sqlite3').exists())
+            info=app.work_view_stage_info();self.assertEqual(nodes(self.folder/'stage1.sqlite3'),1);self.assertFalse((self.folder/'stage2.sqlite3').exists())
+            self.assertIsNone(info['cleared']);self.assertEqual(nodes(self.folder/'before.sqlite3'),4)
         finally:store.close()
-        # ①② pair open (empty ① live) -> live store reloaded with the copy
-        for f in ('stage1.sqlite3','stage2.sqlite3'):
-            if (self.folder/f).exists():(self.folder/f).unlink()
-        if (self.folder/W.STAGE_LEGACY_MARK).exists():(self.folder/W.STAGE_LEGACY_MARK).unlink()
+        # ①② pair open (empty ① live) -> live store reloaded with the copy, ③④ files emptied, open ① untouched
+        for f in ('stage1.sqlite3',W.STAGE_CLEAR_MARK):(self.folder/f).unlink(missing_ok=True)
+        self.legacy_drawing()
         W.stage_new_empty(code['Store'],self.folder/'stage1.sqlite3','gis')
         shutil.copy(self.folder/'stage1.sqlite3',self.folder/'work2.sqlite3')
         store=code['Store'](self.folder/'work2.sqlite3');app=StageApp(store,self.folder)
         try:
             self.assertEqual(app.scenario_pair(),'gis');app.work_view_stage_info()
-            self.assertEqual(store.conn.execute('SELECT COUNT(*) FROM nodes').fetchone()[0],5);self.assertEqual(app.scenario_pair(),'gis')
+            self.assertEqual(store.conn.execute('SELECT COUNT(*) FROM nodes').fetchone()[0],4);self.assertEqual(app.scenario_pair(),'gis')
+            self.assertEqual(nodes(self.folder/'before.sqlite3'),0)
         finally:store.close()
-        print('PASS drawings tried in the test program: 3/4 work kept, empty 1 kept in backup, filled 1 never replaced, open 1 reloaded')
+        print('PASS drawings tried in the test program: edits carried into 1, filled 1 never replaced, open 1 reloaded')
 
     def test_new_drawing_starts_empty_1(self):
         st=code['Store'](self.folder/'work.sqlite3')
@@ -167,6 +199,10 @@ class WorkStageTests(unittest.TestCase):
         store=code['Store'](self.folder/'work.sqlite3');app=StageApp(store,self.folder)
         try:
             r=app.work_view_stage({'n':1});self.assertEqual(r['made'],'①');self.assertEqual(nodes(self.folder/'stage1.sqlite3'),0)
+            store.add_node('S1',0,0);store.conn.commit()
+            st=code['Store'](self.folder/'before.sqlite3');st.add_node('S3',0,0);st.conn.commit();st.close()
+            self.assertIsNone(app.work_view_stage_info()['cleared'])                                       # new 5-step drawing: 3 stays
+            self.assertEqual(nodes(self.folder/'before.sqlite3'),1)
         finally:store.close()
         print('PASS a new (empty) drawing still starts with an empty 1')
 

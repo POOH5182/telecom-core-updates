@@ -11770,6 +11770,8 @@ const renderDashLiveBase=renderDash;renderDash=function(){renderDashLiveBase();i
 /* 5단계 (테스트용, user 2026-12-28): 위쪽 보기 단추 = ① 전도면(GIS) ▶ ② 임시 후도면 ▶ ③ 전도면(현장) ▶ ④ 후도면 ▶ ⑤ 실시간 작업.
    ①② = stage1/stage2 파일 짝, ③④⑤ = 예전 전도면·후도면 짝. 같은 짝 안에서는 보기만 바뀌고, 다른 짝은 프로그램이 저장·백업 후 바꿔 열어요. */
 const ST5=M.stages5||null;
+/* 사용자 2026-12-28 「비워줘」: 예전 도면 ③④ 한 번 비움 · 못 비운 도면은 이유를 한 번 알려요 */
+if(ST5&&ST5.cleared)setTimeout(()=>{try{const c=ST5.cleared;toast(c.cleared?'예전 도면이라 ③ 전도면(현장)·④ 후도면을 비웠어요 · 내용은 ①②에 그대로 있고, 비우기 전 파일은 backup 폴더에 있어요':`이 도면은 ③④를 비우지 않았어요 · ${c.why||''} (③④에 따로 넣은 내용이 있어서 그대로 뒀어요)`,9000)}catch(e){}},600);
 const ST5_VIEW={1:'before',2:'after',3:'before',4:'after',5:'live'};
 const ST5_C={1:'#64748b',2:'#7c3aed',3:'#0891b2',4:'#1d4ed8',5:'#ea580c'};
 const ST5_SHORT={1:'시스템 자료 · 코어ID·내역만 · 신호 없음',2:'①에서 처음~끝 이어진 코어만 자동 배치 · 최종완료 = FIX',3:'①을 복사해서 시작 · 현장 자료로 신호·내역·연결 덮어쓰기',4:'②를 이어받고 ③으로 다시 계산 · 진짜 작업 도면',5:'④를 보고 작업 · 지금과 같아요'};

@@ -93,6 +93,31 @@ def stage_legacy_needed(stage1,before):
     return not (stage1.exists() and _stage_meta(stage1,STAGE_LEGACY_KEY))
 
 
+STAGE_CLEAR_MARK='stage_legacy_cleared.txt'   # user 2026-12-28 「비워줘」: ③④ of an old drawing emptied once (or kept, with the reason)
+STAGE_SIG_SKIP_TABLES=frozenset(('meta','sqlite_sequence','history_groups','history_events','cloud_stage_files'))
+
+
+def stage_content_sig(path):
+    """Fingerprint of a drawing's own data (facilities, cables, cores, joins, ports, notes, survey, confirmations).
+    meta, undo history and the 5-step 완료 record are left out. None = missing/unreadable."""
+    import hashlib
+    path=Path(path)
+    if not path.exists():return None
+    try:
+        conn=sqlite3.connect(path.resolve().as_uri()+'?mode=ro',uri=True)
+        try:
+            h=hashlib.sha256()
+            for (name,) in conn.execute("SELECT name FROM sqlite_master WHERE type='table' ORDER BY name"):
+                if name in STAGE_SIG_SKIP_TABLES or name.startswith('sqlite_'):continue
+                rows=conn.execute(f'SELECT * FROM "{name}"').fetchall()
+                if name=='workflow_state':rows=[r for r in rows if str(r[0])!=STAGE5_DONE_KEY]
+                if not rows:continue
+                h.update(name.encode());h.update(repr(sorted(rows,key=repr)).encode('utf-8'))
+            return h.hexdigest()
+        finally:conn.close()
+    except sqlite3.Error:return None
+
+
 def stage_copy_file(src,dst):
     """Copy a drawing file (sqlite backup, WAL-safe). An old dst goes to backup/ first, never just deleted."""
     src=Path(src);dst=Path(dst)

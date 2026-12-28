@@ -1,4 +1,11 @@
 # Telecom Core updater project
+## V593 / 261229.02v (user 2026-12-29 「비워줘」: 예전 도면 ③④ 비우기)
+- work_view_stage_legacy_clear (from work_view_stage_info, after legacy_move): only folders with stage_legacy_moved.txt (moved from
+  the old layout) and no stage_legacy_cleared.txt. Empties before/after (new empty files, active kind kept) ONLY when
+  stage_content_sig(③)==sig(①) and ④ empty or sig(④)==sig(②) (data tables + workflow_state minus stage5_done; meta/history skipped).
+  Old ③④ → backup/before_cleared_*/after_cleared_*. Otherwise kept, reason written to the marker and toasted once (M.stages5.cleared).
+  Open ③/④ live store reloaded empty; save_current_drawing after_idle so the server/other PCs get it (test program writes nothing).
+
 ## V592 / 261229.01v (user 2026-12-28: 「대각선이 아니라 가로세로로 우선, 대각선은 후순위」; 2026-12-29: 예시안은 원할 때만, 바로 작업)
 - work_view_fit_spot off-axis cost FIT_DIAG_COST=(260 for 45°, 400 other) (was 30/55): bigger than name-zone (≤144) and
   direction (≤220) costs, smaller than on-a-line/crossing (300–900) → axis spots always first unless blocked.
