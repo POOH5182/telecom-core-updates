@@ -58,7 +58,7 @@ def transform(source, output, number, stamp=None):
     found = re.search(r'^APP_VERSION_LABEL = "([^"]*)"$', app, re.M)
     if not found or f'import workflow_v{normal} as workflow' not in app or f'APP_UPDATE_NUMBER = {normal}' not in app:
         raise ValueError('program version lines not found')
-    label = f'🧪테스트 {stamp or korea_stamp()} (정식 {found.group(1)} 기준)'
+    label = f'🧪테스트 {stamp or korea_stamp()}'
     app = app.replace(f'import workflow_v{normal} as workflow', f'import workflow_v{number} as workflow', 1)
     app = app.replace(f'APP_UPDATE_NUMBER = {normal}', f'APP_UPDATE_NUMBER = {number}', 1)
     app = app.replace(found.group(0), f'APP_VERSION_LABEL = "{label}"', 1)
