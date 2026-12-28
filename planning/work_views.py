@@ -5402,6 +5402,7 @@ header.top .top-tools .tt.on{background:#fbbf24;color:#0e1a2f}
 </head>
 <body>
 <div class="app" id="app">
+  <div class="test-bar" id="testBar" style="display:none;background:#f97316;color:#fff;font-weight:700;padding:5px 12px;align-items:center;gap:10px"><span>🧪 테스트 프로그램 · 여기서 고친 것은 이 PC에만 남고, 서버의 진짜 도면은 안 바뀌어요</span><button id="testRefresh" style="margin-left:auto;background:#fff;color:#9a3412;border:0;border-radius:6px;padding:3px 10px;font-weight:700" title="서버의 진짜 도면을 다시 받아요 · 테스트에서 고친 내용은 지워져요">↻ 진짜 도면 다시 가져오기</button></div>
   <div class="sh-strip" id="shStrip"></div>
   <div class="mode-strip" id="strip"></div>
   <header class="top">
@@ -5424,7 +5425,7 @@ header.top .top-tools .tt.on{background:#fbbf24;color:#0e1a2f}
       <div class="mm-g"><div class="mm-h">복사 · 내보내기</div><button class="btn-top" id="copyAll" title="전도면·후도면 배정이 다른 칸을 엑셀에 붙여 넣을 수 있게 복사">절체 목록 복사</button><button class="btn-top" id="xlsxOut" style="display:none" title="지금 보고 있는 화면 그대로 엑셀 파일로 만들어요 (보기·보이는 연결 상자·같은 자리·같은 선) · 함체·케이블·연결 상자(글상자, 번호)·상자 잇는 선이 모두 엑셀 도형이라 엑셀에서 옮기고 고칠 수 있어요 · 다운로드 폴더에 저장하고 바로 열어요">📊 도면을 엑셀로</button></div>
       <div class="mm-g"><div class="mm-h">화면</div><button class="btn-top" id="allBoxReset" style="display:none" title="이 도면에서 끌어 옮긴 상자 위치를 모두 지우고 자동 자리로 돌려요">상자 위치 초기화</button><button class="btn-top" id="fit">전체 보기</button><button class="btn-top" id="helpBtn" title="단축키 보기 (F1)">단축키</button></div>
       <div class="mm-g mm-live" style="display:none"><div class="mm-h">연습 도면</div><button class="apptab test" id="tabTest" title="여러 경우가 담긴 연습용 도면을 새로 만들어 엽니다 (지금 도면은 그대로)">🧪 테스트 도면</button><button class="apptab test" id="tabTestBranch" title="함체 10개 · 3분기·4분기 · 중간 통과 · 고리 · 끊긴 코어 3개가 있는 예시 도면을 「표로 만들기」 규칙으로 새로 만들어 엽니다 (지금 도면은 그대로)">🧪 분기 예시 (10함체)</button><button class="apptab test" id="tabTestEr" title="함체 4개가 한 줄 · OK 코어(함체1~4)와 ER 코어(함체3에서 멈춤) · 신호 ON/OFF/안잼 · 내역 맞음/다름 28가지 연습 도면을 새로 만들어 엽니다 (다시 누르면 처음 상태로 하나 더 · 지금 도면은 그대로)">🧪 신호·ER 연습 (4함체)</button></div>
-      <div class="mm-g mm-live" style="display:none"><div class="mm-h">프로그램</div><button class="apptab test" id="tabUpd" title="누르면 업데이트 확인 창이 열려요 · 지금 버전·새 버전·바뀐 내용을 보고 바로 업데이트">⟳ 업데이트 확인</button><button class="apptab test" id="tabIcon" title="바탕화면에 「통신코어도면」 아이콘을 (다시) 만듭니다 · 누르면 검은 창 없이 업데이트 확인 후 이 화면이 바로 열려요">🖥 바탕화면 아이콘</button></div>
+      <div class="mm-g mm-live" style="display:none"><div class="mm-h">프로그램</div><button class="apptab test" id="tabUpd" title="누르면 업데이트 확인 창이 열려요 · 지금 버전·새 버전·바뀐 내용을 보고 바로 업데이트">⟳ 업데이트 확인</button><button class="apptab test" id="tabIcon" title="바탕화면에 「통신코어도면」 아이콘을 (다시) 만듭니다 · 누르면 검은 창 없이 업데이트 확인 후 이 화면이 바로 열려요">🖥 바탕화면 아이콘</button><button class="apptab test" id="tabTestApp" style="display:none" title="테스트 프로그램을 옆 폴더에 설치하고 켭니다 · 새 기능을 먼저 써 보는 곳 · 진짜 도면은 안 바뀌어요">🧪 테스트 프로그램</button></div>
     </div>
     <nav class="stages" id="stages" style="display:none"></nav>
   </header>
@@ -11414,12 +11415,26 @@ async function makeDesktopIcon(){
   /* V239: desktop icon -> pythonw telecom_start.pyw (update check, no console) */
   let r;try{r=await api('desktop_icon',{})}catch(e){toast('프로그램과 연결이 끊겼어요');return}
   toast(r.ok?(r.message||'바탕화면 아이콘을 만들었어요'):(r.error||'아이콘을 만들지 못했어요'))}
+async function installTestApp(){
+  /* 테스트 프로그램 (2026-12-28): installs next to this program, own icon and updates */
+  if(!window.confirm('테스트 프로그램을 설치할까요?\n\n· 지금 프로그램 옆 폴더에 따로 설치되고, 바탕화면에 「통신코어도면 (테스트)」 아이콘이 생겨요.\n· 테스트 프로그램은 서버 도면을 읽기만 해요. 거기서 고친 것은 진짜 도면에 안 들어가요.\n· 지금 프로그램은 그대로예요.'))return;
+  let r;try{r=await api('test_channel',{action:'install'})}catch(e){toast('프로그램과 연결이 끊겼어요');return}
+  toast(r.ok?(r.message||'테스트 프로그램을 설치했어요'):(r.error||'설치하지 못했어요'),9000)}
+async function refreshTestCopies(){
+  if(!window.confirm('서버의 진짜 도면을 다시 가져올까요?\n테스트 프로그램에서 고친 내용은 지워지고, 진짜 도면과 똑같아져요.\n(진짜 도면은 바뀌지 않아요)'))return;
+  let r;try{r=await api('test_channel',{action:'refresh'})}catch(e){toast('프로그램과 연결이 끊겼어요');return}
+  if(!r.ok){toast(r.error||'다시 가져오지 못했어요');return}
+  toast(r.message||'다시 가져오는 중이에요',6000);if(r.reloading)setTimeout(()=>{try{reload()}catch(e){location.reload()}},4000)}
+function testChannelInit(){
+  const bar=$('testBar'),btn=$('tabTestApp');
+  if(M.test){if(bar){bar.style.display='flex';$('testRefresh').onclick=refreshTestCopies}if(btn)btn.style.display='none';document.title='🧪 테스트 · '+document.title}
+  else if(btn&&M.admin){btn.style.display='';btn.onclick=installTestApp}}
 async function quitProgram(){
   if(!window.confirm('프로그램을 종료할까요?\n도면은 저장되고 프로그램이 닫혀요.'))return;
   try{const r=await api('quit',{});if(!r.ok){toast(r.error||'종료하지 못했어요');return}}catch(e){toast('프로그램과 연결이 끊겼어요');return}
   document.body.innerHTML='<div style="display:grid;place-items:center;height:100vh;font-size:15px;color:#334155;text-align:center;line-height:1.7"><div><b style="font-size:18px">프로그램을 종료하고 있어요</b><br>서버 저장이 끝나면 닫혀요. 이 탭은 닫아도 돼요.<br><small style="color:#64748b">저장이 오래 걸려도 기다리면 저절로 닫혀요.</small></div></div>';
 }
-if(LIVE){/* V234: while this tab is open the program stays on; closing it ends the program. */try{if(window.EventSource)new EventSource('/api/live?t='+encodeURIComponent(M.token))}catch(e){};$('reload').onclick=reload;$('appTabs').style.display='';document.querySelectorAll('#moreMenu .mm-live').forEach(g=>g.style.display='');$('tabQuit').style.display='';$('tabQuit').onclick=quitProgram;$('tabPick').onclick=()=>{location.href='/?t='+encodeURIComponent(M.token)+'&pick=1'};$('tabTest').onclick=()=>makeTestDrawing('');$('tabTestBranch').onclick=()=>makeTestDrawing('branch');$('tabTestEr').onclick=()=>makeTestDrawing('er');$('tabIcon').onclick=makeDesktopIcon;$('tabUpd').onclick=updateNow;setTimeout(()=>checkUpdate(true),4000);loadPrefs();setInterval(()=>checkUpdate(true),10*60*1000);showTestGuide()}
+if(LIVE){/* V234: while this tab is open the program stays on; closing it ends the program. */try{if(window.EventSource)new EventSource('/api/live?t='+encodeURIComponent(M.token))}catch(e){};$('reload').onclick=reload;$('appTabs').style.display='';document.querySelectorAll('#moreMenu .mm-live').forEach(g=>g.style.display='');$('tabQuit').style.display='';$('tabQuit').onclick=quitProgram;$('tabPick').onclick=()=>{location.href='/?t='+encodeURIComponent(M.token)+'&pick=1'};$('tabTest').onclick=()=>makeTestDrawing('');$('tabTestBranch').onclick=()=>makeTestDrawing('branch');$('tabTestEr').onclick=()=>makeTestDrawing('er');$('tabIcon').onclick=makeDesktopIcon;$('tabUpd').onclick=updateNow;testChannelInit();setTimeout(()=>checkUpdate(true),4000);loadPrefs();setInterval(()=>checkUpdate(true),10*60*1000);showTestGuide()}
 window.addEventListener('focus',()=>{if(LIVE&&!busy&&editN==null&&!newCable&&!document.querySelector('.infoform[open] input:focus'))reload(true)});
 
 /* copy for Excel */

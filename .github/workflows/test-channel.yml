@@ -1,0 +1,78 @@
+name: 테스트 프로그램 배포
+
+# 테스트 프로그램 전용 (2026-12-28). test-channel 브랜치에 올린 것만 여기서 검사하고
+# 'test-channel' prerelease에 올린다. 정식 Release(latest)·정식 latest.json·카톡 알림은 건드리지 않는다.
+on:
+  push:
+    branches: [test-channel]
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+concurrency:
+  group: telecom-test-channel
+  cancel-in-progress: true
+
+jobs:
+  checks:
+    name: 검사 묶음 ${{ matrix.shard }}
+    runs-on: windows-latest
+    timeout-minutes: 20
+    strategy:
+      fail-fast: false
+      matrix:
+        shard: [1, 2, 3, 4, 5, 6, 7, 8]
+    env:
+      RELEASE_SHARDS: 8
+    steps:
+      - name: 코드 가져오기
+        uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
+        with:
+          persist-credentials: false
+      - name: Python 준비
+        uses: actions/setup-python@ece7cb06caefa5fff74198d8649806c4678c61a1 # v6
+        with:
+          python-version: '3.12'
+      - name: 게시 동작 검증
+        run: python -m unittest discover -s tools -p "test_*.py" -v
+      - name: 배포할 프로그램 준비
+        run: python tools/materialize_release.py
+      - name: Windows 검사 (tools/release_checks.txt 중 이 묶음)
+        run: python tools/run_release_checks.py --shard ${{ matrix.shard }} --of $env:RELEASE_SHARDS
+
+  publish:
+    name: 테스트용으로 바꿔 게시
+    needs: checks
+    runs-on: windows-latest
+    timeout-minutes: 15
+    steps:
+      - name: 코드 가져오기
+        uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
+        with:
+          persist-credentials: false
+      - name: Python 준비
+        uses: actions/setup-python@ece7cb06caefa5fff74198d8649806c4678c61a1 # v6
+        with:
+          python-version: '3.12'
+      - name: 배포할 프로그램 준비
+        run: python tools/materialize_release.py
+      - name: 테스트용 프로그램 만들기
+        run: python tools/test_channel.py build
+        env:
+          PYTHONUTF8: '1'
+      - name: 진짜 도면 보호 검사 (테스트 빌드)
+        run: python tools/check_test_channel.py --test-build dist_test/app
+        env:
+          PYTHONUTF8: '1'
+      - name: 테스트 Release에 게시
+        if: github.ref == 'refs/heads/test-channel'
+        run: python tools/test_channel.py publish
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          PYTHONUTF8: '1'
+      - name: 테스트 업데이트 주소 확인
+        if: github.ref == 'refs/heads/test-channel'
+        run: python tools/test_channel.py verify
+        env:
+          PYTHONUTF8: '1'

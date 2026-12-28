@@ -557,7 +557,9 @@ def desktop_shortcut_ensure(root,python,force=False,runner=None,platform=None):
     mark=root/'data'/DESKTOP_MARK_FILE
     try:made=bool(json.loads(mark.read_text(encoding='utf-8')).get('made'))
     except (OSError,ValueError,AttributeError):made=False
-    base={'TC_NAME':DESKTOP_SHORTCUT_NAME,'TC_BAT':str(root/'실행.bat'),'TC_TARGET':str(pyw),
+    # 테스트 프로그램 folder (test_channel.json): its own icon name, never the normal 「통신코어도면」 icon.
+    test=(root/'test_channel.json').is_file()
+    base={'TC_NAME':'통신코어도면 (테스트).lnk' if test else DESKTOP_SHORTCUT_NAME,'TC_BAT':'' if test else str(root/'실행.bat'),'TC_TARGET':str(pyw),
           'TC_ARGS':desktop_shortcut_args(start),'TC_DIR':str(root),'TC_ICON':str(icon),
           'TC_DESC':'통신 코어 도면 · HTML 작업도면 바로 열기 (업데이트 확인 포함)'}
     state=desktop_links(dict(base,TC_MODE='read'),runner)

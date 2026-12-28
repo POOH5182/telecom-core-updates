@@ -1,4 +1,20 @@
 # Telecom Core updater project
+## V570 / 261228.38v (user 2026-12-28: 업데이트 서버를 따로 만들어 테스트 다 해보고 넘기기; 설치는 관리자만)
+- TEST CHANNEL. Branch `test-channel` (normal version rules in its payload). `.github/workflows/test-channel.yml` runs the same
+  release checks, then `tools/test_channel.py build` (version 900000+run number, label 「🧪테스트 YYMMDD.HHMM (정식 … 기준)」,
+  CLOUD_TEST_CHANNEL=True) -> `publish` to the PRERELEASE tag `test-channel` (never make_latest) -> `verify`. Feed:
+  releases/download/test-channel/latest.json. Normal feed, publish.yml and Kakao (listens to 「자동 업데이트 배포」 only) untouched.
+- Moving to the normal program only when the user says so: `python tools/test_channel.py promote` (main must be an ancestor of
+  test-channel and the payload version above main) pushes test-channel to main; publish.yml then publishes as usual.
+- cloud/client.py: CLOUD_TEST_CHANNEL (build flag, or test_channel.json in TELECOM_APP_HOME / program folder). cloud_http refuses every
+  request except /auth/v1/token and telecom_call actions in CLOUD_TEST_READ_ACTIONS (profile catalog list load people users shares),
+  code 'test_readonly'. Controller: capture/send_next/poll_remote/lock no-ops, save_status CLOUD_TEST_NOTE, test_refresh().
+- planning/test_channel.py (bundled >=570): test_channel_install(root, app_folder, python) -> <root>_테스트 with test_channel.json,
+  launcher, 실행.bat, update_config (test feed), program copy, 「통신코어도면 (테스트).lnk」. desktop_shortcut_ensure in a marked folder
+  uses that name and no 실행.bat takeover. pyw: route 'test_channel' (install admin-only via work_view_is_admin(app), refresh),
+  meta test/admin; HTML #tabTestApp (admins), #testBar orange strip + 「↻ 진짜 도면 다시 가져오기」.
+- work_view_release_notes reads releases/tags/<tag> for a …/releases/download/<tag>/ feed. Check: tools/check_test_channel.py.
+
 ## V569 / 261228.37v (user 2026-12-28: 함체 이름 빼고 빈 곳이 너무 많음 → 예시 「나」, RN·가입자도)
 - nameCardW(name) = canvas-measured bold NAME_FS(15) text width + NAME_PAD 8 each side, min 32, max 320 (was max(60,min(230,len*13+22)) with font 12.5). Used by the node card, labName two-line fold (h 42, tspans y+13.5+k*16), routeBoxes solid list, cable-route-number box avoid list and live-badge spot scoring. 철거 tag adds RM_NODE_TAG_W.
 - check_name_card_fit. check_key_move_snap 'K box lined up with R box' fails on V567 too (pre-existing, local).

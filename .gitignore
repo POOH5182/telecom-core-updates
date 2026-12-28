@@ -20,3 +20,4 @@ accounts/
 cloud_login.bin
 cloud_outbox/
 cloud_index*.json
+dist_test/

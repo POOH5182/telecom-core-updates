@@ -34,6 +34,48 @@ CLOUD_CALLBACK = 'http://127.0.0.1:43851/callback'
 CLOUD_MAX_ZIP = 8 * 1024 * 1024
 CLOUD_MAX_EXPANDED = 128 * 1024 * 1024
 CLOUD_FILES = {'working.sqlite3', 'gis.sqlite3', 'before.sqlite3', 'after.sqlite3'}
+# 테스트 프로그램 (2026-12-28): tools/test_channel.py flips this to True only in test-channel builds.
+# Then the server is READ ONLY for this program: login, drawing list and downloads work, every
+# save/delete/lock/share/approval call is refused here, before anything leaves the PC.
+CLOUD_TEST_CHANNEL = False
+CLOUD_TEST_READ_ACTIONS = frozenset({'profile', 'catalog', 'list', 'load', 'people', 'users', 'shares'})
+CLOUD_TEST_NOTE = '🧪 테스트 프로그램 · 이 PC에만 저장 (진짜 도면은 안 바뀌어요)'
+
+
+def cloud_test_home_marked(home=None, here=None):
+    """A 테스트 프로그램 folder has test_channel.json (planning/test_channel.py). Checked at start so
+    even a normal build that ends up in that folder stays read-only on the server."""
+    homes = [home if home is not None else os.environ.get('TELECOM_APP_HOME')]
+    try:
+        folder = Path(here if here is not None else __file__).resolve().parent
+        homes.append(folder)
+        if folder.parent.name == 'program_versions':
+            homes.append(folder.parent.parent)
+    except (NameError, OSError, ValueError):
+        pass
+    for item in homes:
+        try:
+            if item and (Path(item) / 'test_channel.json').is_file():
+                return True
+        except (OSError, ValueError):
+            pass
+    return False
+
+
+if not CLOUD_TEST_CHANNEL and cloud_test_home_marked():
+    CLOUD_TEST_CHANNEL = True
+
+
+def cloud_test_allows(path, body=None):
+    """True when a request may leave the PC. Normal program: always. Test program: Google
+    login/token only, or a telecom_call whose action only reads."""
+    if not CLOUD_TEST_CHANNEL:
+        return True
+    if path.startswith('/auth/v1/token?'):
+        return True
+    if path == '/rest/v1/rpc/telecom_call' and isinstance(body, dict) and isinstance(body.get('request'), dict):
+        return body['request'].get('action') in CLOUD_TEST_READ_ACTIONS
+    return False
 
 
 class CloudError(Exception):
@@ -68,6 +110,8 @@ def cloud_json(path, data):
 def cloud_http(path, body=None, token=None):
     if not path.startswith('/') or path.startswith('//'):
         raise ValueError('Invalid API path')
+    if not cloud_test_allows(path, body):
+        raise CloudError('테스트 프로그램은 서버의 진짜 도면을 바꾸지 않아요 (저장·삭제·공유·잠금 막힘).', 'test_readonly')
     headers = {'apikey': CLOUD_KEY, 'Accept': 'application/json', 'User-Agent': 'Telecom-Core-Desktop'}
     if token:
         headers['Authorization'] = 'Bearer ' + token
@@ -639,6 +683,8 @@ class CloudController:
         self.lock_at = 0
         self.lock_release = None
         self.open_refused = None
+        if CLOUD_TEST_CHANNEL:
+            self.lock_supported=False  # no server edit lock: the test program edits its own copies
         self.tick_id = self.app.after(2000,self.tick)
 
     def persist(self):
@@ -677,6 +723,7 @@ class CloudController:
     def save_status(self,drawing_id=None):
         drawing_id=drawing_id or self.current
         if not drawing_id:return '클라우드 도면 선택 필요'
+        if CLOUD_TEST_CHANNEL:return CLOUD_TEST_NOTE
         if self.access_lost:return '클라우드 저장 미완료 · 로그인 또는 계정 승인 확인 필요'
         entry=self.entry(drawing_id)
         pending=(self.outbox()/(drawing_id+'.json')).exists()
@@ -689,7 +736,7 @@ class CloudController:
     def publish_save_status(self):
         text=self.save_status()
         self.status.set(text)
-        self.status_label.configure(fg='#155e42' if text.startswith('클라우드 저장 완료') else '#a03c16')
+        self.status_label.configure(fg='#155e42' if text.startswith('클라우드 저장 완료') or CLOUD_TEST_CHANNEL else '#a03c16')
 
     def view_only(self, drawing_id=None):
         """V327: '' when this PC may edit the open drawing, else who is using it."""
@@ -705,7 +752,8 @@ class CloudController:
         return '「'+holder+'」님이 이 도면을 쓰고 있어서 지금은 보기만 할 수 있어요. 그분이 프로그램을 닫으면 「✏ 편집 시작」을 누르세요.'
 
     def capture(self):
-        if not self.current:
+        if not self.current or CLOUD_TEST_CHANNEL:
+            # Test program: edits stay in this PC's test folder; nothing is queued for the server.
             return
         if self.view_only():
             return
@@ -735,6 +783,12 @@ class CloudController:
     def send_next(self, done=None, failed=None):
         if self.jobs.busy:
             return False
+        if CLOUD_TEST_CHANNEL:
+            # Test program: never uploads (no saves, copies, renames or deletes go out).
+            self.publish_save_status()
+            if done:
+                done()
+            return True
         self.queue_drawing_copies()
         # Complete quarantine after an interrupted index/outbox transition.
         for drawing_id in self.index.get('deleted',{}):
@@ -872,6 +926,8 @@ class CloudController:
         return any(isinstance(w,tk.Toplevel) and w.winfo_exists() for w in self.app.winfo_children())
 
     def poll_remote(self):
+        if CLOUD_TEST_CHANNEL:
+            return  # test copies change only when the user asks (test_refresh)
         drawing_id=self.current
         signature=self.signature()
         def checked(catalog):
@@ -972,6 +1028,28 @@ class CloudController:
                 else '삭제 완료를 확인하지 못했습니다. 작업은 보존됩니다.\n목록을 새로고침하거나 다시 시도해 주세요.\n'+str(error),parent=parent)
         self.jobs.run(lambda:self.session.call('delete',**request),deleted,failure)
 
+    def test_refresh(self):
+        """Test program 「진짜 도면 다시 가져오기」: forget this PC's test copies and download the
+        open drawing again from the server (read only). Other drawings download when opened."""
+        if not CLOUD_TEST_CHANNEL:
+            raise CloudError('테스트 프로그램에서만 쓸 수 있어요.')
+        if self.jobs.busy:
+            raise CloudError('서버와 연결 중입니다. 잠시 후 다시 누르세요.')
+        keep=self.current
+        for drawing_id,entry in list(self.index['docs'].items()):
+            if drawing_id==keep:
+                continue
+            self.index['docs'].pop(drawing_id,None)
+            try:
+                self.working(entry).unlink(missing_ok=True)
+                shutil.rmtree(self.home/'scenarios'/entry['stem'],ignore_errors=True)
+            except (CloudError,OSError,KeyError):
+                pass
+        self.persist()
+        if keep:
+            self.fetch_drawing(keep)
+        return {'ok':True,'reloading':bool(keep)}
+
     def ensure_saved(self, continuation):
         if self.jobs.busy:
             messagebox.showinfo('동기화 중','진행 중인 연결이 끝난 뒤 다시 눌러 주세요.',parent=self.app)
@@ -1041,7 +1119,7 @@ class CloudController:
     def acquire(self, drawing_id, proceed, failed=None):
         """V327: ask the server for the edit lock, then proceed('edit'|'view', answer).
         Old server (no lock) or no network: open for editing as before."""
-        if self.lock_supported is False:
+        if self.lock_supported is False or CLOUD_TEST_CHANNEL:
             proceed('edit',{});return True
         def done(result):
             self.lock_supported=True;self.lock_release=None
@@ -1058,6 +1136,9 @@ class CloudController:
 
     def lock_heartbeat(self):
         """Editor: renew the lock (3 min). Viewer: look whether the editor left."""
+        if CLOUD_TEST_CHANNEL:
+            self.lock_at=time.monotonic()+3600
+            return
         drawing_id=self.current
         viewing=bool(self.view_only(drawing_id))
         self.lock_at=time.monotonic()+(15 if viewing else 45)
