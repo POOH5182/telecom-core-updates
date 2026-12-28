@@ -26,6 +26,14 @@
 - Names: bundled into one module, so never reuse an existing top-level name (STAGE_NAMES belongs to stage_delete; ours = STAGE5_NAMES).
   check_shared_drawings greps the exact guard line `for name in ('core','edit','switch','history')`: add routes on a separate line.
 - check_work_stages.py. check_field_path_wins trace order [8,3,3] vs [3,3,8] is flaky (hash order), also on V569.
+## V573 / 261228.41v (fix branch fix/promote-button; user 2026-12-28: 단추를 누르거나 말하면 정식으로)
+- Test program orange bar #testPromote (admins, M.test only) -> api test_channel promote_info (planning/test_channel.py
+  test_channel_promote_info: public GitHub branches/test-channel sha + compare main...sha, merges/[skip ci] dropped, V numbers
+  stripped) -> two confirms -> promote_open opens TEST_CHANNEL_PROMOTE_PAGE (.github/workflows/promote.yml, workflow_dispatch:
+  owner presses Run workflow; GITHUB_TOKEN pushes test-channel (or input fix/…) to main via tools/test_channel.py promote --from,
+  then `gh workflow run publish.yml --ref main` because token pushes do not trigger push workflows). No key anywhere.
+- Small fix alone: fix/<name> from main -> tools/payload_merge.py origin/fix/<name> on test-channel (3-way program merge, version
+  max+1, label next today) -> promote --from fix/<name> when the user says. .gitattributes union for notes/AGENTS/release_checks.
 
 ## V570 / 261228.38v (user 2026-12-28: 업데이트 서버를 따로 만들어 테스트 다 해보고 넘기기; 설치는 관리자만)
 - TEST CHANNEL. Branch `test-channel` (normal version rules in its payload). `.github/workflows/test-channel.yml` runs the same

@@ -253,6 +253,36 @@ def feed_rules():
     check('test-channel' not in publish.split('jobs:')[0], 'normal publisher does not run on the test branch')
 
 
+def promote_rules(ns_plan):
+    calls = []
+    def fetch(url):
+        calls.append(url)
+        if url.endswith('/branches/test-channel'):
+            return {'commit': {'sha': 'abc123'}}
+        return {'ahead_by': 3, 'behind_by': 0, 'commits': [
+            {'commit': {'message': 'V571 (261228.39v): 새 기능 하나\n\nbody'}},
+            {'commit': {'message': 'Merge main (tools) [skip ci]'}},
+            {'commit': {'message': 'CLAUDE.md: rules [skip ci]'}}]}
+    info = ns_plan['test_channel_promote_info'](fetch)
+    check(info.get('ok') and info['changes'] == ['261228.39v: 새 기능 하나'] and calls[1].endswith('/compare/main...abc123'),
+          'promote list: real changes only (no merges/doc commits, no V numbers), branch read by sha (tag has the same name)')
+    flow = (ROOT / '.github' / 'workflows' / 'promote.yml').read_text(encoding='utf-8')
+    check('secrets.' not in flow and 'workflow_dispatch' in flow and 'push:' not in flow,
+          'promote workflow: runs only when the owner presses Run workflow on GitHub; uses no stored secret')
+    pyw = (ROOT / 'app' / 'telecom_core_app.pyw').read_text(encoding='utf-8')
+    views = (ROOT / 'planning' / 'work_views.py').read_text(encoding='utf-8')
+    check("정식으로 넘기기는 관리자만" in pyw and "if(M.admin){$('testPromote')" in views and views.count('window.confirm(') >= 2
+          and 'token' not in ns_plan['test_channel_promote_info'].__code__.co_names,
+          'promote button: test program + admins only, shows the list and asks twice, no key in the program')
+    import payload_merge
+    check(payload_merge.next_label(['261228.40v', '261228.38v', '261227.52v'], now=1798440000) == '261228.41v'
+          and payload_merge.next_label(['261227.52v'], now=1798440000) == '261228.01v',
+          'payload merge: next label = today in Korea, next number')
+    text = 'import workflow_v571 as workflow\nAPP_VERSION_LABEL = "x"\nAPP_UPDATE_NUMBER = 571\n'
+    check(payload_merge.neutral(text) == payload_merge.neutral(text.replace('571', '572')),
+          'payload merge: version lines never conflict (renumbered after the merge)')
+
+
 def main(argv):
     stub_tk()
     from test_channel import transform
@@ -291,6 +321,8 @@ def main(argv):
 
     controller_paths(test_ns, Path(tempfile.mkdtemp(prefix='tc_ctrl_')))
     installer(plan_namespace(normal_text))
+    if '\nTEST_CHANNEL_PROMOTE_PAGE=' in normal_text:
+        promote_rules(plan_namespace(normal_text))
     feed_rules()
     print(f'{len(FAILS)} failure(s)')
     sys.exit(1 if FAILS else 0)
