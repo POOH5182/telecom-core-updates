@@ -245,3 +245,4 @@ tools/check_cable_all_cores.py | 케이블 코어 표 빈 코어 숨김 없음(�
 tools/check_removed_closure_black.py | 철거 함체 = 검정 테두리·✕·안쪽 회색·이름표 검정 줄+「철거」 글자, 다른 함체 파랑, 전+후도면 점선 유지, 축소해도 글자가 이름표 안 검증 | 3
 tools/check_after_dangling.py | 빈 신설 번호에 남은 직접 이은 접속: 열 때 자동 배치로 다시 맞춤(백업·Ctrl+Z·한 번), 직접 고친 곳 안 건드림, 빈 번호 접속 표시·끊기 검증 | 3
 tools/check_detail_under_row.py | 현황 목록에서 코어를 누르면 내역 상자가 누른 코어 바로 밑에 (다른 코어 누르면 따라감, 다시 그려도 유지) | 2
+tools/check_path_arrow_look.py | path arrows look V563 | 5

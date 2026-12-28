@@ -1,5 +1,12 @@
 # Telecom Core updater project
 
+## V564 / 261228.32v (user 2026-12-28: 경로 색 통일·「다」 화살표만·우선순위 숫자 숨김·🔒 뺌·노랑 #ffd600·코어 하나만 빨강·글자 % 저장 안 됨)
+- traceFlow/traceFlowMid: no path.trace-flow dashes; only flowArrows in specColor(c) with white edge; fitFlowArrows shows >=1 arrow. Cable/box/함체 click paths share the same look (aF=null while nodeRoute is on, so no double band).
+- prioMarks only while prioPick or a prioDraft for that node. traceNums text = spec · N번 (no lock emoji). SIG_C.wait='#ffd600' (+ dark-text CSS); other #ca8a04 uses keep their meaning.
+- 접속 보기 + core trace (traceSet + traceResult.nums) -> allFocus kind 'core': only that core's numbers red, per number.
+- #boxFsVal oninput: saves box_font 600 ms after typing stops (no Enter needed); Escape cancels. check_box_font restarts with a stateful prefs mock + fresh browser.
+- Checks: check_path_arrow_look (new); trace_flow/node_dest/trace_own_color/cable_band_unify/work_view_row_trace use arrows not dashes; prio_numbers expects none on a plain click.
+
 - V563 / 261228.31v (user 2026-12-28: 코어 누르면 내역이 위가 아니라 누른 코어 밑에): klPlace(i,clear) moves #klAct right
   after the picked [data-kl] row inside .wc-list (class kl-under, purple left line, :empty hidden); called on row click
   (clears old content) and after renderDash binds rows (keeps it under kpiPick). No pick -> back above the list. Replaces

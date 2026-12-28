@@ -5120,7 +5120,11 @@ details.bd-more>summary{cursor:pointer;font-size:12.5px;color:var(--ink-2);paddi
 .bd-gtools .mini{flex:0 0 auto;width:auto;padding:4px 12px}
 .bd-msg{font-size:12px;color:#166534;background:#f0fdf4;border:1px solid #bbf7d0;border-radius:6px;padding:5px 8px;margin:2px 0 6px}.bd-msg.bad{color:#991b1b;background:#fdecec;border-color:#fecaca}
 .sg{display:inline-block;font-size:10px;font-weight:800;border-radius:4px;padding:0 4px;margin-left:4px;color:#fff;vertical-align:1px}
-.sg.sg-wait,.st[style*="#ca8a04"]{color:#1f2937}
+.sg.sg-wait,.st[style*="#ca8a04"],.st[style*="#ffd600"]{color:#1f2937}
+/* V563 (user: 신호확인필요 노랑이 누리끼리 → 밝은 노랑 「가」 #ffd600): on this yellow the text is dark; where the colour would be text on white,
+   it becomes dark text (borders, dots and bars stay yellow) */
+[style*="--c:#ffd600"],[style*="--c:#ffd600"] b,[style*="--c:#ffd600"] .k2-why{color:#1f2937!important}
+[style*="color:#ffd600"]{color:#1f2937!important;background:#ffd600;border-radius:4px;padding:0 3px}
 .sg.sg-auto{outline:1.5px dashed #ea580c;outline-offset:1px}
 .sg-half{display:inline-block;font-size:9px;font-weight:800;border-radius:4px;padding:0 3px;margin-left:2px;color:#b45309;background:#fef3c7;border:1px solid #f59e0b;vertical-align:1px}
 .ed-row.sig4{grid-template-columns:52px 1fr 1fr 124px}.ed-row.sig4 small{grid-column:2/-1}
@@ -5390,7 +5394,9 @@ let traceOrigin=null;
    the clicked cable (that cable itself = 'mid', both ways). Cached on the route object. */
 /* V556 (user: 함체 누르면 코어 내역이 케이블 경로 쭉 나오는데 케이블 누르면 안 나옴): with 접속 보기 on, a clicked cable / 함체 gets
    the same path look as a plain cable click — its cores' cables glow and flow outward to both ends, others fade; empty click = plain 접속 보기 */
-function allFrom(){const f=allFocus();if(!f||f.kind==='box')return null;const hot=allHot();if(!hot||!hot.size)return null;
+function allFrom(){const f=allFocus();if(!f||f.kind==='box')return null;
+  if(f.kind==='core'){const o={};traceSet.forEach(id=>o[id]=1);return o}  // the core path itself is drawn by the trace (trOn); others fade
+  const hot=allHot();if(!hot||!hot.size)return null;
   const key=f.kind+'|'+f.id;if(route._fromK===key&&route._fromA)return route._fromA;
   const list=(route.splices||[]).filter(sp=>sp.pairs.some(p=>hot.has(sp.frm+'#'+p[0]))),out={},q=[];
   if(f.kind==='cable'){const c0=C[f.id];if(c0){const go=m=>list.some(x=>x.node===m&&(x.frm===c0.id||x.to===c0.id)),ga=go(c0.a),gb=go(c0.b);
@@ -5444,7 +5450,7 @@ function traceDirs(){const out={},tr=traceResult,groups=[...(tr&&tr.groups||[]),
    by on-screen length; under 50 px on screen = none). A draw creates at most FLOW_ARROW_MAX riders (lag). */
 const FLOW_ARROW_MAX=240;let flowArrowBudget=FLOW_ARROW_MAX;
 function flowArrows(g,d,L,rev,col,ends){
-  if(!(L>40)||flowArrowBudget<=0)return;const k=typeof labK==='number'?labK:1;
+  if(!(L>0)||flowArrowBudget<=0)return;const k=typeof labK==='number'?labK:1;
   const n=Math.min(4,flowArrowBudget),dur=Math.min(9,Math.max(1.6,L/k/110));flowArrowBudget-=n;
   /* ends: which ends of this motion path sit on a 함체 ('ab' whole cable, 'b' half from the middle) - riders start and
      stop at the edge of the 함체 symbol there, so they are not hidden under it */
@@ -5455,7 +5461,7 @@ function flowArrows(g,d,L,rev,col,ends){
   fitFlowArrows(gA,k)}
 function fitFlowArrows(gA,k){const L=+gA.dataset.len||0,n=+gA.dataset.n||0,e=gA.dataset.ends||'',rev=gA.dataset.rev==='1';
   const cut=Math.min(L*.35,32*Math.max(1,k*.7)),a=e.includes('a')?cut/L:0,b=e.includes('b')?1-cut/L:1,px=(b-a)*L/Math.max(1,k);
-  const show=px<36?0:px<150?1:px<380?2:4,step=show?Math.max(1,Math.round(n/Math.min(show,n))):0,sc=Math.max(1,k*.85).toFixed(3);
+  const show=px<150?1:px<380?2:4,step=show?Math.max(1,Math.round(n/Math.min(show,n))):0,sc=Math.max(1,k*.85).toFixed(3);
   const kp=rev?`${b.toFixed(4)};${a.toFixed(4)}`:`${a.toFixed(4)};${b.toFixed(4)}`;
   gA.querySelectorAll('g.flow-rider').forEach(r=>{const i=+r.dataset.i,on=show&&i%step===0;r.style.display=on?'':'none';
     const m=r.querySelector('animateMotion');if(m&&m.getAttribute('keyPoints')!==kp)m.setAttribute('keyPoints',kp);
@@ -5465,7 +5471,6 @@ function traceFlowMid(c,g,line,col,L){
   const pts=[],n=Math.max(8,Math.ceil(L/8));for(let i=0;i<=n;i++){const p=line.getPointAtLength(L*i/n);pts.push([+p.x.toFixed(1),+p.y.toFixed(1)])}
   const m=Math.floor(n/2),halves=[pts.slice(0,m+1).reverse(),pts.slice(m)];
   halves.forEach(h=>{const d='M '+h.map(p=>p.join(' ')).join(' L ');
-    el('path',{d,class:'trace-flow mid',fill:'none',stroke:col,'stroke-width':6,'stroke-dasharray':'14 12','stroke-linecap':'round',style:flowPhase()},g);
     flowArrows(g,d,L/2,false,col,'b')})}
 /* V516 (user 2026-12-27: 노랑·보라·주황·자홍 강조가 촌스러움 → 예시 「가」 파랑 하나로): 강조 색 = 이 표 하나.
    진한 파랑 = 누른 것·코어 경로, 옅은 파랑 = 이어진 짝·이어지는 쪽, 관계없는 것 = 회색으로 흐리게. 신호 점 색(SIG_C)은 그대로. */
@@ -5480,12 +5485,13 @@ function traceDark(hex,f){const m=/^#?([0-9a-f]{6})$/i.exec(String(hex||''));if(
    코어 경로·Shift 범위, 연결 상자 누름, 경로 지정, RN 포트에 이을 케이블 고르기, 찾기, 고른 케이블. 끊김 빨강·작업 중 띠·신호 색은 뜻이 있어 그대로. */
 /* V533 (user 2026-12-28: 케이블 선택해서 테두리 그려지는 색 = 절단·철거도 케이블 규격과 같은 색): 띠·흐르는 점선은 「색: 상태별」이어도 규격 색 */
 function cableBand(c,g,cls,k){const col=specColor(c);return el('path',{d:c.d,class:cls||'hl-band',fill:'none',stroke:col,'stroke-width':TRACE_C.glowW*(k||1),'stroke-opacity':TRACE_C.glowOp,'stroke-linecap':'round','stroke-linejoin':'round'},g)}
-function traceFlow(c,g,line,from,col){col=col||TRACE_C.pill;
+/* V563 (user 2026-12-28: 12C가 갈색 느낌 → 빨간색이어야 · 예시 「다」 점선 없이 화살표만): path = the cable in its own colour +
+   soft band + arrows in that colour with a white edge (no dark dashes); every cable on the path gets at least one arrow */
+function traceFlow(c,g,line,from,col){col=(c&&(c.spec||c.size)?specColor(c):null)||col||TRACE_C.pill;
   let dir=0,L=0;try{L=line.getTotalLength()}catch(e){}
   if(from==='mid'&&L>0)return traceFlowMid(c,g,line,col,L);
   const f=from!=null&&from!==0&&N[from];
   if(f&&L>0){const p0=line.getPointAtLength(0),p1=line.getPointAtLength(L);dir=Math.hypot(p0.x-f.x,p0.y-f.y)<=Math.hypot(p1.x-f.x,p1.y-f.y)?1:-1}
-  el('path',{d:c.d,class:'trace-flow'+(dir===-1?' rev':'')+(dir?'':' still'),fill:'none',stroke:col,'stroke-width':6,'stroke-dasharray':'14 12','stroke-linecap':'round',style:dir?flowPhase():''},g);
   if(dir)flowArrows(g,c.d,L,dir===-1,col)}
 const movedCut=c=>!stage&&!!c.moved&&c.role==='신설';
 /* V533 (user 2026-12-28: 후도면에 절단케이블 옮긴 후에도 빨간색 별로 표시): 옮긴 절단 ★ = 후도면 빨강, 전도면·실시간 작업은 노랑 그대로 */
@@ -5841,7 +5847,11 @@ function routeUnitLines(items,units,max){if(!units||units.length!==items.length)
 const HOT_C='#dc2626';
 /* V553 (user: IN 상자를 눌렀는데 아래 1, 5, 7 다 빨강 — 1만 빨강이어야): a picked box wins over the selected cable —
    only that box's own cores (per number, following them both ways) are red */
-function allFocus(){if(!(route&&route.all&&LIVE))return null;if(routePick)return {kind:'box',id:routePick};
+/* V563 (user: 케이블 클릭한 다음 코어 하나를 클릭하면 그 코어만 빨간색): a traced core (table row, 현황 list, core search, Shift range)
+   wins — only those cores' numbers are red in the boxes; Esc / another click steps back to the cable's cores */
+function allTraceNums(){const t=traceResult&&traceResult.nums;return t&&traceSet.size&&Object.keys(t).length?t:null}
+function allFocus(){if(!(route&&route.all&&LIVE))return null;const tn=allTraceNums();if(tn)return {kind:'core',id:Object.entries(tn).map(([c,v])=>c+':'+(v||[]).join(',')).sort().join(';')};
+  if(routePick)return {kind:'box',id:routePick};
   return sel.kind==='cable'&&C[sel.id]||sel.kind==='node'&&N[sel.id]?sel:null}
 function allHot(){
   const f=allFocus();if(!f)return null;const key=f.kind+'|'+f.id;if(route._hotKey===key&&route._hot)return route._hot;
@@ -5849,7 +5859,8 @@ function allHot(){
     (route.splices||[]).forEach(sp=>sp.pairs.forEach(p=>{const x=sp.frm+'#'+p[0],y=sp.to+'#'+p[1];add(x,y);add(y,x)}));route._adj=adj}
   const on=new Set(),q=[];const seed=x=>{if(!on.has(x)){on.add(x);q.push(x)}};
   (route.splices||[]).forEach(sp=>sp.pairs.forEach(p=>{
-    if(f.kind==='box'){const [bn,bc,bo]=f.id.split('|');if(sp.node===bn&&((sp.frm===bc&&sp.to===bo)||(sp.frm===bo&&sp.to===bc))){seed(sp.frm+'#'+p[0]);seed(sp.to+'#'+p[1])}}
+    if(f.kind==='core'){const tn=allTraceNums()||{};(tn[sp.frm]||[]).includes(p[0])&&seed(sp.frm+'#'+p[0]);(tn[sp.to]||[]).includes(p[1])&&seed(sp.to+'#'+p[1])}
+    else if(f.kind==='box'){const [bn,bc,bo]=f.id.split('|');if(sp.node===bn&&((sp.frm===bc&&sp.to===bo)||(sp.frm===bo&&sp.to===bc))){seed(sp.frm+'#'+p[0]);seed(sp.to+'#'+p[1])}}
     else if(f.kind==='cable'){if(sp.frm===f.id)seed(sp.frm+'#'+p[0]);if(sp.to===f.id)seed(sp.to+'#'+p[1])}
     else if(sp.node===f.id){seed(sp.frm+'#'+p[0]);seed(sp.to+'#'+p[1])}}));
   while(q.length){const x=q.pop();(adj.get(x)||[]).forEach(seed)}
@@ -5999,13 +6010,13 @@ function routeBoxes(){
   if(pick)[pick,...(pick.mate?[pick.mate]:[])].forEach(b=>{const c=C[b.cable];if(!c)return;const pc=PKC(b);
     const d=c.d||(N[c.a]&&N[c.b]?`M ${N[c.a].x} ${N[c.a].y} L ${N[c.b].x} ${N[c.b].y}`:'');
     /* V418: pressed (orange) and partner (magenta) cables keep their colours but flow outward from the box's 함체 */
-    if(d){const oc=specColor(c),hi=el('path',{class:'rb-cable-hi','data-cable':c.id,d,fill:'none',stroke:oc,'stroke-width':TRACE_C.glowW*(b===pick?1.15:1),'stroke-opacity':TRACE_C.glowOp+(b===pick?.08:0),'stroke-linecap':'round','stroke-linejoin':'round'},gPick);
+    if(d){const oc=specColor(c),hi=el('path',{class:'rb-cable-hi','data-cable':c.id,d,fill:'none',stroke:oc,'stroke-width':TRACE_C.glowW,'stroke-opacity':TRACE_C.glowOp,'stroke-linecap':'round','stroke-linejoin':'round'},gPick);
       traceFlow({...c,d},gPick,hi,chain&&chain.from&&chain.from[c.id]||routePick.split('|')[0],traceDark(oc))}
     const [x,y]=edge(b,b.ax,b.ay);el('line',{x1:x,y1:y,x2:b.ax,y2:b.ay,stroke:pc,'stroke-width':2.4},gPick);
     el('circle',{cx:b.ax,cy:b.ay,r:5,fill:pc,stroke:'#fff','stroke-width':1.5},gPick);
     /* V549 (user: 접속보기 상자 클릭했더니 케이블 규격이 중복돼서 하나가 더 표시됨): no extra spec tag here — the cable's own pill shows it */});
   if(pick&&chain)chain.cables.forEach(id=>{const c=C[id];if(!c||!shown(c))return;const d=c.d||(N[c.a]&&N[c.b]?`M ${N[c.a].x} ${N[c.a].y} L ${N[c.b].x} ${N[c.b].y}`:'');
-    if(d){const oc=specColor(c),hi=el('path',{class:'rb-cable-hi rb-cable-next','data-cable':c.id,d,fill:'none',stroke:oc,'stroke-width':TRACE_C.glowW*.8,'stroke-opacity':TRACE_C.glowOp,'stroke-linecap':'round','stroke-linejoin':'round'},gPick);
+    if(d){const oc=specColor(c),hi=el('path',{class:'rb-cable-hi rb-cable-next','data-cable':c.id,d,fill:'none',stroke:oc,'stroke-width':TRACE_C.glowW,'stroke-opacity':TRACE_C.glowOp,'stroke-linecap':'round','stroke-linejoin':'round'},gPick);
       traceFlow({...c,d},gPick,hi,chain.from[c.id],traceDark(oc))}});
   const gA=el('g',{'pointer-events':'none'},gR);
   if(xcap)boxes.forEach(b=>{const BL='#1d4ed8',lines=b.rows.map((row,i)=>[...(i===0&&b.head?[[b.head,BAD]]:[]),...row.map((k,j)=>{const gk=(b.gray||[])[k];
@@ -6287,7 +6298,7 @@ function draw(){flowArrowBudget=FLOW_ARROW_MAX;try{renderAllBtn()}catch(e){}
        stand out (pick colours drawn in routeBoxes), every other cable fades */
     const pkR=routeChain(),pkC=pkR?[...pkR.first,...pkR.cables]:null;
     const nrOn=nodeRouteOn();
-    const aF=pkC?null:allFrom(),cOnly=coreOnly(),rOn=!cOnly&&(aF?!!aF[c.id]:!!(route&&route.colors[c.id]&&(!routeShow()||routeShow().cables.has(c.id))&&!pkC)),rOff=cOnly?!traceSet.has(c.id):(aF?!aF[c.id]:!!(route&&(!route.all||pkC)&&!rOn&&!(pkC&&pkC.includes(c.id))))||
+    const aF=pkC||nrOn?null:allFrom(),cOnly=coreOnly(),rOn=!cOnly&&(aF?!!aF[c.id]:!!(route&&route.colors[c.id]&&(!routeShow()||routeShow().cables.has(c.id))&&!pkC)),rOff=cOnly?!traceSet.has(c.id):(aF?!aF[c.id]:!!(route&&(!route.all||pkC)&&!rOn&&!(pkC&&pkC.includes(c.id))))||
       /* V323 (user: 코어 클릭 때도 케이블 클릭처럼 경로만 강조, 나머지는 흐리게): a core path on screen fades the other cables */
       !!(!route&&traceSet.size&&(traceResult||rowTrace||rsel)&&!traceSet.has(c.id))||
       /* V413: 함체 경로 on screen fades the other cables */
@@ -6312,7 +6323,7 @@ function draw(){flowArrowBudget=FLOW_ARROW_MAX;try{renderAllBtn()}catch(e){}
     if(query&&hits.has('c:'+c.id)&&!rOn&&!trOn)cableBand(c,g,'hit-glow');
     const mv=movedCut(c),rr=mv?'절단':roleOf(c);
     el('path',{d:c.d,class:'cw-line',fill:'none',stroke:'#fff','stroke-width':(on?st.w+2:st.w)+4,'stroke-opacity':view==='during'&&rr==='신설'?1:.85,'stroke-linecap':'round','stroke-linejoin':'round'},g);
-    const hiOn=trOn||rOn||pickMe||on||(nrOn&&!!nodeRoute.by[c.id])||!!(corePick&&corePick.list.includes(c.id));
+    const hiOn=trOn||rOn||pickMe||on||!!(pkC&&pkC.includes(c.id))||(nrOn&&!!nodeRoute.by[c.id])||!!(corePick&&corePick.list.includes(c.id));
     const line=el('path',{d:c.d,class:'cw-line cw-main',fill:'none',stroke:st.color,'stroke-width':st.w+(pickMe?4:hiOn?2:0),'stroke-dasharray':pickMe?null:st.dash,'stroke-opacity':pickMe?1:st.op,'stroke-linecap':st.cap||'round','stroke-linejoin':'round'},g);
     if(trOn)traceFlow(c,g,line,tDirs[c.id],traceDark(specColor(c)));
     if(rFlow&&!trOn)traceFlow(c,g,line,(aF||routeFrom())[c.id],traceDark(specColor(c)));
@@ -6743,7 +6754,7 @@ function traceNums(){
        이름표 자리에 그대로 덮어 그리고 (규격 이름표는 밑에 가려짐), 앞의 점 색 = 신호 (TRACE_SIG_C), 마우스 대면 「신호 ON」.
        누르면 그 케이블 그 번호 줄로 (V340/V346 그대로). 축소해도 같은 크기 (fixLabels, V316). */
     const [x,y]=c.lab||c.mid,spec=text0(c),num=traceNumText(list);  /* V539: 「신설 12C · 1번」 */
-    const lk=afLockRow(traceResult.id||traceId),sg=traceNumSig(c,list[0]),dot=sg!==null,t=(lk?'🔒 ':'')+spec+' · '+num,tw=t.length*7.9,w=Math.max(46,tw+(dot?16:0)+20),x1=x-w/2;
+    const lk=afLockRow(traceResult.id||traceId),sg=traceNumSig(c,list[0]),dot=sg!==null,t=spec+' · '+num,tw=t.length*7.9,w=Math.max(46,tw+(dot?16:0)+20),x1=x-w/2;
     const g=el('g',{class:'trace-num','data-cable':c.id,'data-x':x,'data-y':y,style:'cursor:pointer'},gT);
     g.addEventListener('mousedown',e=>e.stopPropagation());
     g.addEventListener('click',e=>{e.stopPropagation();goTraceNum(c.id,list[0])});
@@ -6756,7 +6767,7 @@ function traceNums(){
 /* V506: 신호 = 점 색. 초록 ON · 회색 OFF · 노랑 신호확인필요(기본) · 주황 양단 안맞음 · 분홍 보류 · 하늘 예외 · 빨강 오류 */
 /* V515 (user 2026-12-27: 신호 ON을 도면과 같은 초록으로 통일): 모든 화면(코어 표·코어 카드·신호 메뉴·함체 창·현황·목록)의 신호 색 = 이 표 하나.
    ON 초록 · OFF 회색 · 신호확인필요 노랑(글자는 검게) · 양단 안맞음 주황 · 보류 분홍 · 예외 청록 · 오류 빨강 · 시스템상 끊김 파랑 */
-var SIG_C={on:'#16a34a',off:'#64748b',mismatch:'#ea580c',errcore:'#db2777',sysbrk:'#0369a1',wait:'#ca8a04',exception:'#0d9488',error:'#dc2626'};
+var SIG_C={on:'#16a34a',off:'#64748b',mismatch:'#ea580c',errcore:'#db2777',sysbrk:'#0369a1',wait:'#ffd600',exception:'#0d9488',error:'#dc2626'};
 var TRACE_SIG_C={'':SIG_C.wait,on:SIG_C.on,off:SIG_C.off,mismatch:SIG_C.mismatch,errcore:SIG_C.errcore,exception:SIG_C.exception,error:SIG_C.error};
 function traceSigName(v){return {'':'신호확인필요',on:'신호 ON',off:'신호 OFF',mismatch:'양단 안맞음',errcore:'보류',exception:'예외',error:'신호 오류'}[v]||('신호 '+v)}
 /* 그 케이블 그 번호의 신호 (전도면=sb, 후도면=sa, 전+후도면=그 케이블 쪽). 코어 줄이 없으면 null (점 없음) */
@@ -6910,8 +6921,14 @@ $('fit').onclick=fit;
 $('boxFsDn').onclick=()=>setBoxFs(boxFsStepDn(boxFsPct));$('boxFsUp').onclick=()=>setBoxFs(boxFsStepUp(boxFsPct));
 $('boxFsVal').ondblclick=e=>{setBoxFs(100);e.target.value=100;e.target.select()};
 $('boxFsVal').onfocus=e=>e.target.select();
-$('boxFsVal').onkeydown=e=>{e.stopPropagation();if(e.key==='Enter'){e.preventDefault();e.target.blur()}else if(e.key==='Escape'){e.preventDefault();e.target.value=boxFsClamp(boxFsPct);e.target.blur()}
+$('boxFsVal').onkeydown=e=>{e.stopPropagation();if(e.key==='Enter'){e.preventDefault();e.target.blur()}else if(e.key==='Escape'){e.preventDefault();clearTimeout(boxFsTypeT);e.target.value=boxFsClamp(boxFsPct);e.target.blur()}
   else if(e.key==='ArrowUp'||e.key==='ArrowDown'){e.preventDefault();setBoxFs(e.key==='ArrowUp'?boxFsStepUp(boxFsPct):boxFsStepDn(boxFsPct),true);e.target.value=boxFsClamp(boxFsPct)}};
+/* V563 (user 2026-12-28: 접속 보기 글자 % 정해 놓고 껐다 켰는데 저장 안 됨): a typed % is kept a moment after typing stops,
+   even without Enter / clicking away (closing the program right after typing used to lose it) */
+let boxFsTypeT=0;
+$('boxFsVal').oninput=e=>{clearTimeout(boxFsTypeT);boxFsTypeT=setTimeout(()=>{const v=parseInt(String(e.target.value).replace(/[^0-9]/g,''),10);
+  if(v>=BOX_FS_MIN&&boxFsClamp(v)!==boxFsClamp(boxFsPct)){boxFsPct=boxFsClamp(v);try{localStorage.setItem('workview.boxFont',boxFsPct)}catch(e){}
+    if(typeof savePrefs==='function')savePrefs({box_font:boxFsPct});const a=$('boxFsDn'),b=$('boxFsUp');if(a)a.disabled=boxFsPct<=BOX_FS_MIN;if(b)b.disabled=boxFsPct>=BOX_FS_MAX;draw()}},600)};
 $('boxFsVal').onchange=e=>{const v=parseInt(String(e.target.value).replace(/[^0-9]/g,''),10);if(v>0){const c=boxFsClamp(v);setBoxFs(c);if(c!==v)toast(`연결상자 글자는 ${BOX_FS_MIN}~${BOX_FS_MAX}% 까지예요 → ${c}%`)}e.target.value=boxFsClamp(boxFsPct)};
 renderBoxFs();
 /* V388 (user: 같은 케이블ID면 알아서 연결): 열면 끝 미정·임시 함체로 따로 있는 같은 케이블ID를 하나로 이어요 (Ctrl+Z로 되돌림) */
@@ -7568,7 +7585,7 @@ function k2Ord(g){const o=kpiSel==='d:undone'&&view==='before'?K2_ORDB:K2_ORD;re
 /* V536: 끝 함체가 바뀐 코어는 바뀐 쪽만 (전 1,3 → 지금 1,4 = 「3 → 4」) */
 function k2EndChg(it){const a=(it.bwas||[]).map(String),b=(it.bnow||[]).map(String),x=a.filter(v=>!b.includes(v)),y=b.filter(v=>!a.includes(v));
   return '끝 함체 바뀜 · '+((x.length||y.length)?(x.join(',')||'-')+' → '+(y.join(',')||'-'):(a.join(',')||'-')+' → '+(b.join(',')||'-'))}
-const K2_G={ok:['최종확인만 하면 됨','#16a34a'],fix:['고쳐야 함','#dc2626'],sig:['신호 확인해야 함','#ca8a04'],hold:['보류','#a16207']},K2_ORD={ok:0,fix:1,sig:2,hold:3};
+const K2_G={ok:['최종확인만 하면 됨','#16a34a'],fix:['고쳐야 함','#dc2626'],sig:['신호 확인해야 함','#ffd600'],hold:['보류','#a16207']},K2_ORD={ok:0,fix:1,sig:2,hold:3};
 const K2_C={ok:SIG_C.on,fix:'#dc2626',sig:SIG_C.wait,off:SIG_C.off,exc:SIG_C.exception};
 function k2Stop(it){const l=stopsOf(it.id);if(!l.length)return '끊김';const n=stopName(l[0]);return /^\d+$/.test(n)?n+'번 함체에서 끊김':n+'에서 끊김'}
 function k2Fix(why){return {g:'fix',c:K2_C.fix,why}}
@@ -10534,6 +10551,8 @@ function pickPrioCable(c){
 function prioMarks(){
   if(sel.kind!=='node')return;const n=N[sel.id];if(!prioOn(n)||!nodeShown(n))return;
   const order=prioOrder(n),st=prioState(n),col=PRIO_C[st],picking=prioPick&&prioPick.node===n.id;
+  /* V563 (user: 후도면 함체 누르면 케이블 우선순위 1,2 안 보여줘도 될 듯): only while choosing/changing the order */
+  if(!picking&&!(prioDraft&&prioDraft.node===n.id))return;
   const gP=el('g',{class:'prio-nums','pointer-events':'none'},world);
   const probe=el('path',{d:'',fill:'none',stroke:'none'},gP),k=Math.max(1,labK||1),used={};
   order.forEach((id,i)=>{const c=C[id];if(!c)return;

@@ -124,15 +124,15 @@ function check(c,m){if(!c){console.log('FAIL '+m);process.exit(1)}}
   const col=id=>st.glow.filter(x=>x.startsWith(id+':')).map(x=>x.split(':')[1]);
   check(col(R).length===1&&col(Q).length===1&&col(R)[0]===col(Q)[0],'R and Q in the same colour: '+JSON.stringify(st.glow));
   check(col(K).length===1&&await pg.evaluate(([k,c])=>cableStyle(C[k]).color===c,[K,col(K)[0]]),'K band = its own colour (V519): '+JSON.stringify(st.glow));
-  check(st.flow>=4&&st.arrows>=2,'flowing dashes with arrows: '+JSON.stringify(st));
+  check(st.flow===0&&st.arrows>=2,'arrows only, no dashes (V563): '+JSON.stringify(st));
   check(st.off.includes(E)&&!st.off.includes(R)&&!st.off.includes(Q),'unrelated cable fades: '+JSON.stringify(st.off));
   check(!st.pills.some(p=>p.includes(':도착:')||p.includes('도착')),'no arrive pills (V475): '+JSON.stringify(st.pills));
   check(st.pills.some(p=>p.startsWith(NC+':미접속:')&&p.includes('1번코어 총 1C 경로끊김')&&p.includes('왼쪽')),'C stop pill (V481 wording + side): '+JSON.stringify(st.pills));
   st.cut=await pg.evaluate(()=>[...document.querySelectorAll('#world g.nr-cut')].map(g=>g.dataset.node+':'+g.dataset.cable));
   check(st.cut.includes(NC+':'+R),'red X on R next to C: '+JSON.stringify(st.cut));
   check(!st.legendShown&&!st.legend,'no legend box (V503): '+st.legend);
-  const fc=await pg.evaluate(()=>{const f=[...document.querySelectorAll('#world .trace-flow')].map(p=>p.getAttribute('stroke'));return [...new Set(f)].length});
-  check(fc>=1,'flow lines use the cable colours: '+fc);
+  const fc=await pg.evaluate(()=>{const f=[...document.querySelectorAll('#world g.flow-rider path.trace-arrow')].map(p=>p.getAttribute('fill'));return [...new Set(f)].length});
+  check(fc>=1,'arrows use the cable colours: '+fc);
   if(process.env.DEST_SHOT){await pg.waitForTimeout(300);await pg.screenshot({path:process.env.DEST_SHOT})}
   // a cable click (route) hides it; Esc back to nothing
   await pg.evaluate(()=>escStep());

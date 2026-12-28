@@ -46,21 +46,21 @@ function check(c,m){if(!c){console.log('FAIL '+m);process.exit(1)}}
   await pg.route('**/api/**',r=>r.fulfill({status:200,contentType:'application/json',body:JSON.stringify({ok:true})}));
   await pg.route('http://local.test/',r=>r.fulfill({status:200,contentType:'text/html; charset=utf-8',body:html}));
   await pg.goto('http://local.test/');
-  const M=__M__,KB=__KB__,KS=__KS__;
+  const M=__M__,KB=__KB__,KS=__KS__;const rk=c=>(b.find(x=>x.c===c)||{}).r;
   // 전도면: no numbers
   await pg.evaluate(m=>{setView('before');select('node',m)},M);
   check(await pg.$$eval('g.prio-num',x=>x.length)===0,'no numbers in 전도면');
   await pg.evaluate(m=>{setView('after');select('node',m)},M);
   const info=()=>pg.$$eval('g.prio-num',x=>x.map(g=>({c:g.dataset.cable,r:+g.dataset.rank,s:g.dataset.state,t:g.querySelector('text').textContent})));
   let b=await info();const here=await pg.evaluate(m=>prioHere(N[m]).length,M);
-  check(b.length===here&&here>=2,'one number per cable of the 함체: '+JSON.stringify(b)+' here='+here);
-  check(b.every(x=>x.s==='auto')&&b.map(x=>x.r).sort().join()===[...Array(here)].map((_,i)=>i+1).join(),'auto ranks 1..n '+JSON.stringify(b));
-  const rk=c=>(b.find(x=>x.c===c)||{}).r;
-  check(rk(KB)<rk(KS),'auto order = bigger capacity first '+JSON.stringify(b));
-  // side list shows the same numbers
-  const dots=await pg.$$eval('.prio-box .prio-dot',x=>x.map(e=>e.textContent));check(dots.join()===b.map(x=>x.t).sort().join(),'side dots '+dots);
+  /* V563 (user 2026-12-28: 후도면 케이블 우선순위 1,2 안 보여줘도 됨): a plain 함체 click shows no numbers - only while choosing/changing */
+  check(b.length===0&&here>=2,'plain click: no numbers on the drawing (V563): '+JSON.stringify(b)+' here='+here);
+  // side list still shows the auto order
+  const dots=await pg.$$eval('.prio-box .prio-dot',x=>x.map(e=>e.textContent));check(dots.length===here,'side dots '+dots);
   // click in order: KS first
   await pg.evaluate(()=>{const d=document.getElementById('nodeMore');if(d){d.open=true;nodeMoreOpen=true}}).then(()=>pg.click('.prio-box summary'));await pg.click('#prioPick');
+  b=await info();
+  check(b.length===here,'choosing: one number per cable of the 함체: '+JSON.stringify(b)+' here='+here);
   b=await info();check(b.every(x=>x.t==='?'),'waiting badges show ? '+JSON.stringify(b));
   await pg.$eval(`g.cable[data-id="${KS}"]`,g=>g.dispatchEvent(new MouseEvent('click',{bubbles:true})));
   b=await info();check(rk(KS)===1&&b.find(x=>x.c===KS).s==='draft','KS1 = 1 (draft) '+JSON.stringify(b));
@@ -73,10 +73,10 @@ function check(c,m){if(!c){console.log('FAIL '+m);process.exit(1)}}
   b=await info();check(rk(KS)===1&&b.every(x=>x.t!=='?'),'draft kept after Esc '+JSON.stringify(b));
   // ▼ on row 0 moves KS down
   await pg.click('.prio-box [data-pd="0"]');b=await info();check(rk(KS)===2,'▼ updates map numbers '+JSON.stringify(b));
-  await pg.click('#prioUndo');b=await info();check(b.every(x=>x.s==='auto')&&rk(KB)<rk(KS),'undo -> auto again');
+  await pg.click('#prioUndo');b=await info();check(b.length===0||b.every(x=>x.s==='auto')&&rk(KB)<rk(KS),'undo -> auto again (numbers hide when nothing is being chosen) '+JSON.stringify(b));
   // 전+후도면 also shows them
   await pg.evaluate(m=>{setView('during');select('node',m)},M);
-  check((await pg.$$eval('g.prio-num',x=>x.length))>=2,'numbers in 전+후도면');
+  check((await pg.$$eval('g.prio-num',x=>x.length))===0,'plain click in 전+후도면: no numbers (V563)');
   // another node / nothing selected -> gone
   await pg.evaluate(()=>select(null,null));check(await pg.$$eval('g.prio-num',x=>x.length)===0,'no numbers without a 함체');
   await pg.evaluate(m=>{setView('after');select('node',m)},M);await pg.screenshot({path:path.join(dir,'shot2.png')});

@@ -107,7 +107,7 @@ function check(c,m){if(!c){console.log('FAIL '+m);process.exit(1)}}
   const pos=await pg.evaluate(k=>{const c=cables.find(x=>x.id==k);const [lx,ly]=c.lab||c.mid;const r=document.querySelector(`g.trace-num[data-cable="${k}"] rect`);
     const x=+r.getAttribute('x')+(+r.getAttribute('width'))/2,y=+r.getAttribute('y')+12,t=document.querySelector(`g.trace-num[data-cable="${k}"] text`).textContent,
       fill=document.querySelector(`g.trace-num[data-cable="${k}"] circle`).getAttribute('fill');return {lx,ly,x,y,t,fill}},K);
-  check(Math.abs(pos.x-pos.lx)<1&&Math.abs(pos.y-pos.ly)<1&&pos.t==='12C · 1번'&&pos.fill==='#ca8a04','one pill on the name, 12C · 1번, yellow dot: '+JSON.stringify(pos));
+  check(Math.abs(pos.x-pos.lx)<1&&Math.abs(pos.y-pos.ly)<1&&pos.t==='12C · 1번'&&pos.fill==='#ffd600','one pill on the name, 12C · 1번, yellow dot: '+JSON.stringify(pos));
   check(await pg.evaluate(()=>document.querySelector('g.trace-num title').textContent.includes('신호확인필요'))&&(await pg.evaluate(s=>document.querySelector(`g.trace-num[data-cable="${s}"] title`).textContent.includes('신호 ON'),S)),'hover text says the signal');
   check(await pg.evaluate(s=>document.querySelector(`g.trace-num[data-cable="${s}"] circle`).getAttribute('fill'),S)==='#16a34a','ON = green dot');
   await pg.screenshot({path:path.join(dir,'shot-during.png')});

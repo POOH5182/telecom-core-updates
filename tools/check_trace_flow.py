@@ -33,7 +33,7 @@ class TraceFlow(unittest.TestCase):
 
     def test_page_marks(self):
         page=self.app.work_view_text(live='T')
-        for mark in ('function traceDirs','function traceFlow','@keyframes traceFlow','.trace-flow.rev{animation-direction:reverse}','tDirs[c.id]'):
+        for mark in ('function traceDirs','function traceFlow','function flowArrows','tDirs[c.id]'):
             self.assertIn(mark,page)
         self.assertNotIn('.trace-blink{animation',page)
         print('PASS page has flowing path code, no blinking path')
@@ -55,7 +55,7 @@ class TraceFlow(unittest.TestCase):
         if 'SKIPBROWSER' in r.stdout:print('SKIP chromium not available');return
         self.assertEqual(r.returncode,0,(r.stdout+r.stderr)[-1500:])
         self.assertIn('ALLOK',r.stdout,r.stdout[-1500:])
-        print('PASS browser: dashes flow the core way on each cable, arrows point that way, badges kept')
+        print('PASS browser: arrows (own colour, no dashes) go the core way on each cable, arrows point that way, badges kept')
 
 
 BROWSER_JS=r"""
@@ -73,18 +73,15 @@ function check(c,m){if(!c){console.log('FAIL '+m);process.exit(1)}}
   await pg.evaluate(()=>{window.__arw=s=>[...document.querySelectorAll(s+' g.flow-rider')].filter(r=>r.style.display!=='none').map(r=>{const p=r.querySelector('path'),m=p.getCTM();return [p.getAttribute('fill'),Math.round(Math.atan2(m.b,m.a)*180/Math.PI)]})});
   const K=String(__K__),R=String(__R__);
   await pg.evaluate(()=>{setView('before');blinkCore('X1','before')});
-  await pg.waitForFunction("document.querySelectorAll('path.trace-flow').length>=2",null,{timeout:5000}).catch(()=>{});
-  const st=await pg.evaluate(([K,R])=>{const f=id=>document.querySelector(`g.cable[data-id="${id}"] path.trace-flow`);
-    const arr=id=>__arw(`g.cable[data-id="${id}"]`).map(a=>a[1]);
-    return {k:f(K)&&f(K).getAttribute('class'),r:f(R)&&f(R).getAttribute('class'),ka:arr(K),ra:arr(R),
-      kAnim:f(K)&&getComputedStyle(f(K)).animationName,rDir:f(R)&&getComputedStyle(f(R)).animationDirection,
+  await pg.waitForFunction("document.querySelectorAll('g.flow-arrows').length>=2",null,{timeout:5000}).catch(()=>{});
+  /* V563 (user 2026-12-28, 시안 「다」): no dashes at all - only arrows in the cable's own colour with a white edge */
+  const st=await pg.evaluate(([K,R])=>{const arr=id=>__arw(`g.cable[data-id="${id}"]`).map(a=>a[1]);
+    const fills=id=>__arw(`g.cable[data-id="${id}"]`).map(a=>a[0]);const ck=cables.find(c=>c.id==K);
+    return {ka:arr(K),ra:arr(R),kf:fills(K),own:specColor(ck),dashes:document.querySelectorAll('path.trace-flow').length,
+      edge:(document.querySelector('path.trace-arrow')||{getAttribute:()=>''}).getAttribute('stroke'),
       badges:document.querySelectorAll('g.trace-num').length,blink:document.querySelectorAll('.trace-blink').length}},[K,R]);
-  /* the class follows the drawn line: rev exactly when the line starts away from the node the core comes from */
-  const geo=await pg.evaluate(([K,R])=>{const f=id=>document.querySelector(`g.cable[data-id="${id}"] path.trace-flow`);
-    const st=id=>{const p=f(id).getPointAtLength(0);return [Math.round(p.x),Math.round(p.y)]};return {k0:st(K),r0:st(R)}},[K,R]);
-  const kRev=!(geo.k0[0]===0&&geo.k0[1]===0),rRev=!(geo.r0[0]===400&&geo.r0[1]===0);
-  check(st.k===(kRev?'trace-flow rev':'trace-flow')&&st.kAnim==='traceFlow','K flows MDF -> B: '+JSON.stringify(st)+' '+JSON.stringify(geo)+' '+errors.join('|'));
-  check(st.r===(rRev?'trace-flow rev':'trace-flow')&&st.rDir===(rRev?'reverse':'normal'),'R flows B -> C: '+JSON.stringify(st)+' '+JSON.stringify(geo));
+  check(st.dashes===0,'no dashes on the path (V563): '+JSON.stringify(st)+' '+errors.join('|'));
+  check(st.kf.length>=1&&st.kf.every(f=>f===st.own)&&st.edge==='#fff','arrows = own colour, white edge: '+JSON.stringify(st));
   /* K goes MDF(0,0) -> B(400,0): arrows point right (rotate ~0); R goes B(400,0) -> C(400,400): arrows point down (~90) */
   /* V440: arrows ride along the line (animateMotion, rotate auto): the angle of each visible rider = its travel direction */
   const rot=t=>t;
@@ -102,13 +99,13 @@ function check(c,m){if(!c){console.log('FAIL '+m);process.exit(1)}}
   const z1=await pg.evaluate(k=>({n:__arw(`g.cable[data-id="${k}"]`).length,k:labK,sc:(document.querySelector(`g.cable[data-id="${k}"] path.trace-arrow`).getAttribute('transform')||''),
     b:(()=>{const r=[...document.querySelectorAll(`g.cable[data-id="${k}"] g.flow-rider`)].find(x=>x.style.display!=='none');return r?Math.round(r.getBoundingClientRect().width):0})()}),K);
   const scv=t=>+(/scale\(([\d.]+)\)/.exec(t)||[0,1])[1];
-  check(z1.k>1&&scv(z1.sc)>scv(z0.sc)&&z1.n<=z0.n&&(z1.n===0||z1.b>=14),'zoomed out: arrows scale up to stay readable, fewer on short screen length: '+JSON.stringify({z0,z1}));
+  check(z1.k>1&&scv(z1.sc)>scv(z0.sc)&&z1.n<=z0.n&&z1.n>=1&&z1.b>=14,'zoomed out: arrows scale up to stay readable, fewer on short screen length: '+JSON.stringify({z0,z1}));
   await pg.evaluate(()=>{vb.w/=6;vb.h/=6;vb.x+=vb.w*15;vb.y+=vb.h*15;applyView();fixLabels()});
   /* V418: spread from what was clicked. Cable K selected -> K flows from its middle to both ends (2 half lines, 2 arrows
      pointing away from the middle), R runs on from B. 함체 B selected -> K runs back to MDF (arrows left), R on to C. */
   await pg.evaluate(k=>{sel={kind:'cable',id:k};draw()},K);
   const m=await pg.evaluate(([K,R])=>{const q=(id,s)=>[...document.querySelectorAll(`g.cable[data-id="${id}"] ${s}`)];
-    return {kMid:q(K,'path.trace-flow.mid').length,kWhole:q(K,'path.trace-flow:not(.mid)').length,ka:__arw(`g.cable[data-id="${K}"]`).map(a=>a[1]),
+    return {kMid:q(K,'g.flow-arrows[data-ends="b"]').length,kWhole:q(K,'g.flow-arrows:not([data-ends="b"])').length,ka:__arw(`g.cable[data-id="${K}"]`).map(a=>a[1]),
       rA:__arw(`g.cable[data-id="${R}"]`).map(a=>a[1])}},[K,R]);
   /* V533 (user 2026-12-28): K is the first cable and the core goes on only at B -> K flows one way, MDF -> B (not both ways) */
   check(m.kMid===0&&m.kWhole===1&&m.ka.length>=1,'clicked cable K (cores go on only at B) = one way: '+JSON.stringify(m));
@@ -119,14 +116,14 @@ function check(c,m){if(!c){console.log('FAIL '+m);process.exit(1)}}
   check(n2.ka.length>=1&&n2.ka.every(t=>Math.abs(Math.abs(rot(t))-180)<5),'함체 B clicked: K runs back to MDF: '+n2.ka.join(' / '));
   check(n2.ra.length>=1&&n2.ra.every(t=>Math.abs(rot(t)-90)<5),'함체 B clicked: R runs to C: '+n2.ra.join(' / '));
   await pg.evaluate(()=>{sel={kind:null,id:null};draw()});
-  /* a cable set with no direction: still dashes, no arrows */
+  /* a cable set with no direction: no dashes, no arrows (band only) */
   await pg.evaluate(([K,R])=>{clearRowTrace();traceSet=new Set([K,R]);traceResult=null;draw()},[K,R]);
-  const s2=await pg.evaluate("({still:document.querySelectorAll('path.trace-flow.still').length,arrows:document.querySelectorAll('path.trace-arrow').length})");
-  check(s2.still===2&&s2.arrows===0,'no direction -> still dashes, no arrows: '+JSON.stringify(s2));
+  const s2=await pg.evaluate("({dash:document.querySelectorAll('path.trace-flow').length,arrows:document.querySelectorAll('path.trace-arrow').length})");
+  check(s2.dash===0&&s2.arrows===0,'no direction -> no dashes, no arrows: '+JSON.stringify(s2));
   /* V418: cable click (전체 경로) = route colour flows outward from the clicked cable K (two halves), R from B */
   await pg.evaluate(k=>{clearRowTrace();select('cable',k);autoRoute(C[k])},K);
   await pg.waitForFunction(k=>route&&route.cable===k,K,{timeout:5000}).catch(()=>{});
-  const r1=await pg.evaluate(([K,R])=>({mid:document.querySelectorAll(`g.cable[data-id="${K}"] path.trace-flow.mid`).length,
+  const r1=await pg.evaluate(([K,R])=>({mid:document.querySelectorAll(`g.cable[data-id="${K}"] g.flow-arrows[data-ends="b"]`).length,
     ra:__arw(`g.cable[data-id="${R}"]`).map(a=>a[1]),
     glow:document.querySelectorAll('path.route-glow').length,boxes:document.querySelectorAll('g.route-boxes g').length}),[K,R]);
   check(r1.mid===0&&r1.glow>=2&&r1.boxes>0,'cable route: K goes on only at B -> one way (V533), boxes shown: '+JSON.stringify(r1)+' '+errors.join('|'));
@@ -134,7 +131,7 @@ function check(c,m){if(!c){console.log('FAIL '+m);process.exit(1)}}
   /* one core picked inside that route: boxes, end pills and the route glow step aside, purple path only */
   await pg.click('tr[data-row="1"]');
   await pg.waitForFunction("traceResult&&routeCore===1",null,{timeout:5000}).catch(()=>{});
-  const r2=await pg.evaluate("({only:coreOnly(),boxes:document.querySelectorAll('g.route-boxes').length,glow:document.querySelectorAll('path.route-glow').length,flow:document.querySelectorAll('path.trace-flow').length,badges:document.querySelectorAll('g.trace-num').length})");
+  const r2=await pg.evaluate("({only:coreOnly(),boxes:document.querySelectorAll('g.route-boxes').length,glow:document.querySelectorAll('path.route-glow').length,flow:document.querySelectorAll('g.flow-arrows').length,badges:document.querySelectorAll('g.trace-num').length})");
   check(r2.only&&r2.boxes===0&&r2.glow===0&&r2.flow>=2&&r2.badges>=2,'single core: no boxes / route glow, purple path + N badges: '+JSON.stringify(r2));
   await pg.keyboard.press('Escape');
   const r3=await pg.evaluate("({boxes:document.querySelectorAll('g.route-boxes g').length,glow:document.querySelectorAll('path.route-glow').length})");
@@ -144,9 +141,9 @@ function check(c,m){if(!c){console.log('FAIL '+m);process.exit(1)}}
   await pg.waitForTimeout(200);
   const r4=await pg.evaluate(([K,R])=>{const q=(id,s)=>[...document.querySelectorAll(`g.route-pick-cable ${s}`)].filter(p=>p.previousElementSibling&&p.previousElementSibling.dataset&&p.previousElementSibling.dataset.cable===id||p.dataset.cable===id);
     const arrows=__arw('g.route-pick-cable');
-    return {arrows,flows:[...document.querySelectorAll('g.route-pick-cable path.trace-flow')].map(p=>p.getAttribute('stroke'))}},[K,R]);
-  const own=await pg.evaluate(()=>traceDark(cableStyle(cables[0]).color)),orange=r4.arrows.filter(a=>Math.abs(Math.abs(rot(a[1]))-180)<5),mag=r4.arrows.filter(a=>Math.abs(rot(a[1])-90)<5);
-  check(r4.flows.length>=2&&r4.flows.every(f=>/^#[0-9a-f]{6}$/.test(f))&&r4.flows.includes(own),'box pick = cable own colour (V519) as flowing dashes: '+JSON.stringify(r4));
+    return {arrows,flows:arrows.map(a=>a[0])}},[K,R]);
+  const own=await pg.evaluate(()=>specColor(cables[0])),orange=r4.arrows.filter(a=>Math.abs(Math.abs(rot(a[1]))-180)<5),mag=r4.arrows.filter(a=>Math.abs(rot(a[1])-90)<5);
+  check(r4.flows.length>=2&&r4.flows.every(f=>/^#[0-9a-f]{6}$/.test(f))&&r4.flows.includes(own),'box pick = arrows in the cable own colour (V563, same as 함체 click): '+JSON.stringify(r4));
   check(orange.length>=1,'pressed K flows from B to MDF: '+JSON.stringify(orange)+' '+JSON.stringify(r4));
   check(mag.length>=1&&orange.length+mag.length===r4.arrows.length,'partner R flows from B to C: '+JSON.stringify(mag));
   check(errors.length===0,'page errors: '+errors.join(' | '));

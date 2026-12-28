@@ -13,7 +13,7 @@ class SignalColors(unittest.TestCase):
         self.assertEqual(len(re.findall(r'\bSIG_C=\{',SRC)),1,'exactly one SIG_C table')
         m=re.search(r"var SIG_C=\{([^}]*)\}",SRC);self.assertTrue(m)
         t=dict(re.findall(r"(\w+):'(#[0-9a-f]{6})'",m.group(1)))
-        self.assertEqual(t['on'],'#16a34a');self.assertEqual(t['off'],'#64748b');self.assertEqual(t['wait'],'#ca8a04')
+        self.assertEqual(t['on'],'#16a34a');self.assertEqual(t['off'],'#64748b');self.assertEqual(t['wait'],'#ffd600')  # V563
         self.assertEqual(len(set(t[k] for k in ('on','off','mismatch','errcore','wait','exception','error'))),7,'signal colours all different')
         self.assertIn("var TRACE_SIG_C={'':SIG_C.wait,on:SIG_C.on,off:SIG_C.off",SRC)
         self.assertNotIn('#d00000',SRC,'old red ON colour is gone from the HTML page')

@@ -42,7 +42,7 @@ class RowTraceTests(unittest.TestCase):
         page=self.app.work_view_text(live='T')
         for mark in ('function traceRow','function rowTracePanel','id="rowTraceSlot"','traceRow(c,editN)',"id=\"rowTraceOff\"","'stroke-width':22"):
             self.assertIn(mark,page)
-        for mark in ("class:'trace-glow'",'@keyframes traceFlow','.trace-flow{animation:traceFlow','function traceDirs','function traceFlow'):
+        for mark in ("class:'trace-glow'",'function flowArrows','function traceDirs','function traceFlow'):
             self.assertIn(mark,page,'V412 flowing path')
         self.assertNotIn("class:'trace-blink'",page,'V412: the path no longer blinks')
         self.assertIn("r.a?{id:r.a,view:'during'}:{id:r.b||'',view:'before'}",page,'removed slot traces the 전도면 ID')
@@ -101,15 +101,8 @@ function check(c,m){if(!c){console.log('FAIL '+m);process.exit(1)}}
   check(await glow()>=1,'purple glow on the drawing');
   /* V412: glow does not blink; dashes flow along the path (K and S both drawn the way X1 goes) + 2 arrows each */
   check(await pg.evaluate("[...document.querySelectorAll('path.trace-glow')].every(p=>getComputedStyle(p).animationName==='none')&&document.querySelectorAll('path.trace-glow').length>0"),'glow is steady (V412)');
-  const fl=await pg.evaluate("Object.fromEntries([...document.querySelectorAll('path.trace-flow')].map(p=>[p.parentNode.dataset.id,p.getAttribute('class')+'|'+getComputedStyle(p).animationName]))");
-  check([K,S].every(id=>/^trace-flow( rev| mid)?\|traceFlow$/.test(fl[id]||'')),'dashes flow on K and S (direction: check_trace_flow): '+JSON.stringify(fl));
+  check(await pg.evaluate("document.querySelectorAll('path.trace-flow').length")===0,'no dashes (V563, arrows only)');
   check(await pg.evaluate(([K,S])=>[K,S].every(id=>document.querySelectorAll(`g.cable[data-id="${id}"] g.flow-rider path.trace-arrow`).length>=1),[K,S]),'moving arrows on each path cable');
-  const offs=[];for(let i=0;i<5;i++){offs.push(await pg.evaluate("getComputedStyle(document.querySelector('path.trace-flow')).strokeDashoffset"));await pg.waitForTimeout(130)}
-  check(new Set(offs).size>1,'dashes move over time: '+offs.join(','));
-  const phase=async()=>pg.evaluate("(()=>{const p=document.querySelector('path.trace-flow');const a=p.getAnimations()[0];const t=a&&a.effect.getComputedTiming();return t&&t.progress!=null?t.progress*900:-1})()");
-  const before=await phase();await pg.evaluate('draw()');const after=await phase();
-  const diff=Math.min(Math.abs(after-before),900-Math.abs(after-before));
-  check(before>=0&&after>=0&&diff<120,'flow phase kept after redraw: '+before+' -> '+after);
   check(await pg.evaluate("sel.kind+':'+sel.id")==='cable:'+K,'cable panel stays open');
   check(!!(await pg.$('.editbox')),'edit box still opens');
   await pg.screenshot({path:path.join(dir,'shot.png')});

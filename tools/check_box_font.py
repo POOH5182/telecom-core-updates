@@ -170,6 +170,11 @@ function check(c,m){if(!c){console.log('FAIL '+m);process.exit(1)}}
   check(await pg.evaluate(()=>[...document.querySelectorAll('g.route-box.rb-hot text')].some(t=>t.textContent.includes('✕'))),'broken numbers get the x mark');
   await pg.evaluate(()=>select(null,null));await pg.waitForTimeout(100);
   check(!(await pg.evaluate(()=>[...document.querySelectorAll('g.route-box text')].some(t=>t.textContent.includes('✕')))),'no x mark when nothing is picked');
+  // V563 (user: 케이블 클릭 후 코어 하나 클릭하면 그 코어만 빨간색): a traced core wins over the cable, per number
+  const tc=await pg.evaluate(()=>{const ks1=cables.find(c=>c.cable_id==='KS1').id;select('cable',ks1);traceSet=new Set([ks1]);traceResult={nums:{[ks1]:[2]}};draw();
+    const red=[...document.querySelectorAll('tspan.rt-hot')].map(t=>t.textContent.replace(/[, ]/g,'')),pale=[...document.querySelectorAll('tspan.rt-cold')].map(t=>t.textContent.replace(/[, ]/g,''));
+    const r={all:!!(route&&route.all),red,pale,hot:document.querySelectorAll('g.route-box.rb-hot').length};traceSet=new Set();traceResult=null;select(null,null);return r});
+  check(tc.all&&tc.hot>0&&tc.red.length&&tc.red.every(t=>t==='2')&&tc.pale.includes('1'),'core picked in the table: only its number red, 1 pale: '+JSON.stringify(tc));
   // V551 (user: 2·3번 사이 상자 눌렀는데 왼쪽 연결은 왜 안 나와?): a picked box follows its cores both ways
   const kb2=await pg.evaluate(()=>cables.find(c=>c.cable_id==='KB2').id),nb=await pg.evaluate(()=>nodes.find(n=>n.name==='B').id);
   const ch=await pg.evaluate(([nb,xb,kb2])=>{route._hot=null;route._hotKey=null;routePick=rbKey(nb,xb,kb2);route._pickK=null;draw();const r=routeChain();
@@ -217,6 +222,38 @@ function check(c,m){if(!c){console.log('FAIL '+m);process.exit(1)}}
     const st=await p2.evaluate(()=>({all:!!(route&&route.all),on:document.getElementById('allBoxes').classList.contains('on'),boxes:document.querySelectorAll('g.route-box').length,fs:getComputedStyle(document.getElementById('boxFs')).display!=='none'}));
     check(st.all===want&&st.on===want&&st.fs===want&&(want?st.boxes>0:st.boxes===0),'start with saved '+saved+': '+JSON.stringify(st));
     await p2.close()}
+  /* V563 (user 2026-12-28: 접속 보기 글자 % 정해 놓고 껐다 켰는데 저장 안 됨): a stateful program-settings mock, a fresh
+     browser (new address = empty localStorage) each start. Typed % (Enter) and +/- both come back after restart, and
+     turning 접속 보기 off/on keeps it. */
+  const store={};
+  const start=async()=>{const ctx=await browser.newContext({viewport:{width:1500,height:850}});const p=await ctx.newPage();
+    p.on('pageerror',e=>errors.push(String(e)));
+    await p.route('**/api/**',r=>{const u=r.request().url();
+      if(u.endsWith('/api/route'))return r.fulfill({status:200,contentType:'application/json',body:'{"ok":true,"value":'+route+'}'});
+      if(u.endsWith('/api/prefs')){let b={};try{b=JSON.parse(r.request().postData()||'{}')}catch(e){}if(b&&b.set)Object.assign(store,b.set);
+        return r.fulfill({status:200,contentType:'application/json',body:JSON.stringify({ok:true,value:Object.assign({},store)})})}
+      r.fulfill({status:200,contentType:'application/json',body:'{"ok":true}'})});
+    await p.route('http://local.test/',r=>r.fulfill({status:200,contentType:'text/html; charset=utf-8',body:html}));
+    await p.goto('http://local.test/');await p.waitForTimeout(700);return [ctx,p]};
+  let [c1,q1]=await start();
+  check(await q1.isVisible('#boxFsVal'),'font box visible on start (접속 보기 on)');
+  await q1.fill('#boxFsVal','350');await q1.press('#boxFsVal','Enter');await q1.waitForTimeout(300);
+  check(store.box_font===350,'typed 350 saved: '+JSON.stringify(store));
+  await q1.click('#allBoxes');await q1.waitForTimeout(150);await q1.click('#allBoxes');await q1.waitForTimeout(300);
+  check(await q1.evaluate("document.getElementById('boxFsVal').value")==='350'&&await q1.evaluate('boxFsPct')===350,'접속 보기 off/on keeps 350');
+  /* typed without Enter, then a click on the drawing (or the program closed): saved too */
+  await q1.click('#boxFsVal');await q1.keyboard.type('420');await q1.mouse.click(700,500);await q1.waitForTimeout(900);
+  const t1=store.box_font;await q1.click('#boxFsVal');await q1.keyboard.type('350');await q1.waitForTimeout(900);
+  check(t1===420&&store.box_font===350,'typed % saved without Enter (map click / just typing): '+t1+' '+JSON.stringify(store));
+  await c1.close();
+  let [c2,q2]=await start();
+  const k2=await q2.evaluate(()=>({v:document.getElementById('boxFsVal').value,p:boxFsPct,fs:boxFs()}));
+  check(k2.v==='350'&&k2.p===350&&Math.abs(k2.fs-3.5)<1e-9,'restart: 350 comes back: '+JSON.stringify(k2)+' '+JSON.stringify(store));
+  await q2.click('#boxFsUp');await q2.waitForTimeout(200);const up=await q2.evaluate('boxFsPct');await c2.close();
+  let [c3,q3]=await start();
+  check(await q3.evaluate('boxFsPct')===up&&store.box_font===up,'restart after +: '+up+' kept: '+JSON.stringify(store));
+  await c3.close();
+  check(!errors.length,'page errors (restart): '+errors.join(' | '));
   console.log('ALLOK');await browser.close();
 })().catch(e=>{console.log('FAIL '+e);process.exit(1)});
 """

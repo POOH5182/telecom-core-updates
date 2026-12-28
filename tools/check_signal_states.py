@@ -84,7 +84,7 @@ class SignalStates(unittest.TestCase):
         self.assertEqual(labels['mismatch'],'양단신호 안맞음');self.assertEqual(labels[''],'확인필요')
         self.assertEqual(wf.core_signal_code('양단신호 안맞음'),'mismatch')
         page=wf.work_view_document(dict(nodes=[],cables=[],cores={},issues={},counts={},bounds=[0,0,100,100]),dict(name='t',version='x'))
-        for part in ("SIG_PICK=['','on','off','mismatch','errcore','exception']","mismatch:'양단신호 안맞음'","'신호확인필요 (기본)'",'function sigShow','sigCell(r,','양단신호 안맞음 (자동)','function sigHalf',"wait:'#ca8a04'",'sg-half'):
+        for part in ("SIG_PICK=['','on','off','mismatch','errcore','exception']","mismatch:'양단신호 안맞음'","'신호확인필요 (기본)'",'function sigShow','sigCell(r,','양단신호 안맞음 (자동)','function sigHalf',"wait:'#ffd600'",'sg-half'):
             self.assertIn(part,page)
         self.assertNotIn('sigCell(r.sa||r.sb)',page)
 

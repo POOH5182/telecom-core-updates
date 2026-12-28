@@ -30,7 +30,7 @@ class TraceOwnColor(base.TraceRnPort):
             r=subprocess.run([node,str(js),str(d)],capture_output=True,text=True,timeout=120,encoding='utf-8')
         if 'SKIPBROWSER' in r.stdout:print('SKIP chromium not available');return
         self.assertEqual(r.returncode,0,(r.stdout+r.stderr)[-1500:]);self.assertIn('ALLOK',r.stdout,r.stdout[-1500:])
-        print('PASS browser: band = cable colour, dashes darker same hue, pill/pin navy, other cable trace-off')
+        print('PASS browser: band = cable colour, arrows same colour (V563), pill/pin navy, other cable trace-off')
 
 
 BROWSER_JS=r"""
@@ -49,12 +49,12 @@ function check(c,m){if(!c){console.log('FAIL '+m);process.exit(1)}}
   await pg.evaluate(id=>select('cable',id),k);await pg.waitForTimeout(150);
   await pg.click('#side tr[data-row="2"]');await pg.waitForFunction(()=>traceSet.size>0,null,{timeout:5000});await pg.waitForTimeout(200);
   await pg.evaluate(()=>{sel={kind:null,id:null};editN=null;renderSide();draw()});await pg.waitForTimeout(150);
-  const r=await pg.evaluate(id=>{const g=document.querySelector(`#world g.cable[data-id="${id}"]`),glow=g.querySelector('path.trace-glow'),flow=g.querySelector('path.trace-flow'),c=C[id],st=cableStyle(c);
+  const r=await pg.evaluate(id=>{const g=document.querySelector(`#world g.cable[data-id="${id}"]`),glow=g.querySelector('path.trace-glow'),flow=g.querySelector('path.trace-arrow'),dash=g.querySelector('path.trace-flow'),c=C[id],st=cableStyle(c);
     const other=[...document.querySelectorAll('#world g.cable')].filter(x=>x.dataset.id&&!traceSet.has(x.dataset.id));
-    return {glow:glow&&glow.getAttribute('stroke'),flow:flow&&flow.getAttribute('stroke'),own:specColor(c),dark:traceDark(specColor(c)),
+    return {glow:glow&&glow.getAttribute('stroke'),flow:flow&&flow.getAttribute('fill'),dash:!!dash,own:specColor(c),dark:traceDark(specColor(c)),
       pill:(document.querySelector('#world g.trace-num rect')||{getAttribute:()=>''}).getAttribute('fill'),pin:(document.querySelector('#world g.rn-port-pin rect')||{getAttribute:()=>''}).getAttribute('fill'),
       off:other.map(x=>x.classList.contains('trace-off')),purple:[...document.querySelectorAll('#world path,#world rect')].some(p=>['#7c3aed','#a855f7'].includes(p.getAttribute('stroke'))||['#7c3aed','#a855f7'].includes(p.getAttribute('fill')))}},k);
-  check(r.glow===r.own&&r.flow===r.dark&&r.dark!==r.own,'band own colour, dashes darker: '+JSON.stringify(r));
+  check(r.glow===r.own&&r.flow===r.own&&!r.dash,'band + arrows own colour, no dashes (V563): '+JSON.stringify(r));
   check(r.pill==='#1e293b'&&r.pin==='#1e293b','navy pill and pin: '+JSON.stringify(r));
   check(r.off.length&&r.off.every(Boolean),'other cable faded more: '+JSON.stringify(r));
   check(!r.purple,'no purple on the map: '+JSON.stringify(r));

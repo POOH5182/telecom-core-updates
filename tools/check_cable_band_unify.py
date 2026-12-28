@@ -33,7 +33,7 @@ class CableBandUnify(base.BoxRnPort):
             r=subprocess.run([node,str(js),str(d)],capture_output=True,text=True,timeout=120,encoding='utf-8')
         if 'SKIPBROWSER' in r.stdout:print('SKIP chromium not available');return
         self.assertEqual(r.returncode,0,(r.stdout+r.stderr)[-1500:]);self.assertIn('ALLOK',r.stdout,r.stdout[-1500:])
-        print('PASS browser: cable click route + selected cable = own colour band and darker dashes, label navy')
+        print('PASS browser: cable click route + selected cable = own colour band and own-colour arrows, label navy')
 
 
 BROWSER_JS=r"""
@@ -50,13 +50,13 @@ function check(c,m){if(!c){console.log('FAIL '+m);process.exit(1)}}
   await pg.evaluate(k=>{select('cable',k);autoRoute(C[k])},A.k);
   await pg.waitForFunction(()=>route&&document.querySelectorAll('path.route-glow').length>0,null,{timeout:5000});await pg.waitForTimeout(150);
   const r=await pg.evaluate(k=>{const bands=[...document.querySelectorAll('#world g.cable path.route-glow')].map(p=>[p.closest('g.cable').dataset.id,p.getAttribute('stroke')]);
-    const flows=[...document.querySelectorAll('#world g.cable path.trace-flow')].map(p=>[p.closest('g.cable').dataset.id,p.getAttribute('stroke')]);
+    const flows=[...document.querySelectorAll('#world g.cable path.trace-arrow')].map(p=>[p.closest('g.cable').dataset.id,p.getAttribute('fill')]);
     const bad=['#7c3aed','#a855f7','#f59e0b','#ea580c','#b9f6ca','#ffd54f','#00a843','#c026d3'];
-    return {ok:bands.length>0&&bands.every(([id,c])=>c===cableStyle(C[id]).color),flow:flows.length>0&&flows.every(([id,c])=>c===traceDark(cableStyle(C[id]).color)),
+    return {ok:bands.length>0&&bands.every(([id,c])=>c===cableStyle(C[id]).color),flow:flows.length>0&&flows.every(([id,c])=>c===specColor(C[id]))&&!document.querySelector('#world path.trace-flow'),
       bad:[...document.querySelectorAll('#world g.cable path')].filter(p=>bad.includes(p.getAttribute('stroke'))).length,
       sel:!document.querySelector(`#world g.cable[data-id="${k}"] path.sel-glow`),lab:(document.querySelector(`#world g.lab-c[data-cid="${k}"] rect`)||{getAttribute:()=>''}).getAttribute('fill'),bands,flows}},A.k);
   check(r.ok,'route bands = own colour: '+JSON.stringify(r));
-  check(r.flow,'route dashes = darker own colour: '+JSON.stringify(r));
+  check(r.flow,'route arrows = own colour, no dashes (V563): '+JSON.stringify(r));
   check(r.bad===0,'no old highlight colours on cables: '+JSON.stringify(r));
   check(r.sel,'route already shows the clicked cable, no second band');
   check(r.lab==='#1e293b','selected cable label navy: '+r.lab);
