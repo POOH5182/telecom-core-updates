@@ -1,4 +1,8 @@
 # Telecom Core updater project
+## V569 / 261228.37v (user 2026-12-28: 함체 이름 빼고 빈 곳이 너무 많음 → 예시 「나」, RN·가입자도)
+- nameCardW(name) = canvas-measured bold NAME_FS(15) text width + NAME_PAD 8 each side, min 32, max 320 (was max(60,min(230,len*13+22)) with font 12.5). Used by the node card, labName two-line fold (h 42, tspans y+13.5+k*16), routeBoxes solid list, cable-route-number box avoid list and live-badge spot scoring. 철거 tag adds RM_NODE_TAG_W.
+- check_name_card_fit. check_key_move_snap 'K box lined up with R box' fails on V567 too (pre-existing, local).
+
 
 - V568 / 261228.36v (user 2026-12-28: 3-3-8인데 경로 그림은 3-3-3 + 12에 빨간 점; 「가」에서 3번에 다른 내역을 덮어씌우면?):
   work_view_trace_field(store,id,value) (pyw work_view_trace, 전도면 only) re-traces a V566 field-path core along kept slots (incl.

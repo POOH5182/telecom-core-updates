@@ -5614,6 +5614,13 @@ const shown=c=>stage?stageRole(c)!==null:VISIBLE[view].includes(c.role)&&!(view=
 /* V557 (user 2026-12-28: 함체를 철거로 하면 테두리 검정 → 예시 4번 「다」): 철거 함체 = 검정 테두리·검정 ✕·안쪽 회색 +
    이름표 위 검정 줄 + 이름 앞 검정 「철거」 글자. 함체(⊗)만 — RN·가입자 등은 그대로 (철거 RN은 이미 검정). 점선 규칙(임시·전+후도면)은 그대로. */
 const RM_NODE_V={outline:'#0f172a',fill:'#d1d5db'},RM_NODE_TAG_W=44;
+/* V569 (user 2026-12-28: 함체 이름 빼고 빈 곳이 너무 많음 → 예시 「나」): 이름 상자 = 실제 글자 너비 + 양쪽 8 (최소 32),
+   글자 12.5 → 15 (약 20% 크게). 함체·RN·가입자 등 이름 상자 모두. 글자 너비는 canvas로 재고 이름별로 기억. */
+const NAME_FS=15,NAME_PAD=8,_nameWc=new Map();let _nameCtx=null;
+function nameTextW(s){s=String(s||'');if(_nameWc.has(s))return _nameWc.get(s);let w=s.length*9;
+  try{if(!_nameCtx)_nameCtx=document.createElement('canvas').getContext('2d');const ff=getComputedStyle(document.body).fontFamily||'sans-serif';_nameCtx.font=`bold ${NAME_FS}px ${ff}`;const m=_nameCtx.measureText(s).width;if(m>0)w=m}catch(e){}
+  if(_nameWc.size>5000)_nameWc.clear();_nameWc.set(s,w);return w}
+const nameCardW=s=>Math.max(32,Math.min(320,Math.ceil(nameTextW(s))+NAME_PAD*2));
 const isRemovedClosure=n=>!!n&&n.role==='철거'&&n.type!=='rn'&&n.type!=='sub'&&(n.v||{}).shape==='circle_x';
 const nodeShown=n=>stage?stageNode(n):view==='during'||(view==='before'?n.role!=='신설':n.role!=='철거');
 /* V224 작업차수 단계 보기: 전도면 → 1차 중 → 1차 후(=2차 전) → … → 철거(최종).
@@ -6062,7 +6069,7 @@ function routeBoxes(){
   const geo=(c,n)=>len[c.id+'@'+n.id]||(len[c.id+'@'+n.id]=pathOf(c,n));
   const solid=[];  // [x1,y1,x2,y2]
   /* V550: the 함체/RN name card (same size as drawn: lw × 26 at y+41) counts as taken, so auto-placed boxes keep off it */
-  nodes.filter(nodeShown).forEach(n=>{solid.push([n.x-34,n.y-34,n.x+34,n.y+50]);{const lw=Math.max(60,Math.min(230,(n.name||'').length*13+22));solid.push([n.x-lw/2,n.y+38,n.x+lw/2,n.y+70])}if(route.ends.some(e=>e.node===n.id))solid.push([n.x-70,n.y+70,n.x+70,n.y+98])});
+  nodes.filter(nodeShown).forEach(n=>{solid.push([n.x-34,n.y-34,n.x+34,n.y+50]);{const lw=nameCardW(n.name)+(isRemovedClosure(n)?RM_NODE_TAG_W:0);solid.push([n.x-lw/2,n.y+38,n.x+lw/2,n.y+70])}if(route.ends.some(e=>e.node===n.id))solid.push([n.x-70,n.y+70,n.x+70,n.y+98])});
   cables.filter(shown).forEach(c=>{const [x,y]=c.lab||c.mid||[0,0],w=Math.max(48,cableName(c).length*7.2+16)/2;solid.push([x-w,y-12,x+w,y+12])});
   const hit=(r,pad)=>solid.some(o=>r[0]<o[2]+pad&&o[0]<r[2]+pad&&r[1]<o[3]+pad&&o[1]<r[3]+pad);
   const over=r=>solid.reduce((s,o)=>s+Math.max(0,Math.min(r[2],o[2])-Math.max(r[0],o[0]))*Math.max(0,Math.min(r[3],o[3])-Math.max(r[1],o[1])),0);
@@ -6518,12 +6525,12 @@ function draw(){flowArrowBudget=FLOW_ARROW_MAX;try{renderAllBtn()}catch(e){}
     else if(v.text){const t=el('text',{x,y:y+6,'text-anchor':'middle','font-size':17,'font-weight':'bold',fill:v.text_fill,'font-family':'var(--font)'},g);t.textContent=v.text}
     if(xcap)xcap.nodes.push({id:n.id,name:n.name||'',x,y,open:qopen,poly:n.type==='sub'&&n.poly?xcapPoly(subPoly(v.shape,x,y)):null,r:n.type==='sub'?27:28,ring:v.shape==='circle_x'?7:5,cross:v.shape==='circle_x',
       fill:v.fill||'#ffffff',line:v.outline||'#1565c0',text:v.text||'',text_fill:v.text_fill||'#ffffff',name_fill:n.name_fill||'#ffffff',name_ink:n.name_ink||'#222222',border:n.border||'#1565c0'});
-    const name=n.name||'',tagW=rmN?RM_NODE_TAG_W:0,lw=Math.max(60,Math.min(230,name.length*13+22))+tagW,ny=y+41;
+    const name=n.name||'',tagW=rmN?RM_NODE_TAG_W:0,lw=nameCardW(name)+tagW,ny=y+41;
     const NG=el('g',{class:'lab-n','data-name':name,'data-w':lw,'data-x':x,'data-y':ny},g);
     el('rect',{x:x-lw/2,y:ny+2,width:lw,height:26,rx:7,fill:'#0e1a2f','fill-opacity':.10},NG);
     el('rect',{x:x-lw/2,y:ny,width:lw,height:26,rx:7,fill:n.name_fill||'#fff',stroke:'#d5dde8','stroke-width':1},NG);
     el('rect',{x:x-lw/2,y:ny,width:lw,height:4,rx:2,fill:rmN?RM_NODE_V.outline:(n.border||'#1565c0'),class:rmN?'rm-node-bar':null},NG);
-    const t=el('text',{x:x+tagW/2,y:ny+14.5,'dominant-baseline':'central','text-anchor':'middle','font-size':12.5,'font-weight':'bold',fill:n.name_ink||'#222','font-family':'var(--font)'},NG);t.textContent=name;
+    const t=el('text',{x:x+tagW/2,y:ny+14.5,'dominant-baseline':'central','text-anchor':'middle','font-size':NAME_FS,'font-weight':'bold',fill:n.name_ink||'#222','font-family':'var(--font)'},NG);t.textContent=name;
     if(rmN){const tg=el('g',{class:'rm-node-tag'},NG);el('rect',{x:x-lw/2+5,y:ny+5,width:tagW-10,height:18,rx:6,fill:RM_NODE_V.outline},tg);
       const tt=el('text',{x:x-lw/2+tagW/2,y:ny+14.5,'dominant-baseline':'central','text-anchor':'middle','font-size':11,'font-weight':'bold',fill:'#fff','font-family':'var(--font)'},tg);tt.textContent='철거'}
     /* V442 (user: RN 내부 안 이어진 코어 누르면 그 RN 강조 + 어떤 포트인지): 깜빡임 없는 굵은 빨간 링 + 위에 「포트 · 코어ID」 */
@@ -6648,12 +6655,12 @@ function labName(NG,two){
   const parts=two&&i>0&&i<name.length-1?[name.slice(0,i),name.slice(i+1)]:[name];
   if(parts.length===NG._parts&&(NG._parts!==undefined))return;NG._parts=parts.length;
   const tg=NG.querySelector(':scope > g.rm-node-tag'),tagW=tg?RM_NODE_TAG_W:0;  /* V557 철거 함체 「철거」 글자 칸 */
-  const w=parts.length>1?Math.max(60,Math.max(...parts.map(q=>q.length))*8.6+22)+tagW:+NG.dataset.w,h=parts.length>1?40:26;
+  const w=parts.length>1?Math.max(...parts.map(nameCardW))+tagW:+NG.dataset.w,h=parts.length>1?42:26;
   [sh,rc,bar].forEach(e=>{e.setAttribute('x',x-w/2);e.setAttribute('width',w)});rc.setAttribute('height',h);sh.setAttribute('height',h);
   if(tg){const [tr,tt]=tg.children;tr.setAttribute('x',x-w/2+5);tr.setAttribute('y',y+h/2-8);tt.setAttribute('x',x-w/2+tagW/2);tt.setAttribute('y',y+h/2+1.5)}
   tx.textContent='';
   if(parts.length===1){tx.setAttribute('y',y+14.5);tx.textContent=name;return}
-  tx.removeAttribute('y');parts.forEach((q,k)=>{const ts=document.createElementNS('http://www.w3.org/2000/svg','tspan');ts.setAttribute('x',x+tagW/2);ts.setAttribute('y',y+13+k*15);ts.textContent=q;tx.appendChild(ts)});
+  tx.removeAttribute('y');parts.forEach((q,k)=>{const ts=document.createElementNS('http://www.w3.org/2000/svg','tspan');ts.setAttribute('x',x+tagW/2);ts.setAttribute('y',y+13.5+k*16);ts.textContent=q;tx.appendChild(ts)});
 }
 function fixLabels(){
   const svg=$('map');if(!svg||!svg.getBoundingClientRect)return;const r=svg.getBoundingClientRect();if(!r.width)return;
@@ -6904,7 +6911,7 @@ function rmSpots(c,line,L,s,k){
   const boxes=[[lx-lw/2,ly-11*k,lx+lw/2,ly+11*k]];if(bd)boxes.push([lx-bw/2,ly+13*k,lx+bw/2,ly+30*k]);
   const ends=[N[c.a],N[c.b]].filter(Boolean).map(n=>[n.x,n.y]);
   /* V517: 끝 함체의 이름 카드 (함체 아래 y+41~69) 위에도 표시를 두지 않음 */
-  [N[c.a],N[c.b]].filter(Boolean).forEach(n=>{const nm=n.name||'',hw=Math.max(60,Math.min(230,nm.length*13+22))/2*k;boxes.push([n.x-hw,n.y+41,n.x+hw,n.y+41+30*k])});
+  [N[c.a],N[c.b]].filter(Boolean).forEach(n=>{const nm=n.name||'',hw=(nameCardW(nm)+(isRemovedClosure(n)?RM_NODE_TAG_W:0))/2*k;boxes.push([n.x-hw,n.y+41,n.x+hw,n.y+41+30*k])});
   const free=([x,y])=>boxes.every(b=>x<b[0]-R||x>b[2]+R||y<b[1]-R||y>b[3]+R)&&ends.every(e=>Math.hypot(x-e[0],y-e[1])>34*sn+R);
   const n=Math.max(1,Math.floor(L/(150*k))),even=Array.from({length:n},(_,j)=>at((j+.5)/n*L)).filter(free);
   if(even.length)return even;
@@ -11235,7 +11242,7 @@ function lvPlace(k){{const sn=Math.max(1,(k||1)*.7);world.querySelectorAll('g.lv
       const circ=(x,y,r)=>{const qx=Math.max(x1,Math.min(x,x2)),qy=Math.max(y1,Math.min(y,y2));return Math.hypot(qx-x,qy-y)<r};
       if(rms.some(([x,y])=>circ(x,y,15*k)))sc+=500;
       if(placed.some(b=>!(x2<b[0]||x1>b[2]||y2<b[1]||y1>b[3])))sc+=300;
-      nds.forEach(([x,y,nm])=>{if(circ(x,y,36*Math.max(1,k*.7)))sc+=60;const hw=Math.max(60,Math.min(230,nm.length*13+22))/2*k;if(!(x2<x-hw||x1>x+hw||y2<y+41*k||y1>y+71*k))sc+=40});
+      nds.forEach(([x,y,nm])=>{if(circ(x,y,36*Math.max(1,k*.7)))sc+=60;const hw=nameCardW(nm)/2*k;if(!(x2<x-hw||x1>x+hw||y2<y+41*k||y1>y+71*k))sc+=40});
       return sc};
     /* 빈자리가 없으면 (많이 축소) 가장 덜 겹치는 자리 — 규격 이름표·철거/절단 배지와는 끝까지 안 겹치게 (점수 큼), 함체 이름은 그다음 */
     let best=null,bsc=1e9;
