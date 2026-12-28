@@ -5478,6 +5478,10 @@ const rmMovedKind=()=>view==='after'?'cut':'moved';
 const cutAfter=c=>c.role==='절단'&&!c.copied&&(c.in_after||!D.has_after);
 const cutLoose=c=>cutAfter(c)?[c.a,c.b].filter(x=>N[x]&&!nodeShown(N[x])):[];
 const shown=c=>stage?stageRole(c)!==null:VISIBLE[view].includes(c.role)&&!(view==='before'&&movedCut(c))||view==='after'&&cutAfter(c);
+/* V557 (user 2026-12-28: 함체를 철거로 하면 테두리 검정 → 예시 4번 「다」): 철거 함체 = 검정 테두리·검정 ✕·안쪽 회색 +
+   이름표 위 검정 줄 + 이름 앞 검정 「철거」 글자. 함체(⊗)만 — RN·가입자 등은 그대로 (철거 RN은 이미 검정). 점선 규칙(임시·전+후도면)은 그대로. */
+const RM_NODE_V={outline:'#0f172a',fill:'#d1d5db'},RM_NODE_TAG_W=44;
+const isRemovedClosure=n=>!!n&&n.role==='철거'&&n.type!=='rn'&&n.type!=='sub'&&(n.v||{}).shape==='circle_x';
 const nodeShown=n=>stage?stageNode(n):view==='during'||(view==='before'?n.role!=='신설':n.role!=='철거');
 /* V224 작업차수 단계 보기: 전도면 → 1차 중 → 1차 후(=2차 전) → … → 철거(최종).
    A cable's 차수 = its own 차수, else the earliest 차수 of its cores; none = the
@@ -6327,7 +6331,7 @@ function draw(){flowArrowBudget=FLOW_ARROW_MAX;try{renderAllBtn()}catch(e){}
     const t=el('text',{x:mx,y:my,'dominant-baseline':'central','text-anchor':'middle','font-size':11.5,'font-weight':'bold',fill:'#fff','font-family':'var(--font)'},g);t.textContent='🔁 교체';
     const ti=document.createElementNS('http://www.w3.org/2000/svg','title');ti.textContent=`RN 교체: ${w.oldname} (철거) → ${w.newname} (신설)`;g.appendChild(ti)});
   nodes.filter(nodeShown).forEach(n=>{
-    const on=sel.kind==='node'&&sel.id===n.id||msel.has(n.id),v=n.v||{},x=n.x,y=n.y;
+    const on=sel.kind==='node'&&sel.id===n.id||msel.has(n.id),rmN=isRemovedClosure(n),v=rmN?{...(n.v||{}),...RM_NODE_V}:(n.v||{}),x=n.x,y=n.y;
     const dim=query&&!hits.has('n:'+n.id)||phaseF&&!phaseNodes.has(n.id);
     const g=el('g',{class:'node lab-node'+(dim?' dim':''),'data-x':x,'data-y':y,'data-id':n.id},gN);
     if(on){el('circle',{cx:x,cy:y,r:46,fill:'#00a843','fill-opacity':.10},g);el('circle',{cx:x,cy:y,r:44,fill:'none',stroke:'#00a843','stroke-width':3,'stroke-dasharray':'6 4'},g)}
@@ -6362,12 +6366,14 @@ function draw(){flowArrowBudget=FLOW_ARROW_MAX;try{renderAllBtn()}catch(e){}
     else if(v.text){const t=el('text',{x,y:y+6,'text-anchor':'middle','font-size':17,'font-weight':'bold',fill:v.text_fill,'font-family':'var(--font)'},g);t.textContent=v.text}
     if(xcap)xcap.nodes.push({id:n.id,name:n.name||'',x,y,open:qopen,poly:n.type==='sub'&&n.poly?xcapPoly(subPoly(v.shape,x,y)):null,r:n.type==='sub'?27:28,ring:v.shape==='circle_x'?7:5,cross:v.shape==='circle_x',
       fill:v.fill||'#ffffff',line:v.outline||'#1565c0',text:v.text||'',text_fill:v.text_fill||'#ffffff',name_fill:n.name_fill||'#ffffff',name_ink:n.name_ink||'#222222',border:n.border||'#1565c0'});
-    const name=n.name||'',lw=Math.max(60,Math.min(230,name.length*13+22)),ny=y+41;
+    const name=n.name||'',tagW=rmN?RM_NODE_TAG_W:0,lw=Math.max(60,Math.min(230,name.length*13+22))+tagW,ny=y+41;
     const NG=el('g',{class:'lab-n','data-name':name,'data-w':lw,'data-x':x,'data-y':ny},g);
     el('rect',{x:x-lw/2,y:ny+2,width:lw,height:26,rx:7,fill:'#0e1a2f','fill-opacity':.10},NG);
     el('rect',{x:x-lw/2,y:ny,width:lw,height:26,rx:7,fill:n.name_fill||'#fff',stroke:'#d5dde8','stroke-width':1},NG);
-    el('rect',{x:x-lw/2,y:ny,width:lw,height:4,rx:2,fill:n.border||'#1565c0'},NG);
-    const t=el('text',{x,y:ny+14.5,'dominant-baseline':'central','text-anchor':'middle','font-size':12.5,'font-weight':'bold',fill:n.name_ink||'#222','font-family':'var(--font)'},NG);t.textContent=name;
+    el('rect',{x:x-lw/2,y:ny,width:lw,height:4,rx:2,fill:rmN?RM_NODE_V.outline:(n.border||'#1565c0'),class:rmN?'rm-node-bar':null},NG);
+    const t=el('text',{x:x+tagW/2,y:ny+14.5,'dominant-baseline':'central','text-anchor':'middle','font-size':12.5,'font-weight':'bold',fill:n.name_ink||'#222','font-family':'var(--font)'},NG);t.textContent=name;
+    if(rmN){const tg=el('g',{class:'rm-node-tag'},NG);el('rect',{x:x-lw/2+5,y:ny+5,width:tagW-10,height:18,rx:6,fill:RM_NODE_V.outline},tg);
+      const tt=el('text',{x:x-lw/2+tagW/2,y:ny+14.5,'dominant-baseline':'central','text-anchor':'middle','font-size':11,'font-weight':'bold',fill:'#fff','font-family':'var(--font)'},tg);tt.textContent='철거'}
     /* V442 (user: RN 내부 안 이어진 코어 누르면 그 RN 강조 + 어떤 포트인지): 깜빡임 없는 굵은 빨간 링 + 위에 「포트 · 코어ID」 */
     if(rnFocus&&rnFocus.id===n.id){const fg=el('g',{class:'rn-focus'},g);
       el('circle',{cx:x,cy:y,r:44,fill:'none',stroke:'#be123c','stroke-width':5,'stroke-opacity':.9},fg);
@@ -6416,7 +6422,7 @@ function draw(){flowArrowBudget=FLOW_ARROW_MAX;try{renderAllBtn()}catch(e){}
       const wi=document.createElementNS('http://www.w3.org/2000/svg','title');wi.textContent='작업 중 표시한 시설';wg.appendChild(wi)}
     if(autoMarksOn()&&isMid(n.id)){const t='↔ 중접',bw=52,LY=lvNodeLay(n.id),bx=x+(LY?LY.ring+6:22),by=y-44,mg=el('g',{class:'mid-mark'},g);el('rect',{x:bx,y:by,width:bw,height:20,rx:10,fill:MID_C,stroke:'#fff','stroke-width':2},mg);const mt=el('text',{x:bx+bw/2,y:by+10,'dominant-baseline':'central','text-anchor':'middle','font-size':11,'font-weight':'bold',fill:'#fff','font-family':'var(--font)'},mg);mt.textContent=t}
     if(autoMarksOn()&&isTurn(n.id)){const t='↻ 틀기',bw=52,LY=lvNodeLay(n.id),bx=x-(LY?LY.ring+6:22)-bw,by=y-44,tg=el('g',{class:'turn-mark'},g);el('rect',{x:bx,y:by,width:bw,height:20,rx:10,fill:AUTO_TURN_C,stroke:'#fff','stroke-width':2},tg);const tt=el('text',{x:bx+bw/2,y:by+10,'dominant-baseline':'central','text-anchor':'middle','font-size':11,'font-weight':'bold',fill:'#fff','font-family':'var(--font)'},tg);tt.textContent=t}
-    if(n.role!=='기설'&&view==='during'){const bw=40;el('rect',{x:x-bw/2,y:y-58,width:bw,height:18,rx:9,fill:ROLE_C[n.role],stroke:'#fff','stroke-width':2},g);const bt=el('text',{x,y:y-49,'dominant-baseline':'central','text-anchor':'middle','font-size':10,'font-weight':'bold',fill:'#fff','font-family':'var(--font)'},g);bt.textContent=n.role}
+    if(n.role!=='기설'&&!rmN&&view==='during'){  /* V557: 철거 함체는 이름표 「철거」 글자로 (위 배지 두 번 안 보이게) */ const bw=40;el('rect',{x:x-bw/2,y:y-58,width:bw,height:18,rx:9,fill:ROLE_C[n.role],stroke:'#fff','stroke-width':2},g);const bt=el('text',{x,y:y-49,'dominant-baseline':'central','text-anchor':'middle','font-size':10,'font-weight':'bold',fill:'#fff','font-family':'var(--font)'},g);bt.textContent=n.role}
     g.addEventListener('mousedown',e=>{if(!LIVE||tool!=='select'||e.button!==0||e.shiftKey)return;e.stopPropagation();
       nodeDrag={id:n.id,sx:e.clientX,sy:e.clientY,moved:false,group:msel.has(n.id)&&msel.size>1?[...msel]:[n.id]}});
     g.addEventListener('click',e=>{e.stopPropagation();if(justDragged){justDragged=false;return}
@@ -6477,11 +6483,13 @@ function labName(NG,two){
   const [sh,rc,bar,tx]=NG.children,name=NG.dataset.name,x=+NG.dataset.x,y=+NG.dataset.y,i=name.indexOf('_');
   const parts=two&&i>0&&i<name.length-1?[name.slice(0,i),name.slice(i+1)]:[name];
   if(parts.length===NG._parts&&(NG._parts!==undefined))return;NG._parts=parts.length;
-  const w=parts.length>1?Math.max(60,Math.max(...parts.map(q=>q.length))*8.6+22):+NG.dataset.w,h=parts.length>1?40:26;
+  const tg=NG.querySelector(':scope > g.rm-node-tag'),tagW=tg?RM_NODE_TAG_W:0;  /* V557 철거 함체 「철거」 글자 칸 */
+  const w=parts.length>1?Math.max(60,Math.max(...parts.map(q=>q.length))*8.6+22)+tagW:+NG.dataset.w,h=parts.length>1?40:26;
   [sh,rc,bar].forEach(e=>{e.setAttribute('x',x-w/2);e.setAttribute('width',w)});rc.setAttribute('height',h);sh.setAttribute('height',h);
+  if(tg){const [tr,tt]=tg.children;tr.setAttribute('x',x-w/2+5);tr.setAttribute('y',y+h/2-8);tt.setAttribute('x',x-w/2+tagW/2);tt.setAttribute('y',y+h/2+1.5)}
   tx.textContent='';
   if(parts.length===1){tx.setAttribute('y',y+14.5);tx.textContent=name;return}
-  tx.removeAttribute('y');parts.forEach((q,k)=>{const ts=document.createElementNS('http://www.w3.org/2000/svg','tspan');ts.setAttribute('x',x);ts.setAttribute('y',y+13+k*15);ts.textContent=q;tx.appendChild(ts)});
+  tx.removeAttribute('y');parts.forEach((q,k)=>{const ts=document.createElementNS('http://www.w3.org/2000/svg','tspan');ts.setAttribute('x',x+tagW/2);ts.setAttribute('y',y+13+k*15);ts.textContent=q;tx.appendChild(ts)});
 }
 function fixLabels(){
   const svg=$('map');if(!svg||!svg.getBoundingClientRect)return;const r=svg.getBoundingClientRect();if(!r.width)return;

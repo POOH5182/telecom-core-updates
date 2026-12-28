@@ -27,7 +27,7 @@ class DesignTests(unittest.TestCase):
         self.assertIn('id="nodeGloss"',t,'shared gradient lives outside the redrawn world')
         self.assertIn("ring=v.shape==='circle_x'?7:5",t,'thick status ring')
         self.assertIn("ny=y+41",t,'name card under the symbol')
-        self.assertIn("fill:n.border||'#1565c0'",t,'status colour bar on the name card')
+        self.assertIn("(n.border||'#1565c0')",t,'status colour bar on the name card')
         self.assertIn("if(v.shape==='circle_x')el('circle',{cx:x,cy:y,r:r-ring/2,fill:'url(#nodeGloss)'}",t,'gloss only on 함체, never on RN/가입자')
         self.assertNotIn("points:n.poly,fill:'url(#nodeGloss)'",t,'no shading on 가입자 shapes')
         self.assertIn("stroke-dasharray':odash",t);self.assertIn("odash=n.open||n.temp?'6 5':rem",t,'철거 facility keeps its dashed ring in 전+후도면')

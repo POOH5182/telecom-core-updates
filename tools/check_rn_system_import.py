@@ -572,11 +572,11 @@ function check(c,m){if(!c){console.log('FAIL '+m);process.exit(1)}}
   check(await pg.evaluate(()=>{const g=document.querySelector('.rn-pick-glow').parentElement;return !g.classList.contains('dim')&&!g.classList.contains('route-off')}),'chosen cable not faded');
   // V456: label on top of every layer, chosen line orange, other cables gray while choosing
   check(await pg.evaluate(()=>{const w=document.querySelector('.rn-pick-lab'),t=document.querySelector('.rn-port-tag');return !w&&t&&t.parentElement.lastElementChild===t}),'labels on top');
-  check(await pg.evaluate(()=>[...document.querySelector('.rn-pick-glow').parentElement.querySelectorAll('path')].some(p=>p.getAttribute('stroke')===cableStyle(C[rnPickCable()]).color&&!p.classList.length&&+p.getAttribute('stroke-width')>=cableStyle(C[rnPickCable()]).w+4)),'chosen line = own colour, thicker (V519)');
+  check(await pg.evaluate(()=>[...document.querySelector('.rn-pick-glow').parentElement.querySelectorAll('path')].some(p=>p.getAttribute('stroke')===cableStyle(C[rnPickCable()]).color&&p.classList.contains('cw-main')&&+p.getAttribute('stroke-width')>=cableStyle(C[rnPickCable()]).w+4)),'chosen line = own colour, thicker (V519)');
   check(await pg.evaluate(()=>{const id=rnPickCable();return [...document.querySelectorAll('g.cable[data-id]')].filter(g=>g.dataset.id!==id).every(g=>g.classList.contains('rn-pick-off'))&&!document.querySelector(`g.lab-c[data-cid="${id}"]`).classList.contains('route-off')}),'others gray, chosen label not faded');
   // V461 (user: 어떤 케이블은 주황, 어떤 건 회색 -> 주황으로 통일): chosen line solid orange, full opacity, no dashes, no other colours on top
   check(await pg.evaluate(()=>{const id=rnPickCable(),C0=cables.find(x=>x.id===id);C0.role='철거';C0.state='철거';draw();const g=document.querySelector(`g.cable[data-id="${id}"]`);
-    const ln=[...g.querySelectorAll('path')].find(p=>!p.classList.length&&p.getAttribute('stroke')===cableStyle(C0).color);const cs=getComputedStyle(g);
+    const ln=[...g.querySelectorAll('path')].find(p=>p.classList.contains('cw-main')&&p.getAttribute('stroke')===cableStyle(C0).color);const cs=getComputedStyle(g);
     return ln&&ln.getAttribute('stroke-opacity')==='1'&&!ln.getAttribute('stroke-dasharray')&&cs.opacity==='1'&&cs.filter==='none'}),'chosen cable stays solid (own colour) even when removed');
   check(await pg.evaluate(()=>{const s=document.getElementById('side');return getComputedStyle(s).overflowY==='auto'}),'side scrolls');
   await pg.evaluate(()=>document.querySelector('#rnCmp [data-rfgo]').scrollIntoView({block:'nearest'}));

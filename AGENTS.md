@@ -1,5 +1,9 @@
 # Telecom Core updater project
 
+## V557 / 261228.25v (user 2026-12-28: 함체를 철거로 하면 테두리 검정 → 예시 4번 「다」)
+- isRemovedClosure(n) (role 철거, not rn/sub, shape circle_x) → v overridden by RM_NODE_V (outline #0f172a, fill #d1d5db): ring + X black, grey inside; name card bar black + g.rm-node-tag 「철거」 (RM_NODE_TAG_W=44 added to lw, name text shifted +22). Tag g comes AFTER the name text: labName reads NG.children [sh,rc,bar,tx] by position, and moves the tag when the card becomes two lines.
+- 전+후도면 dashed ring (rem '7 5') and 임시 dashes unchanged; the role badge above the node (y-58) is skipped for 철거 함체 (tag already says it). Checks: check_removed_closure_black; check_work_view_design looks for "(n.border||'#1565c0')"; check_rn_system_import finds the line by path.cw-main.
+
 ## V556 / 261228.24v (user 2026-12-28: 새 버전 알림을 노란 줄에 — 예시 다, 바뀐 내용 한 줄까지)
 - #updBell (dark top bar) removed. renderNextBar appends updBarHtml(): div.nb-upd (margin-left:auto) = 「🔔 <ver>」 + span.nb-ut (first title from latest_label after 「—」, else first 「- 」 line of notes; (Vnnn) stripped) + button#nbUpd 「지금 업데이트」 = startUpdate() in one press. Only when updInfo.new and LIVE. checkUpdate re-renders the bar.
 - updInfo is a `let` declared far below renderNextBar: updBarHtml reads it in try (TDZ on first render). nb-upd flex-shrink 100 so the change text shrinks first; button/version flex:none. Checks: check_update_dialog (bar text, narrow 900px, one-press update), check_ui_simplify (updBell dropped from top-bar ids).
