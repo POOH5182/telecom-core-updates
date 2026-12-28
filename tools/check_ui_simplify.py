@@ -6,7 +6,7 @@
 - 「다음 할 일」 한 줄: 할 일 하나 (확인 필요부터 「바로 가기」 · 「나중에」 = 다음 것). V502: 단계 표시(1~5)는 뺌.
 - 오른쪽 탭 4개 = 할 일 · 입력 · 코어 찾기 · 더보기, 예전 탭은 그 안의 작은 탭 (sideTab 그대로).
 - 함체 창 맨 위 큰 단추 = 코어 접속 · 선번조사 입력 · 복사 ▾, 작업집계·우선순위·여기가 끊기면 = 「더보기」 접기.
-- 케이블 창: 빈 코어 숨김 + 「모두 보기」, 작업차수·붙여넣기·도움말 = 「더보기」 접기.
+- 케이블 창: (V554부터 빈 코어 숨김 없음 · 모든 번호 보임), 작업차수·붙여넣기·도움말 = 「더보기」 접기.
 - 도구 상자: 선택·이동 · + 함체 · + 케이블 + 「⋯ 더」, 범례는 「범례 ▾」로 접힘.
 """
 import json
@@ -56,8 +56,8 @@ class UiSimplifyTests(unittest.TestCase):
             self.assertIn(f'id="{bid}"', bar, bid + ' stays on the top bar')
         self.assertIn('id="nextBar"', html)
         for mark in ("const SIDE_GROUPS=[['todo','할 일',['acheck','check','fix','work']],['input','입력',['survey','measure','build']],['find','코어 찾기',['trace']],['more','더보기',['auto','cut','tally','impact','detail']]];",
-                     'function renderNextBar()',"V502 (user 2026-12-27): 단계 표시", 'function nodeTop(n,sp)', 'function nodeMore(n)', 'function cabRowsShown(c,rows)',
-                     'const TOOL_SHORT=', "localStorage.getItem('workview.legendOpen')", "localStorage.getItem('workview.cabEmpty')"):
+                     'function renderNextBar()',"V502 (user 2026-12-27): 단계 표시", 'function nodeTop(n,sp)', 'function nodeMore(n)',
+                     'const TOOL_SHORT=', "localStorage.getItem('workview.legendOpen')"):
             self.assertIn(mark, html)
         print('PASS source: top bar keeps views·search·file·more·quit, other buttons in the menu with the same ids, side groups, next bar')
 
@@ -149,11 +149,9 @@ function check(c,m){if(!c){console.log('FAIL '+m);process.exit(1)}}
   await pg.click('#svOpen');await pg.waitForTimeout(200);check(await pg.evaluate(()=>sideTab==='survey'&&!sel.kind),'선번조사 입력 opens the survey tab');
   // 케이블 창: 빈 코어
   await pg.evaluate(K=>select('cable',K),__K__);await pg.waitForSelector('#side tr[data-row="1"]',{timeout:5000});
-  check(!(await pg.$('#side tr[data-row="10"]')),'empty row 10 hidden');
-  check((await pg.innerText('#side .empty-tgl')).includes('빈 코어 21개'),'hidden count: '+await pg.innerText('#side .empty-tgl'));
-  await pg.click('#cabEmpty');check(await pg.$('#side tr[data-row="10"]'),'모두 보기 shows empty rows');
-  check(await pg.evaluate(()=>localStorage.getItem('workview.cabEmpty'))==='1','empty choice saved');
-  await pg.click('#cabEmpty');check(!(await pg.$('#side tr[data-row="10"]')),'hidden again');
+  /* V554 (user): 빈 코어 숨김 없앰 — 빈 번호도 늘 보임 */
+  check(await pg.$('#side tr[data-row="10"]'),'empty row 10 shown (V554)');
+  check(!(await pg.$('#side .empty-tgl'))&&!(await pg.$('#cabEmpty')),'no hide toggle (V554)');
   check(await pg.$('#cabMore')&&!(await pg.$eval('#cabMore',e=>e.open)),'cable 더보기 folded');
   await pg.click('#side tr[data-row="3"]');await pg.waitForTimeout(100);check(await pg.$('#side tr[data-row="3"].editing'),'core row click still edits');
   check(!errors.length,'page errors: '+errors.join(' | '));

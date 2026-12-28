@@ -5271,8 +5271,6 @@ header.top .top-tools .tt.on{background:#fbbf24;color:#0e1a2f}
 .node-more{margin:8px 2px;border:1px dashed #cbd5e1;border-radius:10px;padding:2px 10px;background:#fbfcfe}
 .node-more>summary{cursor:pointer;padding:8px 0;font-size:12.5px;font-weight:700;color:#0e1a2f}
 .node-more>summary small{font-weight:400;color:#64748b;margin-left:4px}
-.empty-tgl td{background:#f8fafc;color:#64748b;text-align:center;font-size:12px;padding:8px!important}
-.empty-tgl small{color:#94a3b8}
 .upd-bell{background:#dc2626;border-color:#dc2626;color:#fff;font-weight:700;animation:updPulse 2s ease-in-out infinite}
 .upd-bell:hover{background:#b91c1c;border-color:#b91c1c}
 @keyframes updPulse{0%,100%{box-shadow:0 0 0 0 rgba(220,38,38,.55)}50%{box-shadow:0 0 0 6px rgba(220,38,38,0)}}
@@ -8052,17 +8050,12 @@ function usedCount(c,all){
 function usePct(u,n){n=+n||0;return n?`(${Math.round(u*1000/n)/10}%)`:''}
 /* V501 (user 2026-12-27 단순화): 케이블 코어 표는 내역·신호가 없는 빈 번호를 숨겨요 (「모두 보기」로 펼침 · 이 컴퓨터에 기억 ·
    고르거나 경로에 걸린 줄은 늘 보임). 작업차수 · 여러 칸 붙여넣기 · ⚡ 여기가 끊기면 · 도움말은 표 아래 「더보기」에 접어 둠. */
-var cabShowEmpty=false,cabMoreOpen=false;try{cabShowEmpty=localStorage.getItem('workview.cabEmpty')==='1'}catch(e){}
-function cabRowEmpty(r){if(r.a||r.b||r.ad||r.bd||r.m)return false;
-  for(const s of ['b','a','d']){try{const v=sigOf(r,s);if(v&&v[0])return false}catch(e){}}return true}
-function cabRowsShown(c,rows){if(cabShowEmpty)return rows;
-  return rows.filter(r=>{if(!cabRowEmpty(r))return true;const k=c.id+'#'+r.n;return editN===r.n||rselHas(c,r.n)||boxRows.has(k)||focusRows.has(k)||hitCores.has(k)})}
-function cabEmptyRow(c,rowsAll,hid){
-  const n=cabShowEmpty?rowsAll.filter(cabRowEmpty).length:hid;if(!n)return '';
-  return `<tr class="empty-tgl"><td colspan="7">${cabShowEmpty?`빈 코어 ${n}개도 보이는 중`:`빈 코어 ${n}개 숨김 <small>(빈 번호로 옮기려면 모두 보기)</small>`} <button class="mini" id="cabEmpty">${cabShowEmpty?'빈 코어 숨기기':'▾ 모두 보기'}</button></td></tr>`}
+/* V554 (user 2026-12-28: 케이블 눌렀을 때 숨김코어 기능 없애줘): 빈 번호 숨김·「모두 보기」 없앰 — 케이블 코어 표는 늘 1번부터 끝 번호까지 모두 보여요.
+   예전에 저장된 'workview.cabEmpty' 설정은 더 쓰지 않아요. */
+var cabMoreOpen=false;try{localStorage.removeItem('workview.cabEmpty')}catch(e){}
 function renderCable(c){
   closeSigMenu();const side0=$('side'),tw0=side0.querySelector('.table-wrap'),mk=side0.querySelector(':scope>.cable-h'),keep=mk&&mk.dataset.cable===c.id&&tw0?{t:tw0.scrollTop,s:side0.scrollTop}:null;
-  const all=cores[c.id]||[],rowsAll=rowsFor(c),bad=badSlots(),rows=cabRowsShown(c,rowsAll),hidN=rowsAll.length-rows.length;
+  const all=cores[c.id]||[],rowsAll=rowsFor(c),bad=badSlots(),rows=rowsAll;
   const uz=usedCount(c,all),used=uz.used,cnt={};all.forEach(r=>{if(r.s)cnt[r.s]=(cnt[r.s]||0)+1});
   const fiber=n=>{const f=FIBER[(Math.max(1,n)-1)%12];return `<span class="fc"><i style="--c:${f[1]}"></i>${f[0]}</span>`};
   let head,body;
@@ -8091,7 +8084,7 @@ function renderCable(c){
    ${selCoreBar(c)}${rangeBar(c)}
    ${editBox(c)}
    ${jcBox(c)}
-   <div class="table-wrap"><table><thead><tr>${head}</tr></thead><tbody>${body}${cabEmptyRow(c,rowsAll,hidN)}</tbody></table>${rows.length||hidN?'':'<div class="empty">보여 줄 칸이 없습니다.</div>'}</div>
+   <div class="table-wrap"><table><thead><tr>${head}</tr></thead><tbody>${body}</tbody></table>${rows.length?'':'<div class="empty">보여 줄 칸이 없습니다.</div>'}</div>
    <div id="rowTraceSlot">${rowTracePanel(c)}</div>
    ${routePanel(c)}
    <details class="node-more cab-more" id="cabMore"${cabMoreOpen?' open':''}><summary>더보기 <small>${(D.rnimp||{}).has_rn?'⚡ 여기가 끊기면 · ':''}작업차수 · 여러 칸 붙여넣기 · 도움말</small></summary>
@@ -8100,7 +8093,7 @@ function renderCable(c){
    ${pasteForm(c)}
    <div class="side-f">${view==='during'?'같은 칸의 전도면·후도면 배정이 다르면 <b>코어절체</b>로 표시합니다 (에러 아님).':'충돌은 이 보기 안에서만 검사합니다 · 미완료에 마우스를 올리면 이유가 보입니다'}${LIVE?' · 코어 줄을 누르면 고칠 수 있어요 · 신호 칸을 누르면 바로 신호를 바꿔요 · 한 줄 누르고 Shift+클릭하면 그 사이 코어 신호를 한번에 바꿔요 · 줄을 끌어 다른 번호에 놓으면 옮겨요 · Delete = 고른 코어 내역 삭제':''}</div></details>`;
   {const cm=$('cabMore');if(cm)cm.addEventListener('toggle',()=>{cabMoreOpen=cm.open})}
-  {const ce=$('cabEmpty');if(ce)ce.onclick=e=>{e.stopPropagation();cabShowEmpty=!cabShowEmpty;try{localStorage.setItem('workview.cabEmpty',cabShowEmpty?'1':'0')}catch(x){}renderCable(c)}}
+  
   const oc=$('onlyChg');if(oc)oc.onclick=()=>{onlyChanged=!onlyChanged;renderCable(c)};
   bindInfo('cable',c);bindWorkTgl('cable',c);bindPaste(c);bindPhaseRow(c);bindRoute(c);bindJc($('side'));
   const mb=$('mainBtn');if(mb)mb.onclick=()=>edit('auto_new',{what:'main',cable:c.id},isMain(c.id)?'메인 케이블을 풀었어요 · 자동 배치 다시 맞춤':'메인 케이블로 정했어요 · 자동 배치 다시 맞춤');

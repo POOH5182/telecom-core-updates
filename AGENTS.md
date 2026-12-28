@@ -1,5 +1,9 @@
 # Telecom Core updater project
 
+- V554 / 261228.22v (user 2026-12-28: 케이블 눌렀을 때 숨김코어 기능 없애줘). V501 empty-row hiding removed from renderCable:
+  cabShowEmpty / cabRowEmpty / cabRowsShown / cabEmptyRow / #cabEmpty / .empty-tgl gone, rows = rowsFor(c) (바뀐 칸만 still works), old
+  localStorage 'workview.cabEmpty' removed on load. Do not re-add hiding of cable core rows. 288C opens ~<1.5 s in the check.
+  Checks: check_cable_all_cores.py (new); check_ui_simplify / check_core_move updated.
 ## V553 / 261228.21v (user 2026-12-28: 축소하면 케이블이 너무 얇음, 평소에도 좀 굵게 → 예시 「다」)
 - cableWidthFit(svg,k) in fixLabels after rmFit: every g.cable path keeps data-sw0/da0; factor f=max(1,8*max(1,k)/sw0(main)) so the main line is >= 8 screen px always (about 2x the old 4 at 100%). cw-line (rim+main) and trace-flow width x f, cw-line dasharray x f (trace-flow dash gap NOT scaled, keeps 26 loop); cw-hit >= 14*k; other bands (sel-glow, route-glow, break...) only >= 22*k.
 - Checks that find the cable line must use `path.cw-main` (not stroke-width===cableStyle().w or dash '18 10'). check_cable_min_width.
