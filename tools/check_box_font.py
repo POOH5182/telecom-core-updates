@@ -86,7 +86,7 @@ function check(c,m){if(!c){console.log('FAIL '+m);process.exit(1)}}
   let browser;try{browser=await chromium.launch()}catch(e){console.log('SKIPBROWSER');return}
   const pg=await browser.newPage({viewport:{width:1500,height:850}});const errors=[];const sent=[];
   pg.on('pageerror',e=>errors.push(String(e)));
-  await pg.route('**/api/**',r=>{const b=r.request().postData()||'';if(b.includes('box_font')||b.includes('box_all'))sent.push(b);
+  const routeCalls=[];await pg.route('**/api/**',r=>{const b=r.request().postData()||'';if(b.includes('box_font')||b.includes('box_all'))sent.push(b);if(r.request().url().endsWith('/api/route'))routeCalls.push(b);
     if(r.request().url().endsWith('/api/route'))return r.fulfill({status:200,contentType:'application/json',body:'{"ok":true,"value":'+route+'}'});r.fulfill({status:200,contentType:'application/json',body:'{"ok":true}'})});
   await pg.route('http://local.test/',r=>r.fulfill({status:200,contentType:'text/html; charset=utf-8',body:html}));
   await pg.goto('http://local.test/');await pg.waitForTimeout(400);
@@ -148,17 +148,57 @@ function check(c,m){if(!c){console.log('FAIL '+m);process.exit(1)}}
   check(h1.hot.length>0&&h1.cold.length>0,'some boxes red, the rest faded: '+JSON.stringify(h1));
   check(h1.hot.some(k=>k.includes(kb1))&&h1.cold.every(k=>!k.includes(kb1)),'clicked cable boxes are red: '+JSON.stringify(h1));
   check(h1.red>0&&h1.op.every(o=>o==='0.3')&&h1.stroke.every(c=>c==='#dc2626'),'red numbers, red rim, other boxes faded: '+JSON.stringify(h1));
-  // a 함체 click replaces it; empty floor returns all to blue
+  // V555 (user: 함체 같은 걸 클릭하면 그 정보는 접속보기 상자보다 위로)
+  const lay=async()=>pg.evaluate(()=>{const rb=document.querySelector('g.route-boxes'),top=document.querySelector('g.sel-top');
+    return {top:!!top&&rb.compareDocumentPosition(top)&Node.DOCUMENT_POSITION_FOLLOWING?1:0,lab:top?top.querySelectorAll('g.lab-c,g.lab-node').length:0,
+      hotLast:(()=>{const gs=[...rb.querySelectorAll('g.route-box')];const i=gs.findIndex(g=>g.classList.contains('rb-hot'));return i<0||gs.slice(i).every(g=>g.classList.contains('rb-hot'))})()}});
+  // V556 (user: 케이블 누르면 함체처럼 코어 경로가 쭉 나와야): clicked cable's cores' cables glow and flow, others fade
+  const gl=await pg.evaluate(()=>({glow:[...document.querySelectorAll('g.cable[data-id]')].filter(g=>g.querySelector('path.route-glow')).map(g=>(C[g.dataset.id]||{}).cable_id).sort(),
+    off:[...document.querySelectorAll('g.cable.route-off[data-id]')].map(g=>(C[g.dataset.id]||{}).cable_id).sort()}));
+  check(JSON.stringify(gl.glow)===JSON.stringify(['KB1','KB2','XB'])&&gl.off.includes('KS1')&&!gl.off.includes('KB1'),'cable click in 접속 보기 shows its cores path: '+JSON.stringify(gl));
+  const l1=await lay();check(l1.top===1&&l1.lab===1&&l1.hotLast,'clicked cable label + red boxes above the other boxes: '+JSON.stringify(l1));
+
   const nm=await pg.evaluate(()=>nodes.find(n=>n.name==='M').id);
   await pg.evaluate(k=>select('node',k),nm);await pg.waitForTimeout(200);const h2=await hot();
   check(h2.all&&h2.hot.length>0&&h2.hot.some(k=>k.startsWith(nm+'|')),'함체 click: its cores red: '+JSON.stringify(h2));
+  const l2=await lay();check(l2.top===1&&l2.lab===1,'clicked 함체 symbol above the boxes: '+JSON.stringify(l2));
   await pg.evaluate(()=>select(null,null));await pg.waitForTimeout(200);const h3=await hot();
+  check(!(await pg.evaluate("!!document.querySelector('g.sel-top')")),'empty click: order back');
   check(h3.all&&!h3.hot.length&&!h3.cold.length&&!h3.red,'empty click: all blue again: '+JSON.stringify(h3));
   // broken numbers get ✕ while something is picked
   await pg.evaluate(k=>{route.splices.forEach(sp=>{if(sp.frm===k||sp.to===k)sp.pairs.forEach(p=>p[2]=1)});route._hot=null;route._hotKey=null;select('cable',k)},kb1);await pg.waitForTimeout(200);
   check(await pg.evaluate(()=>[...document.querySelectorAll('g.route-box.rb-hot text')].some(t=>t.textContent.includes('✕'))),'broken numbers get the x mark');
   await pg.evaluate(()=>select(null,null));await pg.waitForTimeout(100);
   check(!(await pg.evaluate(()=>[...document.querySelectorAll('g.route-box text')].some(t=>t.textContent.includes('✕')))),'no x mark when nothing is picked');
+  // V551 (user: 2·3번 사이 상자 눌렀는데 왼쪽 연결은 왜 안 나와?): a picked box follows its cores both ways
+  const kb2=await pg.evaluate(()=>cables.find(c=>c.cable_id==='KB2').id),nb=await pg.evaluate(()=>nodes.find(n=>n.name==='B').id);
+  const ch=await pg.evaluate(([nb,xb,kb2])=>{route._hot=null;route._hotKey=null;routePick=rbKey(nb,xb,kb2);route._pickK=null;draw();const r=routeChain();
+    return {first:r.first,cables:r.cables,keys:[...r.keys],picked:[...document.querySelectorAll('g.route-box.route-pick')].map(g=>g.dataset.key),
+      tag:(document.querySelector('text.rb-tag')||{}).textContent||''}},[nb,xb,kb2]);
+  check(await pg.evaluate(()=>{const pk=document.querySelector('g.route-pick-cable'),nn=document.querySelector('g.lab-node'),lb=document.querySelector('g.lab-c');
+    return !!pk&&!pk.closest('g.route-boxes')&&!!(pk.compareDocumentPosition(nn)&Node.DOCUMENT_POSITION_FOLLOWING)&&!!(pk.compareDocumentPosition(lb)&Node.DOCUMENT_POSITION_FOLLOWING)}),'picked path lies under 함체 and spec pills (not on top)');
+  check(ch.cables.includes(kb1)&&ch.keys.some(k=>k.split('|')[1]===kb1)&&ch.picked.some(k=>k.split('|')[1]===kb1),'box at B on XB->KB2 also follows back over XB to KB1: '+JSON.stringify(ch));
+  check(!ch.keys.some(k=>{const c=k.split('|')[1];return c!==kb1&&c!==xb&&c!==kb2}),'only the box\'s own cores (other chain stays dim): '+JSON.stringify(ch.keys));
+  const tg=await pg.evaluate(()=>{const svg=document.getElementById('map');const vb=svg.viewBox.baseVal;vb.width*=3;vb.height*=3;fixLabels();const t=document.querySelector('text.rb-tag');return t?+t.getAttribute('font-size'):0});
+  check(tg>=30,'caption grows when zoomed out: '+tg);
+  await pg.evaluate(()=>{routePick=null;fit();draw()});
+  // V553 (user: IN 상자 눌렀는데 1, 5, 7 다 빨강 — 1만): a picked box paints only its own cores, per number, both ways
+  const pn=await pg.evaluate(()=>{const keep=[route.splices,route._adj,route._hot,route._hotKey,routePick];
+    route.splices=[{node:'n0',frm:'P',to:'A',pairs:[[1,1]]},{node:'n1',frm:'A',to:'B',pairs:[[1,1],[5,5],[7,7]]},{node:'n2',frm:'B',to:'C',pairs:[[1,3],[5,5],[7,7]]}];
+    route._adj=null;route._hot=null;route._hotKey=null;routePick='n0|P|A';const h=[...allHot()].sort();
+    [route.splices,route._adj,route._hot,route._hotKey,routePick]=keep;route._adj=null;route._hot=null;route._hotKey=null;return h});
+  check(JSON.stringify(pn)===JSON.stringify(['A#1','B#1','C#3','P#1']),'picked box: only its core, per number along the way: '+JSON.stringify(pn));
+  // V553 (user: 글상자 줄바꿈 기준은 12C씩 — 1~12 / 13~24)
+  const ul=await pg.evaluate(()=>{const pairs=[];for(let i=1;i<=30;i++)pairs.push([i,i]);pairs.push([40,40]);const [ta]=routeBoxText(pairs),un=routeBoxUnits(pairs).map(x=>x[0]);
+    const r1=routeUnitLines(ta,un,22).map(r=>r.map(k=>ta[k]).join(', '));
+    const p2=[[10,1],[11,2],[12,3],[13,4],[14,5]],[a2,b2]=routeBoxText(p2),u2=routeBoxUnits(p2);
+    return {r1,a2:routeUnitLines(a2,u2.map(x=>x[0]),22).map(r=>r.map(k=>a2[k]).join(', ')),b2:routeUnitLines(b2,u2.map(x=>x[1]),22).map(r=>r.map(k=>b2[k]).join(', '))}});
+  check(JSON.stringify(ul.r1)===JSON.stringify(['1~12','13~24','25~30','40']),'one line per 12-core unit: '+JSON.stringify(ul));
+  check(JSON.stringify(ul.a2)===JSON.stringify(['10~12','13~14'])&&JSON.stringify(ul.b2)===JSON.stringify(['1~3, 4~5']),'each box breaks by its own units, order still matches: '+JSON.stringify(ul));
+  // V556 (user: 접속보기 상태에서 새 접속을 했는데 바로 안 나옴): a new scene (edit/undo/auto join) re-asks for the boxes, selection stays
+  const before=routeCalls.length;await pg.evaluate(k=>{select('cable',k);applyScene({});},kb1);await pg.waitForTimeout(300);
+  check(routeCalls.length===before+1&&await pg.evaluate("route&&route.all&&sel.kind==='cable'"),'boxes asked again after an edit, still on, cable still picked: '+(routeCalls.length-before));
+  await pg.evaluate(()=>select(null,null));
   await pg.click('#allBoxes');await pg.waitForTimeout(200);
   check(!(await pg.evaluate("document.getElementById('allBoxes').classList.contains('on')"))&&!(await pg.isVisible('#boxFs')),'click again: off, font control hidden');
   check(sent.some(b=>b.includes('"box_all":0')),'off is saved: '+sent.join('|'));

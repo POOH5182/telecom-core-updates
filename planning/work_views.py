@@ -5381,6 +5381,17 @@ let rangeGroups=[];
 let traceOrigin=null;
 /* V418: cable click (전체 경로): which node each route cable is entered from, walking the route's splices outward from
    the clicked cable (that cable itself = 'mid', both ways). Cached on the route object. */
+/* V556 (user: 함체 누르면 코어 내역이 케이블 경로 쭉 나오는데 케이블 누르면 안 나옴): with 접속 보기 on, a clicked cable / 함체 gets
+   the same path look as a plain cable click — its cores' cables glow and flow outward to both ends, others fade; empty click = plain 접속 보기 */
+function allFrom(){const f=allFocus();if(!f||f.kind==='box')return null;const hot=allHot();if(!hot||!hot.size)return null;
+  const key=f.kind+'|'+f.id;if(route._fromK===key&&route._fromA)return route._fromA;
+  const list=(route.splices||[]).filter(sp=>sp.pairs.some(p=>hot.has(sp.frm+'#'+p[0]))),out={},q=[];
+  if(f.kind==='cable'){const c0=C[f.id];if(c0){const go=m=>list.some(x=>x.node===m&&(x.frm===c0.id||x.to===c0.id)),ga=go(c0.a),gb=go(c0.b);
+    out[c0.id]=ga!==gb?(ga?c0.b:c0.a):'mid';q.push([c0.id,c0.a]);q.push([c0.id,c0.b])}}
+  else list.forEach(x=>{if(x.node!==f.id)return;[x.frm,x.to].forEach(id=>{const c=C[id];if(c&&out[id]==null){out[id]=f.id;q.push([id,c.a===f.id?c.b:c.a])}})});
+  for(let i=0;i<q.length&&i<4000;i++){const [B,m]=q[i];
+    list.forEach(x=>{if(x.node!==m||(x.frm!==B&&x.to!==B))return;const D=x.frm===B?x.to:x.frm,c=C[D];if(!c||out[D]!=null)return;out[D]=m;q.push([D,c.a===m?c.b:c.a])})}
+  route._fromK=key;route._fromA=out;return out}
 function routeFrom(){if(!route||route.all||!route.cable)return {};if(route._from)return route._from;
   const out={[route.cable]:'mid'},q=[],list=route.splices||[];
   /* V533: 누른 케이블이 한쪽 끝에서만 이어지면 그쪽으로만 흐름 (이어지는 끝이 없거나 양쪽이면 가운데에서 양쪽) */
@@ -5785,7 +5796,9 @@ function routeLabels(){
    together are merged). The clicked cable itself has no pill. Escape / 경로 끄기 / another click clears it. */
 function routeRuns(pairs){
   const p=(pairs||[]).slice().sort((x,y)=>x[0]-y[0]||x[1]-y[1]),out=[];
-  p.forEach(([a,b,f,w,h])=>{const r=out[out.length-1];f=(f?1:0)|(w?2:0)|(h?4:0);if(r&&a===r[1]+1&&b===r[3]+1&&f===r[4]){r[1]=a;r[3]=b}else out.push([a,a,b,b,f])});
+  /* V553 (user: 글상자 줄바꿈 기준은 12C씩 — 1~12 / 13~24): a run never crosses a 12-core unit on either side */
+  const u=x=>Math.floor((x-1)/12);
+  p.forEach(([a,b,f,w,h])=>{const r=out[out.length-1];f=(f?1:0)|(w?2:0)|(h?4:0);if(r&&a===r[1]+1&&b===r[3]+1&&f===r[4]&&u(a)===u(r[0])&&u(b)===u(r[2])){r[1]=a;r[3]=b}else out.push([a,a,b,b,f])});
   return out;
 }
 function routeNumText(pairs){
@@ -5813,15 +5826,24 @@ function routeBoxGray(pairs){return routeRuns(pairs).map(r=>!!(r[4]&2))}
 /* V544 (user: 접속 보기 켠 채 케이블·함체 누르면 그 코어만 빨간 숫자 + 나머지 흐리게 — 시안 나): 5th pair flag = core of the
    clicked cable / 함체 (allHot). Hot runs red, other numbers pale, boxes with none faded; broken numbers get ✕ then. */
 function routeBoxHot(pairs){return routeRuns(pairs).map(r=>!!(r[4]&4))}
+function routeBoxUnits(pairs){return routeRuns(pairs).map(r=>[Math.floor((r[0]-1)/12),Math.floor((r[2]-1)/12)])}
+/* V553: one line per 12-core unit of the box's own numbers (a long unit still wraps) */
+function routeUnitLines(items,units,max){if(!units||units.length!==items.length)return routeLines(items,max);
+  const groups=[];items.forEach((t,i)=>{const g=groups[groups.length-1];if(g&&units[g[0]]===units[i])g.push(i);else groups.push([i])});
+  const rows=[];groups.forEach(g=>routeLines(g.map(i=>items[i]),max).forEach(r=>rows.push(r.map(k=>g[k]))));return rows}
 const HOT_C='#dc2626';
-function allFocus(){return route&&route.all&&LIVE&&(sel.kind==='cable'&&C[sel.id]||sel.kind==='node'&&N[sel.id])?sel:null}
+/* V553 (user: IN 상자를 눌렀는데 아래 1, 5, 7 다 빨강 — 1만 빨강이어야): a picked box wins over the selected cable —
+   only that box's own cores (per number, following them both ways) are red */
+function allFocus(){if(!(route&&route.all&&LIVE))return null;if(routePick)return {kind:'box',id:routePick};
+  return sel.kind==='cable'&&C[sel.id]||sel.kind==='node'&&N[sel.id]?sel:null}
 function allHot(){
   const f=allFocus();if(!f)return null;const key=f.kind+'|'+f.id;if(route._hotKey===key&&route._hot)return route._hot;
   let adj=route._adj;if(!adj){adj=new Map();const add=(x,y)=>{let l=adj.get(x);if(!l)adj.set(x,l=[]);l.push(y)};
     (route.splices||[]).forEach(sp=>sp.pairs.forEach(p=>{const x=sp.frm+'#'+p[0],y=sp.to+'#'+p[1];add(x,y);add(y,x)}));route._adj=adj}
   const on=new Set(),q=[];const seed=x=>{if(!on.has(x)){on.add(x);q.push(x)}};
   (route.splices||[]).forEach(sp=>sp.pairs.forEach(p=>{
-    if(f.kind==='cable'){if(sp.frm===f.id)seed(sp.frm+'#'+p[0]);if(sp.to===f.id)seed(sp.to+'#'+p[1])}
+    if(f.kind==='box'){const [bn,bc,bo]=f.id.split('|');if(sp.node===bn&&((sp.frm===bc&&sp.to===bo)||(sp.frm===bo&&sp.to===bc))){seed(sp.frm+'#'+p[0]);seed(sp.to+'#'+p[1])}}
+    else if(f.kind==='cable'){if(sp.frm===f.id)seed(sp.frm+'#'+p[0]);if(sp.to===f.id)seed(sp.to+'#'+p[1])}
     else if(sp.node===f.id){seed(sp.frm+'#'+p[0]);seed(sp.to+'#'+p[1])}}));
   while(q.length){const x=q.pop();(adj.get(x)||[]).forEach(seed)}
   route._hotKey=key;route._hot=on;return on}
@@ -5866,7 +5888,9 @@ function routeChain(){
   if(oth&&oth!=='끊김'){
     const sp=list.find(x=>x.node===nid&&((x.frm===cab&&x.to===oth)||(x.frm===oth&&x.to===cab)));
     if(sp){keys.add(rbKey(nid,oth,cab));out.first.push(oth);out.from[oth]=nid;
-      const nums=new Set(sp.pairs.map(([a,b])=>sp.frm===oth?a:b)),seen=new Set([cab+'@'+nid,oth+'@'+nid]),q=[[oth,nid,nums]];
+      /* V551 (user: 2·3번 함체 사이 1~3 상자를 눌렀는데 왜 왼쪽으로 연결된 건 안 나와?): follow the box's own cores both ways —
+         on from the partner cable AND back along the box's own cable to its far end and beyond */
+      const nums=new Set(sp.pairs.map(([a,b])=>sp.frm===oth?a:b)),mine=new Set(sp.pairs.map(([a,b])=>sp.frm===oth?b:a)),seen=new Set([cab+'@'+nid,oth+'@'+nid]),q=[[oth,nid,nums],[cab,nid,mine]];
       for(let g=0;q.length&&g<200;g++){const [B,from,ns]=q.shift(),c=C[B];if(!c)continue;const m=c.a===from?c.b:c.a;if(seen.has(B+'@'+m))continue;seen.add(B+'@'+m);
         list.forEach(x=>{if(x.node!==m||(x.frm!==B&&x.to!==B))return;const D=x.frm===B?x.to:x.frm;
           const pr=x.pairs.filter(([a,b])=>ns.has(x.frm===B?a:b));if(!pr.length||seen.has(D+'@'+m))return;
@@ -5919,8 +5943,8 @@ function routeBoxes(){
   /* V282 (user): a box sits on the side of its cable that faces the cable it is spliced to (so the
      arrows do not cross; on a tie, above the line / left of it), and lists every number (no 「외」). */
   const saved=rbSaved();
-  const place=(c,n,items,p,bad,stop,key)=>{
-    const head=stop?'끊김 ':'',rows=routeLines(items,(items.length>24?30:22)-head.length),lines=rows.map((r,i)=>(i?'':head)+r.map(k=>items[k]).join(', ')+(i<rows.length-1?',':''));
+  const place=(c,n,items,p,bad,stop,key,units)=>{
+    const head=stop?'끊김 ':'',rows=routeUnitLines(items,units,(items.length>24?30:22)-head.length),lines=rows.map((r,i)=>(i?'':head)+r.map(k=>items[k]).join(', ')+(i<rows.length-1?',':''));
     const fs=boxFs(),w=(Math.max(...lines.map(t=>t.length))*7.8+16)*fs,h=(lines.length*17+9)*fs,G=geo(c,n);
     let pdx=0,pdy=0;if(p){const P=geo(p,n),q=P.at(Math.min(40,P.L*.5)),l=Math.hypot(q.x-n.x,q.y-n.y)||1;pdx=(q.x-n.x)/l;pdy=(q.y-n.y)/l}
     let best=null,bestC=Infinity,low=null,lowO=Infinity;
@@ -5949,7 +5973,8 @@ function routeBoxes(){
     if(sp.port){const nm=k=>rnPortName((sp.names||{})[k]||('#'+k),n.id);ta=routeRuns(sp.pairs).map(r=>r[0]===r[1]?nm(r[0]):nm(r[0])+'~'+nm(r[1]))}
     const bd=routeBoxBad(sp.pairs),gy=routeBoxGray(sp.pairs),i=reqs.length;grays[i]=gy;grays[i+1]=gy;
     if(hotOn){const ht=routeBoxHot(sp.pairs);hots[i]=ht;hots[i+1]=ht;const x=(t,k)=>bd[k]?t+'✕':t;ta=ta.map(x);tb=tb.map(x)}
-    reqs.push([a,n,ta,b,bd,false,rbKey(n.id,a.id,b.id)],[b,n,tb,a,bd,false,rbKey(n.id,b.id,a.id)]);arrows.push([i,i+1,n])});
+    const un=routeBoxUnits(sp.pairs);
+    reqs.push([a,n,ta,b,bd,false,rbKey(n.id,a.id,b.id),un.map(x=>x[0])],[b,n,tb,a,bd,false,rbKey(n.id,b.id,a.id),un.map(x=>x[1])]);arrows.push([i,i+1,n])});
   // V284: where a core stops without a splice: a red 「끊김 …」 box on that cable at that enclosure
   /* V487 (user: 코어연결도 보기 때 끊김 코어 몇 번인지는 말 안 해도 됨): 코어연결도(route.all)에선 끊김 상자 안 그림 */
   if(!(route&&route.all))stops.forEach(st=>{const n=N[st.node],c=C[st.cable];if(!n||!c||!nodeShown(n)||!shown(c))return;const it=routeNumRuns(st.nums);reqs.push([c,n,it,null,it.map(()=>true),true,rbKey(n.id,c.id,'끊김')])});
@@ -6029,7 +6054,7 @@ function routeBoxes(){
     if(on)el('rect',{x:b.x-b.w/2-5,y:b.y-b.h/2-5,width:b.w+10,height:b.h+10,rx:7,fill:'none',stroke:pc,'stroke-width':4,'stroke-opacity':.55},g);
     if(boxSel.has(b.key)){g.classList.add('route-sel');el('rect',{x:b.x-b.w/2-6,y:b.y-b.h/2-6,width:b.w+12,height:b.h+12,rx:8,fill:'none',stroke:'#16a34a','stroke-width':2.5,'stroke-dasharray':'6 4'},g)}
     el('rect',{class:'rb-main',x:b.x-b.w/2,y:b.y-b.h/2,width:b.w,height:b.h,rx:4,fill:on?(b===pick?HL_C.bg:HL_C.bg2):b.stop?'#fef2f2':'#fff',stroke:on?(b===pick?HL_C.dark:HL_C.soft):b.hot?(b.anyHot?HOT_C:'#cbd5e1'):b.allGray?'#94a3b8':b.stop||b.bad.some((x,k)=>x&&!(b.gray||[])[k])?BAD:'#1d4ed8','stroke-width':on?(b===pick?3.2:2.4):b.anyHot?2:b.stop?2:1.4},g);
-    if(on){const tag=el('text',{x:b.x,y:b.y-b.h/2-12,'text-anchor':'middle','font-size':11.5,'font-weight':'bold',fill:b===pick?HL_C.text:HL_C.text2,'font-family':'var(--font)'},g);tag.textContent=rbName(b)+(b===pick?' · 누른 상자':b===pick.mate?' · 반대편':' · 이어지는 쪽')}
+    if(on){const kk=Math.min(4,Math.max(1,labK||1)),tag=el('text',{class:'rb-tag','data-top':b.y-b.h/2,x:b.x,y:b.y-b.h/2-6-6*kk,'text-anchor':'middle','font-size':+(11.5*kk).toFixed(1),'font-weight':'bold',fill:b===pick?HL_C.text:HL_C.text2,'font-family':'var(--font)'},g);tag.textContent=rbName(b)+(b===pick?' · 누른 상자':b===pick.mate?' · 반대편':' · 이어지는 쪽')}
     b.rows.forEach((row,i)=>{const fs=boxFs(),tx=el('text',{x:b.x,y:b.y-b.h/2+(13+i*17)*fs,'dominant-baseline':'central','text-anchor':'middle','font-size':+(13*fs).toFixed(1),'font-weight':'bold',fill:'#1d4ed8','font-family':'var(--font)'},g);
       if(i===0&&b.head){const h=el('tspan',{fill:BAD},tx);h.textContent=b.head}
       row.forEach((k,j)=>{const gk=(b.gray||[])[k],hk=b.hot?(b.hot[k]?1:-1):0,t=el('tspan',{fill:hk>0?HOT_C:hk<0?'#b8c2d1':gk?'#94a3b8':b.bad[k]?BAD:'#1d4ed8',class:hk>0?'rt-hot':hk<0?'rt-cold':gk?'rt-gray':b.bad[k]?'rt-bad':null},tx);t.textContent=b.items[k]+(j<row.length-1||i<b.rows.length-1?', ':'')})})});
@@ -6255,7 +6280,7 @@ function draw(){flowArrowBudget=FLOW_ARROW_MAX;try{renderAllBtn()}catch(e){}
        stand out (pick colours drawn in routeBoxes), every other cable fades */
     const pkR=routeChain(),pkC=pkR?[...pkR.first,...pkR.cables]:null;
     const nrOn=nodeRouteOn();
-    const cOnly=coreOnly(),rOn=!cOnly&&!!(route&&route.colors[c.id]&&(!routeShow()||routeShow().cables.has(c.id))&&!pkC),rOff=cOnly?!traceSet.has(c.id):!!(route&&(!route.all||pkC)&&!rOn&&!(pkC&&pkC.includes(c.id)))||
+    const aF=pkC?null:allFrom(),cOnly=coreOnly(),rOn=!cOnly&&(aF?!!aF[c.id]:!!(route&&route.colors[c.id]&&(!routeShow()||routeShow().cables.has(c.id))&&!pkC)),rOff=cOnly?!traceSet.has(c.id):(aF?!aF[c.id]:!!(route&&(!route.all||pkC)&&!rOn&&!(pkC&&pkC.includes(c.id))))||
       /* V323 (user: 코어 클릭 때도 케이블 클릭처럼 경로만 강조, 나머지는 흐리게): a core path on screen fades the other cables */
       !!(!route&&traceSet.size&&(traceResult||rowTrace||rsel)&&!traceSet.has(c.id))||
       /* V413: 함체 경로 on screen fades the other cables */
@@ -6274,7 +6299,7 @@ function draw(){flowArrowBudget=FLOW_ARROW_MAX;try{renderAllBtn()}catch(e){}
     if(nrOn&&!pickMe)nodeRouteCable(c,g);
     /* V418 (user: 경로 표시는 어디서나 흐르는 점선+화살표): one clicked cable's route = soft glow + flowing dashes in the
        route colour, outward from the clicked cable (routeFrom). 코어연결도 보기 (route.all) keeps the solid band. */
-    const rFlow=rOn&&!route.all;
+    const rFlow=rOn&&(!route.all||!!aF);
     if(rOn&&!trOn)cableBand(c,g,'route-glow');
     if(on&&!rOn&&!trOn)cableBand(c,g,'sel-glow');
     if(query&&hits.has('c:'+c.id)&&!rOn&&!trOn)cableBand(c,g,'hit-glow');
@@ -6283,7 +6308,7 @@ function draw(){flowArrowBudget=FLOW_ARROW_MAX;try{renderAllBtn()}catch(e){}
     const hiOn=trOn||rOn||pickMe||on||(nrOn&&!!nodeRoute.by[c.id])||!!(corePick&&corePick.list.includes(c.id));
     const line=el('path',{d:c.d,class:'cw-line cw-main',fill:'none',stroke:st.color,'stroke-width':st.w+(pickMe?4:hiOn?2:0),'stroke-dasharray':pickMe?null:st.dash,'stroke-opacity':pickMe?1:st.op,'stroke-linecap':st.cap||'round','stroke-linejoin':'round'},g);
     if(trOn)traceFlow(c,g,line,tDirs[c.id],traceDark(specColor(c)));
-    if(rFlow&&!trOn)traceFlow(c,g,line,routeFrom()[c.id],traceDark(specColor(c)));
+    if(rFlow&&!trOn)traceFlow(c,g,line,(aF||routeFrom())[c.id],traceDark(specColor(c)));
     if(nrOn&&!pickMe)nodeRouteFlow(c,g,line);
     const rmk=removalMarks(c,rr,line);
     if(xcap)xcap.cables.push({id:c.id,name:cableName(c),pts:xcapPts(c.d,line),color:st.color,w:st.w,dash:!!st.dash,label:text0(c),label_fill:ROLE_C[rr]||'#475569',lab:c.lab||c.mid||null,
@@ -6464,6 +6489,17 @@ function draw(){flowArrowBudget=FLOW_ARROW_MAX;try{renderAllBtn()}catch(e){}
     const ti=el('title',{},pg);ti.textContent=`${n.name} · ${big} 포트${tg.cid?' · '+tg.cid:''}${small}`}}
   fixLabels();
   {const rb=world.querySelector('g.route-boxes');if(rb)world.appendChild(rb)}  // V550: 접속 보기 상자 = 맨 위
+  /* V556 (user: 상자 눌러 나온 케이블 경로 그림이 제일 위에 덮여 이질적): the picked boxes' cable path (glow + flow) lies on its
+     cable — under the 함체 symbols, name cards, spec pills and ✕/★ marks (it lived inside the boxes layer) */
+  {const pk=world.querySelector('g.route-boxes > g.route-pick-cable');if(pk)world.insertBefore(pk,gL)}
+  /* V555 (user: 접속보기가 제일 위인 상태에서 함체 같은 걸 클릭하면 그 정보는 제일 위로): the clicked 함체/RN/cable (symbol,
+     name card, its label, its port tags) and its red-number boxes go above the other boxes; another click / empty floor = back. */
+  {const id=sel.kind==='node'||sel.kind==='cable'?sel.id:null,rb=world.querySelector('g.route-boxes');
+    if(rb)rb.querySelectorAll('g.route-box.rb-hot,g.route-box.route-pick').forEach(g=>rb.appendChild(g));
+    if(id!=null){const top=el('g',{class:'sel-top'},world),esc=CSS.escape(String(id));
+      const mine=sel.kind==='node'?[...world.querySelectorAll(`g.lab-node[data-id="${esc}"]`),...[...world.children].filter(x=>x!==rb&&x.matches&&x.matches('g.rn-port-tag,g.rn-side-tag')&&x.dataset.node===String(id))]
+        :[...world.querySelectorAll(`g.lab-c[data-cid="${esc}"]`)];  // cable: its name pill (the line stays under the boxes)
+      mine.forEach(x=>{if(!x.closest('g.route-boxes'))top.appendChild(x)})}}
 }
 /* V308 (user: 도면을 축소하면 함체 이름·케이블 규격이 안 보임 → 함체도 좀 크게, 케이블은 규격만, 마우스 대면 ID).
    When zoomed out (more than one drawing unit per screen pixel) every cable pill and 함체 name card is scaled by
@@ -6494,6 +6530,8 @@ function labName(NG,two){
 function fixLabels(){
   const svg=$('map');if(!svg||!svg.getBoundingClientRect)return;const r=svg.getBoundingClientRect();if(!r.width)return;
   const k=Math.max(1,(svg.viewBox&&svg.viewBox.baseVal&&svg.viewBox.baseVal.width||r.width)/r.width);labK=k;
+  /* V551: captions over picked boxes (「누른 상자」·「반대편」) keep a readable size when zoomed out */
+  {const kk=Math.min(4,k);svg.querySelectorAll('text.rb-tag').forEach(t=>{t.setAttribute('font-size',+(11.5*kk).toFixed(1));t.setAttribute('y',+t.dataset.top-6-6*kk)})}
   const nodesG=[...svg.querySelectorAll('g.lab-node')],names=nodesG.map(g=>g.querySelector('g.lab-n')).filter(Boolean);
   const pad=2,hit=(a,b)=>!(a.right+pad<b.left||b.right+pad<a.left||a.bottom+pad<b.top||b.bottom+pad<a.top);
   const clash=()=>{if(names.length>400)return false;const bs=names.map(g=>g.getBoundingClientRect());for(let a=0;a<bs.length;a++)for(let b=a+1;b<bs.length;b++)if(hit(bs[a],bs[b]))return true;return false};
@@ -10749,7 +10787,10 @@ function lockOpen1(id){const r=afLockRow(id);if(r)lockBox([r.key],`🔒 ${id}: �
 /* V373 (user: 확정 후 잠금 + 바뀌면 알림): 최종확인한 코어가 다른 수정으로 「다시 확인」이 되면 어떤 코어가 왜 풀렸는지 알려요 */
 var afUnlocked=[],afCause='';
 function afDoneKeys(){const out=new Set();((D&&D.afterst||{}).rows||[]).forEach(r=>{if(r.state==='done')out.add(r.key)});return out}
-function applyScene(scene){if(!scene)return;const prev=afDoneKeys();setData(scene);applySavePatches();
+/* V556 (user: 접속보기 상태에서 새 접속을 했는데 바로 안 나옴): any new scene (edit·undo·redo·auto join…) re-asks for the boxes
+   while 접속 보기 is on — selection, picked box and view stay */
+let allRefreshT=0;const allOnNow=()=>route?!!route.all:allWant;function allRefresh(){if(!LIVE||!allOnNow())return;clearTimeout(allRefreshT);allRefreshT=setTimeout(()=>{if(allOnNow())showAllBoxes(true)},30)}
+function applyScene(scene){if(!scene)return;const prev=afDoneKeys();setData(scene);applySavePatches();allRefresh();
   const hit=((D.afterst||{}).rows||[]).filter(r=>r.again&&prev.has(r.key));if(!hit.length){afCause='';return}
   const at=new Date().toTimeString().slice(0,5);
   hit.forEach(r=>{afUnlocked=afUnlocked.filter(x=>x.key!==r.key);afUnlocked.unshift({key:r.key,id:r.id,why:(r.again_why||[]).join(' / ')||(r.why||[]).join(' / ')||'연결이 바뀌었어요',cause:afCause,at})});

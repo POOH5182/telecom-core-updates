@@ -1,5 +1,13 @@
 # Telecom Core updater project
 
+## V558 / 261228.26v (user 2026-12-28, 접속 보기 follow-ups; V553/V555/V556 work never released alone, all in here)
+- routeChain BFS seeds both ways (partner cable + box's own cable). allFocus(): routePick -> {kind:'box'} (wins over the selected cable); allHot seeds only that splice (per number).
+- routeRuns never merges across a 12-core unit (either side); routeBoxUnits + routeUnitLines -> place(...,units): one line per unit of the box's own numbers.
+- allFrom(): with 접속 보기 + cable/함체 focus, hot cables get route-glow + traceFlow outward (rOn/rFlow), others route-off. autoRoute still skips showRoute while route.all.
+- End of draw(): g.route-boxes appended last (V550); its g.route-pick-cable moved back before gL (path under 함체/labels); rb-hot/route-pick boxes moved last in the layer; selected 함체 (g.lab-node + its rn-port/side tags) or cable pill (g.lab-c) moved into g.sel-top above the boxes.
+- applyScene() -> allRefresh(): re-asks route all (30ms debounce) while 접속 보기 is on (route?route.all:allWant). Covers edit/undo/redo/auto joins.
+- text.rb-tag captions sized 11.5*min(4,labK), re-sized in fixLabels. Check: check_box_font.py.
+
 ## V557 / 261228.25v (user 2026-12-28: 함체를 철거로 하면 테두리 검정 → 예시 4번 「다」)
 - isRemovedClosure(n) (role 철거, not rn/sub, shape circle_x) → v overridden by RM_NODE_V (outline #0f172a, fill #d1d5db): ring + X black, grey inside; name card bar black + g.rm-node-tag 「철거」 (RM_NODE_TAG_W=44 added to lw, name text shifted +22). Tag g comes AFTER the name text: labName reads NG.children [sh,rc,bar,tx] by position, and moves the tag when the card becomes two lines.
 - 전+후도면 dashed ring (rem '7 5') and 임시 dashes unchanged; the role badge above the node (y-58) is skipped for 철거 함체 (tag already says it). Checks: check_removed_closure_black; check_work_view_design looks for "(n.border||'#1565c0')"; check_rn_system_import finds the line by path.cw-main.

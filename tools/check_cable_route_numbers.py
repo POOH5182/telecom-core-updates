@@ -275,7 +275,7 @@ function check(c,m){if(!c){console.log('FAIL '+m);process.exit(1)}}
   await pg.evaluate(k=>{select('cable',k);autoRoute(C[k])},K);
   await pg.waitForFunction("route&&document.querySelectorAll('g.route-box').length>0",null,{timeout:5000}).catch(()=>{});
   // V550 (user: 접속보기 상자가 RN 이름 뒤에 가려짐 → 최상단): boxes are the last layer, above 함체 and name cards
-  check(await pg.evaluate(()=>{const rb=document.querySelector('g.route-boxes'),w=rb&&rb.parentNode;return !!(rb&&w&&w.lastElementChild===rb&&[...document.querySelectorAll('g.node, g.lab-n')].every(nn=>rb.compareDocumentPosition(nn)&Node.DOCUMENT_POSITION_PRECEDING))}),'boxes drawn on top of everything');
+  check(await pg.evaluate(()=>{const rb=document.querySelector('g.route-boxes'),w=rb&&rb.parentNode;const last=[...w.children].filter(x=>!x.matches('g.sel-top')).pop();return !!(rb&&w&&last===rb&&[...document.querySelectorAll('g.node, g.lab-n')].every(nn=>rb.compareDocumentPosition(nn)&Node.DOCUMENT_POSITION_PRECEDING))}),'boxes drawn on top of everything');
   // auto-placed boxes keep off the name cards (same size as drawn)
   check(await pg.evaluate(()=>{const bad=[];document.querySelectorAll('g.route-box').forEach(g=>{if(g.querySelector('rect.rb-main')){const r=g.querySelector('rect.rb-main'),x=+r.getAttribute('x'),y=+r.getAttribute('y'),w=+r.getAttribute('width'),h=+r.getAttribute('height');
     nodes.filter(nodeShown).forEach(n=>{const lw=Math.max(60,Math.min(230,(n.name||'').length*13+22));if(x<n.x+lw/2&&n.x-lw/2<x+w&&y<n.y+67&&n.y+41<y+h)bad.push(g.dataset.key+'@'+n.id)})}});return bad.length?bad:true}),'boxes clear of name cards');
