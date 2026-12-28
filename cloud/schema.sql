@@ -119,7 +119,7 @@ begin
       raise insufficient_privilege using message='DRAWING_NOT_FOUND';
     end if;
     if item.deleted_at is null then
-      if coalesce(item.revision,0) <> expected then raise serialization_failure using message='DRAWING_CONFLICT'; end if;
+      if coalesce(item.revision,0) <> expected then raise exception using errcode='PT409', message='DRAWING_CONFLICT'; end if;
       -- Retain the last payload and a permanent tombstone: old clients cannot recreate it.
       insert into telecom_private.drawings(id,owner_id,name,revision,payload,sha256,operation_id,deleted_at)
         values(drawing_id,actor,title,1,'','',operation,now())
@@ -153,7 +153,7 @@ begin
         'sha256',item.sha256,'updated_at',item.updated_at);
     end if;
     if coalesce(item.revision,0) <> expected then
-      raise serialization_failure using message='DRAWING_CONFLICT';
+      raise exception using errcode='PT409', message='DRAWING_CONFLICT';
     end if;
     insert into telecom_private.drawings(id,owner_id,name,revision,payload,sha256,operation_id)
       values(drawing_id,actor,title,expected+1,payload,digest,operation)

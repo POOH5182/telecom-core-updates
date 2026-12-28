@@ -61,7 +61,7 @@ begin
   assert (r->>'ok')='false' and r->>'holder'='오렌지','second editor must be refused (view only)';
   begin perform public.telecom_call(save_req||jsonb_build_object('operation_id',gen_random_uuid(),'base_revision',1,'session_id',s_friend));
     raise exception 'TEST save while locked';
-  exception when serialization_failure then if sqlerrm<>'DRAWING_LOCKED' then raise; end if; end;
+  exception when sqlstate 'PT409' then if sqlerrm<>'DRAWING_LOCKED' then raise; end if; end;
   -- A member adds a third approved person; but cannot remove the owner's other members or delete.
   assert (public.telecom_call(jsonb_build_object('action','share','id',drawing,'user_id',stranger))->>'ok')='true';
   begin perform public.telecom_call(jsonb_build_object('action','unshare','id',drawing,'user_id',stranger));

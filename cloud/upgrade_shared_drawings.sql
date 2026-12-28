@@ -234,9 +234,9 @@ begin
     end if;
     if item.deleted_at is null then
       if held.drawing_id is not null and held.session_id is distinct from session then
-        raise serialization_failure using message='DRAWING_LOCKED';
+        raise exception using errcode='PT409', message='DRAWING_LOCKED';
       end if;
-      if coalesce(item.revision,0) <> expected then raise serialization_failure using message='DRAWING_CONFLICT'; end if;
+      if coalesce(item.revision,0) <> expected then raise exception using errcode='PT409', message='DRAWING_CONFLICT'; end if;
       -- Retain the last payload and a permanent tombstone: old clients cannot recreate it.
       insert into telecom_private.drawings(id,owner_id,name,revision,payload,sha256,operation_id,deleted_at)
         values(drawing_id,actor,title,1,'','',operation,now())
@@ -267,10 +267,10 @@ begin
     end if;
     -- Someone else is editing: this save becomes a separate 충돌 보관 copy on the PC.
     if held.drawing_id is not null and held.session_id is distinct from session then
-      raise serialization_failure using message='DRAWING_LOCKED';
+      raise exception using errcode='PT409', message='DRAWING_LOCKED';
     end if;
     if coalesce(item.revision,0) <> expected then
-      raise serialization_failure using message='DRAWING_CONFLICT';
+      raise exception using errcode='PT409', message='DRAWING_CONFLICT';
     end if;
     insert into telecom_private.drawings(id,owner_id,name,revision,payload,sha256,operation_id)
       values(drawing_id,actor,title,expected+1,payload,digest,operation)

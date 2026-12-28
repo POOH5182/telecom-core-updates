@@ -88,7 +88,7 @@ class Server:
             if action=='delete':
                 old=self.rows.get(request['id'])
                 if not old or not old.get('deleted'):
-                    if (old['revision'] if old else 0)!=request['base_revision']:raise cloud.CloudError('DRAWING_CONFLICT','40001')
+                    if (old['revision'] if old else 0)!=request['base_revision']:raise cloud.CloudError('DRAWING_CONFLICT','PT409')
                     row=dict(old or request,deleted=True,revision=request['base_revision']+1)
                     self.rows[request['id']]=row
                 if self.fail=='lost_ack':
@@ -101,7 +101,7 @@ class Server:
                 if old and old['operation_id']==request['operation_id']:
                     return copy.deepcopy(old)
                 if (old['revision'] if old else 0)!=request['base_revision']:
-                    raise cloud.CloudError('DRAWING_CONFLICT','40001')
+                    raise cloud.CloudError('DRAWING_CONFLICT','PT409')
                 assert hashlib.sha256(base64.b64decode(request['payload'])).hexdigest()==request['sha256']
                 row=dict(request,revision=request['base_revision']+1,updated_at='synthetic')
                 self.rows[request['id']]=row

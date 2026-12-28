@@ -107,6 +107,12 @@ def cloud_http(path, body=None, token=None):
         raise CloudError('서버에 연결할 수 없습니다. PC의 작업 내용은 보존됩니다.', 'network') from None
 
 
+# A save/delete conflict or a drawing held by someone else. The server now answers PT409 (HTTP 409):
+# SQLSTATE 40001 made PostgREST retry the same transaction forever and jammed the whole server
+# (2026-12-28). 40001 is still accepted from servers that were not upgraded yet.
+CONFLICT_CODES = ('PT409', '40001')
+
+
 def korea_time_text(value):
     """V447: 서버 시간(세계표준시) -> 한국시간 'YYYY-MM-DD HH:MM'. 시간이 아닌 글은 그대로."""
     from datetime import datetime, timedelta
@@ -778,7 +784,7 @@ class CloudController:
                     self.failed(problem,drawing_id)
                     if failed:failed(problem)
                 return
-            if isinstance(error,CloudError) and error.code=='40001':
+            if isinstance(error,CloudError) and error.code in CONFLICT_CODES:
                 # Keep both revisions: local changes become a distinct cloud drawing.
                 if '_conflict_id' not in request:
                     entry=dict(self.entry(drawing_id))
@@ -962,7 +968,7 @@ class CloudController:
         def failure(error):
             self.failed(error,drawing_id)
             messagebox.showwarning('도면 삭제 확인 필요',
-                '다른 PC에서 도면이 변경되었습니다. 새로고침 후 다시 확인해 주세요.' if isinstance(error,CloudError) and error.code=='40001'
+                '다른 PC에서 도면이 변경되었습니다. 새로고침 후 다시 확인해 주세요.' if isinstance(error,CloudError) and error.code in CONFLICT_CODES
                 else '삭제 완료를 확인하지 못했습니다. 작업은 보존됩니다.\n목록을 새로고침하거나 다시 시도해 주세요.\n'+str(error),parent=parent)
         self.jobs.run(lambda:self.session.call('delete',**request),deleted,failure)
 
@@ -1279,7 +1285,7 @@ class CloudController:
                 self.status_label.configure(fg='#155e42')
                 finish()
             def failed(error):
-                if isinstance(error,CloudError) and error.code=='40001':
+                if isinstance(error,CloudError) and error.code in CONFLICT_CODES:
                     self.status.set('이름 변경 보류 · 다른 PC에서 수정된 도면입니다.')
                     messagebox.showwarning('도면 이름 변경 보류',
                         '다른 PC에서 도면이 수정됐습니다. 목록을 새로고침한 뒤 다시 변경해 주세요.',parent=self.app)
@@ -1526,7 +1532,7 @@ class CloudController:
                 failure(error)
         def failure(error):
             text = ('다른 PC에서 도면이 바뀌었어요. 새로고침 후 다시 지워 주세요.'
-                    if isinstance(error,CloudError) and getattr(error,'code','')=='40001'
+                    if isinstance(error,CloudError) and getattr(error,'code','') in CONFLICT_CODES
                     else '삭제를 확인하지 못했어요. 작업은 그대로 보존돼요. ' + cloud_error_text(error))
             self.web_delete_state = {'id':drawing_id,'name':name,'status':'failed','error':text}
         self.web_delete_state = {'id':drawing_id,'name':name,'status':'running','error':''}

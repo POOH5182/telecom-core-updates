@@ -1,5 +1,14 @@
 # Telecom Core updater project
 
+- V536 / 261228.04v (user 2026-12-28: server Unhealthy, 2,598/2,600 Postgres errors). Cause: telecom_call raised DRAWING_CONFLICT /
+  DRAWING_LOCKED as serialization_failure (SQLSTATE 40001); PostgREST 14 retries 40001 forever (Supabase KB "infinite transaction
+  retries"), so one stale save (08:55 KST) looped every second and every other request waited on its advisory lock. NEVER raise 40001
+  (or 40P01) from our SQL: conflicts use errcode 'PT409' (HTTP 409). Live dispatch patched 09:47 KST (old def saved in
+  telecom_backup.function_defs); repo SQL + verify files match. client CONFLICT_CODES=('PT409','40001') (old servers). Server extras
+  (cloud/upgrade_self_heal.sql, applied): pg_cron telecom-heal-stuck every minute ends PostgREST requests running >3 min / idle in
+  transaction >2 min (log telecom_private.server_heal_log); telecom-daily-copy 04:00 KST refreshes telecom_backup.*_daily. Snapshot
+  telecom_backup.*_20261228 taken before the fix. .github/workflows/server-watch.yml: every 30 min read-only check, KakaoTalk only on
+  state change. Check: tools/check_conflict_code.py.
 - V535 / 261228.03v (user 2026-12-28: 더보기에 사용자관리가 없어졌어; Supabase DB was unhealthy). admin_users: when the server call
   fails for an admin (cached profile role), return {admin:True, rows:None, error} instead of raising, so #tabUsers/#usersBtn stay visible
   with an orange 「!」 and the panel says the server is not answering (keeps the last loaded list if any). Check: check_user_admin.py.

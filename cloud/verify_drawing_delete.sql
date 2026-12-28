@@ -38,7 +38,7 @@ begin
   perform set_config('request.jwt.claims',jsonb_build_object('sub',actor)::text,true);
   begin
     perform public.telecom_call(delete_request||'{"base_revision":0}');raise exception 'TEST stale delete allowed';
-  exception when serialization_failure then null;end;
+  exception when sqlstate 'PT409' then null;end;
   response:=public.telecom_call(delete_request);
   assert response->>'deleted'='true' and response->>'revision'='2';
   assert public.telecom_call(delete_request)=response,'Delete retry changed revision';

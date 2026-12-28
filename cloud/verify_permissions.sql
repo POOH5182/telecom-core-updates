@@ -89,7 +89,7 @@ begin
   begin
     perform public.telecom_call(request || jsonb_build_object('operation_id',gen_random_uuid(),'base_revision',1));
     raise exception 'TEST: stale update replaced drawing';
-  exception when serialization_failure then null;
+  exception when sqlstate 'PT409' then null;
   end;
   begin
     perform public.telecom_call(request || jsonb_build_object('sha256','wrong'));
