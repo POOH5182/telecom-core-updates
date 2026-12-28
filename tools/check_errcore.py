@@ -181,7 +181,7 @@ function check(c,m){if(!c){console.log('FAIL '+m);process.exit(1)}}
   /* V314 (user): 전도면 = 완료 · 미완료 / 보류 · 예외 / 신호없음 (절단절체·코어절체 칸 없음) */
   for(const w of ['완료','미완료','보류'])check(t.includes(w),'before tile '+w+': '+t);
   /* V435 (user): 전도면 칸 순서 = 완료 · 미완료 · 신호없음/해지 · 보류 */
-  const bk=await pg.$$eval('#dash .kpis [data-kpi]',a=>a.map(x=>x.dataset.kpi));check(JSON.stringify(bk)===JSON.stringify(['d:done','d:undone','d:hold']),'V565 before tile order: '+JSON.stringify(bk));
+  const bk=await pg.$$eval('#dash .kpis [data-kpi]',a=>a.map(x=>x.dataset.kpi));check(JSON.stringify(bk)===JSON.stringify(['d:done','d:undone','d:oe']),'before tile order (신호없음/예외): '+JSON.stringify(bk));
   check(!t.includes('신호없음/해지'),'V565 no 신호없음/해지 tile: '+t);
   check(!(await pg.$('#dash [data-kpi="d:exc"]')),'V354: no exception tile in before view');
   check(!(await pg.$('#dash [data-kpi="d:chk"]'))&&!(await pg.$('#dash [data-kpi="m:절단절체"]')),'before: chk inside undone, no cut tiles');

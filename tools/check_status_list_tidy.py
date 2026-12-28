@@ -71,7 +71,10 @@ function check(c,m){if(!c){console.log('FAIL '+m);process.exit(1)}}
     Object.assign(D.during,{btotal:12,bcomplete:4,bundone:7,bready:2,bhold:1,boffc:2});kpiSel='d:undone';kpiPick=null;renderAll()},K);
   const of=await pg.$eval('#dash .rate .of',e=>e.textContent);check(/^12\D+4\D+$/.test(of)&&of.length<16,'short summary: '+of);
   check(!(await pg.$('#dash .err-note:not(.ok)')),'no long waiting note');
-  const tileB=await pg.$eval('#dash [data-kpi="d:done"] b',e=>e.textContent);check(tileB==='4','tile number only (V565: OFF done in 완료): '+tileB);
+  const tileB=await pg.$eval('#dash [data-kpi="d:done"] b',e=>e.textContent);check(tileB==='2','tile number only (완료 = 신호 ON만): '+tileB);
+  check((await pg.$eval('#dash [data-kpi="d:oe"] b',e=>e.textContent))==='2','신호없음/예외 tile counts done OFF');
+  check(!(await pg.$('#dash [data-kpi="d:hold"]')),'no 보류 tile in 전도면');
+  check((await pg.$eval('#dash [data-kpi="d:undone"]',e=>e.textContent)).includes('보류 1'),'undone tile small 보류 N');
   const mmT=await pg.$eval('#dash [data-kpi="d:done"] .kpi-mm',e=>e.textContent);check(mmT==='내역다름 1개','V565 small 내역다름 count (ON only)');
   check(!(await pg.$('#dash [data-kpi="d:off"]')),'V565 no 신호없음/해지 tile');
   const ids=await pg.$$eval('#dash [data-kl] .t',a=>a.map(x=>x.textContent));
@@ -92,7 +95,12 @@ function check(c,m){if(!c){console.log('FAIL '+m);process.exit(1)}}
   await pg.click('#dash [data-kl="2"]');check(await pg.$('#klAct'),'row still opens actions');
   await pg.evaluate(()=>{kpiSel='d:done';kpiPick=null;renderAll()});
   const dw=await pg.$$eval('#dash [data-kl]',a=>a.map(x=>x.querySelector('.t').textContent+'='+((x.querySelector('.k2-why')||{}).textContent||'')));
-  check(JSON.stringify(dw)===JSON.stringify(['D-1=','D-2=내역다름','O-1=신호 OFF','O-2=신호 OFF']),'done: no reason, 내역다름 on ON only, OFF gray: '+JSON.stringify(dw));
+  check(JSON.stringify(dw)===JSON.stringify(['D-1=','D-2=내역다름']),'done: ON only, 내역다름 on ON: '+JSON.stringify(dw));
+  await pg.evaluate(()=>{kpiSel='d:oe';kpiPick=null;renderAll()});
+  const ow=await pg.$$eval('#dash [data-kl]',a=>a.map(x=>x.querySelector('.t').textContent+'='+((x.querySelector('.k2-why')||{}).textContent||'')));
+  check(JSON.stringify(ow)===JSON.stringify(['O-1=신호 OFF','O-2=해지']),'신호없음/예외: OFF gray, 해지: '+JSON.stringify(ow));
+  await pg.screenshot({path:path.join(dir,'shot-oe.png'),clip:{x:0,y:60,width:420,height:600}});
+  await pg.evaluate(()=>{kpiSel='d:done';kpiPick=null;renderAll()});
   await pg.screenshot({path:path.join(dir,'shot-done.png'),clip:{x:0,y:60,width:420,height:600}});
   /* after: off rows one side */
   await pg.evaluate(K=>{D.afterst=Object.assign(D.afterst||{},{offrows:[{id:'A-1',key:'a-1',cable:K,n:1,detail:'x',conf:false,both:false,bslots:[]},{id:'A-2',key:'a-2',cable:K,n:2,detail:'y',conf:true,both:true,bslots:[]}]});kpiSel='a:off';kpiPick=null;

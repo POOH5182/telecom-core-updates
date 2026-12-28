@@ -1,4 +1,9 @@
 # Telecom Core updater project
+- V587 / 261228.55v (user 2026-12-28 「전도면 현황에서 보류 대신 신호없음/예외」, picked 가; test-channel first): 전도면 tiles =
+  완료 (bstate done, bsig not off/exc) · 미완료 (small 「확인 대기 N」/「보류 N」) · 신호없음/예외 (new key d:oe = done && bsig
+  off|exc; chips doff/exc always shown). No d:hold tile in 전도면 (hold cores stay in 미완료's 보류 group; 보류 button kept).
+  % / 「N개 중 M개 끝남」 unchanged. Done OFF row shows 「해지」 when detail has 해지. Replaces the V565 「OFF in 완료」 rule.
+  Checks: check_final_confirm / check_errcore / check_status_list_tidy updated.
 ## V586 (261228.54v, test-channel) RN 지나가는 코어 자동 연결
 - User 2026-12-28: RN has no core details for a core, the same core arrives from both sides (core 1 / core 1) but shows unjoined
   -> join automatically. work_view_open_end_groups now also covers type 'rn' nodes (same V403 rules: real ID on exactly 2
