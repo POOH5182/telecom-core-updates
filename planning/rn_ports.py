@@ -306,13 +306,23 @@ def rn_ports_apply(store,node_id,text,spec_text=''):
     return dict(text=text_out,joined=joined,failed=failed,dropped=dropped)
 
 
-def rn_port_display(label,has_s):
-    """V448 (user: 1:4 3차 RN에서 I_P1은 IN, U_P1은 P1로 표시 · 자료는 I_P1·U_P1 그대로 받음): 화면·복사용 이름."""
+def rn_port_display(label,has_s,level=0):
+    """V448 (user: 1:4 3차 RN에서 I_P1은 IN, U_P1은 P1로 표시 · 자료는 I_P1·U_P1 그대로 받음): 화면·복사용 이름.
+    V581 (user 2026-12-28): 2차 RN은 M_Pn → SPn (I_P → IN, U_P → P 같음). 3차가 M_P로 적혀 오면 Pn. 1차는 그대로."""
     label=str(label or '').strip()
     if re.fullmatch(r'I_?P1',label,re.I):return 'IN'
     m=re.fullmatch(r'U_?P(\d+)',label,re.I)
     if m:return 'P'+m.group(1)  # user 2026-12-25: SP 아니고 P
+    m=re.fullmatch(r'M_?P(\d+)',label,re.I)
+    if m and level==2:return 'SP'+m.group(1)
+    if m and level==3:return 'P'+m.group(1)
     return label
+
+
+def rn_port_aliases(label,level=0):
+    """V581: 사람이 칠 수 있는 이름들 (I_P1·IP1·IN, 2차 M_P3·MP3·SP3 …) — 소문자."""
+    label=str(label or '').strip()
+    return {x.casefold() for x in (label,label.replace('_',''),rn_port_display(label,False,level)) if x}
 
 
 def rn_ports_info(store,node_id):
@@ -346,7 +356,8 @@ def rn_ports_info(store,node_id):
                          warn=warn,link_at=link_at))
     out=[dict(x) for x in (extra.get('rnOut') or []) if isinstance(x,dict)]
     has_s=any(re.fullmatch(r'S_?P\d+',str(r['port']),re.I) for r in rows+out)
-    for r in rows+out:r['disp']=rn_port_display(r.get('port'),has_s)
+    level=((rn_levels(store).get(str(node_id)) or {}).get('level') or 0)
+    for r in rows+out:r['disp']=rn_port_display(r.get('port'),has_s,level)
     counts={}
     for r in rows:counts[r['kind']]=counts.get(r['kind'],0)+1
     counts['out']=len(out);counts['nolink']=sum(1 for r in rows if r['warn']=='케이블 코어와 연결 안 됨');counts['stop']=sum(1 for r in rows if r['warn'].startswith('끝까지'))
@@ -475,6 +486,16 @@ def rn_parse_name(text):
     return dict(name=name[:60],code=code,spec=spec,ident=ident,full=full[:80])
 
 
+RN_STATE_WORD=re.compile(r'(사용|대기|미사용|사용중|예약|고장|불량|해지|폐지)',re.I)
+
+
+def _rn_port_rest(rest):
+    """V581 (user 2차 RN 파일): 포트 칸이 두 칸 병합(A:B)이면 포트 다음이 빈 칸이고 상태는 그다음 칸 → 빈 칸 하나 뺌."""
+    rest=list(rest)
+    if len(rest)>1 and not rest[0] and RN_STATE_WORD.fullmatch(str(rest[1]).strip()):rest=rest[1:]
+    return rest
+
+
 def rn_port_cells(cells,row_no=0,base=0):
     """One port row of the system file -> dict(port,state,core_id,detail,sub) (None when not a port row).
     Order: 포트 | 상태 | 코어ID | 코어내역 | 번호 | 가입자 (「이름 / 가입자번호 / 주소」 또는 여러 칸).
@@ -482,7 +503,7 @@ def rn_port_cells(cells,row_no=0,base=0):
     cells=[_rn_digits(c if c is not None else '') for c in cells]
     first=next((j for j,c in enumerate(cells) if c),-1)
     if first<0 or not rn_port_label(cells[first]):return None
-    rest=cells[first+1:]
+    rest=_rn_port_rest(cells[first+1:])
     state=rest[0] if rest else ''
     if not base:base=2 if len(rest)>1 and not rest[1] else 1
     cell=lambda j:rest[j] if 0<=j<len(rest) else ''
@@ -513,13 +534,25 @@ def rn_system_block(rows):
     if not line and not found:return None
     # 병합(B:C) 여부는 파일 전체로: 어느 포트 줄이든 C칸(상태 다음 칸)에 값이 있으면 병합 아님
     def c_cell(r):
-        first=next((j for j,c in enumerate(r) if c),0);return r[first+2] if first+2<len(r) else ''
+        first=next((j for j,c in enumerate(r) if c),0);rest=_rn_port_rest(r[first+1:]);return rest[1] if len(rest)>1 else ''
     base=1 if any(c_cell(r) for _,r in found) else 2
     ports=[rn_port_cells(r,i+1,base) for i,r in found]
     parsed=rn_parse_name(line[0]+'_'+line[1]) if line else None
     if line and not parsed:parsed=dict(name=line[0],code='',spec='',ident=line[1],full=line[0])
     parsed=parsed or dict(name='',code='',spec='',ident='',full='')
-    return dict(name=parsed['name'],full=parsed['full'],code=parsed['code'],ident=parsed['ident'],spec=parsed['spec'],rows=ports,at=at)
+    # V581 (user 2차 RN 파일): 이름 줄은 「T_가나 21-2_…」(띄어쓰기·국사명 빠짐)인데 같은 파일 선로 칸은 「T_시험가나21-2_9999X422(…)」.
+    # 같은 전산화번호로 선로 칸(이름 줄 위)에 적힌 이름이 있으면 그 이름 (이웃 파일·케이블 표와 같은 이름)
+    if parsed['code'] and at>0:
+        seen={}
+        for r in rows[:at]:
+            for c in r:
+                for part in re.split(r'~',c or ''):
+                    if parsed['code'] not in part.upper():continue
+                    q=rn_parse_name(part.strip())
+                    if q and q['code']==parsed['code'] and q['name']:seen[q['name']]=seen.get(q['name'],0)+1
+        if seen and parsed['name'] not in seen:
+            parsed=dict(parsed,name=max(seen,key=lambda k:(seen[k],-len(k))),alias=parsed['name'])
+    return dict(name=parsed['name'],alias=parsed.get('alias',''),full=parsed['full'],code=parsed['code'],ident=parsed['ident'],spec=parsed['spec'],rows=ports,at=at)
 
 
 def _rn_port_linked(store,node_id,index):

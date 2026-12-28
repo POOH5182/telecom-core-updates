@@ -201,7 +201,7 @@ def rn_impact(store,cables=(),nodes=(),slots=()):
         for nid,p in parents.items():
             if nid in hit or p['node'] not in hit:continue
             up=str(rns[p['node']]['name'] or 'RN')
-            hit[nid]=[f"상위 RN {up} 불통"+(f" ({rn_port_display(p['port'],False)}에서 들어옴)" if p['port'] else ' (직접 연동)')];changed=True
+            hit[nid]=[f"상위 RN {up} 불통"+(f" ({rn_port_display(p['port'],False,(levels.get(p['node']) or {}).get('level') or 0)}에서 들어옴)" if p['port'] else ' (직접 연동)')];changed=True
     out=[];total=0
     for nid in list(hit)+[k for k in ports_hit if k not in hit]:
         n=rns[nid];extra=rn_node_extra(n);sinfo=extra.get('rnSubs') or {}
@@ -213,10 +213,10 @@ def rn_impact(store,cables=(),nodes=(),slots=()):
             if not _rn_sub_port(label,False) or not cid:continue
             if not whole and label not in ports_hit.get(nid,{}):continue
             s=sinfo.get(label) or {}
-            plist.append(dict(port=label,disp=rn_port_display(label,False),core_id=cid,name=str(s.get('name') or ''),no=str(s.get('no') or ''),addr=str(s.get('addr') or '')))
+            plist.append(dict(port=label,disp=rn_port_display(label,False,(levels.get(nid) or {}).get('level') or 0),core_id=cid,name=str(s.get('name') or ''),no=str(s.get('no') or ''),addr=str(s.get('addr') or '')))
         total+=len(plist)
         lv=(levels.get(nid) or {}).get('level') or 0
-        why=hit[nid] if whole else [f"{rn_port_display(k,False)} {v}" for k,v in ports_hit[nid].items()]
+        why=hit[nid] if whole else [f"{rn_port_display(k,False,lv)} {v}" for k,v in ports_hit[nid].items()]
         out.append(dict(id=nid,name=str(n['name'] or 'RN'),level=lv,kind='all' if whole else 'ports',why=why,subs=len(plist),ports=plist,
                         direct=nid in direct,status=str(n['status'] or '')))
     out.sort(key=lambda r:(r['kind']!='all',r['level'] or 9,r['name']))

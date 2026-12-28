@@ -2778,8 +2778,11 @@ def work_view_bulk_parse(store,node_id,table,cable_map=None):
             owner='PORT:'+str(node_id)
             if owner in seen:col['error']=f"{seen[owner]}열과 같은 RN 내부예요.";errors.append(f"1행 {col['col']}열: {col['error']}");continue
             seen[owner]=col['col']
-            col['ports']={str(r['label']).strip().casefold():int(r['port_index']) for r in store.conn.execute('SELECT label,port_index FROM ports WHERE node_id=?',(str(node_id),))}
-            col.update(kind='cable',cable=owner,title='RN 내부',name='RN 내부',size=len(col['ports']))
+            # V581: 화면 이름(IN·SP3·P1)으로 쳐도 받음 (2차 RN M_P = SP)
+            rlv=((rn_levels(store).get(str(node_id)) or {}).get('level') or 0);col['ports']={}
+            for r in store.conn.execute('SELECT label,port_index FROM ports WHERE node_id=?',(str(node_id),)):
+                for a in rn_port_aliases(r['label'],rlv):col['ports'].setdefault(a,int(r['port_index']))
+            col.update(kind='cable',cable=owner,title='RN 내부',name='RN 내부',size=len(set(col['ports'].values())))
             if not col['ports']:col['error']='RN 내부 포트가 없어요. 「🔌 RN 내부 입력」으로 먼저 넣으세요.';errors.append(f"1행 {col['col']}열: RN 내부 포트 없음")
             continue
         direct=title.startswith('@@')
@@ -9727,8 +9730,12 @@ let rnFocus=null;
 /* V448 (user: 1:4 3차 RN — I_P1은 IN, U_P1은 P1로 표시, 자료는 I_P1·U_P1 그대로): 화면 이름만 바꿔요. */
 function rnHasS(id){if(!id)return false;const i=rnInfoNode===id?rnInfo:null;if(i)return i.rows.concat(i.out||[]).some(r=>/^S_?P\d/i.test(r.port));
   const n=N[id];return !!(n&&(((n.rnlv||{}).level===1)||(n.pids||[]).some(q=>/^S_?P\d/i.test(String(q[0])))))}
-function rnPortName(p,id){p=String(p||'');if(/^I_?P1$/i.test(p))return 'IN';const m=/^U_?P(\d+)$/i.exec(p);return m?'P'+m[1]:p}
-function rnPortText(t,id){return String(t||'').replace(/\b(I_?P1|U_?P\d+)\b/gi,x=>rnPortName(x,id))}
+/* V581 (user 2026-12-28: 2차 RN = M_P는 SP, U_P는 P, I_P는 IN · M_P만 달라짐): 2차면 M_Pn → SPn. 3차 1:4가 M_P1~4로 적혀 오면 P1~4.
+   1차는 아직 그대로 (M_P·S_P 원래 이름). 차수 = 도면 RN 차수 배지와 같은 값 (rnlv, rn_levels). 저장 이름은 그대로. */
+function rnLevel(id){const n=id&&N[id];return n?((n.rnlv||{}).level||0):0}
+function rnPortName(p,id){p=String(p||'');if(/^I_?P1$/i.test(p))return 'IN';let m=/^U_?P(\d+)$/i.exec(p);if(m)return 'P'+m[1];
+  m=/^M_?P(\d+)$/i.exec(p);if(m){const lv=rnLevel(id);if(lv===2)return 'SP'+m[1];if(lv===3)return 'P'+m[1]}return p}
+function rnPortText(t,id){return String(t||'').replace(/\b(I_?P1|U_?P\d+|M_?P\d+)\b/gi,x=>rnPortName(x,id))}
 /* V458 (user: 현황에서 RN 내부 안 이어진 코어를 누르면 그 RN이 눌러지면서 그 코어가 선택된 상태로 — 바로 코어 배분):
    RN 선택 + 오른쪽 RN 창 「RN 내부 포트·가입자」 그 포트 줄 + 케이블과 잇기(① 케이블 고르기) 펼침. 현황 목록은 그대로. */
 async function rnPickFromList(it,i,stay){const n=N[it.rn];if(!n)return;if(!nodeShown(n))setView('before');
@@ -10023,7 +10030,7 @@ function svGridHtml(n){
   const off=(v,cur)=>v!==cur&&used.has(v);
   const sigOpt=cur=>`<option value="SIG"${cur==='SIG'?' selected':''}${off('SIG',cur)?' disabled':''}>📶 신호 (ON·OFF · 비우면 그대로)${off('SIG',cur)?' (다른 열에서 고름)':''}</option>`;
   const opt=(cur)=>`<option value="">방향 고르기</option>`+list.map(c=>`<option value="${esc(c.id)}"${c.id===cur?' selected':''}${off(c.id,cur)?' disabled':''}>${esc(svDirName(c,n))} · ${esc(sub(c))}${off(c.id,cur)?' (다른 열에서 고름)':''}</option>`).join('')+(n.type==='rn'?`<option value="${esc(port)}"${cur===port?' selected':''}${off(port,cur)?' disabled':''}>🔌 RN 내부 (포트 이름 I_P1·M_P1…)${off(port,cur)?' (다른 열에서 고름)':''}</option>`:'')+sigOpt(cur);
-  const lab=d=>{if(!d)return['방향 고르기','눌러서 고르기'];if(d===port)return['🔌 RN 내부','포트 이름 I_P1·M_P1…'];if(d==='SIG')return['📶 신호','ON·OFF'];const c=C[d];return c?[svDirName(c,n),sub(c)]:['없는 케이블','다시 고르세요']};
+  const lab=d=>{if(!d)return['방향 고르기','눌러서 고르기'];if(d===port)return['🔌 RN 내부','포트 이름 IN·SP1·P1 (I_P1·M_P1…)'];if(d==='SIG')return['📶 신호','ON·OFF'];const c=C[d];return c?[svDirName(c,n),sub(c)]:['없는 케이블','다시 고르세요']};
   const head='<tr><th class="rn"></th>'+svDirs.map((d,j)=>{const l=lab(d);return `<th class="dir${d==='SIG'?' sig':''}" draggable="true" data-dc="${j}" title="끌어서 열 순서를 바꿔요"><div class="dh"><span class="grip">⠿</span><label class="dsel${d?'':' empty'}" title="${esc(l[0]+' · '+l[1])}"><span class="dl"><b>${esc(l[0])}</b><small>${esc(l[1])}</small></span><span class="dv">▾</span><select data-dir="${j}">${opt(d)}</select></label>${svDirs.length>1?`<button class="x" data-dx="${j}" title="이 열 빼기">×</button>`:''}</div></th>`}).join('')+'</tr>';
   const body=svGrid.map((r,i)=>`<tr><th class="rn">${i+1}</th>`+r.map((v,j)=>svDirs[j]==='SIG'?`<td class="sig"><input data-r="${i}" data-c="${j}" value="${esc(v)}" list="svSigList" class="${svSigCls(v)}" title="ON · OFF (o·x, 있음·없음도 돼요) · 비우면 그 코어 신호 그대로"></td>`:`<td><input data-r="${i}" data-c="${j}" value="${esc(v)}" inputmode="numeric"></td>`).join('')+'</tr>').join('');
   return `<div class="bd-grid" id="svGrid"><table>${head}${body}</table><datalist id="svSigList"><option value="ON"><option value="OFF"></datalist></div>`}
@@ -10286,7 +10293,7 @@ function impSelHit(id){if(!sel.kind||!impCache||impCache.key!==impKey(sel.kind,s
 function rnUpText(u){if(!u)return '';
   const lv=x=>x&&x.level?` (${x.level}차)`:'';const parts=[];
   if(u.manual&&u.manual.node)parts.push(`🔗 <b>${esc(u.manual.name)}</b>${lv(u.manual)} · 직접 연동`);
-  else if(u.auto)parts.push(`<b>${esc(u.auto.name)}</b>${lv(u.auto)} ${esc(rnPortName(u.auto.port))}에서 들어옴 · 자동 (같은 코어ID)`);
+  else if(u.auto)parts.push(`<b>${esc(u.auto.name)}</b>${lv(u.auto)} ${esc(rnPortName(u.auto.port,u.auto.node))}에서 들어옴 · 자동 (같은 코어ID)`);
   if(u.core)parts.push(`상위 IN 코어 <b>${esc(u.core)}</b>`);
   if(u.manual&&u.manual.gone)parts.push('<span style="color:#c62828">연동한 RN이 도면에 없어요</span>');
   return parts.join(' · ')}
