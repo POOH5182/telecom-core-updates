@@ -28,11 +28,11 @@ class TopMenuToolsTests(unittest.TestCase):
 
     def test_page_names(self):
         page=self.app.work_view_text(live='T')
-        self.assertIn('>코어연결도 보기</button>',page)
+        self.assertIn('>접속<span class="ct"> 보기</span></button>',page)  # V544: renamed, moved next to 되돌리기
         self.assertIn('>📊 도면을 엑셀로</button>',page)
         self.assertNotIn('>전체 연결 상자</button>',page)
         self.assertNotIn('>📊 엑셀 도형</button>',page)
-        self.assertIn("'코어연결도 끄기':'코어연결도 보기'",page)
+        self.assertIn("b.setAttribute('aria-pressed',on?'true':'false')",page)
         print('PASS page: renamed top buttons')
 
     def test_browser(self):

@@ -4700,7 +4700,7 @@ header.top{background:linear-gradient(180deg,#13223d 0%,var(--navy) 100%);box-sh
 .search input::placeholder{color:#8ea3c4}
 .btn-top{background:rgba(255,255,255,.06);border:1px solid rgba(255,255,255,.13);color:#e6eefb;border-radius:8px;padding:7px 12px;font-size:12px;white-space:nowrap;transition:background .15s,border-color .15s}
 .btn-top:hover{background:rgba(255,255,255,.13);border-color:rgba(255,255,255,.25)}
-.undo-pair{display:inline-flex;gap:4px}.undo-btn{font-weight:700;padding:7px 9px}@media(max-width:1700px){.search input{width:140px}}@media(max-width:1520px){.undo-btn .ut{display:none}.undo-btn{font-size:15px;padding:4px 10px}}@media(max-width:1420px){.search input{width:100px}}.undo-btn.dim{opacity:.38;cursor:default}.undo-btn:not(.dim):hover{background:rgba(255,255,255,.14);border-color:rgba(255,255,255,.3)}
+.undo-pair{display:inline-flex;gap:4px}.conn-pair{display:inline-flex;align-items:center;gap:6px;margin-right:4px;padding-right:10px;border-right:1px solid rgba(255,255,255,.16)}.conn-pair:empty,.conn-pair.none{display:none}.conn-btn{font-weight:700;padding:7px 12px}.conn-btn:not(.on):hover{background:rgba(255,255,255,.14);border-color:rgba(255,255,255,.3)}.box-fs.top-fs{margin:0;padding:0;border:1px solid rgba(255,255,255,.18);background:rgba(255,255,255,.06);border-radius:8px;overflow:hidden;gap:0}.box-fs.top-fs .bf-b{background:transparent;color:#e6eefb;border-radius:0;padding:6px 9px;font-size:12px}.box-fs.top-fs .bf-b:hover:not(:disabled){background:rgba(255,255,255,.14)}.box-fs.top-fs .bf-v{color:#fff;width:40px;border-left:1px solid rgba(255,255,255,.18);border-radius:0;font-size:12px}.box-fs.top-fs .bf-v:hover,.box-fs.top-fs .bf-v:focus{background:rgba(255,255,255,.1);border-color:rgba(255,255,255,.18) transparent rgba(255,255,255,.18) rgba(255,255,255,.18)}.box-fs.top-fs .bf-p{color:#cfe0ff;padding-right:6px;border-right:1px solid rgba(255,255,255,.18)}@media(max-width:1640px){.conn-pair{position:relative;padding-right:6px;margin-right:0}.conn-btn{padding:5px 9px}.box-fs.top-fs{position:absolute;top:calc(100% + 8px);left:0;z-index:30;background:#13223d;box-shadow:0 6px 16px -6px rgba(0,0,0,.55)}.box-fs.top-fs .bf-b{padding:5px 9px}}@media(max-width:1420px){.conn-btn .ct{display:none}.conn-btn{padding:5px 8px}header.top .search input{width:80px}}.undo-btn{font-weight:700;padding:7px 9px}@media(max-width:1700px){.search input{width:140px}}@media(max-width:1520px){.undo-btn .ut{display:none}.undo-btn{font-size:15px;padding:4px 10px}}@media(max-width:1420px){.search input{width:100px}}.undo-btn.dim{opacity:.38;cursor:default}.undo-btn:not(.dim):hover{background:rgba(255,255,255,.14);border-color:rgba(255,255,255,.3)}
 .readonly{font-size:11px;font-weight:700;color:#ffd166;border:1px solid #6b5a2a;border-radius:999px;padding:4px 10px;white-space:nowrap}
 .views{grid-column:1/-1;display:flex;margin:0 -16px;padding:0 16px;border-top:1px solid #1d2f4f}
 .view{flex:1;border:0;background:none;display:flex;align-items:center;gap:10px;justify-content:center;padding:9px 6px 10px;color:#8ea3c4;font-size:13px;position:relative;white-space:nowrap}
@@ -5159,7 +5159,7 @@ details.bd-more>summary{cursor:pointer;font-size:12.5px;color:var(--ink-2);paddi
 .mini.danger:hover{background:#fdecec}
 /* V298 edit box above the core table (under the sticky 선택한 코어 bar) */
 .side:has(>.cable-h)>.editbox{scroll-margin-top:52px;flex:none}
-.box-fs{display:inline-flex;align-items:center;gap:2px;margin:0 4px;padding:2px 4px;border:1px solid var(--line,#d0d7e2);border-radius:8px;background:#fff;font-size:12px;white-space:nowrap}.box-fs .bf-l{color:var(--ink-3,#64748b);margin:0 3px}.box-fs .bf-b{border:0;background:#eef2ff;color:#1d4ed8;font-weight:bold;border-radius:6px;padding:2px 7px;cursor:pointer;font-size:12px}.box-fs .bf-b:disabled{opacity:.35;cursor:default}.box-fs .bf-v{min-width:38px;text-align:center;font-weight:bold;cursor:pointer;color:#1d4ed8}
+.box-fs{display:inline-flex;align-items:center;gap:2px;margin:0 4px;padding:2px 4px;border:1px solid var(--line,#d0d7e2);border-radius:8px;background:#fff;font-size:12px;white-space:nowrap}.box-fs .bf-l{color:var(--ink-3,#64748b);margin:0 3px}.box-fs .bf-b{border:0;background:#eef2ff;color:#1d4ed8;font-weight:bold;border-radius:6px;padding:2px 7px;cursor:pointer;font-size:12px}.box-fs .bf-b:disabled{opacity:.35;cursor:default}.box-fs .bf-v{width:40px;min-width:0;text-align:right;font-weight:bold;cursor:text;color:#1d4ed8;border:1px solid transparent;border-radius:5px;background:transparent;font:inherit;font-weight:bold;padding:1px 2px}.box-fs .bf-v:hover,.box-fs .bf-v:focus{border-color:#c7d2fe;background:#f8faff;outline:none}.box-fs .bf-p{color:#1d4ed8;font-weight:bold;margin-right:2px}
 .editbox{margin:8px 12px;border:1.5px solid var(--accent);border-radius:10px;background:#f8fbff;padding:10px 12px}
 .ed-h{display:flex;gap:8px;align-items:baseline;margin-bottom:8px}.ed-h span{color:var(--ink-3);font-size:11.5px}
 .ed-row{display:grid;grid-template-columns:52px 1fr 1fr;gap:6px;align-items:center;margin-bottom:6px}
@@ -5285,7 +5285,7 @@ header.top .top-tools .tt.on{background:#fbbf24;color:#0e1a2f}
     <nav class="views" id="views"></nav>
     <div class="tools top-tools" id="tools" style="display:none"></div>
     <div class="actions">
-      <span class="undo-pair" id="undoPair" style="display:none"><button class="btn-top undo-btn dim" id="undoBtn" title="되돌릴 것이 없어요">↶<span class="ut"> 되돌리기</span></button><button class="btn-top undo-btn dim" id="redoBtn" title="다시 할 것이 없어요">↷<span class="ut"> 다시 하기</span></button></span><span class="readonly" id="mode-badge" title="이 화면은 보기만 해요">보기 전용</span>
+      <span class="conn-pair" id="connPair" style="display:none"><button class="btn-top conn-btn" id="allBoxes" style="display:none" aria-pressed="false" title="접속 보기 · 도면 전체의 코어 접속 번호 상자를 한꺼번에 봐요 (다시 누르면 꺼져요) · 상자를 끌어 옮기면 그 자리에 고정되고, 케이블을 누를 때도 같은 자리에 나와요 · 켜면 옆에 연결상자 글자 크기 가−·가+ 가 나와요">접속<span class="ct"> 보기</span></button><span class="box-fs top-fs" id="boxFs" style="display:none" title="연결상자(글상자) 글자 크기 60~2000% · 가−/가+ (크게 할수록 한 번에 더 많이) · 숫자 칸에 직접 써도 돼요 · 숫자를 두 번 누르면 100% · 이 컴퓨터에 저장돼요"><button class="bf-b" id="boxFsDn" aria-label="연결상자 글자 작게">가−</button><input class="bf-v" id="boxFsVal" value="100" inputmode="numeric" maxlength="4" aria-label="연결상자 글자 크기 % (직접 입력)" title="숫자를 쓰고 Enter · 두 번 누르면 100%"><span class="bf-p">%</span><button class="bf-b" id="boxFsUp" aria-label="연결상자 글자 크게">가+</button></span></span><span class="undo-pair" id="undoPair" style="display:none"><button class="btn-top undo-btn dim" id="undoBtn" title="되돌릴 것이 없어요">↶<span class="ut"> 되돌리기</span></button><button class="btn-top undo-btn dim" id="redoBtn" title="다시 할 것이 없어요">↷<span class="ut"> 다시 하기</span></button></span><span class="readonly" id="mode-badge" title="이 화면은 보기만 해요">보기 전용</span>
       <label class="search"><span style="color:#8ea3c4">⌕</span><input id="q" placeholder="코어ID · 케이블 · 함체 찾기"></label>
       <button class="btn-top upd-bell" id="updBell" style="display:none" title="새 버전이 나왔어요 · 누르면 바뀌는 내용을 보고 바로 업데이트">🔔 새 버전 · 업데이트</button>
       <button class="btn-top more-btn" id="moreBtn" aria-haspopup="true" aria-expanded="false" title="자주 안 쓰는 기능 · 도면 목록·공유·복사·엑셀·화면·연습 도면·업데이트">☰ 더보기</button>
@@ -5294,8 +5294,8 @@ header.top .top-tools .tt.on{background:#fbbf24;color:#0e1a2f}
     <div class="more-menu" id="moreMenu" hidden>
       <div class="mm-g"><div class="mm-h">도면</div><button class="btn-top" id="fileIn" style="display:none" title="시스템 엑셀·CSV 파일을 넣어 함체를 만들어요 · 파일을 도면에 끌어다 놓아도 돼요 · 넣은 결과·오류·되돌리기도 여기서 봐요">📂 파일 넣기<span id="fileInCnt"></span></button><div class="mm-apps" id="appTabs" style="display:none"><button class="apptab on" id="tabWork" title="지금 보고 있는 HTML 작업도면">▦ 작업도면 <small>HTML</small></button><button class="apptab" id="tabPick" title="내 도면 목록에서 다른 도면을 고릅니다">📂 도면 목록</button><button class="apptab share" id="tabShare" title="이 도면을 다른 사람과 같이 써요 · 지금 쓰는 사람 · 고친 기록 (누가·언제·무엇을)">👥 공유</button><button class="apptab share" id="tabUsers" style="display:none" title="Google로 로그인한 사람 승인 · 차단 (관리자만)">👥 사용자 관리</button></div><button class="btn-top" id="reload" style="display:none" title="프로그램에서 고친 내용을 다시 불러옵니다">새로 고침</button><button class="btn-top kind" id="switchKind" style="display:none" title="프로그램에서 열린 도면을 현장반영 ↔ 후도면으로 바꿉니다"></button></div>
       <div class="mm-g mm-tools" id="mmTools" style="display:none"><div class="mm-h">도구</div><div id="mmToolBtns"></div></div>
-      <div class="mm-g"><div class="mm-h">복사 · 내보내기</div><button class="btn-top" id="copyAll" title="전도면·후도면 배정이 다른 칸을 엑셀에 붙여 넣을 수 있게 복사">절체 목록 복사</button><button class="btn-top" id="allBoxes" style="display:none" title="도면 전체의 코어 연결 번호 상자를 한꺼번에 봐요 · 상자를 끌어 옮기면 그 자리에 고정되고, 케이블을 누를 때도 같은 자리에 나와요">코어연결도 보기</button><button class="btn-top" id="xlsxOut" style="display:none" title="지금 보고 있는 화면 그대로 엑셀 파일로 만들어요 (보기·보이는 연결 상자·같은 자리·같은 선) · 함체·케이블·연결 상자(글상자, 번호)·상자 잇는 선이 모두 엑셀 도형이라 엑셀에서 옮기고 고칠 수 있어요 · 다운로드 폴더에 저장하고 바로 열어요">📊 도면을 엑셀로</button></div>
-      <div class="mm-g"><div class="mm-h">화면</div><span class="box-fs" id="boxFs" title="연결상자(글상자) 글자 크기 · 가−/가+ 로 10%씩 · 숫자를 두 번 누르면 100% · 이 컴퓨터에 저장돼요"><span class="bf-l">연결상자 글자</span><button class="bf-b" id="boxFsDn" aria-label="연결상자 글자 작게">가−</button><span class="bf-v" id="boxFsVal">100%</span><button class="bf-b" id="boxFsUp" aria-label="연결상자 글자 크게">가+</button></span><button class="btn-top" id="allBoxReset" style="display:none" title="이 도면에서 끌어 옮긴 상자 위치를 모두 지우고 자동 자리로 돌려요">상자 위치 초기화</button><button class="btn-top" id="fit">전체 보기</button><button class="btn-top" id="helpBtn" title="단축키 보기 (F1)">단축키</button></div>
+      <div class="mm-g"><div class="mm-h">복사 · 내보내기</div><button class="btn-top" id="copyAll" title="전도면·후도면 배정이 다른 칸을 엑셀에 붙여 넣을 수 있게 복사">절체 목록 복사</button><button class="btn-top" id="xlsxOut" style="display:none" title="지금 보고 있는 화면 그대로 엑셀 파일로 만들어요 (보기·보이는 연결 상자·같은 자리·같은 선) · 함체·케이블·연결 상자(글상자, 번호)·상자 잇는 선이 모두 엑셀 도형이라 엑셀에서 옮기고 고칠 수 있어요 · 다운로드 폴더에 저장하고 바로 열어요">📊 도면을 엑셀로</button></div>
+      <div class="mm-g"><div class="mm-h">화면</div><button class="btn-top" id="allBoxReset" style="display:none" title="이 도면에서 끌어 옮긴 상자 위치를 모두 지우고 자동 자리로 돌려요">상자 위치 초기화</button><button class="btn-top" id="fit">전체 보기</button><button class="btn-top" id="helpBtn" title="단축키 보기 (F1)">단축키</button></div>
       <div class="mm-g mm-live" style="display:none"><div class="mm-h">연습 도면</div><button class="apptab test" id="tabTest" title="여러 경우가 담긴 연습용 도면을 새로 만들어 엽니다 (지금 도면은 그대로)">🧪 테스트 도면</button><button class="apptab test" id="tabTestBranch" title="함체 10개 · 3분기·4분기 · 중간 통과 · 고리 · 끊긴 코어 3개가 있는 예시 도면을 「표로 만들기」 규칙으로 새로 만들어 엽니다 (지금 도면은 그대로)">🧪 분기 예시 (10함체)</button><button class="apptab test" id="tabTestEr" title="함체 4개가 한 줄 · OK 코어(함체1~4)와 ER 코어(함체3에서 멈춤) · 신호 ON/OFF/안잼 · 내역 맞음/다름 28가지 연습 도면을 새로 만들어 엽니다 (다시 누르면 처음 상태로 하나 더 · 지금 도면은 그대로)">🧪 신호·ER 연습 (4함체)</button></div>
       <div class="mm-g mm-live" style="display:none"><div class="mm-h">프로그램</div><button class="apptab test" id="tabUpd" title="누르면 업데이트 확인 창이 열려요 · 지금 버전·새 버전·바뀐 내용을 보고 바로 업데이트">⟳ 업데이트 확인</button><button class="apptab test" id="tabIcon" title="바탕화면에 「통신코어도면」 아이콘을 (다시) 만듭니다 · 누르면 검은 창 없이 업데이트 확인 후 이 화면이 바로 열려요">🖥 바탕화면 아이콘</button></div>
     </div>
@@ -6001,13 +6001,18 @@ function routeBoxes(){
 /* V398 (user: 글상자(연결상자) 글자 크기 조절하는 거 필요): 「연결상자 글자」 가− 100% 가+ next to 전체 연결 상자.
    60~250 %, 10 % steps, saved in the program settings (prefs box_font) so it stays after restart; the box grows with
    its text (placement, arrows, Excel 도형 export all use the same size). Double-click the % to go back to 100 %. */
-const BOX_FS_MIN=60,BOX_FS_MAX=250;
+/* V544 (user: 코어연결도 보기에 글자 크기 2000%까지): 60~2000 %. Steps grow with the size (~200 %: 10, ~500 %: 50,
+   ~1000 %: 100, above: 250) so 60 -> 2000 is about 30 clicks; the % is an input (type a number + Enter). Double-click = 100 %.
+   Excel 도형 export = 10pt × % (2000 % = 200pt, under Excel's 409pt limit). */
+const BOX_FS_MIN=60,BOX_FS_MAX=2000;
+function boxFsStepUp(v){v=boxFsClamp(v);const st=v<200?10:v<500?50:v<1000?100:250;return Math.floor(v/st)*st+st}
+function boxFsStepDn(v){v=boxFsClamp(v);const st=v<=200?10:v<=500?50:v<=1000?100:250;return Math.ceil(v/st)*st-st}
 let boxFsPct=(()=>{try{return +localStorage.getItem('workview.boxFont')||100}catch(e){return 100}})();
 function boxFsClamp(v){v=Math.round((+v||100)/10)*10;return Math.max(BOX_FS_MIN,Math.min(BOX_FS_MAX,v))}
 function boxFs(){return boxFsClamp(boxFsPct)/100}
-function renderBoxFs(){const t=$('boxFsVal');if(t)t.textContent=boxFsClamp(boxFsPct)+'%';const a=$('boxFsDn'),b=$('boxFsUp');if(a)a.disabled=boxFsClamp(boxFsPct)<=BOX_FS_MIN;if(b)b.disabled=boxFsClamp(boxFsPct)>=BOX_FS_MAX}
+function renderBoxFs(){const t=$('boxFsVal');if(t)t.value=boxFsClamp(boxFsPct);const a=$('boxFsDn'),b=$('boxFsUp');if(a)a.disabled=boxFsClamp(boxFsPct)<=BOX_FS_MIN;if(b)b.disabled=boxFsClamp(boxFsPct)>=BOX_FS_MAX}
 function setBoxFs(v,quiet){boxFsPct=boxFsClamp(v);try{localStorage.setItem('workview.boxFont',boxFsPct)}catch(e){}
-  if(typeof savePrefs==='function')savePrefs({box_font:boxFsPct});renderBoxFs();draw();if(!quiet)toast(`연결상자 글자 크기 ${boxFsPct}%`+(route?'':' · 케이블을 누르거나 「코어연결도 보기」에서 보여요'))}
+  if(typeof savePrefs==='function')savePrefs({box_font:boxFsPct});renderBoxFs();draw();if(!quiet)toast(`연결상자 글자 크기 ${boxFsPct}%`+(route?'':' · 케이블을 누르거나 「접속 보기」에서 보여요'))}
 function rbKey(node,cable,other){return `${node}|${cable}|${other}`}
 function rbSaved(){try{return ((prefs&&prefs.route_boxes)||{})[M.name||'']||{}}catch(e){return {}}}
 function rbStore(key,pos){try{prefs.route_boxes=prefs.route_boxes||{};const d=prefs.route_boxes[M.name||'']=prefs.route_boxes[M.name||'']||{};if(pos)d[key]=pos;else delete d[key]}catch(e){}
@@ -6148,7 +6153,10 @@ async function xlsxExport(){
   }catch(e){toast('프로그램과 연결이 끊겼어요')}
   finally{xlsxBusy=false;if(btn){btn.disabled=false;btn.textContent='📊 도면을 엑셀로'}}
 }
-function renderAllBtn(){const b=$('allBoxes');if(b){b.classList.toggle('on',!!(route&&route.all));b.textContent=route&&route.all?'코어연결도 끄기':'코어연결도 보기'}
+/* V544 (user: 접속보기를 되돌리기 옆에 · 시안 나): 「접속 보기」 (old ☰ 더보기 「코어연결도 보기」) sits left of 되돌리기,
+   blue while on; the 연결상자 글자 가− N% 가+ control shows beside it only while it is on. */
+function renderAllBtn(){const b=$('allBoxes'),on=!!(route&&route.all);if(b){b.classList.toggle('on',on);b.setAttribute('aria-pressed',on?'true':'false')}
+  const f=$('boxFs');if(f)f.style.display=on?'':'none';
   const r=$('allBoxReset');if(r)r.style.display=route&&route.all?'':'none'}
 function autoRoute(c){if(LIVE&&tool==='select'&&!(drag&&drag.moved)&&!(route&&route.cable===c.id))showRoute(c)}
 async function showRoute(c){
@@ -6189,7 +6197,7 @@ function renderPhaseBar(){
   bar.querySelectorAll('[data-ph]').forEach(b=>b.onclick=()=>{phaseF=b.dataset.ph;try{localStorage.setItem('workview.phase',phaseF)}catch(e){}draw();renderPhaseBar();renderSide();
     if(phaseF)toast(`${phaseF} 케이블 ${count(phaseF)}개만 진하게 보여요`)});
 }
-function draw(){flowArrowBudget=FLOW_ARROW_MAX;
+function draw(){flowArrowBudget=FLOW_ARROW_MAX;try{renderAllBtn()}catch(e){}
   phaseNodes=new Set();if(phaseF)cables.forEach(c=>{if(shown(c)&&(c.phases||[]).includes(phaseF)){phaseNodes.add(c.a);phaseNodes.add(c.b)}});
   applyGeo();world.innerHTML='';
   if(gridOn&&LIVE){const defs=el('defs',{},world),pt=el('pattern',{id:'gridPat',width:GRID,height:GRID,patternUnits:'userSpaceOnUse'},defs);
@@ -6788,7 +6796,13 @@ svg.addEventListener('click',e=>{if(drag&&drag.moved||justBanded||band)return;if
 $('zin').onclick=()=>{const r=svg.getBoundingClientRect();zoomAt(1/1.25,r.left+r.width/2,r.top+r.height/2)};
 $('zout').onclick=()=>{const r=svg.getBoundingClientRect();zoomAt(1.25,r.left+r.width/2,r.top+r.height/2)};
 $('fit').onclick=fit;
-$('boxFsDn').onclick=()=>setBoxFs(boxFsClamp(boxFsPct)-10);$('boxFsUp').onclick=()=>setBoxFs(boxFsClamp(boxFsPct)+10);$('boxFsVal').ondblclick=()=>setBoxFs(100);renderBoxFs();
+$('boxFsDn').onclick=()=>setBoxFs(boxFsStepDn(boxFsPct));$('boxFsUp').onclick=()=>setBoxFs(boxFsStepUp(boxFsPct));
+$('boxFsVal').ondblclick=e=>{setBoxFs(100);e.target.value=100;e.target.select()};
+$('boxFsVal').onfocus=e=>e.target.select();
+$('boxFsVal').onkeydown=e=>{e.stopPropagation();if(e.key==='Enter'){e.preventDefault();e.target.blur()}else if(e.key==='Escape'){e.preventDefault();e.target.value=boxFsClamp(boxFsPct);e.target.blur()}
+  else if(e.key==='ArrowUp'||e.key==='ArrowDown'){e.preventDefault();setBoxFs(e.key==='ArrowUp'?boxFsStepUp(boxFsPct):boxFsStepDn(boxFsPct),true);e.target.value=boxFsClamp(boxFsPct)}};
+$('boxFsVal').onchange=e=>{const v=parseInt(String(e.target.value).replace(/[^0-9]/g,''),10);if(v>0){const c=boxFsClamp(v);setBoxFs(c);if(c!==v)toast(`연결상자 글자는 ${BOX_FS_MIN}~${BOX_FS_MAX}% 까지예요 → ${c}%`)}e.target.value=boxFsClamp(boxFsPct)};
+renderBoxFs();
 /* V388 (user: 같은 케이블ID면 알아서 연결): 열면 끝 미정·임시 함체로 따로 있는 같은 케이블ID를 하나로 이어요 (Ctrl+Z로 되돌림) */
 let pairsTried=false;
 async function joinOpenPairs(){if(!LIVE||pairsTried||!(D.open_pairs>0))return;pairsTried=true;
@@ -6818,7 +6832,7 @@ function openBuild(){if(view!=='before')setView('before');sel={kind:null,id:null
   const sd=$('side');if(sd)sd.scrollTop=0}
 function fileInCount(){const b=$('fileInCnt');if(!b)return;const st=bdStatus||{},n=(st.open||[]).length+(st.issues||[]).length;b.textContent=n?' '+n:''}
 if(LIVE){const fb=$('fileIn');if(fb){fb.style.display='';fb.onclick=()=>{if(sideTab==='build'&&!sel.kind&&view==='before'&&!document.body.classList.contains('side-off')){sideTab='work';renderSide()}else openBuild()}}}
-if(LIVE){$('allBoxes').style.display='';$('allBoxes').onclick=()=>showAllBoxes();$('xlsxOut').style.display='';$('xlsxOut').onclick=()=>xlsxExport();
+if(LIVE){$('connPair').style.display='';$('allBoxes').style.display='';$('allBoxes').onclick=()=>showAllBoxes();$('xlsxOut').style.display='';$('xlsxOut').onclick=()=>xlsxExport();
   $('allBoxReset').onclick=()=>{try{if(prefs.route_boxes)delete prefs.route_boxes[M.name||'']}catch(e){}api('prefs',{set:{route_box_reset:M.name||''}}).catch(()=>{});draw();toast('상자 위치를 자동으로 되돌렸어요')}}window.addEventListener('resize',fit);
 /* V264 (user): drag the right edge of the left 현황 card to make it wider (saved in prefs) */
 const dashClamp=w=>Math.round(Math.max(260,Math.min(w,window.innerWidth-(parseFloat(getComputedStyle(document.documentElement).getPropertyValue('--side-w'))||440)-120)));

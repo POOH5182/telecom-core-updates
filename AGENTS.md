@@ -1,5 +1,11 @@
 # Telecom Core updater project
 
+## V544 / 261228.12v (user 2026-12-28: 코어연결도보기 글자 2000%까지 + 접속보기를 되돌리기 옆에 — 시안 나)
+- 「코어연결도 보기」 (#allBoxes, same id) moved out of ☰ 더보기 into header .actions span#connPair, left of #undoPair; text 「접속<span.ct> 보기」 (ct hidden <=1420px), class on = blue while route.all. No 「코어연결도 보기/끄기」 text left on screen.
+- #boxFs (가− input% 가+) sits in #connPair, shown only while route.all (renderAllBtn; draw() also calls it in try). <=1640px it floats just under the button (absolute) so the header stays one row down to 1366 (search 80px <=1420).
+- BOX_FS_MAX 2000 (prefs clamp 60..2000 in app). boxFsStepUp/Dn: 10 to 200, 50 to 500, 100 to 1000, 250 above. #boxFsVal is an <input>: Enter/blur = set (clamped, rounded to 10), Esc = cancel, Up/Down = step, dblclick = 100.
+- xlsx_drawing box font cap 30 -> 400pt (2000% = 200pt). Check: check_box_font.py (steps, typed, 2000% box size, xlsx 200pt, top row at 1920/1500/1366).
+
 - V543 / 261228.11v (user 2026-12-28 picked the words): 후도면 「절단 · 옮기기 전」 badge + selected cable (sel.id===c.id) -> hint pill
   CUT_MOVE_HINT 「Ctrl + 케이블 끝을 끌어 → 새 함체에 놓기」 (vertical cable: right of the badge; horizontal: under it). Drawn as g.cut-hint
   inside the label L, left out of the pill size (labBB) and cloned after layout into g.cut-hint-top on the top layer with L's transform

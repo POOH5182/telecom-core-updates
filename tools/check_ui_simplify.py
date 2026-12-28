@@ -48,11 +48,11 @@ class UiSimplifyTests(unittest.TestCase):
         top = html[html.index('<header class="top">'):html.index('</header>')]
         menu = top[top.index('id="moreMenu"'):]
         bar = top[:top.index('id="moreMenu"')]
-        for bid in ('tabPick', 'tabShare', 'tabUsers', 'reload', 'copyAll', 'allBoxes', 'xlsxOut', 'boxFs', 'allBoxReset',
+        for bid in ('tabPick', 'tabShare', 'tabUsers', 'reload', 'copyAll', 'xlsxOut', 'allBoxReset',
                     'fit', 'helpBtn', 'tabTest', 'tabTestBranch', 'tabTestEr', 'tabUpd', 'tabIcon'):
             self.assertIn(f'id="{bid}"', menu, bid + ' moved into the ☰ 더보기 menu')
             self.assertNotIn(f'id="{bid}"', bar, bid + ' not on the top bar')
-        for bid in ('views', 'tools', 'q', 'updBell', 'moreBtn', 'tabQuit'):
+        for bid in ('views', 'tools', 'q', 'updBell', 'moreBtn', 'tabQuit', 'allBoxes', 'boxFs'):  # V544: 접속 보기 + 글자 크기 back on top
             self.assertIn(f'id="{bid}"', bar, bid + ' stays on the top bar')
         self.assertIn('id="nextBar"', html)
         for mark in ("const SIDE_GROUPS=[['todo','할 일',['acheck','check','fix','work']],['input','입력',['survey','measure','build']],['find','코어 찾기',['trace']],['more','더보기',['auto','cut','tally','impact','detail']]];",
@@ -96,15 +96,15 @@ function check(c,m){if(!c){console.log('FAIL '+m);process.exit(1)}}
   await pg.evaluate(()=>{localStorage.clear();setView('before')});await pg.waitForTimeout(200);
   // ☰ 더보기 메뉴
   check(!(await pg.isVisible('#moreMenu')),'menu closed at start');
-  check(!(await pg.isVisible('#allBoxes'))&&!(await pg.isVisible('#tabUpd')),'menu buttons hidden at start');
+  check(!(await pg.isVisible('#tabUpd')),'menu buttons hidden at start');
   check(!(await pg.isVisible('#fileIn'))&&await pg.isVisible('#q')&&await pg.isVisible('#tabQuit'),'top bar: file, search, quit');
   await pg.click('#moreBtn');check(await pg.isVisible('#moreMenu'),'menu opens');
-  for(const id of ['tabPick','tabShare','copyAll','allBoxes','xlsxOut','boxFs','fit','helpBtn','tabTest','tabTestBranch','tabTestEr','tabUpd','tabIcon'])check(await pg.isVisible('#'+id),id+' visible in the open menu');
-  await pg.click('#boxFsUp');check(await pg.isVisible('#moreMenu'),'font size buttons keep the menu open');
+  for(const id of ['tabPick','tabShare','copyAll','xlsxOut','fit','helpBtn','tabTest','tabTestBranch','tabTestEr','tabUpd','tabIcon'])check(await pg.isVisible('#'+id),id+' visible in the open menu');
   await pg.keyboard.press('Escape');check(!(await pg.isVisible('#moreMenu')),'Esc closes the menu');
   await pg.click('#moreBtn');await pg.mouse.click(700,600);check(!(await pg.isVisible('#moreMenu')),'outside click closes');
-  await pg.click('#moreBtn');await pg.click('#allBoxes');await pg.waitForTimeout(200);
-  check(!(await pg.isVisible('#moreMenu')),'item click closes the menu');check(calls.some(c=>c[0]==='route'),'코어연결도 보기 still works from the menu (asks for the boxes)');
+  await pg.click('#moreBtn');await pg.click('#copyAll');await pg.waitForTimeout(200);
+  check(!(await pg.isVisible('#moreMenu')),'item click closes the menu');
+  await pg.click('#allBoxes');await pg.waitForTimeout(200);check(calls.some(c=>c[0]==='route'),'V544 접속 보기 on the top bar asks for the boxes');
   // 다음 할 일
   const nb=await pg.innerText('#nextBar');
   check(!(await pg.$('#nextBar [data-nbs]'))&&!nb.includes('실시간 작업')&&!nb.includes('시스템 파일'),'V502: no step buttons: '+nb);
