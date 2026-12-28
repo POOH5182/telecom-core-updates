@@ -90,3 +90,32 @@ def test_channel_install(root,app_folder,python,start=True,runner=None,platform=
     if started:message+=' 지금 새 창(탭)으로 켜지는 중이에요. 처음 한 번은 Google 로그인이 필요해요.'
     if icon_message:message+=' '+icon_message
     return {'ok':True,'message':message,'folder':str(target),'started':started,'fresh':fresh}
+
+
+TEST_CHANNEL_REPO='POOH5182/telecom-core-updates'
+TEST_CHANNEL_PROMOTE_PAGE='https://github.com/POOH5182/telecom-core-updates/actions/workflows/promote.yml'
+
+
+def test_channel_promote_info(fetch=None):
+    """「🚀 정식으로 넘기기」: what moves from the test program to the normal one (public GitHub
+    data, no key). Returns {'ok','changes':[text],'ahead','page'}; only reads."""
+    import json,re,urllib.request
+    def get(url):
+        if fetch is not None:return fetch(url)
+        req=urllib.request.Request(url,headers={'Accept':'application/vnd.github+json','User-Agent':'telecom-core-app'})
+        with urllib.request.urlopen(req,timeout=8) as response:return json.loads(response.read().decode('utf-8'))
+    base='https://api.github.com/repos/'+TEST_CHANNEL_REPO
+    try:
+        # branches/… is unambiguous (a release tag is also called test-channel)
+        sha=get(base+'/branches/test-channel')['commit']['sha']
+        diff=get(base+'/compare/main...'+sha)
+    except Exception as error:
+        return {'ok':False,'error':'GitHub에서 바뀐 내용을 읽지 못했어요: '+str(error).splitlines()[0][:120]}
+    changes=[]
+    for item in diff.get('commits') or []:
+        first=str(((item.get('commit') or {}).get('message')) or '').splitlines()[0].strip()
+        if not first or first.startswith('Merge ') or '[skip ci]' in first:continue
+        first=re.sub(r'^V[0-9]+\s*(?:\(([^)]*)\))?\s*:?\s*',lambda m:(m.group(1)+': ') if m.group(1) else '',first).strip()  # YYMMDD.NNv only
+        changes.append(first[:200])
+    return {'ok':True,'changes':changes,'ahead':int(diff.get('ahead_by') or 0),'behind':int(diff.get('behind_by') or 0),
+            'page':TEST_CHANNEL_PROMOTE_PAGE}

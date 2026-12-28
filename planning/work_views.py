@@ -5402,7 +5402,7 @@ header.top .top-tools .tt.on{background:#fbbf24;color:#0e1a2f}
 </head>
 <body>
 <div class="app" id="app">
-  <div class="test-bar" id="testBar" style="display:none;background:#f97316;color:#fff;font-weight:700;padding:5px 12px;align-items:center;gap:10px"><span>🧪 테스트 프로그램 · 여기서 고친 것은 이 PC에만 남고, 서버의 진짜 도면은 안 바뀌어요</span><button id="testRefresh" style="margin-left:auto;background:#fff;color:#9a3412;border:0;border-radius:6px;padding:3px 10px;font-weight:700" title="서버의 진짜 도면을 다시 받아요 · 테스트에서 고친 내용은 지워져요">↻ 진짜 도면 다시 가져오기</button></div>
+  <div class="test-bar" id="testBar" style="display:none;background:#f97316;color:#fff;font-weight:700;padding:5px 12px;align-items:center;gap:10px"><span style="flex:1">🧪 테스트 프로그램 · 여기서 고친 것은 이 PC에만 남고, 서버의 진짜 도면은 안 바뀌어요</span><button id="testPromote" style="display:none;background:#7c2d12;color:#fff;border:0;border-radius:6px;padding:3px 10px;font-weight:700" title="테스트 프로그램의 새 기능을 정식 프로그램으로 넘겨요 (관리자만) · 바뀌는 것을 보여 주고 한 번 더 물어요">🚀 정식으로 넘기기</button><button id="testRefresh" style="margin-left:6px;background:#fff;color:#9a3412;border:0;border-radius:6px;padding:3px 10px;font-weight:700" title="서버의 진짜 도면을 다시 받아요 · 테스트에서 고친 내용은 지워져요">↻ 진짜 도면 다시 가져오기</button></div>
   <div class="sh-strip" id="shStrip"></div>
   <div class="mode-strip" id="strip"></div>
   <header class="top">
@@ -11425,9 +11425,19 @@ async function refreshTestCopies(){
   let r;try{r=await api('test_channel',{action:'refresh'})}catch(e){toast('프로그램과 연결이 끊겼어요');return}
   if(!r.ok){toast(r.error||'다시 가져오지 못했어요');return}
   toast(r.message||'다시 가져오는 중이에요',6000);if(r.reloading)setTimeout(()=>{try{reload()}catch(e){location.reload()}},4000)}
+async function promoteToNormal(){
+  /* 테스트 프로그램 「🚀 정식으로 넘기기」 (admins): list -> ask again -> GitHub page (owner presses Run workflow) */
+  let r;try{r=await api('test_channel',{action:'promote_info'})}catch(e){toast('프로그램과 연결이 끊겼어요');return}
+  if(!r.ok){toast(r.error||'바뀐 내용을 읽지 못했어요',6000);return}
+  if(!r.changes.length){toast('정식으로 넘길 새 내용이 없어요',5000);return}
+  const list=r.changes.slice(0,15).map(x=>'· '+x).join('\n')+(r.changes.length>15?'\n… 외 '+(r.changes.length-15)+'개':'');
+  if(!window.confirm('정식 프로그램으로 넘길 내용 ('+r.changes.length+'개):\n\n'+list+'\n\n넘기면 자동 검사를 다시 하고, 통과하면 모든 PC의 정식 프로그램이 업데이트돼요.'))return;
+  if(!window.confirm('정말 넘길까요? (한 번 더 확인)\n\nGitHub 페이지가 열리면:\n1) 오른쪽 「Run workflow」를 누르고\n2) 초록색 「Run workflow」를 한 번 더 누르세요.\n(GitHub에 로그인돼 있어야 해요)'))return;
+  let o;try{o=await api('test_channel',{action:'promote_open'})}catch(e){toast('프로그램과 연결이 끊겼어요');return}
+  toast(o.ok?'GitHub 페이지를 열었어요. 「Run workflow」를 두 번 누르면 시작돼요.':(o.error||'열지 못했어요'),9000)}
 function testChannelInit(){
   const bar=$('testBar'),btn=$('tabTestApp');
-  if(M.test){if(bar){bar.style.display='flex';$('testRefresh').onclick=refreshTestCopies}if(btn)btn.style.display='none';document.title='🧪 테스트 · '+document.title}
+  if(M.test){if(bar){bar.style.display='flex';$('testRefresh').onclick=refreshTestCopies;if(M.admin){$('testPromote').style.display='';$('testPromote').onclick=promoteToNormal}}if(btn)btn.style.display='none';document.title='🧪 테스트 · '+document.title}
   else if(btn&&M.admin){btn.style.display='';btn.onclick=installTestApp}}
 async function quitProgram(){
   if(!window.confirm('프로그램을 종료할까요?\n도면은 저장되고 프로그램이 닫혀요.'))return;
