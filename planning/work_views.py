@@ -289,6 +289,7 @@ def work_view_rn_undone(before,during):
                 if row.get('bstate')=='done':
                     row['bstate']='undone';during['bdone']=during.get('bdone',0)-1;during['bcomplete']=during['bdone'];during['bundone']=during.get('bundone',0)+1
                 elif not row.get('bstate'):
+                    row['rnonly']=True  # V545: not a 작업코어 -> 전도면 미완료 only, not in 후도면/실시간 현황
                     row['bstate']='undone';during['btotal']=during.get('btotal',0)+1;during['bundone']=during.get('bundone',0)+1
                 continue
             det=''
@@ -296,7 +297,7 @@ def work_view_rn_undone(before,during):
                 pr=before.conn.execute('SELECT detail FROM ports WHERE node_id=? AND label=?',(nid,port)).fetchone();det=str(pr['detail'] or '') if pr else ''
             except Exception:pass
             row=dict(id=cid,detail=det,cable='',n=0,cables=[],reasons=[],why=[text],sig='',bstate='undone',bsig='rnport',bsub='rnport',bslots=[],bsame=True,
-                     work=True,rn=nid,rnport=port,rnwhy=text)
+                     work=True,rn=nid,rnport=port,rnwhy=text,rnonly=True)
             rows.append(row);by[key]=row
             during['btotal']=during.get('btotal',0)+1;during['bundone']=during.get('bundone',0)+1
     return during
@@ -1189,6 +1190,11 @@ def work_view_after_status(before,after,during=None):
     scope=[];offscope=[]
     for it in (during or {}).get('rows') or ():
         if not it.get('bstate') or not it.get('id'):continue
+        # V545 (user 2026-12-28: 전도면 RN 내부에서 배정 안 된 IN 코어가 후도면에서 자동으로 완료 · 작업대상 코어도 아니었음):
+        # an RN port core that is not a 작업코어 (V439 rnport row, only there for 전도면 미완료 「RN 내부 안 이어짐」) is
+        # not counted in 후도면 현황 (nor 실시간 작업, built from these rows). Before, its 후도면 path was the same lone
+        # port as in 전도면 (ends equal) -> 'ready' -> counted 완료 although nothing was joined.
+        if it.get('rnonly'):continue
         k=work_view_key(it['id'])
         if not k:continue
         # V493 (user: 신호가 OFF인 코어는 후도면에서 신호없음/해지로): 한쪽만 OFF여도 (안맞음 아님) 신호없음/해지 칸

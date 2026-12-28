@@ -1,5 +1,11 @@
 # Telecom Core updater project
 
+## V545 / 261228.13v (user 2026-12-28: 전도면 RN 내부에서 배정 안 된 IN 코어가 후도면에서 자동으로 완료, 작업대상 코어도 아니었음)
+- Not a real join: the V439 rnport row (work_view_rn_undone, added only for 전도면 미완료 「RN 내부 안 이어짐」) entered
+  work_view_after_status scope; its 후도면 comp = the same lone port -> terma==termb -> ready -> 완료. work_view_rn_undone now sets
+  rnonly=True on rows it creates and on non-work rows it pulls in (bstate was ''); after_status skips rnonly rows, so 후도면 현황
+  and 실시간 작업 (live_work_status uses afterst rows) leave them out. 전도면 unchanged. Check: tools/check_rn_port_not_work.py.
+
 ## V544 / 261228.12v (user 2026-12-28: 코어연결도보기 글자 2000%까지 + 접속보기를 되돌리기 옆에 — 시안 나)
 - 「코어연결도 보기」 (#allBoxes, same id) moved out of ☰ 더보기 into header .actions span#connPair, left of #undoPair; text 「접속<span.ct> 보기」 (ct hidden <=1420px), class on = blue while route.all. No 「코어연결도 보기/끄기」 text left on screen.
 - #boxFs (가− input% 가+) sits in #connPair, shown only while route.all (renderAllBtn; draw() also calls it in try). <=1640px it floats just under the button (absolute) so the header stays one row down to 1366 (search 80px <=1420).
