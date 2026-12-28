@@ -479,6 +479,15 @@ def auto_new_plan(before,after):
     locked=auto_after_locked(after)-targets
     def _hit(r,bag):return bool(bag) and (_auto_key(r.get('id')) in bag or _auto_key(r.get('idkey')) in bag)
     runs,problems=auto_new_runs(B,A,roles)
+    # 5단계 ② 임시 후도면 (user 2026-12-28): ①에서 처음~끝까지 이어진 코어만 (신호는 안 봄)
+    try:whole=stage_gis_complete_keys(before)
+    except NameError:whole=None
+    if whole is not None:
+        kept=[]
+        for r in runs:
+            if any(_auto_key(k) in whole for k in (r.get('idkeys') or [r.get('idkey')])):kept.append(r)
+            else:problems.append(dict(id=r['id'],idkey=r['idkey'],cable=r['cable'],n=r['n'],kind='확인',text='①에서 처음~끝까지 이어지지 않아 ②에 배치하지 않았어요'))
+        runs=kept
     # V374 (user: 기설 RN 철거 -> 신설 RN): a run ending at a 짝 지은 기설 RN (its port, or the
     # cable end there) ends at the 신설 RN instead, on the port with the same name
     try:swap=rn_swap_map(after)

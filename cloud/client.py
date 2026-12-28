@@ -33,7 +33,7 @@ CLOUD_KEY = 'sb_publishable_hc5zIiTpjdTZLa9s_Oey8Q_qZH1cIko'
 CLOUD_CALLBACK = 'http://127.0.0.1:43851/callback'
 CLOUD_MAX_ZIP = 8 * 1024 * 1024
 CLOUD_MAX_EXPANDED = 128 * 1024 * 1024
-CLOUD_FILES = {'working.sqlite3', 'gis.sqlite3', 'before.sqlite3', 'after.sqlite3'}
+CLOUD_FILES = {'working.sqlite3', 'gis.sqlite3', 'before.sqlite3', 'after.sqlite3', 'stage1.sqlite3', 'stage2.sqlite3'}  # stage1/2 = 5단계 ①②
 # 테스트 프로그램 (2026-12-28): tools/test_channel.py flips this to True only in test-channel builds.
 # Then the server is READ ONLY for this program: login, drawing list and downloads work, every
 # save/delete/lock/share/approval call is refused here, before anything leaves the PC.
@@ -581,7 +581,7 @@ def cloud_bundle(store, scenario_folder):
             cloud_sqlite_copy(store,folder/'working.sqlite3')
         else:
             store.backup_to(folder/'working.sqlite3')
-        for name in ('gis','before','after'):
+        for name in ('gis','before','after','stage1','stage2'):
             source = Path(scenario_folder)/(name+'.sqlite3')
             if source.exists():
                 cloud_sqlite_copy(source,folder/source.name)

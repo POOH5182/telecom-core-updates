@@ -5442,6 +5442,7 @@ header.top .top-tools .tt.on{background:#fbbf24;color:#0e1a2f}
       <section class="help" id="bulkModal"></section>
       <section class="float phasebar" id="phasebar" style="display:none"></section>
       <section class="float core-card" id="coreCard" style="display:none"></section>
+      <section class="float st5-bar" id="st5Bar" style="display:none"></section>
       <div class="side-grip" id="sideGrip" title="끌어서 오른쪽 칸 넓이 조절 · 두 번 누르면 원래 넓이"></div>
       <button class="side-fold" id="sideFold" title="오른쪽 칸 접기 (\ 키)">▶ 접기</button>
     </main>
@@ -5853,7 +5854,7 @@ document.addEventListener('keydown',e=>{
   if(k==='\\'||e.code==='Backslash'){toggleSide();return}
   if(k==='['||k===']'){stepStage(k===']'?1:-1);return}
   if(/^Arrow(Left|Right|Up|Down)$/.test(k)&&!e.altKey){if(LIVE&&tool==='select'&&keyMove(k,e.shiftKey))e.preventDefault();return}
-  const i=['1','2','3'].indexOf(k);if(i>=0)setView(TABS[i][0]);
+  if(typeof ST5!=='undefined'&&ST5){const j=['1','2','3','4','5'].indexOf(k);if(j>=0)st5Go(j+1)}else{const i=['1','2','3'].indexOf(k);if(i>=0)setView(TABS[i][0])}
 });
 
 /* drawing */
@@ -11194,6 +11195,63 @@ function bindLvActs(it){const a=$('lvAct');if(!a)return;
 /* 보기 단추 「실시간 작업」 = 후도면 + liveW (다른 보기를 고르면 꺼져요) */
 const setViewLiveBase=setView;setView=function(v){if(v==='live'){liveW=true;v='after'}else liveW=false;setViewLiveBase(v)};
 const renderDashLiveBase=renderDash;renderDash=function(){renderDashLiveBase();if(lvOn())bindLiveDash()};
+/* 5단계 (테스트용, user 2026-12-28): 위쪽 보기 단추 = ① 전도면(GIS) ▶ ② 임시 후도면 ▶ ③ 전도면(현장) ▶ ④ 후도면 ▶ ⑤ 실시간 작업.
+   ①② = stage1/stage2 파일 짝, ③④⑤ = 예전 전도면·후도면 짝. 같은 짝 안에서는 보기만 바뀌고, 다른 짝은 프로그램이 저장·백업 후 바꿔 열어요. */
+const ST5=M.stages5||null;
+const ST5_VIEW={1:'before',2:'after',3:'before',4:'after',5:'live'};
+const ST5_C={1:'#64748b',2:'#7c3aed',3:'#0891b2',4:'#1d4ed8',5:'#ea580c'};
+const ST5_SHORT={1:'시스템 자료 · 코어ID·내역만 · 신호 없음',2:'①에서 처음~끝 이어진 코어만 자동 배치 · 최종완료 = FIX',3:'①을 복사해서 시작 · 현장 자료로 신호·내역·연결 덮어쓰기',4:'②를 이어받고 ③으로 다시 계산 · 진짜 작업 도면',5:'④를 보고 작업 · 지금과 같아요'};
+function st5Now(){if(!ST5)return 0;const g=ST5.pair==='gis';if(view==='after'||view==='during')return g?2:(liveW?5:4);return g?1:3}
+function st5Pair(n){return n<=2?'gis':'field'}
+function st5State(n){const f=(ST5.files||{})[String(Math.min(n,4))]||{};return !f.exists?'empty':(n===1||n===3)&&!f.nodes?'empty':'ok'}
+let st5Busy=false;
+async function st5Go(n){if(!ST5)return;const v=ST5_VIEW[n];
+  if(st5Pair(n)===ST5.pair){setView(v);return}
+  if(!LIVE){toast('보기 전용 화면에서는 단계를 바꿀 수 없어요');return}
+  if(st5Busy)return;st5Busy=true;toast(`${ST5.names[n]}(으)로 바꾸는 중 · 지금 도면은 저장·백업해요`);
+  try{const r=await api('stage',{n});if(!r.ok){toast(r.error||'단계를 바꾸지 못했어요');return}
+    try{sessionStorage.setItem('workview.stage5',String(n))}catch(e){}
+    if(r.made)try{sessionStorage.setItem('workview.stage5made',r.made)}catch(e){}
+    location.reload()}
+  catch(e){toast('프로그램과 연결이 끊겼어요.')}finally{st5Busy=false}}
+function renderStage5Bar(){if(!ST5)return;const now=st5Now();
+  $('views').classList.add('st5');
+  $('views').innerHTML=[1,2,3,4,5].map(n=>{const e=st5State(n);
+    return `${n>1?'<span class="st5-arr">▶</span>':''}<button class="view st5b${n===now&&!stage?' on':''}${e==='empty'&&n!==5?' st5-empty':''}" data-st5="${n}" style="--vc:${ST5_C[n]}" title="${esc(ST5_SHORT[n])}${e==='empty'&&n!==5?' · 아직 비어 있어요':''}">${esc(ST5.names[n])}${e==='empty'&&n!==5?' <small class="st5-e">비어 있음</small>':''}</button>`}).join('');
+  $('views').querySelectorAll('[data-st5]').forEach(b=>b.onclick=()=>st5Go(+b.dataset.st5));
+  if(now)document.getElementById('app').style.setProperty('--vc',ST5_C[now]);
+  const sb=$('strip');if(sb&&now&&!stage){const f=sb.querySelector('span');sb.innerHTML=`<span>●</span>${esc(ST5.names[now])} · ${esc(ST5_SHORT[now])}`+(sb.querySelector('.right')?sb.querySelector('.right').outerHTML:'')}}
+/* ④ 후도면: ②에서 이어받은 FIX · 풀린 코어와 이유 · 「②에서 ④ 다시 만들기」 */
+let st5Open=false,st5Arm=0;
+function renderStage5Info(){const b=$('st5Bar');if(!b)return;const now=st5Now();const R=ST5.released||null;const has2=st5State(2)==='ok';
+  if(now!==4||stage||(!has2&&!R)){b.style.display='none';return}
+  const rel=(R&&R.released)||[],kept=(R&&R.kept)||[],dd=(R&&R.detail_diff)||[];const has4=(ST5.files['4']||{}).exists;
+  b.style.display='';
+  b.innerHTML=`<div class="st5-row"><b>④ 후도면</b> ${R?`<span>②에서 이어받음 (${esc(R.at||'')}) · <span class="st5-k">🔒 FIX 유지 ${kept.length}개</span>${dd.length?` <span class="st5-d">내역다름 ${dd.length}</span>`:''} · <span class="st5-r">🔓 FIX 풀림 ${rel.length}개 → 미완료</span></span>`:`<span>${has4?'②에서 이어받은 기록이 없어요':'아직 없어요'}</span>`}
+    ${rel.length?`<button class="mini" id="st5Toggle">${st5Open?'접기 ▴':'풀린 코어 보기 ▾'}</button>`:''}
+    ${has2&&LIVE?`<button class="mini${st5Arm?' warn':''}" id="st5Build" title="③ 전도면(현장)으로 ④를 새로 만들고 ②의 FIX 중 현장에서 안 바뀐 코어를 이어받아요 · 지금 ④는 따로 보관해요">${st5Arm?'정말 다시 만들까요? 한 번 더 누르세요':has4?'↻ ②에서 ④ 다시 만들기':'②에서 ④ 만들기'}</button>`:''}</div>
+    ${st5Open&&rel.length?`<div class="st5-list">${rel.map(x=>`<div class="st5-li"><b>${esc(x.id)}</b><span>「${esc(x.why)}」</span></div>`).join('')}</div>`:''}`;
+  const t=$('st5Toggle');if(t)t.onclick=()=>{st5Open=!st5Open;renderStage5Info()};
+  const g=$('st5Build');if(g)g.onclick=async()=>{if(!st5Arm){st5Arm=1;renderStage5Info();setTimeout(()=>{if(st5Arm){st5Arm=0;renderStage5Info()}},4000);return}
+    st5Arm=0;g.disabled=true;g.textContent='만드는 중…';
+    try{const r=await api('stage_after',{});if(!r.ok){toast(r.error||'④를 만들지 못했어요',4000);renderStage5Info();return}
+      try{sessionStorage.setItem('workview.stage5','4');sessionStorage.setItem('workview.stage5made',r.text||'④')}catch(e){}location.reload()}
+    catch(e){toast('프로그램과 연결이 끊겼어요.');renderStage5Info()}}}
+if(ST5){const rh=renderHeader;renderHeader=function(){rh();renderStage5Bar();renderStage5Info()};
+  const ks=document.createElement('style');ks.textContent=`header.top .views.st5{gap:2px;align-items:center}
+header.top .views.st5 .st5-arr{color:#64748b;font-size:10px}
+header.top .views.st5 .view.on{background:var(--vc);color:#fff}
+header.top .views.st5 .st5-empty{opacity:.75}
+header.top .views.st5 .st5-e{display:inline!important;font-size:10px;color:#94a3b8;font-weight:400}
+.st5-bar{left:50%;transform:translateX(-50%);bottom:14px;top:auto;padding:7px 12px;border-radius:12px;font-size:12.5px;max-width:min(860px,calc(100% - 40px));z-index:6;border-top:3px solid #1d4ed8}
+.st5-bar .st5-row{display:flex;gap:8px;align-items:center;flex-wrap:wrap}
+.st5-bar .st5-k{color:#15803d;font-weight:700}.st5-bar .st5-r{color:#dc2626;font-weight:700}.st5-bar .st5-d{background:#fef3c7;color:#92400e;border-radius:6px;padding:0 5px}
+.st5-bar .mini.warn{background:#dc2626;color:#fff;border-color:#dc2626}
+.st5-bar .st5-list{max-height:220px;overflow:auto;margin-top:6px;border-top:1px solid #e2e8f0;padding-top:4px}
+.st5-bar .st5-li{display:flex;gap:10px;padding:2px 0}.st5-bar .st5-li span{color:#dc2626}`;document.head.appendChild(ks);
+  let want=0,made='';try{want=+(sessionStorage.getItem('workview.stage5')||0);made=sessionStorage.getItem('workview.stage5made')||'';sessionStorage.removeItem('workview.stage5');sessionStorage.removeItem('workview.stage5made')}catch(e){}
+  setTimeout(()=>{if(want&&ST5_VIEW[want]&&st5Pair(want)===ST5.pair){setView(ST5_VIEW[want])}else renderHeader();
+    if(made)toast(made.startsWith('④ 후도면을')?made:`${made} 새로 만들었어요`,made.startsWith('④ 후도면을')?6000:2200)},0)}
 /* 도면: 작업 중 = 주황 굵은 띠(깜빡임 없음) + 흐르는 점선 + 「🔧 작업 중」, 작업 끝 = 초록 */
 function lvBadge(g,x,y,t,col,k){const w=(t.length*13+22)*k,h=26*k,wh=col===LV_DONE_C;el('rect',{x:x-w/2,y:y-h/2,width:w,height:h,rx:h/2,fill:wh?'#fff':col,stroke:wh?col:'#fff','stroke-width':(wh?2.6:2)*k},g);
   const tx=el('text',{x,y,'dominant-baseline':'central','text-anchor':'middle','font-size':14*k,'font-weight':'bold',fill:wh?col:'#fff','font-family':'var(--font)'},g);tx.textContent=t}

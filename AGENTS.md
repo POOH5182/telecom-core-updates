@@ -1,4 +1,20 @@
 # Telecom Core updater project
+## V571 / 261228.39v (user 2026-12-28: 작업 순서 = ①전도면(GIS) → ②임시 후도면 → ③전도면(현장) → ④후도면 → ⑤실시간 작업; 테스트 프로그램 먼저)
+- TEST CHANNEL ONLY: planning/work_stages.py stages5_on() = CLOUD_TEST_CHANNEL (or env TELECOM_STAGES5=1 for checks). Normal build: nothing changes.
+- Pairs: meta 'stage_pair'='gis' in the open drawing -> App.scenario_path('before'/'after') = stage1/stage2.sqlite3 (①②); no key = before/after (③④).
+  Inside a pair every existing tool works unchanged (kinds stay 'before'/'after'). App.work_view_stage({n}) (route 'stage'): same pair -> page
+  only; other pair -> save_current_snapshot + manual_backup + replace_current_from(other pair's before file). ① missing -> empty file;
+  ③ missing -> field_slot_copy(stage1 -> before) (③ = copy of ①). Old gis.sqlite3 (임시도면) untouched.
+- ① refuses STAGE_GIS_BLOCKED labels (신호 변경·선번조사결과입력·현장 코어 확정 …) in work_view_apply.
+- ②: auto_new_plan drops runs whose core is not complete in ① (stage_gis_complete_keys; signals not looked at). FIX = the normal 후도면 최종확인 lock.
+- ④: work_view_stage_after_make (route 'stage_after', also first work_view_ensure_after when stage2 exists): after_identity_copy(③) to staging,
+  stage_after_transfer(①,②,③,④): ② confirmed cores whose ③ run key + members = ①'s and not broken in ③ keep their 신설 slots, joins, record
+  (removed/cleared like _auto_place) and confirmation (still locked); others -> workflow_state 'stage_fix_released' {kept,released[{id,why}],
+  detail_diff}; then auto_new_apply. Old ④ -> after_previous_*.sqlite3. Page: #st5Bar on ④ (counts, reasons, two-press rebuild).
+- cloud: CLOUD_FILES/cloud_bundle also carry stage1/stage2 (test uploads are blocked; recheck old-client unpack before promoting).
+  Before promote: the working.sqlite3 holds ① while ①② are open -> cloud upload would send ① as the drawing; decide with the user.
+- check_work_stages.py. check_field_path_wins trace order [8,3,3] vs [3,3,8] is flaky (hash order), also on V569.
+
 ## V570 / 261228.38v (user 2026-12-28: 업데이트 서버를 따로 만들어 테스트 다 해보고 넘기기; 설치는 관리자만)
 - TEST CHANNEL. Branch `test-channel` (normal version rules in its payload). `.github/workflows/test-channel.yml` runs the same
   release checks, then `tools/test_channel.py build` (version 900000+run number, label 「🧪테스트 YYMMDD.HHMM (정식 … 기준)」,

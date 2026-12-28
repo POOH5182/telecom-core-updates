@@ -163,6 +163,8 @@ def prepare_payload():
             baseline += '\n\n# BEGIN TELECOM AFTER SAME ID\n' + (ROOT / 'planning' / 'after_same_id.py').read_text(encoding='utf-8')
         if version >= 570:
             baseline += '\n\n# BEGIN TELECOM TEST CHANNEL\n' + (ROOT / 'planning' / 'test_channel.py').read_text(encoding='utf-8')
+        if version >= 571:
+            baseline += '\n\n# BEGIN TELECOM WORK STAGES\n' + (ROOT / 'planning' / 'work_stages.py').read_text(encoding='utf-8')
         workflow.write_text(baseline + marker + (ROOT / 'cloud' / 'client.py').read_text(encoding='utf-8'), encoding='utf-8')
     manifest = build_release(ROOT / 'app', ROOT / 'dist')
     payload = (ROOT / 'dist' / manifest['package']).read_bytes()

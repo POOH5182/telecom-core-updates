@@ -1,0 +1,231 @@
+"""5단계 작업 순서 (테스트용 프로그램 먼저, user 2026-12-28).
+
+① 전도면(GIS)  -> ② 임시 후도면 -> ③ 전도면(현장) -> ④ 후도면 -> ⑤ 실시간 작업
+
+Files in one drawing's scenario folder:
+  ① stage1.sqlite3  (시스템 자료: 코어ID·내역만, 신호 없음, 현장 자료로 안 바뀜)
+  ② stage2.sqlite3  (①에서 처음~끝까지 이어진 코어만 자동 배치, 최종완료 = FIX)
+  ③ before.sqlite3  (예전 전도면 그대로; 처음 만들 때 ①을 복사)
+  ④ after.sqlite3   (예전 후도면 그대로; ②의 FIX를 이어받고 ③으로 다시 계산)
+The open drawing knows its pair from meta 'stage_pair' ('gis' for ①②; none = ③④).
+Inside one pair everything works as before (kinds 'before'/'after'), so all the
+existing tools (자동 배치, 최종확인·잠금, 현황, 실시간 작업) are reused unchanged.
+"""
+import os
+import sqlite3
+from pathlib import Path
+
+STAGE_PAIR_KEY='stage_pair'
+STAGE_GIS_FILES={'before':'stage1','after':'stage2'}
+STAGE_GIS_BLOCKED=frozenset(('코어 신호 변경','코어 신호 한번에 변경','선번조사결과입력','현장 코어 확정','작업정책: 현장·시스템 비교 확정'))
+STAGE_NAMES={1:'① 전도면(GIS)',2:'② 임시 후도면',3:'③ 전도면(현장)',4:'④ 후도면',5:'⑤ 실시간 작업'}
+
+
+def stages5_on():
+    """The 5-step screen is only in the test program (CLOUD_TEST_CHANNEL) for now.
+    TELECOM_STAGES5=1 turns it on for checks."""
+    if os.environ.get('TELECOM_STAGES5')=='1':return True
+    return bool(globals().get('CLOUD_TEST_CHANNEL',False))
+
+
+def stage_pair_of(conn):
+    row=conn.execute("SELECT value FROM meta WHERE key=?",(STAGE_PAIR_KEY,)).fetchone()
+    return 'gis' if row and str(row[0] or '')=='gis' else 'field'
+
+
+def stage_file_name(kind,pair='field'):
+    if pair=='gis' and kind in STAGE_GIS_FILES:return STAGE_GIS_FILES[kind]
+    return kind
+
+
+def stage_of(pair,view,live=False):
+    """(pair, html view) -> 1..5"""
+    if pair=='gis':return 2 if view in ('after','during') else 1
+    if view in ('after','during'):return 5 if live else 4
+    return 3
+
+
+def stage_mark(path,pair,kind='before'):
+    """Write the pair (and active kind) into a snapshot file."""
+    conn=sqlite3.connect(str(path))
+    try:
+        if pair=='gis':conn.execute("INSERT OR REPLACE INTO meta(key,value) VALUES(?,?)",(STAGE_PAIR_KEY,'gis'))
+        else:conn.execute("DELETE FROM meta WHERE key=?",(STAGE_PAIR_KEY,))
+        conn.execute("INSERT OR REPLACE INTO meta(key,value) VALUES('active_scenario',?)",(kind,))
+        conn.commit()
+    finally:conn.close()
+
+
+def stage_new_empty(store_type,path,pair):
+    """An empty drawing file (① before 시스템 자료 is put in)."""
+    path=Path(path)
+    store=store_type(path)
+    try:store.conn.commit()
+    finally:store.close()
+    stage_mark(path,pair)
+    return path
+
+
+def stage_file_info(path):
+    """dict(exists, nodes, cables) of a snapshot file, read-only."""
+    path=Path(path)
+    if not path.exists():return dict(exists=False,nodes=0,cables=0)
+    try:
+        conn=sqlite3.connect(path.resolve().as_uri()+'?mode=ro',uri=True)
+        try:
+            n=conn.execute('SELECT COUNT(*) FROM nodes').fetchone()[0]
+            c=conn.execute('SELECT COUNT(*) FROM cables').fetchone()[0]
+        finally:conn.close()
+        return dict(exists=True,nodes=int(n),cables=int(c))
+    except sqlite3.Error:return dict(exists=True,nodes=0,cables=0)
+
+
+def stage_gis_complete_keys(before):
+    """② 임시 후도면: only cores joined from start to end in ① are placed.
+    Returns the core IDs (casefolded) that ARE complete in ① (signals are not
+    looked at: ① has none), or None when the open pair is not ①②."""
+    try:
+        if stage_pair_of(before.conn)!='gis':return None
+    except (sqlite3.Error,AttributeError):return None
+    report=completion_report(before,'before')
+    return {str(core_id or '').strip().casefold() for core_id,entry in (report.get('by_id') or {}).items() if entry.get('complete')}
+
+
+STAGE_RELEASED_KEY='stage_fix_released'
+STAGE_BUILD_LABEL='5단계: ②에서 ④ 만들기'
+STAGE_BREAK_CAUSES=frozenset(('unconnected','split','branch','endpoints','invalid'))
+
+
+def _stage_slot_text(slot):
+    return f'{slot[0]}#{slot[1]}'
+
+
+def _stage_cable_name(A,cid):
+    c=A['cables'].get(cid) or {}
+    return str(c.get('cable_id') or c.get('spec') or (str(c.get('size') or '')+'C') or cid).strip() or str(cid)
+
+
+def _stage_runs(B,A):
+    roles=_auto_roles(B,A)
+    runs,problems=auto_new_runs(B,A,roles)
+    by={}
+    for r in runs:
+        for k in (r.get('idkeys') or [r.get('idkey')]):
+            if k:by.setdefault(_auto_key(k),r)
+    return by,roles
+
+
+def _stage_change_text(A1,A3,r1,r3):
+    """「현장에서 R 3번 → 8번」 for the first slot that moved, else a general text."""
+    old=[s for s in r1['members']]+[e[2] for e in r1['ends'] if e[2] is not None]
+    new=[s for s in r3['members']]+[e[2] for e in r3['ends'] if e[2] is not None]
+    gone=[s for s in old if s not in new];came=[s for s in new if s not in old]
+    for s in gone:
+        twin=next((t for t in came if t[0]==s[0]),None)
+        if twin:return f'현장에서 {_stage_cable_name(A3,s[0])} {s[1]}번 → {twin[1]}번'
+    if gone or came:return '현장에서 연결 경로가 바뀌었어요'
+    return '현장에서 연결 끝이 바뀌었어요'
+
+
+def _stage_break_text(entry):
+    notes=[str(n) for n in (entry or {}).get('reason_items') or () if str(n).strip()]
+    note=next((n for n in notes if '미접속' in n or '끊어' in n),notes[0] if notes else '')
+    return ('③에서 끊김: '+note[:80]) if note else '③에서 끊겨 있어요'
+
+
+def stage_after_transfer(b1,a2,b3,a4):
+    """④ 후도면 = ③으로 새로 만든 후도면 (a4) + ②의 FIX (최종완료) 코어 중 현장에서 안 바뀐 것.
+    Run inside an open action on a4 (before the 신설 자동 배치).
+    kept    : ②와 같은 자리에 두고 최종완료(FIX) 그대로 (내역은 ③ 값; ①과 다르면 detail_diff)
+    released: FIX 풀림 → 미완료 (자동 배치가 다시 놓음), each with why.
+    ② (a2), ① (b1), ③ (b3) are only read."""
+    conf2=work_view_after_confirmed(a2)
+    st2=auto_new_state(a2);recs2=st2['records']
+    B1=auto_new_load(b1);A2=auto_new_load(a2);B3=auto_new_load(b3);A4=auto_new_load(a4)
+    runs1,_=_stage_runs(B1,A2);runs3,roles4=_stage_runs(B3,A4)
+    try:comp3=completion_report(b3,'before').get('by_id') or {}
+    except Exception:comp3={}
+    comp3k={_auto_key(k):v for k,v in comp3.items()}
+    ids3={}
+    for s,row in B3['slots'].items():
+        k=_auto_key(row.get('core_id'))
+        if k:ids3.setdefault(k,[]).append(row)
+    st4=auto_new_state(a4);recs4=st4['records'];conf4=work_view_after_confirmed(a4)
+    kept=[];released=[];detail_diff=[]
+    for key,val in sorted(conf2.items()):
+        k=_auto_key(key);path=val.get('path') if isinstance(val,dict) else None
+        rec=next((r for r in recs2.values() if _auto_key(r.get('idkey'))==k or _auto_key(r.get('id'))==k),None)
+        name=str((rec or {}).get('id') or key)
+        r1=runs1.get(k);r3=runs3.get(k);why=''
+        rows3=ids3.get(k) or []
+        if not isinstance(path,list) or not path:why='②에서 경로 없이 확정된 코어라 다시 확인해요'
+        elif not rows3:why='③ 전도면(현장)에 이 코어가 없어요'
+        elif all(str(r.get('signal') or '').strip().lower()=='off' for r in rows3):why='현장 신호 OFF'
+        elif r3 is None:
+            e=comp3k.get(k)
+            why=_stage_break_text(e) if e is not None and not e.get('complete') else '③에서 자동 배치 대상이 아니에요 (연결 확인 필요)'
+        elif r1 is None or r1['key']!=r3['key'] or sorted(r1['members'])!=sorted(r3['members']):
+            cut=[nid for nid,s,p in r3['ends'] if p is None and any(e[0]==nid and e[2] is not None for e in (r1 or {}).get('ends') or [])]
+            if cut:why=f"함체 {str((B3['nodes'].get(cut[0]) or {}).get('name') or cut[0])}에서 끊김"
+            else:why=_stage_change_text(A2,A4,r1,r3) if r1 is not None else '①과 ③의 연결이 달라요'
+        else:
+            e=comp3k.get(k)
+            if e is not None and not e.get('complete') and set(e.get('causes') or ())&STAGE_BREAK_CAUSES:why=_stage_break_text(e)
+        slots=[]
+        if not why:
+            for x in path:
+                cid,_,n=str(x).rpartition('#')
+                try:slots.append((cid,int(n)))
+                except ValueError:why='②의 확정 경로를 읽지 못했어요';break
+        if not why:
+            new=[s for s in slots if roles4.get(s[0])=='신설']
+            if any(s not in A4['slots'] for s in slots):why='②의 케이블이나 번호가 ④에 없어요'
+            elif any(_auto_key(A4['slots'][s].get('core_id')) not in ('',k) for s in new):why='②의 자리에 다른 코어가 있어요'
+            elif any(_auto_key(A4['slots'][s].get('core_id'))!=k for s in slots if s not in new):why='③에서 이 코어가 ②와 다른 번호에 있어요'
+        if why:
+            released.append(dict(id=name,key=k,why=why));continue
+        # values like the 자동 배치: from the ③ side end (내역은 ③ 값)
+        src=None
+        for nid,s,p in r3['ends']:
+            if p is not None and A4['slots'].get(p) and str(A4['slots'][p].get('core_id') or '').strip():src=A4['slots'][p];break
+        src=src or r3['row']
+        values=[src.get(f) for f in AUTO_NEW_FIELDS];values[0]=str(values[0] or name)
+        # like the 자동 배치: the 철거·절단 numbers give up their joins and values (kept in the record for undo)
+        cleared=[];removed=[]
+        for m in r3['members']:
+            row=a4.conn.execute('SELECT core_id,detail,status1,status2,signal FROM cores WHERE cable_id=? AND core_index=?',m).fetchone()
+            if not row:continue
+            for sp in a4.conn.execute('SELECT node_id,cable1_id,core1_index,cable2_id,core2_index FROM splices WHERE (cable1_id=? AND core1_index=?) OR (cable2_id=? AND core2_index=?)',(*m,*m)).fetchall():
+                removed.append([str(sp[0]),str(sp[1]),int(sp[2]),str(sp[3]),int(sp[4])])
+            a4.conn.execute('DELETE FROM splices WHERE (cable1_id=? AND core1_index=?) OR (cable2_id=? AND core2_index=?)',(*m,*m))
+            if any(str(v or '').strip() for v in row[:2]):
+                cleared.append([m[0],m[1]]+[str(v or '') for v in row]);_auto_write(a4,m,('','','','',''))
+        for s in new:_auto_write(a4,s,values)
+        add=[];pset=set(new)
+        for node,x,y in A2['splices']:
+            if (x in pset or y in pset) and x in A4['slots'] and y in A4['slots']:
+                if _auto_spliced(a4,node,x) or _auto_spliced(a4,node,y):continue
+                a,b=sorted([x,y]);a4.conn.execute('INSERT INTO splices VALUES(?,?,?,?,?)',(node,*a,*b));add.append([node,a[0],a[1],b[0],b[1]])
+        if rec is not None:
+            nrec=dict(rec);nrec.update(run=r3['key'],path=[list(s) for s in new],add=add,removed=removed,cleared=cleared,ports=[])
+            recs4[r3['key']]=nrec
+        conf4[k]=dict(at=(val.get('at') if isinstance(val,dict) else '') or '',path=[str(x) for x in path],from_stage2=True)
+        d1=str(r1['row'].get('detail') or '').strip();d3=str(values[1] or '').strip()
+        if d1!=d3:detail_diff.append(name)
+        kept.append(name)
+    st4['records']=recs4;auto_new_save(a4,st4,STAGE_BUILD_LABEL)
+    _wv_state_put(a4,AFTER_CONFIRM_KEY,conf4)
+    _wv_state_put(a4,STAGE_RELEASED_KEY,dict(at=datetime.now().strftime('%Y-%m-%d %H:%M'),kept=kept,released=released,detail_diff=detail_diff))
+    return dict(kept=kept,released=released,detail_diff=detail_diff)
+
+
+def stage_released(store):
+    try:v=_wv_state_dict(store,STAGE_RELEASED_KEY)
+    except Exception:return {}
+    return v if isinstance(v,dict) else {}
+
+
+def stage_after_text(res):
+    res=res or {}
+    k=len(res.get('kept') or []);r=len(res.get('released') or []);d=len(res.get('detail_diff') or [])
+    return f'④ 후도면을 ②에서 이어받아 만들었어요 · FIX 유지 {k}개'+(f' (내역다름 {d}개)' if d else '')+f' · FIX 풀림 {r}개 → 미완료'+(f' · 자동 배치 {res.get("auto")}개' if res.get('auto') else '')
