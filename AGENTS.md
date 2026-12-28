@@ -1,5 +1,8 @@
 # Telecom Core updater project
 
+- V546 / 261228.14v (user 2026-12-28: 후도면에서 끌어 옮겼는데 도면에 바로 반영 안 됨 + 11490404 미완료). After #cmGo success: rowTrace=null,
+  traceSet cleared, draw(), traceRow(c,to) (the old number's trace stayed). Move menu in 「내역만」 with joins on the old number shows .cm-cut
+  warning (path breaks, links listed). Checked: 접속도 같이 swap keeps RN PORT joins (PORT:<rn> splice follows to the new number).
 ## V545 / 261228.13v (user 2026-12-28: 전도면 RN 내부에서 배정 안 된 IN 코어가 후도면에서 자동으로 완료, 작업대상 코어도 아니었음)
 - Not a real join: the V439 rnport row (work_view_rn_undone, added only for 전도면 미완료 「RN 내부 안 이어짐」) entered
   work_view_after_status scope; its 후도면 comp = the same lone port -> terma==termb -> ready -> 완료. work_view_rn_undone now sets

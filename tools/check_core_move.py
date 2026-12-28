@@ -174,8 +174,9 @@ function check(c,m){if(!c){console.log('FAIL '+m);process.exit(1)}}
   let browser;try{browser=await chromium.launch()}catch(e){console.log('SKIPBROWSER');return}
   const pg=await browser.newPage({viewport:{width:1500,height:900},deviceScaleFactor:+(process.env.CM_SCALE||1)});const errors=[],dialogs=[];
   pg.on('pageerror',e=>errors.push(String(e)));pg.on('dialog',d=>{dialogs.push(d.message());d.accept()});
-  const A=__A__,PV=__PV__;const sent=[],prev=[];
+  const A=__A__,PV=__PV__;const sent=[],prev=[],traces=[];
   await pg.route('**/api/**',r=>{const u=r.request().url();let body={};try{body=JSON.parse(r.request().postData()||'{}')}catch(e){}
+    if(u.endsWith('/api/trace')){traces.push(body)}
     if(u.includes('core_move_preview')){prev.push(body);return r.fulfill({status:200,contentType:'application/json',body:JSON.stringify({ok:true,value:PV[body.n+'-'+body.to]})})}
     if(u.endsWith('/api/edit')){sent.push(body);return r.fulfill({status:200,contentType:'application/json',body:JSON.stringify({ok:true,result:body.op==='core_move'?'1번 → 20번 옮김 (접속도 같이)':'1번 코어ID·내역 삭제',where:'전도면'})})}
     r.fulfill({status:200,contentType:'application/json',body:JSON.stringify({ok:true})})});
@@ -196,13 +197,15 @@ function check(c,m){if(!c){console.log('FAIL '+m);process.exit(1)}}
   check(await pg.$('#cmMenu .cm-d'),'changed cells marked');
   // switch way -> preview table changes at once, still nothing saved
   const j1=await pg.innerHTML('#cmMenu .cm-t');await pg.click('#cmMenu [data-cmm="only"]');const j2=await pg.innerHTML('#cmMenu .cm-t');
-  check(j1!==j2,'detail-only preview differs');check(sent.length===0,'switching way saves nothing');
+  check(j1!==j2,'detail-only preview differs');
+  check(await pg.$('#cmMenu .cm-cut'),'detail-only warns that the path breaks');check(sent.length===0,'switching way saves nothing');
   await pg.click('#cmMenu [data-cmm="joins"]');
   if(process.env.CM_SHOT){await pg.screenshot({path:process.env.CM_SHOT})}
   check(sent.length===0,'nothing sent before agreeing');
   await pg.click('#cmGo');
   await pg.waitForFunction(()=>!document.getElementById('cmMenu'));
   await pg.waitForTimeout(200);
+  check(await pg.evaluate(()=>rowTrace&&rowTrace.n===20),'path drawn again for the new number after the move (V544)');
   check(sent.length===1&&sent[0].op==='core_move'&&sent[0].n===1&&sent[0].to===20&&sent[0].joins===true&&sent[0].view==='before'&&sent[0].cable===A,'move body: '+JSON.stringify(sent));
   // Esc closes the menu without sending
   // nearby rows: a real mouse drag

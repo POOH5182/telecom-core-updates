@@ -10596,6 +10596,7 @@ function openMoveMenu(c,from,to,x,y){
     else{const af=p.after[mode],nums=[String(from),String(to)];
       body=`${p.swap?`<div class="cm-warn">⇄ ${to}번에 다른 코어가 있어서 <b>서로 자리를 바꿔요</b></div>`:''}
       <table class="cm-t"><thead><tr><th></th><th>지금 (전)</th><th></th><th>옮긴 후</th></tr></thead><tbody>${nums.map(k=>`<tr><td class="no">${k}번</td><td>${cmSlotHtml(p.before[k])}</td><td class="ar">→</td><td class="cm-after">${cmSlotHtml(af[k],p.before[k])}</td></tr>`).join('')}</tbody></table>
+      ${mode==='only'&&(p.before[String(from)].links||[]).length?`<div class="cm-warn cm-cut">⚠ <b>내역만 옮기면 경로가 끊겨요</b> · ${from}번에 이어져 있던 ${(p.before[String(from)].links||[]).map(esc).join(', ')} 접속은 ${to}번으로 따라가지 않아요. 경로를 그대로 두려면 「접속도 같이 옮기기」를 고르세요.</div>`:''}
       <div class="cm-o">${p.other.exists?(p.other.follow?`⚠ <b>${esc(p.other.name)}도 같이 바뀌어요</b> (두 번호 내역이 같아서)`:`${esc(p.other.name)}는 안 바뀌어요 (두 번호 내역이 달라요)`):`${esc(p.other.name||'다른 도면')}은 아직 없어요`} · 저장: <b>${esc(p.basis)}</b></div>`}
     m.innerHTML=`<div class="cm-h">${from}번 → ${to}번 옮기기 · ${esc(cableName(c))}</div>
       ${sides.length>1?`<div class="cm-b">${sides.map(s=>`<label class="cm-r${s===pick?' on':''}"><input type="radio" name="cmSide" value="${s.v}"${s===pick?' checked':''}> ${esc(s.name)}</label>`).join('')}</div>`:''}
@@ -10608,7 +10609,9 @@ function openMoveMenu(c,from,to,x,y){
     m.querySelector('[data-cmx]').onclick=()=>closeMoveMenu();
     const go=m.querySelector('#cmGo');if(go)go.onclick=async()=>{if(!cmPrev||cmPrev.error||cmBusy())return;const joins=mode==='joins';closeMoveMenu();
       const res=await edit('core_move',{view:pick.v,cable:c.id,n:from,to,joins},`${from}번 → ${to}번 옮김`);
-      if(res&&res.ok&&C[c.id]&&sel.kind==='cable'&&sel.id===c.id){rsel=null;editN=to;rAnchor={cable:c.id,n:to};renderCable(C[c.id])}};
+      if(res&&res.ok&&C[c.id]&&sel.kind==='cable'&&sel.id===c.id){rsel=null;editN=to;rAnchor={cable:c.id,n:to};renderCable(C[c.id]);
+        /* V544 (user: 후도면에서 끌어 옮겼는데 도면에 바로 반영이 안 됨): 앞 번호로 그려 둔 코어 경로를 버리고 새 번호로 다시 그려요 */
+        rowTrace=null;traceSet=new Set();traceResult=null;draw();traceRow(C[c.id],to)}};
     if(m.isConnected)place()};
   document.body.appendChild(m);load();
 }
