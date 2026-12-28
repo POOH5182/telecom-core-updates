@@ -11,6 +11,7 @@ The open drawing knows its pair from meta 'stage_pair' ('gis' for ①②; none =
 Inside one pair everything works as before (kinds 'before'/'after'), so all the
 existing tools (자동 배치, 최종확인·잠금, 현황, 실시간 작업) are reused unchanged.
 """
+import json
 import os
 import sqlite3
 from pathlib import Path
@@ -230,3 +231,45 @@ def stage_after_text(res):
     res=res or {}
     k=len(res.get('kept') or []);r=len(res.get('released') or []);d=len(res.get('detail_diff') or [])
     return f'④ 후도면을 ②에서 이어받아 만들었어요 · FIX 유지 {k}개'+(f' (내역다름 {d}개)' if d else '')+f' · FIX 풀림 {r}개 → 미완료'+(f' · 자동 배치 {res.get("auto")}개' if res.get('auto') else '')
+
+
+# 단계 완료·풀기 (user 2026-12-28 「가」: 초록 단추, 완료한 단계는 잠금, 풀면 다시 고침, 뒤 단계 「다시 확인」)
+STAGE5_DONE_KEY='stage5_done'
+STAGE5_FILE={1:('before','gis'),2:('after','gis'),3:('before','field'),4:('after','field'),5:('after','field')}
+STAGE5_DEPS={2:(1,),4:(2,3),5:(4,)}   # ③은 처음 만들 때만 ①을 복사하므로 ①에 안 묶여요
+STAGE5_LIVE_LABELS=frozenset(('실시간 작업 상태','실시간 최종확인','실시간 작업 체크','실시간 작업 상태 (여러 곳)','실시간 작업 메모','작업 중 모두 해제','작업 기록 지우기'))
+
+
+def stage5_step(pair,target,label=''):
+    """Which step an edit of one file belongs to."""
+    if pair=='gis':return 1 if target=='before' else 2
+    if target=='before':return 3
+    return 5 if (label in STAGE5_LIVE_LABELS or str(label).startswith('실시간')) else 4
+
+
+def stage5_done_read(conn):
+    try:
+        row=conn.execute('SELECT value FROM workflow_state WHERE key=?',(STAGE5_DONE_KEY,)).fetchone()
+        value=json.loads(row[0]) if row and row[0] else {}
+    except (sqlite3.Error,ValueError):return {}
+    return value if isinstance(value,dict) else {}
+
+
+def stage5_done_write(conn,data):
+    conn.execute('INSERT INTO workflow_state VALUES(?,?) ON CONFLICT(key) DO UPDATE SET value=excluded.value',(STAGE5_DONE_KEY,json.dumps(data,ensure_ascii=False)))
+
+
+def stage5_status(entries):
+    """entries {n: {done, at, reopen_at}} -> {str(n): dict(done, at, reopen_at, again)}.
+    again (「다시 확인」) = done, but a step it is built from was reopened or completed again after it."""
+    out={}
+    for n in range(1,6):
+        e=entries.get(n) or {}
+        out[str(n)]=dict(done=bool(e.get('done')),at=str(e.get('at') or ''),reopen_at=str(e.get('reopen_at') or ''),again=False,why='')
+    for n,deps in STAGE5_DEPS.items():
+        me=out[str(n)]
+        if not me['done']:continue
+        for p in deps:
+            q=out[str(p)];last=max(q['reopen_at'],q['at'] if q['done'] else '')
+            if last and last>me['at']:me.update(again=True,why=STAGE5_NAMES[p]+('을 다시 완료했어요' if q['done'] else '을 풀었어요'));break
+    return out

@@ -31,6 +31,11 @@ class StageApp(FakeApp):
     work_view_stage_after=App.work_view_stage_after
     work_view_stage_last=App.work_view_stage_last
     work_view_stage_seen=App.work_view_stage_seen
+    work_view_stage_done=App.work_view_stage_done
+    work_view_stage_done_data=App.work_view_stage_done_data
+    work_view_stage_status=App.work_view_stage_status
+    work_view_stage_locked=App.work_view_stage_locked
+    work_view_stage_side_locked=App.work_view_stage_side_locked
     def __init__(self,store,folder):
         super().__init__(store,'before',folder);self.scenario_saved_revision=None
     def scenario_kind(self):
@@ -274,6 +279,72 @@ class WorkStageTests(unittest.TestCase):
         self.assertIn('ALLOK',r.stdout)
         print('PASS browser: first open goes to 1 (GIS), next open goes to the last step and remembers it')
 
+    def test_status_again_rule(self):
+        st=W.stage5_status({1:dict(done=True,at='2026-12-28 10:00:00'),2:dict(done=True,at='2026-12-28 11:00:00'),
+                            3:dict(done=True,at='2026-12-28 12:00:00'),4:dict(done=True,at='2026-12-28 13:00:00')})
+        self.assertEqual([st[str(n)]['again'] for n in range(1,6)],[False]*5)
+        st=W.stage5_status({1:dict(done=True,at='2026-12-28 10:00:00'),2:dict(done=True,at='2026-12-28 11:00:00'),
+                            3:dict(done=False,at='2026-12-28 12:00:00',reopen_at='2026-12-28 14:00:00'),4:dict(done=True,at='2026-12-28 13:00:00')})
+        self.assertTrue(st['4']['again']);self.assertIn('③',st['4']['why']);self.assertFalse(st['2']['again'])   # ③ does not touch ②
+        st=W.stage5_status({1:dict(done=True,at='2026-12-28 15:00:00'),2:dict(done=True,at='2026-12-28 11:00:00')})
+        self.assertTrue(st['2']['again'])                                                                   # ① again -> ②
+        print('PASS done / again rule: 1->2, 2,3->4, 4->5; 3 does not touch 2')
+
+    def test_done_locks_and_undo_unlocks_without_emptying(self):
+        s,app,ids=self.build_1_2_3()
+        try:
+            app.work_view_stage_after({})
+            n4=nodes(self.folder/'after.sqlite3');b4=(self.folder/'after.sqlite3').read_bytes()
+            r=app.work_view_stage_done({'n':4,'on':True});self.assertTrue(r['status']['4']['done'])
+            self.assertEqual(nodes(self.folder/'after.sqlite3'),n4)
+            with self.assertRaises(ValueError) as e:app.work_view_apply('after','시설 만들기',lambda st:st.add_node('Z',0,0))
+            self.assertIn('완료 풀기',str(e.exception))
+            with self.assertRaises(ValueError):app.work_view_stage_after({})                     # no rebuild while done
+            # ⑤ (live labels) still works while ④ is done
+            self.assertEqual(W.stage5_step('field','after','실시간 작업 체크'),5)
+            # editing ③ while ④ is done does not touch ④
+            stamp=(self.folder/'after.sqlite3').read_bytes()
+            app.work_view_apply('before','시설 만들기',lambda st:st.add_node('NEW3',0,0))
+            self.assertEqual((self.folder/'after.sqlite3').read_bytes(),stamp)
+            # ③ done (live store) -> its own edits refused; saved with the drawing file
+            app.work_view_stage_done({'n':3,'on':True});self.assertTrue(app.work_view_stage_locked(3))
+            c=sqlite3.connect(self.folder/'before.sqlite3')
+            try:self.assertTrue(W.stage5_done_read(c)['3']['done'])
+            finally:c.close()
+            with self.assertRaises(ValueError):app.work_view_apply('before','시설 만들기',lambda st:st.add_node('X',0,0))
+            st=app.work_view_stage_done({'n':3,'on':False})['status']
+            self.assertFalse(st['3']['done']);self.assertTrue(st['4']['again'])                 # ④ asks 다시 확인
+            app.work_view_apply('before','시설 만들기',lambda st:st.add_node('AFTER-UNDO',0,0))
+            st=app.work_view_stage_done({'n':4,'on':False})['status'];self.assertFalse(st['4']['done'])
+            self.assertGreaterEqual(nodes(self.folder/'after.sqlite3'),n4)
+            self.assertTrue(app.work_view_stage_info()['done']['3']['reopen_at'])
+        finally:s.close()
+        print('PASS done = locked (also auto changes), undo unlocks, later steps ask again, nothing emptied')
+
+    def test_existing_drawing_starts_not_done(self):
+        drawing(self.folder/'before.sqlite3')
+        store=code['Store'](self.folder/'before.sqlite3');app=StageApp(store,self.folder)
+        try:self.assertEqual([app.work_view_stage_info()['done'][str(n)]['done'] for n in range(1,6)],[False]*5)
+        finally:store.close()
+        print('PASS existing drawings start with every step not completed')
+
+    def test_browser_guide_cards_and_done(self):
+        node_bin=shutil.which('node')
+        if not node_bin or subprocess.run([node_bin,'-e',"require('playwright')"],capture_output=True,text=True).returncode:print('SKIP playwright (node) not installed');return
+        s,app,ids=self.build_1_2_3()
+        try:app.work_view_stage_seen({'n':3});page=app.work_view_text(live='T')
+        finally:s.close()
+        with tempfile.TemporaryDirectory() as d:
+            d=Path(d);(d/'page.html').write_text(page,encoding='utf-8')
+            js=d/'run.js';js.write_text(BROWSER_JS_GUIDE,encoding='utf-8')
+            r=subprocess.run([node_bin,str(js),str(d)],capture_output=True,text=True,timeout=120,encoding='utf-8')
+            if os.environ.get('STAGE_SHOT'):
+                for f in d.glob('shot*.png'):shutil.copy(f,Path(os.environ['STAGE_SHOT'])/f.name)
+        if 'SKIPBROWSER' in r.stdout:print('SKIP chromium not available');return
+        self.assertEqual(r.returncode,0,(r.stdout+r.stderr)[-1500:].encode('ascii','replace'))
+        self.assertIn('ALLOK',r.stdout)
+        print('PASS browser: 3 cards, left count, two-press complete, green done line, undo, fold remembered')
+
     def test_browser_stage_bar(self):
         node_bin=shutil.which('node')
         if not node_bin:print('SKIP node not installed');return
@@ -378,6 +449,45 @@ async function open(browser,file){const html=fs.readFileSync(path.join(dir,file)
   const seen=o.calls.filter(c=>c[0]==='stage_seen').map(c=>JSON.parse(c[1]).n);
   check(JSON.stringify(seen)==='[4,3]','remembers each step shown: '+JSON.stringify(seen));
   check(!o.errors.length,'errors: '+o.errors.join('|'));
+  console.log('ALLOK');await browser.close();
+})();
+"""
+
+
+BROWSER_JS_GUIDE=r"""
+const {chromium}=require('playwright');const fs=require('fs'),path=require('path');
+const dir=process.argv[2];const html=fs.readFileSync(path.join(dir,'page.html'),'utf8');
+function check(c,m){if(!c){console.log('FAIL '+m);process.exit(1)}}
+(async()=>{
+  let browser;try{browser=await chromium.launch()}catch(e){console.log('SKIPBROWSER');return}
+  const pg=await browser.newPage({viewport:{width:1500,height:900},deviceScaleFactor:2});const errors=[];const done=[];
+  pg.on('pageerror',e=>errors.push(String(e)));
+  await pg.route('**/api/**',r=>{const u=r.request().url();let body={ok:true};
+    if(/\/api\/stage_done$/.test(u)){const b=JSON.parse(r.request().postData());done.push(b);const st={};for(let i=1;i<=5;i++)st[i]={done:false,at:'',reopen_at:'',again:false,why:''};
+      if(b.on)st[b.n]={done:true,at:'2026-12-28 15:50:00',reopen_at:'',again:false,why:''};else st[b.n].reopen_at='2026-12-28 16:00:00';body={ok:true,status:st}}
+    r.fulfill({status:200,contentType:'application/json',body:JSON.stringify(body)})});
+  await pg.route('http://local.test/',r=>r.fulfill({status:200,contentType:'text/html; charset=utf-8',body:html}));
+  await pg.goto('http://local.test/');await pg.waitForTimeout(400);
+  check((await pg.$eval('#views .view.on',b=>b.dataset.st5))==='3','opens on 3');
+  const cards=await pg.$$eval('#st5Guide .st5-card b',a=>a.map(x=>x.textContent));
+  check(JSON.stringify(cards)===JSON.stringify(['넣을 것','할 일','끝나면']),'three cards: '+JSON.stringify(cards));
+  await pg.evaluate(()=>{D.during=Object.assign({},D.during||{},{bundone:4});renderHeader()});
+  check((await pg.$eval('#st5Guide',e=>e.textContent)).includes('남은 코어 4개'),'left count');
+  await pg.screenshot({path:path.join(dir,'shot-cards.png'),clip:{x:0,y:0,width:1500,height:230}});
+  await pg.click('#st5Do');check(done.length===0,'first press asks (cores left)');
+  check((await pg.$eval('#st5Do',b=>b.textContent)).includes('그래도 완료'),'asks again with the count');
+  await pg.click('#st5Do');await pg.waitForTimeout(150);
+  check(done.length===1&&done[0].n===3&&done[0].on===true,'completes 3: '+JSON.stringify(done));
+  check((await pg.$eval('#st5Guide',e=>e.className)).includes('st5-g-ok'),'green done line');
+  check((await pg.$eval('#views [data-st5="3"]',b=>b.textContent)).startsWith('✓'),'button shows the check');
+  await pg.screenshot({path:path.join(dir,'shot-done.png'),clip:{x:0,y:0,width:1500,height:200}});
+  await pg.click('#st5Undo');await pg.waitForTimeout(150);
+  check(done.length===2&&done[1].on===false,'undo sends off');
+  check((await pg.$eval('#st5Guide',e=>e.textContent)).includes('풀었어요'),'shows it was reopened');
+  await pg.click('#st5FoldB');check(await pg.evaluate(()=>localStorage.getItem('workview.st5fold'))==='1','fold remembered');
+  check(!(await pg.$('#st5Guide .st5-card'))&&(await pg.$('#st5Guide #st5Do')),'folded line keeps the complete button');
+  await pg.screenshot({path:path.join(dir,'shot-fold.png'),clip:{x:0,y:0,width:1500,height:200}});
+  check(!errors.length,'errors: '+errors.join('|'));
   console.log('ALLOK');await browser.close();
 })();
 """

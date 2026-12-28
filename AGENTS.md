@@ -1,4 +1,11 @@
 # Telecom Core updater project
+## V576 / 261228.44v (user 2026-12-28: 단계 설명 = 카드 3개 「다」, 단계 완료 = 초록 단추 「가」)
+- TEST CHANNEL. Step completion in workflow_state 'stage5_done' of the step's own file (STAGE5_FILE: ①stage1 ②stage2 ③before ④⑤after),
+  so it travels with the drawing. Times use microseconds (again = a dep's at/reopen_at later than mine; STAGE5_DEPS 2<-1, 4<-2,3, 5<-4).
+- Lock: work_view_apply refuses edits to a done step (stage5_step: 실시간 labels = ⑤) and skips mirror/auto into the other file when its step
+  is done; open-time sweeps (takeover_once, off_sync_open, dangling_open) skip a done after file (work_view_stage_side_locked).
+  Completing/reopening never empties anything; existing drawings = all not done. Route 'stage_done' {n,on}. check_work_stages (15 tests).
+
 ## V575 / 261228.43v (user 2026-12-28: 전도면(GIS)부터 시작, 그 뒤엔 마지막 종료한 단계로)
 - TEST CHANNEL (stages5_on). Scenario folder file stage5_last.json {n,at} (this PC, per drawing). Page posts route 'stage_seen' {n}
   each time the shown step changes (only after the boot step, st5Boot); meta stages5.last. Boot: last (0 -> 1); same pair = setView,

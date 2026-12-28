@@ -5430,6 +5430,7 @@ header.top .top-tools .tt.on{background:#fbbf24;color:#0e1a2f}
     <nav class="stages" id="stages" style="display:none"></nav>
   </header>
   <div class="next-bar" id="nextBar"></div>
+  <div class="st5-guide" id="st5Guide" style="display:none"></div>
   <div class="body">
     <main class="canvas-wrap" id="canvas">
       <svg class="map" id="map"><defs><radialGradient id="nodeGloss" cx="35%" cy="28%" r="75%"><stop offset="0" stop-color="#fff" stop-opacity=".65"/><stop offset=".45" stop-color="#fff" stop-opacity=".12"/><stop offset="1" stop-color="#0e1a2f" stop-opacity=".10"/></radialGradient><linearGradient id="nodeBezel" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#ffffff"/><stop offset="1" stop-color="#e3e9f2"/></linearGradient></defs><g id="world"></g></svg>
@@ -11219,7 +11220,8 @@ function renderStage5Bar(){if(!ST5)return;const now=st5Now();
   if(st5Boot&&LIVE&&now&&now!==st5Seen&&!st5Busy){st5Seen=now;api('stage_seen',{n:now,__q:1}).catch(()=>{})}
   $('views').classList.add('st5');
   $('views').innerHTML=[1,2,3,4,5].map(n=>{const e=st5State(n);
-    return `${n>1?'<span class="st5-arr">▶</span>':''}<button class="view st5b${n===now&&!stage?' on':''}${e==='empty'&&n!==5?' st5-empty':''}" data-st5="${n}" style="--vc:${ST5_C[n]}" title="${esc(ST5_SHORT[n])}${e==='empty'&&n!==5?' · 아직 비어 있어요':''}">${esc(ST5.names[n])}${e==='empty'&&n!==5?' <small class="st5-e">비어 있음</small>':''}</button>`}).join('');
+    const dn=st5Done(n);const cls=dn.again?' st5-again':dn.done?' st5-ok':'';
+    return `${n>1?'<span class="st5-arr">▶</span>':''}<button class="view st5b${n===now&&!stage?' on':''}${cls}${e==='empty'&&n!==5?' st5-empty':''}" data-st5="${n}" style="--vc:${dn.again?'#d97706':dn.done?'#16a34a':ST5_C[n]}" title="${esc(ST5_SHORT[n])}${dn.done?' · 완료 '+esc(st5When(dn.at)):''}${dn.again?' · 다시 확인: '+esc(dn.why):''}${e==='empty'&&n!==5?' · 아직 비어 있어요':''}">${dn.again?'↻ ':dn.done?'✓ ':''}${esc(ST5.names[n])}${e==='empty'&&n!==5&&!dn.done?' <small class="st5-e">비어 있음</small>':''}</button>`}).join('');
   $('views').querySelectorAll('[data-st5]').forEach(b=>b.onclick=()=>st5Go(+b.dataset.st5));
   if(now)document.getElementById('app').style.setProperty('--vc',ST5_C[now]);
   const sb=$('strip');if(sb&&now&&!stage){const f=sb.querySelector('span');sb.innerHTML=`<span>●</span>${esc(ST5.names[now])} · ${esc(ST5_SHORT[now])}`+(sb.querySelector('.right')?sb.querySelector('.right').outerHTML:'')}}
@@ -11239,12 +11241,56 @@ function renderStage5Info(){const b=$('st5Bar');if(!b)return;const now=st5Now();
     try{const r=await api('stage_after',{});if(!r.ok){toast(r.error||'④를 만들지 못했어요',4000);renderStage5Info();return}
       try{sessionStorage.setItem('workview.stage5','4');sessionStorage.setItem('workview.stage5made',r.text||'④')}catch(e){}location.reload()}
     catch(e){toast('프로그램과 연결이 끊겼어요.');renderStage5Info()}}}
-if(ST5){const rh=renderHeader;renderHeader=function(){rh();renderStage5Bar();renderStage5Info()};
+/* user 2026-12-28 「다」: 단계마다 할 일 카드 3개 (넣을 것 · 할 일 · 끝나면) + 「가」 완료하기 / 완료 풀기 (초록 단추, 잠금, 뒤 단계 「다시 확인」) */
+const ST5_CARDS={
+  1:['시스템 자료 (접속함체 코어연결 엑셀)','코어ID·내역이 처음~끝까지 이어졌는지 확인해요 · 신호는 안 넣어요','✓ ① 완료하기 → ② 임시 후도면'],
+  2:['없어요 · ①에서 이어진 코어가 자동으로 배치돼요','신설 케이블 배치를 확인하고 코어마다 최종완료 (FIX)','✓ ② 완료하기 → ③ 전도면(현장)'],
+  3:['현장 선번조사표 (신호, 코어내역)','①과 달라진 코어를 확인하고 신호를 정해요','✓ ③ 완료하기 → ④를 누르면 ②의 FIX를 이어받아 다시 계산'],
+  4:['없어요 · ②의 FIX + ③으로 계산돼요','FIX가 풀린 코어(이유 표시)와 미완료 코어를 다시 배치하고 최종완료','✓ ④ 완료하기 → ⑤ 실시간 작업'],
+  5:['작업할 시설을 「작업중」으로 켜요','작업한 코어를 체크하고 최종확인해요','모든 작업이 끝나면 ✓ ⑤ 완료하기']};
+function st5Done(n){return ((ST5&&ST5.done)||{})[String(n)]||{}}
+function st5Left(n){if(n===1||n===3){const g=D.during||{};return g.bundone||0}
+  if(n===5){return ((lvData().rows)||[]).filter(r=>r.st!=='done').length}
+  const a=D.afterst||{};return Math.max(0,(a.total||0)-(a.done||0))}
+function st5When(t){const m=/^(\d{4})-(\d{2})-(\d{2}) (\d{2}):(\d{2})/.exec(String(t||''));return m?`${+m[2]}월 ${+m[3]}일 ${m[4]}:${m[5]}`:String(t||'')}
+let st5Fold=false,st5DoneArm=0;try{st5Fold=localStorage.getItem('workview.st5fold')==='1'}catch(e){}
+function renderStage5Guide(){const g=$('st5Guide');if(!g)return;const n=st5Now();if(!n||stage){g.style.display='none';return}
+  const dn=st5Done(n),c=ST5_CARDS[n],left=st5Left(n),name=ST5.names[n];g.style.display='';
+  const depAgain=Object.entries(ST5.done||{}).filter(([k,v])=>v.again).map(([k])=>+k);
+  if(dn.done&&!dn.again){g.className='st5-guide st5-g-ok';
+    g.innerHTML=`<div class="st5-line"><b>✓ ${esc(name)} 완료</b><span>${esc(st5When(dn.at))} · 실수로 안 바뀌게 잠겨 있어요</span><span class="sp"></span>${LIVE?`<button class="mini" id="st5Undo">🔓 완료 풀기</button>`:''}</div>`}
+  else if(dn.again){g.className='st5-guide st5-g-again';
+    g.innerHTML=`<div class="st5-line"><b>↻ 다시 확인</b><span>${esc(dn.why)} · ${n===4?'「↻ ②에서 ④ 다시 만들기」로 다시 계산할 수 있어요 (안 바뀐 코어 FIX 그대로, 지금 ④는 따로 보관). ':''}확인하고 다시 완료하세요.</span><span class="sp"></span>${LIVE?`<button class="mini" id="st5Undo">🔓 완료 풀기</button><button class="mini st5-go" id="st5Do">✓ ${esc(name.slice(0,1))} 다시 완료하기</button>`:''}</div>`}
+  else{const reopened=dn.reopen_at;g.className='st5-guide'+(reopened?' st5-g-again':'');
+    const btn=LIVE?`<button class="mini st5-go${st5DoneArm?' warn':''}" id="st5Do">${st5DoneArm?`남은 코어 ${left}개 · 그래도 완료할까요? 한 번 더`:`✓ ${esc(name.slice(0,1))} ${reopened?'다시 ':''}완료하기`}</button>`:'';
+    const leftT=`<span class="st5-left${left?' has':''}">${left?`남은 코어 ${left}개`:'남은 코어 없음'}</span>`;
+    if(st5Fold)g.innerHTML=`<div class="st5-line"><b>${esc(name)}</b><span>${esc(c[1])}</span>${leftT}${reopened?`<span class="st5-re">↻ ${esc(st5When(reopened))}에 풀었어요 · 고친 뒤 다시 완료하면 뒤 단계에 「다시 확인」이 떠요</span>`:''}<span class="sp"></span>${btn}<button class="mini" id="st5FoldB" title="카드 펴기">펴기 ▾</button></div>`;
+    else g.innerHTML=`<div class="st5-cards"><div class="st5-card"><b>넣을 것</b><div>${esc(c[0])}</div></div><div class="st5-card"><b>할 일</b><div>${esc(c[1])}</div>${leftT}</div><div class="st5-card"><b>끝나면</b><div>${esc(c[2])}</div>${reopened?`<span class="st5-re">↻ ${esc(st5When(reopened))}에 풀었어요</span>`:''}<div class="st5-acts">${btn}<button class="mini" id="st5FoldB" title="한 줄로 접기 (기억해요)">접기 ▴</button></div></div></div>`}
+  const f=$('st5FoldB');if(f)f.onclick=()=>{st5Fold=!st5Fold;try{localStorage.setItem('workview.st5fold',st5Fold?'1':'0')}catch(e){}renderStage5Guide()};
+  const u=$('st5Undo');if(u)u.onclick=()=>st5SetDone(n,false);
+  const d=$('st5Do');if(d)d.onclick=()=>{if(st5Left(n)&&!st5DoneArm&&!dn.done){st5DoneArm=1;renderStage5Guide();setTimeout(()=>{if(st5DoneArm){st5DoneArm=0;renderStage5Guide()}},5000);return}st5DoneArm=0;st5SetDone(n,true)}}
+async function st5SetDone(n,on){try{const r=await api('stage_done',{n,on});if(!r.ok){toast(r.error||'바꾸지 못했어요',3500);return}
+    ST5.done=r.status||ST5.done;toast(on?`✓ ${ST5.names[n]} 완료 · 잠겼어요`:`🔓 ${ST5.names[n]} 완료를 풀었어요 · 이제 고칠 수 있어요`,2600);renderHeader()}
+  catch(e){toast('프로그램과 연결이 끊겼어요.')}}
+if(ST5){const rh=renderHeader;renderHeader=function(){rh();renderStage5Bar();renderStage5Info();renderStage5Guide()};
   const ks=document.createElement('style');ks.textContent=`header.top .views.st5{gap:2px;align-items:center}
 header.top .views.st5 .st5-arr{color:#64748b;font-size:10px}
 header.top .views.st5 .view.on{background:var(--vc);color:#fff}
 header.top .views.st5 .st5-empty{opacity:.75}
 header.top .views.st5 .st5-e{display:inline!important;font-size:10px;color:#94a3b8;font-weight:400}
+header.top .views.st5 .view.st5-ok{color:#bbf7d0}header.top .views.st5 .view.st5-ok.on{color:#fff}
+header.top .views.st5 .view.st5-again{color:#fde68a}header.top .views.st5 .view.st5-again.on{color:#fff}
+.st5-guide{background:#eff6ff;border-bottom:1px solid #dbeafe;padding:6px 16px;font-size:12.5px;color:#1e293b;flex:none}
+.st5-guide.st5-g-ok{background:#f0fdf4;border-color:#bbf7d0}.st5-guide.st5-g-again{background:#fffbeb;border-color:#fde68a}
+.st5-guide .st5-line{display:flex;gap:10px;align-items:center;flex-wrap:wrap}.st5-guide .sp{flex:1}
+.st5-guide .st5-cards{display:grid;grid-template-columns:1fr 1fr 1.2fr;gap:8px}
+.st5-guide .st5-card{background:#fff;border:1px solid #dbeafe;border-radius:9px;padding:6px 10px;display:flex;flex-direction:column;gap:2px}
+.st5-guide .st5-card>b{color:#1d4ed8;font-size:12px}
+.st5-guide .st5-acts{display:flex;gap:6px;justify-content:flex-end;margin-top:3px}
+.st5-guide .st5-left{color:#475569;font-size:12px}.st5-guide .st5-left.has{color:#c2410c;font-weight:700}
+.st5-guide .st5-re{color:#b45309;font-size:12px}
+.st5-guide .mini.st5-go{background:#16a34a;color:#fff;border-color:#16a34a;font-weight:700}
+.st5-guide .mini.st5-go.warn{background:#dc2626;border-color:#dc2626}
 .st5-bar{left:50%;transform:translateX(-50%);bottom:14px;top:auto;padding:7px 12px;border-radius:12px;font-size:12.5px;max-width:min(860px,calc(100% - 40px));z-index:6;border-top:3px solid #1d4ed8}
 .st5-bar .st5-row{display:flex;gap:8px;align-items:center;flex-wrap:wrap}
 .st5-bar .st5-k{color:#15803d;font-weight:700}.st5-bar .st5-r{color:#dc2626;font-weight:700}.st5-bar .st5-d{background:#fef3c7;color:#92400e;border-radius:6px;padding:0 5px}
