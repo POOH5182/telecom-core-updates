@@ -1,5 +1,9 @@
 # Telecom Core updater project
 
+- V563 / 261228.31v (user 2026-12-28: 코어 누르면 내역이 위가 아니라 누른 코어 밑에): klPlace(i,clear) moves #klAct right
+  after the picked [data-kl] row inside .wc-list (class kl-under, purple left line, :empty hidden); called on row click
+  (clears old content) and after renderDash binds rows (keeps it under kpiPick). No pick -> back above the list. Replaces
+  the 2026-12-23 V378 "box stays above" note. Check: tools/check_detail_under_row.py.
 ## V562 / 261228.30v (user 2026-12-28: 36C 와 36C 몇 번 같이 나와 있는 것 수정)
 - fixLabels: a cable with a g.trace-num path pill always hides its plain g.lab-c (was: shown unless the path pill moved — V316 rule replaced). labHover skips such cables. Cause it showed: V558 g.sel-top raised the clicked cable's pill over the path pill. check_zoom_labels updated.
 

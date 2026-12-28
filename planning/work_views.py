@@ -4768,6 +4768,7 @@ body.cresizing{cursor:nwse-resize;user-select:none}
 .kpi-list{margin-top:10px;border:1px solid var(--line-2);border-radius:10px;padding:8px}.kpi-list .kl-h{display:flex;align-items:center;gap:6px;font-size:12.5px}.kpi-list .kl-h .d{color:var(--ink-3);font-size:11.5px}.kpi-list .kl-h button{margin-left:auto}.kpi-list .d{color:var(--ink-3);font-size:11px}
 .wc-box{margin-top:12px;border-top:1px solid var(--line-2);padding-top:8px}.wc-box summary{cursor:pointer;font-size:12.5px}.wc-box summary .d{color:var(--ink-3);font-size:11.5px}
 .wc-list{max-height:30vh;overflow:auto;margin-top:6px;display:flex;flex-direction:column;gap:2px}
+.wc-list>#klAct.kl-under{margin:0 0 6px 12px;padding-left:6px;border-left:3px solid #a855f7;flex:none}.wc-list>#klAct.kl-under:empty{display:none}
 .wc-it{display:flex;align-items:center;gap:6px;padding:4px 6px;border:0;background:transparent;border-radius:6px;cursor:pointer;text-align:left;font:inherit;font-size:12px}.wc-it:hover{background:var(--line-2)}.wc-it.on{background:#f3e8ff;box-shadow:inset 3px 0 0 #a855f7}.wc-it.wc-mixed .t{color:#7c3aed}.wc-it.wc-multi .t{color:#0e7490}.wc-it.wc-mixed.wc-multi .t{color:#7c3aed}.wc-it .st{flex:0 0 auto}
 .wc-it .t{font-weight:700;flex:0 0 auto;white-space:nowrap}.wc-it .d{color:var(--ink-3);font-size:11px;white-space:nowrap;min-width:0;overflow:hidden;text-overflow:ellipsis}.wc-it .st{margin-left:auto}.wc-it .st+.d{margin-left:0}
 .rate{display:flex;align-items:baseline;gap:6px;flex-wrap:wrap}
@@ -7080,10 +7081,12 @@ function renderDash(){
   $('dash').querySelectorAll('[data-afshow]').forEach(b=>b.onclick=()=>{const k=b.dataset.afshow;kpiOnly['a:undone|'+view]=[k==='again'?'again':'r:'+k];kpiPick=null;renderDash()});
   const sf=$('showField');if(sf)sf.onclick=openFix;
   $('dash').querySelectorAll('[data-kpi]').forEach(t=>{t.classList.toggle('on',kpiSel===t.dataset.kpi);t.onclick=()=>{kpiSel=kpiSel===t.dataset.kpi?null:t.dataset.kpi;kpiPick=null;renderDash();/* V316 (user): 칸을 눌러도 깜빡이지 않고, 목록에서 코어 하나를 눌렀을 때만 그 코어 경로 */if(durBlink)duringBlink(null)}});
+  klPlace(kpiPick,false);/* V563: 다시 그려도 내역 상자는 누른 코어 바로 밑 */
   $('dash').querySelectorAll('[data-kl]').forEach(b=>b.onclick=e=>{const i=+b.dataset.kl,it=kpiItems[i];if(!it)return;
     if(listDbl(e))return listGo(it,i);
     $('dash').querySelectorAll('[data-kl].on,[data-wc].on').forEach(x=>x.classList.remove('on'));b.classList.add('on');kpiPick=i;wcPick=null;listKeys='kl';listAt=i;
     listPickClear();
+    klPlace(i,true);
     if(it.rn&&!it.n){rnPickFromList(it,i,true);const ka=$('klAct');if(ka){ka.innerHTML=klActs(it);ka.querySelectorAll('[data-rngo]').forEach(x=>x.onclick=()=>rnGoPort(x.dataset.rngo))}return}/* V442: RN 내부 안 이어짐 = 그 RN 강조 (목록 유지) */
     if(it.aoff){const ka=$('klAct');if(ka)ka.innerHTML=offActs(it);return}/* V362: 신호없음/해지 = 전도면 케이블·번호·내역만 */
     if(!it.n){const c=C[it.cable];if(c){traceSet=new Set([c.id]);traceResult=null;draw()}return}
@@ -7631,6 +7634,12 @@ function kpiListBox(){
 function kpiNum(key,slots){const u=kpiCollect(key).length;return `<b>${u}<small>코어${u!==slots?' · '+slots+'칸':''}</small></b>`}
 /* V263 (user): 현황표에서 코어를 눌러도 보던 화면·보기는 그대로, 경로만 깜빡여요. */
 var kpiPick=null,wcPick=null;
+/* V563 (user 2026-12-28: 코어를 누르면 내역이 목록 위가 아니라 누른 코어 바로 밑에): #klAct moves right under the picked
+   row of the 현황 list (전도면·후도면·실시간 작업, every tile). No pick -> back above the list, empty. */
+function klPlace(i,clear){const ka=$('klAct');if(!ka)return;if(clear)ka.innerHTML='';
+  const row=i==null?null:$('dash').querySelector(`.wc-list [data-kl="${i}"]`);
+  if(row){if(row.nextSibling!==ka)row.after(ka);ka.classList.add('kl-under');requestAnimationFrame(()=>{try{(ka.innerHTML.trim()?ka:row).scrollIntoView({block:'nearest'})}catch(e){}})}
+  else{const lst=$('dash').querySelector('.kpi-list .wc-list');if(lst&&ka.parentNode===lst)lst.before(ka);ka.classList.remove('kl-under')}}
 /* V311 (user: 케이블 경로가 빛나는 중에 미완료 목록 등에서 코어 하나 누르면 그 코어로 넘어가야 함): a core picked from a
    list drops the cable route (glow + boxes) and shows only that core's path */
 function dropRoute(){if(route){route=null;routeEnd=null;routeCore=null;routeSeq++;if(typeof renderAllBtn==='function')renderAllBtn();draw()}}
