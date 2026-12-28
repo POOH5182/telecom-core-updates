@@ -1,5 +1,10 @@
 # Telecom Core updater project
 
+- V565 / 261228.33v (user 2026-12-28, picked 「가」): 전도면 현황 tiles = 완료 · 미완료 · 보류 in one row (.kpis.k3); d:off
+  tile removed (replaces V435). kpiCollect d:done now includes done OFF rows. Done chips (kSub when kpiSel d:done) = don / doff /
+  exc, always shown (0 too). Done row: OFF = gray dot 「신호 OFF」; 「내역다름」 only on ready && !bsame. 완료 tile small text
+  「내역다름 N개」 (bdoneDiff, ON only, hidden at 0); 미완료 「확인 대기 N」 moved under the name too. 후도면 tiles unchanged.
+  Checks: check_status_list_tidy / check_final_confirm / check_errcore updated.
 ## V564 / 261228.32v (user 2026-12-28: 경로 색 통일·「다」 화살표만·우선순위 숫자 숨김·🔒 뺌·노랑 #ffd600·코어 하나만 빨강·글자 % 저장 안 됨)
 - traceFlow/traceFlowMid: no path.trace-flow dashes; only flowArrows in specColor(c) with white edge; fitFlowArrows shows >=1 arrow. Cable/box/함체 click paths share the same look (aF=null while nodeRoute is on, so no double band).
 - prioMarks only while prioPick or a prioDraft for that node. traceNums text = spec · N번 (no lock emoji). SIG_C.wait='#ffd600' (+ dark-text CSS); other #ca8a04 uses keep their meaning.
