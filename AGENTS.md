@@ -1,5 +1,5 @@
 # Telecom Core updater project
-## V590 / 261228.58v (user 2026-12-28 13:52Z: 기존 도면 전도면→①, 후도면→② + 지금까지 한 것 정식으로)
+## V591 / 261228.59v (V590 test run failed: Korean PASS line) (user 2026-12-28 13:52Z: 기존 도면 전도면→①, 후도면→② + 지금까지 한 것 정식으로)
 - stages5_on() is now ON in every build (TELECOM_STAGES5=0 turns it off). tools/run_release_checks.py sets TELECOM_STAGES5=0 by
   default because older checks drive the 3-view page; check_work_stages.py sets 1 for itself.
 - Legacy move (work_view_stage_legacy_move, from work_view_stage_info and on switching to ①): once per drawing when ① is missing/empty

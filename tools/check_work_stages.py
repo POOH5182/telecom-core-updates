@@ -125,7 +125,7 @@ class WorkStageTests(unittest.TestCase):
             app.work_view_stage_info();self.assertEqual(nodes(self.folder/'stage1.sqlite3'),0)
             self.assertEqual(store.conn.execute('SELECT COUNT(*) FROM nodes').fetchone()[0],4)              # ③ kept
         finally:store.close()
-        print('PASS existing drawing: 전도면 -> 1, 후도면 -> 2 (copies), 3/4 files untouched, moved only once')
+        print('PASS existing drawing: before -> 1, after -> 2 (copies), 3/4 files untouched, moved only once')
 
     def test_tested_drawing_keeps_3_4_work(self):
         # opened in the 5-step test program before: empty ① file exists, ③ was edited -> ① gets ③, ③ ④ kept, empty ① kept in backup/
@@ -406,7 +406,7 @@ class WorkStageTests(unittest.TestCase):
         self.assertIn('ALLOK',r.stdout)
         for line in r.stdout.splitlines():
             if line.startswith('ROWS '):print('INFO header height',line[5:])
-        print('PASS browser: top bar 가 (steps left, name+version right, guide row 2), left count, two-press complete, green done line, undo')
+        print('PASS browser: top bar A (steps left, name+version right, guide row 2), left count, two-press complete, green done line, undo')
 
     def test_browser_stage_bar(self):
         node_bin=shutil.which('node')
