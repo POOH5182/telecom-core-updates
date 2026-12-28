@@ -1,5 +1,9 @@
 # Telecom Core updater project
 
+## V540 / 261228.08v (user 2026-12-28: 축소하면 「IN」과 다음 케이블 「12C · 1번」·함체 이름표가 겹쳐 안 보임)
+- fixLabels: after obs (함체 기호·이름표·rm-mark) is built, every g.trace-num path pill that hits obs, a port badge (g.rn-port-pin / g.rn-side-tag) or another path pill moves along its own cable with labSpot (data-cid set = data-cable), same as V398 spec pills; a moved pill hides that cable's lab-c (spec is in the pill). Path pills + badges go into keep so spec pills avoid them.
+- placeRnPins: starts right outside the RN symbol (30*0.7k), marches along the cable until clear of BOTH end facilities' real name cards (folded/zoomed size) and the far symbol; no room -> beside the line; else at start. Node groups now carry data-id. Check: check_trace_rn_port (zoom x1.6/x2.5 no overlap).
+
 ## V539 / 261228.07v (user 2026-12-28: 신설 케이블은 기설과 색 똑같이 + 규격 앞에 「신설 12C」)
 - newTag(c) = '신설 ' when roleOf(c)==='신설' and not movedCut; text0(c) = newTag + spec + =LOT= is THE spec label text (main pill text, hover full, traceNums pill 「신설 12C · 1번」 and its title, rmSpots pill width, xcap label). 신설 line = specColor(c) with NEW_DASH (both cableStyleRole places), pill lc = specColor for 철거 and 신설. Legend role item 「신설 (규격 색·점선)」. Stage 신설완료/철거대기 unchanged. Check: check_new_cable_label.py. (check_after_check browser test already failed on main before this - not related.)
 

@@ -6251,7 +6251,7 @@ function draw(){flowArrowBudget=FLOW_ARROW_MAX;
   nodes.filter(nodeShown).forEach(n=>{
     const on=sel.kind==='node'&&sel.id===n.id||msel.has(n.id),v=n.v||{},x=n.x,y=n.y;
     const dim=query&&!hits.has('n:'+n.id)||phaseF&&!phaseNodes.has(n.id);
-    const g=el('g',{class:'node lab-node'+(dim?' dim':''),'data-x':x,'data-y':y},gN);
+    const g=el('g',{class:'node lab-node'+(dim?' dim':''),'data-x':x,'data-y':y,'data-id':n.id},gN);
     if(on){el('circle',{cx:x,cy:y,r:46,fill:'#00a843','fill-opacity':.10},g);el('circle',{cx:x,cy:y,r:44,fill:'none',stroke:'#00a843','stroke-width':3,'stroke-dasharray':'6 4'},g)}
     if(query&&hits.has('n:'+n.id))el('circle',{cx:x,cy:y,r:46,fill:'#ffd54f','fill-opacity':.45},g);
     /* 2026-12-03 「굵은 링 배지형」: same status fill/outline colours, only the finish changes
@@ -6431,7 +6431,6 @@ function fixLabels(){
   svg.querySelectorAll('g.flow-arrows').forEach(g=>fitFlowArrows(g,k));
   const traced=new Set([...svg.querySelectorAll('g.trace-num')].map(g=>g.dataset.cable));
   const labs=[...svg.querySelectorAll('g.lab-c')];labs.sort((a,b)=>(traced.has(b.dataset.cid)?1:0)-(traced.has(a.dataset.cid)?1:0));
-  svg.querySelectorAll('g.trace-num').forEach(g=>keep.push(g.getBoundingClientRect()));
   /* V398 (user: 함체 사이 간격이 좁으면 케이블 규격이 안 보임, 그렇다고 이질적으로 튀어나오는 건 싫음):
      a pill that would sit on a 함체 (symbol or name card), an 철거 X/절단 ★ or another pill is not hidden at once.
      It first slides along its own cable line to a free spot, then gets a little smaller (80%, 66%) and slides again,
@@ -6443,11 +6442,19 @@ function fixLabels(){
   const obs=[];nodesG.forEach(g=>{const x=+g.dataset.x,y=+g.dataset.y,R=35*sn;if(M)obs.push(scrBox(x-R,y-R,x+R,y+R));
     const NG=g.querySelector('g.lab-n');if(NG)obs.push(NG.getBoundingClientRect())});
   svg.querySelectorAll('.rm-mark').forEach(e=>{if(e.style.display!=='none')obs.push(e.getBoundingClientRect())});
+  /* V539 (user 2026-12-28: 축소하면 「IN」과 다음 케이블 「12C · 1번」·함체 이름표가 겹쳐 안 보임): 코어 경로 이름표가 함체·이름표·RN 포트 배지·
+     다른 경로 이름표에 닿으면 자기 케이블을 따라 빈 자리로 옮김 (V398 케이블 규격과 같은 방법). 옮긴 케이블의 원래 규격 이름표는 숨김 (경로 이름표에 규격이 있음). */
+  const pinB=[...svg.querySelectorAll('g.rn-port-pin,g.rn-side-tag')].map(g=>g.getBoundingClientRect()),tKeep=[],movedT=new Set(),obsT=obs.concat(pinB);
+  svg.querySelectorAll('g.trace-num').forEach(g=>{const bb=g.getBoundingClientRect();
+    if(!obsT.some(n=>hit(bb,n))&&!tKeep.some(n=>hit(bb,n))){tKeep.push(bb);return}
+    g.dataset.cid=g.dataset.cable;const spot=M&&labSpot(g,k,M,obsT,tKeep,hit);
+    if(spot){labPlace(g,spot.s,spot.x,spot.y);tKeep.push(spot.box);movedT.add(g.dataset.cable)}else tKeep.push(bb)});
+  keep.push(...tKeep,...pinB);
   const moves=[];
   labs.forEach(L=>{if(L.classList.contains('lab-hover'))return;
     const x=+L.dataset.x,y=+L.dataset.y,b0=L._bb||(L._bb=L.getBBox());
     const bb=M?scrBox(x+(b0.x-x)*k,y+(b0.y-y)*k,x+(b0.x+b0.width-x)*k,y+(b0.y+b0.height-y)*k):L.getBoundingClientRect();
-    if(traced.has(L.dataset.cid)){if(k>1)keep.push(bb);return}
+    if(traced.has(L.dataset.cid)){if(movedT.has(L.dataset.cid))L.style.display='none';else if(k>1)keep.push(bb);return}
     if(!obs.some(n=>hit(bb,n))&&!keep.some(n=>hit(bb,n))){keep.push(bb);return}
     const spot=M&&labSpot(L,k,M,obs,keep,hit);
     if(spot)keep.push(spot.box);moves.push([L,spot])});
@@ -9457,8 +9464,20 @@ function placeRnPins(k){world.querySelectorAll('g.rn-port-pin').forEach(g=>{cons
   let L=0;try{L=line.getTotalLength()}catch(e){L=0}if(!(L>1))return;const s=Math.max(1,k),sn=Math.max(1,k*.7);
   const p0=line.getPointAtLength(0),p1=line.getPointAtLength(L),fromStart=Math.hypot(p0.x-n.x,p0.y-n.y)<=Math.hypot(p1.x-n.x,p1.y-n.y);
   const far=fromStart?p1:p0,ang=Math.abs(far.x-n.x)>Math.abs(far.y-n.y)?'side':far.y>n.y?'down':'up',half=ang==='side'?(+g.dataset.w||30)/2:12;
-  /* 아래로 가는 케이블은 RN 이름표(기호 아래 41, 높이 26) 밑에 붙임 */
-  const d=Math.min(L/2,(ang==='down'?41*sn+26*s:34*sn)+(half+4)*s),q=line.getPointAtLength(fromStart?d:L-d);
+  /* V539: RN 기호 바로 바깥에서 시작해, 그 RN 이름표(축소하면 두 줄로 접혀 더 높아짐 · 실제 크기로 봄)와 안 겹칠 때까지 케이블 따라 밀기 */
+  const hw=(+g.dataset.w||30)/2*s,hh=12*s,M=world.getScreenCTM&&world.getScreenCTM();
+  /* 막는 것 = 이 케이블 양끝 함체의 기호와 이름표 (실제 화면 크기) */
+  const cards=[];if(M&&M.a&&M.d){const c=C[g.dataset.cable],ids=c?[c.a,c.b]:[n.id];ids.forEach(id=>{const G=world.querySelector(`g.lab-node[data-id="${CSS.escape(String(id))}"]`),m=N[id];if(!G||!m)return;
+    const NG=G.querySelector('g.lab-n');if(NG){const r=NG.getBoundingClientRect();cards.push([(r.left-M.e)/M.a,(r.top-M.f)/M.d,(r.right-M.e)/M.a,(r.bottom-M.f)/M.d])}
+    if(id!==n.id){const R=35*sn;cards.push([m.x-R,m.y-R,m.x+R,m.y+R])}})}
+  const at=d=>line.getPointAtLength(fromStart?d:L-d),pad=3*s,free=q=>cards.every(b=>q.x+hw+pad<b[0]||q.x-hw-pad>b[2]||q.y+hh+pad<b[1]||q.y-hh-pad>b[3]);
+  const d0=Math.min(L/2,30*sn+(half+2)*s);let d=d0,q=at(d);  /* RN 기호(반지름 약 28) 바로 바깥부터 */
+  if(!free(q)){let ok=false;for(let t=d0;t<=L-d0;t+=3*s){const p=at(t);if(free(p)){d=t;q=p;ok=true;break}}
+    /* 자리가 없으면 (축소해서 두 함체가 아주 가까움) 선 바로 옆에 붙임 — RN 기호도 피함 */
+    if(!ok){const R=35*sn;cards.push([n.x-R,n.y-R,n.x+R,n.y+R]);
+      for(let t=d0;t<=L-d0&&!ok;t+=3*s){const p=at(t),a2=at(Math.max(0,t-2)),b2=at(Math.min(L,t+2));let nx=-(b2.y-a2.y),ny=b2.x-a2.x;const nl=Math.hypot(nx,ny)||1;nx/=nl;ny/=nl;
+        const off=Math.abs(nx)>Math.abs(ny)?hw+4*s:hh+4*s;for(const sg of [1,-1]){const c2={x:p.x+sg*nx*off,y:p.y+sg*ny*off};if(free(c2)){q=c2;ok=true;break}}}}
+    if(!ok)q=at(d0)}
   g.setAttribute('transform',`translate(${q.x} ${q.y}) scale(${s})`)})}
 function rnPickCable(){return rnFix&&sel.kind==='node'&&rnFix.startsWith(sel.id+'|')?(rnFixCable[rnFix]||''):''}
 function rnFixHtml(n,i,r){

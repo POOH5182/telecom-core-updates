@@ -75,6 +75,13 @@ function check(c,m){if(!c){console.log('FAIL '+m);process.exit(1)}}
     return {x:m?+m[1]:NaN,y:m?+m[2]:NaN,rx:rn.x,ry:rn.y,fill:g.querySelector('rect').getAttribute('fill'),text:g.querySelector('text').textContent,green:!!document.querySelector('#world g.rn-port-tag:not(.rn-port-pin)')}});
   check(pin&&pin.text==='P1'&&pin.fill==='#1e293b'&&!pin.green&&Math.abs(pin.x-pin.rx)<2&&pin.y<pin.ry-30&&pin.y>pin.ry-90,'navy P1 pin (V517) where the cable meets the RN: '+JSON.stringify(pin));
   check(await pg.evaluate(()=>[...document.querySelectorAll('g.trace-num text')].some(t=>t.textContent.endsWith('2번'))),'cable pill shows 2번');
+  /* V539 (user: 축소하면 「IN」과 「12C · 1번」·함체 이름표가 겹침): 축소해도 포트 배지·경로 이름표·함체 이름표가 서로 안 겹침 */
+  for(const f of [1.6,2.5]){const ov=await pg.evaluate(f=>{const v0={...vb};vb.x-=vb.w*(f-1)/2;vb.y-=vb.h*(f-1)/2;vb.w*=f;vb.h*=f;applyView();fixLabels();
+    const R=sel=>[...document.querySelectorAll('#world '+sel)].filter(e=>e.style.display!=='none').map(e=>{const b=(e.querySelector('rect')||e).getBoundingClientRect();return {sel,l:b.left,r:b.right,t:b.top,b:b.bottom}});
+    const items=[...R('g.rn-port-pin'),...R('g.trace-num'),...R('g.lab-n')],bad=[];
+    for(let i=0;i<items.length;i++)for(let j=i+1;j<items.length;j++){const A=items[i],B=items[j];if(A.sel==='g.lab-n'&&B.sel==='g.lab-n')continue;if(A.r>B.l&&B.r>A.l&&A.b>B.t&&B.b>A.t)bad.push([A.sel,B.sel,Math.round(A.t),Math.round(A.b),Math.round(B.t),Math.round(B.b)])}
+    const pins=items.filter(x=>x.sel==='g.rn-port-pin').length,pills=items.filter(x=>x.sel==='g.trace-num').length;vb=v0;applyView();fixLabels();return {bad,pins,pills}},f);
+    check(ov.pins===1&&ov.pills>=1&&!ov.bad.length,'zoom out x'+f+': pin, path pill and name cards apart '+JSON.stringify(ov))}
   if(process.env.RNPIN_SHOT){await pg.evaluate(()=>{const rn=nodes.find(x=>x.type==='rn');focusOn(rn.x,rn.y-150)});await pg.waitForTimeout(200);await pg.screenshot({path:process.env.RNPIN_SHOT})}
   if(other>=0){await pg.click(`#dash [data-kl="${other}"]`);await pg.waitForFunction(()=>traceSet.size>0&&traceId==='11490404',null,{timeout:5000});await pg.waitForTimeout(150);
     check(!(await pg.$('#world g.rn-port-tag')),'core not on a port: no tag')}
