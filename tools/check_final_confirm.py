@@ -21,7 +21,7 @@ W=code['App'].__init__.__globals__['workflow']
 
 class StatusValue(unittest.TestCase):
     def rows(self,confirmed=None):
-        cables=[cable('CUT','절단'),cable('OLD','기설')]
+        cables=[cable('CUT','절단'),cable('OLD','기설','C','D')]  # V559: OLD away from the cut cable's 함체 (else its cores join as 작업코어 아님)
         cores={'CUT':[core(1,'R-1','R-1','on',bd='A'),core(2,'C-2','C-2',''),core(3,'H-3','H-3','errcore'),core(4,'M-4','M-4','on'),
                       core(5,'F-5','F-5','off'),core(6,'D-6','D-6','on',bd='X'),core(7,'E-7','E-7','exception')],
                'OLD':[core(1,'R-1','R-1','on',s='유지',bd='A'),core(4,'M-4','M-4','off',s='유지'),core(6,'D-6','D-6','on',s='유지',bd='Y'),core(9,'Z-9','Z-9','errcore',s='유지')]}

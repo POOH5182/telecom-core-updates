@@ -36,12 +36,14 @@ class StatusWorkOnly(unittest.TestCase):
         self.assertTrue(rows[(self.old,4)]['ks'],rows[(self.old,4)])        # cable table still 미완료
         self.assertIs(rows[(self.old,4)]['db'],False)
         listed={r['id'] for r in D['during']['rows'] if r.get('bstate')}
-        self.assertEqual(listed,{'W1','W2','W3'},D['during']['rows'])
-        self.assertEqual(D['during']['btotal'],3)
+        # V559 (user 2026-12-28): OLD is at 123 where the 철거 cable is -> K4 joins the 전도면 현황 as 「작업코어 아님」
+        self.assertEqual(listed,{'W1','W2','W3','K4'},D['during']['rows'])
+        k4=next(r for r in D['during']['rows'] if r.get('id')=='K4');self.assertTrue(k4.get('nwork') and not k4.get('work'),k4)
+        self.assertEqual(D['during']['btotal'],4)
         A=wf.work_view_after_status(self.s,None,D['during'])
         self.assertNotIn('K4',{r['id'] for r in A['rows']})
         self.assertEqual(A['all'],3)
-        print('PASS a core broken only on a kept cable is not a work core and stays out of the before/after status')
+        print('PASS a kept core at the removed cable node: before status as non-work, not in after status')
 
     def test_broken_work_core_still_listed(self):
         self.s.update_core(self.cut,5,('W5','W5 내역','normal','',''))
@@ -49,7 +51,7 @@ class StatusWorkOnly(unittest.TestCase):
         D=wf.work_view_data(self.s,None)
         it=next(r for r in D['during']['rows'] if r.get('id')=='W5')
         self.assertEqual(it['bstate'],'undone',it)
-        self.assertEqual(D['during']['btotal'],4)
+        self.assertEqual(D['during']['btotal'],5)
         print('PASS a broken work core (on the removed cable) is still listed as undone')
 
 

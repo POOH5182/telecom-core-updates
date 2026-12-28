@@ -1,5 +1,11 @@
 # Telecom Core updater project
 
+- V559 / 261228.27v (user 2026-12-28: 2번함체에 절단·철거 케이블이 붙어 있으면 그 함체 모든 케이블 코어 = 미완료 대상, 작업코어
+  아니면 「작업코어 아님」). work_view_during_status: rem_nodes = ends of 철거·절단 cables; every other in_before cable at such a node
+  -> its 전도면 core IDs get item(..)['nwork']=True (+nwork_at names) unless work. Before loop counts work OR nwork (btotal etc.).
+  work_view_after_status skips nwork-only rows (like V545 rnonly) -> 후도면·실시간 unchanged. JS k2Row line 2 「작업코어 아님」
+  (.k2-nw) + tooltip. Partly replaces V487 (kept-cable breaks stay out only when the cable is NOT at a removed-cable node).
+  Check: tools/check_nonwork_at_cut_node.py (+ fixtures in check_final_confirm / check_status_work_only).
 ## V558 / 261228.26v (user 2026-12-28, 접속 보기 follow-ups; V553/V555/V556 work never released alone, all in here)
 - routeChain BFS seeds both ways (partner cable + box's own cable). allFocus(): routePick -> {kind:'box'} (wins over the selected cable); allHot seeds only that splice (per number).
 - routeRuns never merges across a 12-core unit (either side); routeBoxUnits + routeUnitLines -> place(...,units): one line per unit of the box's own numbers.
