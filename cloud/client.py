@@ -1426,11 +1426,15 @@ class CloudController:
             if op=='admin_users':
                 # V478 「👥 사용자 관리」 (관리자만): Google 로그인한 사람 목록 + 승인 대기 수.
                 if (self.session.profile or {}).get('role')!='admin':return {'admin':False}
+                # V535: the server may not answer; an admin still sees the button and why.
+                try:found=self.session.call('users') or []
+                except CloudError as error:
+                    return {'admin':True,'rows':None,'pending':0,'error':'서버가 응답하지 않아 사용자 목록을 못 불러왔어요: '+cloud_error_text(error)}
                 rows=[{'user_id':str(r.get('user_id') or ''),'email':str(r.get('email') or ''),
                        'nickname':str(r.get('nickname') or ''),'role':'admin' if r.get('role')=='admin' else 'user',
                        'status':str(r.get('status') or 'pending'),'created':korea_time_text(r.get('created_at')),
                        'updated':korea_time_text(r.get('updated_at')),'me':str(r.get('user_id'))==str(self.session.profile.get('user_id'))}
-                      for r in (self.session.call('users') or []) if isinstance(r,dict)]
+                      for r in found if isinstance(r,dict)]
                 return {'admin':True,'rows':rows,'pending':sum(1 for r in rows if r['status']=='pending' and r['role']!='admin')}
             if op=='admin_set':
                 if (self.session.profile or {}).get('role')!='admin':raise ValueError('관리자만 바꿀 수 있어요.')

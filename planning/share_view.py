@@ -110,13 +110,14 @@ document.getElementById('shBack').onclick=e=>{if(e.target.id==='shBack')closeSha
 document.addEventListener('keydown',e=>{if(e.key==='Escape'&&shId)closeSharePanel()});
 /* V478 「👥 사용자 관리」: 관리자에게만 버튼이 보여요 (승인 대기 수 빨간 숫자). */
 const US_NAME={pending:'승인 대기',approved:'승인됨',blocked:'차단됨'};
-let usRows=null,usFilter='all',usOpen=false,usBtn=null,usTimer=null;
+let usErr='',usRows=null,usFilter='all',usOpen=false,usBtn=null,usTimer=null;
 function usBadge(n){if(!usBtn)return;usBtn.style.display='';usBtn.innerHTML='👥 사용자 관리'+(n?` <span class="us-cnt" title="승인 대기 ${n}명">${n}</span>`:'');usBtn.title=n?`승인 대기 ${n}명 · 눌러서 승인하세요`:'Google로 로그인한 사람 승인 · 차단'}
 async function usFetch(){
   let r;try{r=await shareApi('admin_users')}catch(e){return null}
   if(!r||!r.ok)return r||null;
   const v=r.value||{};if(!v.admin){if(usBtn)usBtn.style.display='none';return {ok:true,value:v}}
-  usRows=v.rows||[];usBadge(v.pending||0);return r;
+  if(v.error){usErr=v.error;usBadge(0);if(usBtn){usBtn.innerHTML='👥 사용자 관리 <span class="us-cnt" style="background:#d97706" title="서버 응답 없음">!</span>';usBtn.title=v.error}return {ok:false,error:v.error}}
+  usErr='';usRows=v.rows||[];usBadge(v.pending||0);return r;
 }
 async function usTick(){await usFetch();clearTimeout(usTimer);usTimer=setTimeout(usTick,usOpen?20000:120000)}
 function initUsersButton(btn){usBtn=btn;if(!btn)return;btn.style.display='none';btn.onclick=openUsersPanel;usTick()}
@@ -129,7 +130,8 @@ function closeUsersPanel(){usOpen=false;document.getElementById('usBack').classL
 async function usLoad(msg,bad){
   const r=await usFetch();const body=document.getElementById('usBody');
   if(!r){body.innerHTML='<div class="sh-msg bad">프로그램과 연결이 끊겼어요</div>';return}
-  if(!r.ok){body.innerHTML=`<div class="sh-msg bad">${esc(r.error||'불러오지 못했어요')}</div>`;return}
+  if(!r.ok){if(usErr&&usRows){usRender('⚠ '+usErr+' · 아래는 마지막으로 불러온 목록이에요.',true);return}
+    body.innerHTML=`<div class="sh-msg bad">⚠ ${esc(r.error||'불러오지 못했어요')}</div><div style="color:#64748b;font-size:12px;margin-top:6px">서버가 다시 살아나면 「새로고침」을 눌러 주세요.</div>`;return}
   if(!(r.value||{}).admin){body.innerHTML='<div class="sh-msg bad">관리자만 볼 수 있어요.</div>';return}
   usRender(msg,bad);
 }

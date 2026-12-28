@@ -1,5 +1,8 @@
 # Telecom Core updater project
 
+- V535 / 261228.03v (user 2026-12-28: 더보기에 사용자관리가 없어졌어; Supabase DB was unhealthy). admin_users: when the server call
+  fails for an admin (cached profile role), return {admin:True, rows:None, error} instead of raising, so #tabUsers/#usersBtn stay visible
+  with an orange 「!」 and the panel says the server is not answering (keeps the last loaded list if any). Check: check_user_admin.py.
 - V534 / 261228.02v (user 2026-12-28: 사용자관리 승인대기·차단이 상태가 아예 안 바뀜). Client path verified end to end (real
   WorkViewServer + page + fake server) = works, so cause is on the live server (not visible from here). admin_set now re-reads 'users'
   after set_status and raises a clear error if the status did not change (shows server answer); server errors keep their code;

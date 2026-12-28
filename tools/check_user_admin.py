@@ -109,6 +109,12 @@ def cloud_checks():
     except ValueError as error:
         if '관리자' not in str(error) or 'P0001' not in str(error):
             fail('server error text lost')
+    # V535: server not answering -> admin still gets admin True + a reason (button stays)
+    down = controller({'users': wf.CloudError('net', 'network')})
+    down.session.profile.update(role='admin', user_id=A)
+    v = down.web_share({'op': 'admin_users'})
+    if not v.get('admin') or not v.get('error') or v.get('rows') is not None:
+        fail('server down: admin_users must keep admin True with an error ' + json.dumps(v, ensure_ascii=True)[:200])
     print('PASS cloud: admin_users (non-admin no call, rows, pending, Korea time), admin_set, bad input, server error')
 
 
@@ -118,7 +124,7 @@ const dir=process.argv[2];const ROWS=JSON.parse(fs.readFileSync(path.join(dir,'r
 function check(c,m){if(!c){console.log('FAIL '+m);process.exit(1)}}
 (async()=>{
   let browser;try{browser=await chromium.launch()}catch(e){console.log('SKIPBROWSER');return}
-  for(const [file,btnSel,admin] of [['picker.html','#usersBtn',true],['work.html','#tabUsers',true],['picker.html','#usersBtn',false]]){
+  for(const [file,btnSel,admin] of [['picker.html','#usersBtn',true],['work.html','#tabUsers',true],['picker.html','#usersBtn',false],['picker.html','#usersBtn','down']]){
     const html=fs.readFileSync(path.join(dir,file),'utf8');
     const pg=await browser.newPage({viewport:{width:1400,height:900}});const errors=[],sent=[];
     let rows=JSON.parse(JSON.stringify(ROWS));
@@ -127,7 +133,8 @@ function check(c,m){if(!c){console.log('FAIL '+m);process.exit(1)}}
     await pg.route('**/api/**',r=>{let b={};try{b=JSON.parse(r.request().postData()||'{}')}catch(e){}
       const name=r.request().url().split('/api/')[1].split('?')[0];sent.push([name,b]);let out={ok:false,error:'test'};
       if(name==='drawings')out={ok:true,value:{rows:[],current:null,last:null,loading:false,busy:false,switching:false,error:'',email:'a@b',shares:true}};
-      if(name==='share'&&b.op==='admin_users')out={ok:true,value:admin?{admin:true,rows,pending:rows.filter(x=>x.role!=='admin'&&x.status==='pending').length}:{admin:false}};
+      if(name==='share'&&b.op==='admin_users'&&admin==='down')out={ok:true,value:{admin:true,rows:null,pending:0,error:'SERVER DOWN'}};
+      else if(name==='share'&&b.op==='admin_users')out={ok:true,value:admin?{admin:true,rows,pending:rows.filter(x=>x.role!=='admin'&&x.status==='pending').length}:{admin:false}};
       if(name==='share'&&b.op==='admin_set'){const x=rows.find(x=>x.user_id===b.user_id);x.status=b.status;out={ok:true,value:{ok:true}}}
       if(name==='share'&&b.op==='state')out={ok:true,value:{mode:'edit',current:'',revision:0}};
       r.fulfill({status:200,contentType:'application/json',body:JSON.stringify(out)})});
@@ -135,6 +142,8 @@ function check(c,m){if(!c){console.log('FAIL '+m);process.exit(1)}}
     await pg.goto('http://local.test/');await pg.waitForTimeout(700);
     const vis=await pg.$eval(btnSel,b=>getComputedStyle(b).display!=='none');
     if(!admin){check(!vis,'non-admin: button stays hidden');await pg.close();continue}
+    if(admin==='down'){check(vis,'server down: admin still sees the button');check((await pg.$eval(btnSel,b=>b.textContent)).includes('!'),'server down: ! mark');
+      await pg.click(btnSel);await pg.waitForTimeout(400);check((await pg.$eval('#usBody',b=>b.textContent)).includes('SERVER DOWN'),'server down: reason in panel');await pg.close();continue}
     check(vis,file+': admin sees the button');
     check((await pg.$eval(btnSel,b=>b.textContent)).includes('1'),file+': pending count 1 on button');
     if(btnSel==='#tabUsers')await pg.click('#moreBtn');/* V501: ☰ 더보기 메뉴 안 */
