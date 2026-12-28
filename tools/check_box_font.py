@@ -173,8 +173,10 @@ function check(c,m){if(!c){console.log('FAIL '+m);process.exit(1)}}
   // V563 (user: 케이블 클릭 후 코어 하나 클릭하면 그 코어만 빨간색): a traced core wins over the cable, per number
   const tc=await pg.evaluate(()=>{const ks1=cables.find(c=>c.cable_id==='KS1').id;select('cable',ks1);traceSet=new Set([ks1]);traceResult={nums:{[ks1]:[2]}};draw();
     const red=[...document.querySelectorAll('tspan.rt-hot')].map(t=>t.textContent.replace(/[, ]/g,'')),pale=[...document.querySelectorAll('tspan.rt-cold')].map(t=>t.textContent.replace(/[, ]/g,''));
-    const r={all:!!(route&&route.all),red,pale,hot:document.querySelectorAll('g.route-box.rb-hot').length};traceSet=new Set();traceResult=null;select(null,null);return r});
+    const r={all:!!(route&&route.all),red,pale,hot:document.querySelectorAll('g.route-box.rb-hot').length,cold:document.querySelectorAll('g.route-box.rb-cold').length,dimL:[...document.querySelectorAll('g.route-boxes path.rt-dim-line')].map(p=>p.getAttribute('opacity')),lines:document.querySelectorAll('g.route-boxes path[marker-end]').length};traceSet=new Set();traceResult=null;select(null,null);return r});
   check(tc.all&&tc.hot>0&&tc.red.length&&tc.red.every(t=>t==='2')&&tc.pale.includes('1'),'core picked in the table: only its number red, 1 pale: '+JSON.stringify(tc));
+  /* V581 (user: 글상자는 회색인데 연결선은 파란색 그대로): lines between faded boxes fade too (arrowheads included = element opacity) */
+  check(tc.cold>0&&tc.dimL.length===tc.cold/2&&tc.dimL.every(o=>+o<=.3)&&tc.lines>tc.dimL.length,'faded boxes -> their lines fade, lit ones stay: '+JSON.stringify(tc));
   // V551 (user: 2·3번 사이 상자 눌렀는데 왼쪽 연결은 왜 안 나와?): a picked box follows its cores both ways
   const kb2=await pg.evaluate(()=>cables.find(c=>c.cable_id==='KB2').id),nb=await pg.evaluate(()=>nodes.find(n=>n.name==='B').id);
   const ch=await pg.evaluate(([nb,xb,kb2])=>{route._hot=null;route._hotKey=null;routePick=rbKey(nb,xb,kb2);route._pickK=null;draw();const r=routeChain();
@@ -189,8 +191,9 @@ function check(c,m){if(!c){console.log('FAIL '+m);process.exit(1)}}
         &&!!gl&&gl.getAttribute('stroke')===col&&!!gl.getAttribute('stroke-dasharray')&&!!dot&&dot.getAttribute('stroke')===col}),
       pairOp:Math.min(...[...document.querySelectorAll('path.rb-cable-pair')].map(p=>+p.getAttribute('stroke-opacity'))),
       nextOp:Math.max(0,...[...document.querySelectorAll('path.rb-cable-next')].map(p=>+p.getAttribute('stroke-opacity'))),
-      extra:document.querySelectorAll('g.route-pick-cable g.rb-cable-tag').length}});
-  check(pr.n===2&&pr.ok.every(Boolean)&&pr.pairOp>pr.nextOp&&pr.extra===0,'box pair = own cable colour border/chip/dashed guide, pair cables stand out: '+JSON.stringify(pr));
+      extra:document.querySelectorAll('g.route-pick-cable g.rb-cable-tag').length,
+      offLines:[...document.querySelectorAll('g.route-boxes path[marker-end]')].filter(p=>p.getAttribute('stroke')!==HL_C.soft).map(p=>p.getAttribute('opacity'))}});
+  check(pr.n===2&&pr.ok.every(Boolean)&&pr.pairOp>pr.nextOp&&pr.extra===0&&pr.offLines.every(o=>+o>0&&+o<=.3),'box pair = own cable colour border/chip/dashed guide, pair cables stand out: '+JSON.stringify(pr));
   if(process.env.BOXPAIR_SHOT){await pg.evaluate(()=>{const n=nodes.find(x=>x.name==='B');vb.w=360;vb.h=200;vb.x=n.x-200;vb.y=n.y-110;applyView();draw();fixLabels()});await pg.waitForTimeout(300);await pg.screenshot({path:process.env.BOXPAIR_SHOT,clip:{x:340,y:100,width:720,height:500}});await pg.evaluate(()=>{fit();draw()})}
   check(await pg.evaluate(()=>{const pk=document.querySelector('g.route-pick-cable'),nn=document.querySelector('g.lab-node'),lb=document.querySelector('g.lab-c');
     return !!pk&&!pk.closest('g.route-boxes')&&!!(pk.compareDocumentPosition(nn)&Node.DOCUMENT_POSITION_FOLLOWING)&&!!(pk.compareDocumentPosition(lb)&Node.DOCUMENT_POSITION_FOLLOWING)}),'picked path lies under 함체 and spec pills (not on top)');

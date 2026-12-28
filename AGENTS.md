@@ -1,4 +1,7 @@
 # Telecom Core updater project
+## V588 / 261228.56v (user 2026-12-28: 글상자는 회색인데 해당 글상자 연결선은 파란색 그대로) — TEST CHANNEL
+- Box-to-box line dims (class rt-dim-line, element opacity .22 so the marker arrowheads fade too) when a box pick leaves it out, or when core focus (allHot) makes both its boxes cold. Lit lines unchanged. Check: check_box_font.
+
 - V587 / 261228.55v (user 2026-12-28 「전도면 현황에서 보류 대신 신호없음/예외」, picked 가; test-channel first): 전도면 tiles =
   완료 (bstate done, bsig not off/exc) · 미완료 (small 「확인 대기 N」/「보류 N」) · 신호없음/예외 (new key d:oe = done && bsig
   off|exc; chips doff/exc always shown). No d:hold tile in 전도면 (hold cores stay in 미완료's 보류 group; 보류 button kept).

@@ -6387,7 +6387,10 @@ function routeBoxes(){
     return [edge(A,first[0],first[1]),...mid,edge(B,last[0],last[1])]};
   const along=(b,toNode)=>{const out=[],K=Math.max(2,Math.ceil(b.t/25));for(let i=0;i<=K;i++){const t=b.t*(toNode?1-i/K:i/K),g=b.G.at(t);out.push([g.x,g.y])}return out};
   arrows.forEach(([A,B,n])=>{const a=R(A),b=R(B);let pts;
-    const on=pickSet.has(A.key),dim=pick&&!on,gy=A.allGray&&!on,sty={fill:'none',stroke:on?HL_C.soft:gy?'#94a3b8':'#1d4ed8',class:gy?'rt-gray-line':null,'stroke-width':on?3.2:1.6,'stroke-opacity':dim?.18:.85,'stroke-linejoin':'round','marker-end':on?'url(#rtArrowOn)':gy?'url(#rtArrowGray)':'url(#rtArrow)','marker-start':on?'url(#rtArrowOn)':gy?'url(#rtArrowGray)':'url(#rtArrow)'};
+    /* V581 (user 2026-12-28: 글상자는 회색인데 그 연결선은 파란색 그대로): a line fades with its boxes - box pick (not in the pick),
+       core focus (both boxes cold) - whole-element opacity so the arrowheads (markers) fade too */
+    const cold=x=>!!(x&&x.hot&&!x.anyHot);
+    const on=pickSet.has(A.key),dim=pick&&!on||!on&&cold(A)&&cold(B),gy=A.allGray&&!on,sty={fill:'none',stroke:on?HL_C.soft:gy?'#94a3b8':'#1d4ed8','stroke-width':on?3.2:1.6,'stroke-opacity':.85,opacity:dim?.22:null,class:[gy?'rt-gray-line':null,dim?'rt-dim-line':null].filter(Boolean).join(' ')||null,'stroke-linejoin':'round','marker-end':on?'url(#rtArrowOn)':gy?'url(#rtArrowGray)':'url(#rtArrow)','marker-start':on?'url(#rtArrowOn)':gy?'url(#rtArrowGray)':'url(#rtArrow)'};
     /* V299 (user: 연결선이 케이블 그려진 방향과 다름): one cable view uses the cable shape too, like 전체 연결 상자 */
     {pts=cableShape(A,B,n);
       if(xcap)xcap.links.push({a:A.key,b:B.key,color:on?HL_C.soft:gy?'#94a3b8':'#1d4ed8',pts:pts.map(p=>[+p[0].toFixed(1),+p[1].toFixed(1)])});
