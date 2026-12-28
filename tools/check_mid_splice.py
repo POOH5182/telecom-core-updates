@@ -39,6 +39,8 @@ class MidTests(unittest.TestCase):
         b.backup_to(self.folder/'after.sqlite3')
         a=code['Store'](self.folder/'after.sqlite3');a.conn.execute("INSERT OR REPLACE INTO meta VALUES('active_scenario','after')")
         join(a,self.nm,(self.l,5),(self.r,6))           # already joined elsewhere -> skip 5 and 6
+        # V552: this fixture tests 중접함체 joining on its own -> the one-time open sweep (same ID) already ran
+        a.conn.execute("INSERT OR REPLACE INTO meta VALUES(?,?)",(code['workflow'].AFTER_SAME_ID_POLICY,'1'));a.conn.commit()
         a.close()
         self.app=FakeApp(b,'before',self.folder)
 

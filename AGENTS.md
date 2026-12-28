@@ -1,5 +1,14 @@
 # Telecom Core updater project
 
+- V552 / 261228.20v (user 2026-12-28: 후도면에서 코어가 쭉 연결은 돼 있는데 함체에서 안 이어짐, 자동연결 돼야 하는 것 아니야?). Cause: 후도면
+  same-ID join (V102 after_auto_changed) only looks at facilities touched by an edit, so old breaks stay. planning/after_same_id.py (bundled >=551):
+  after_same_id_activate runs once per 후도면 on 작업도면 open (work_view_after_takeover_once loop; meta after_same_id_sweep_v552 only written
+  when something was joined, so a clean open stays read-only): after_auto_pairs minus _after_same_id_skip (철거 numbers, mid_state nodes,
+  numbers whose splice at that node was deleted by a step still in history). Log workflow_state work_view_same_id_log. Read route same_id_why
+  (blocked reasons + skipped + free pairs + log), op after_same_id_join (NOT same_id_join = 전도면 tool) clears autoSameNumberExcluded/Deleted keys
+  for the two numbers then store.connect. Page: editBox sidBox (after/during, r.a), bindSid confirm. check_after_same_id; check_mid_splice fixture
+  marks the sweep done (its 중접 pick test needs the free same-ID pair).
+
 ## V551 / 261228.19v (user 2026-12-28: 접속보기 상자가 RN 이름 뒤에 있어 안 보임 → 최상단)
 - Replaces V311 (boxes under 함체 layer): draw() ends with world.appendChild(g.route-boxes) after fixLabels/port tags. routeBoxes solid[] also takes each name card (lw=max(60,min(230,len*13+22)) × y+38..y+70) so auto-placed boxes avoid it; dragged boxes stay.
 - check_cable_route_numbers: boxes last layer + clear of name cards. check_key_move_snap: 접속 보기 starts on (V548) -> click only if off.

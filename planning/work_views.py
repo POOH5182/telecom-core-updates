@@ -4960,7 +4960,7 @@ tbody tr.rsel td{background:#dbeafe}td.sigc{cursor:pointer}td.sigc:hover{backgro
 tr.cm-dragging td{opacity:.45}tr.cm-drop td{background:#dbeafe!important;box-shadow:inset 0 2px 0 #2563eb,inset 0 -2px 0 #2563eb}
 .cmmenu{position:fixed;z-index:61;background:#fff;border:1.5px solid #2563eb;border-radius:10px;padding:8px;box-shadow:0 10px 24px -8px rgba(14,26,47,.45);display:flex;flex-direction:column;gap:6px;width:330px;font-size:12.5px}
 .cmmenu .cm-h{font-size:12.5px;color:#1e3a8a;font-weight:700}.cmmenu .cm-s{background:#f8fafc;border:1px solid var(--line-2);border-radius:7px;padding:5px 7px;line-height:1.45}
-.cmmenu .cm-s.pick{border-color:#2563eb;background:#eff6ff}.cmmenu{width:460px;max-height:86vh;overflow:auto}.cmmenu .cm-t{width:100%;border-collapse:collapse}.cmmenu .cm-t th{font-size:11px;color:#64748b;text-align:left;padding:2px 4px}.cmmenu .cm-t td{vertical-align:top;padding:5px 4px;border-top:1px solid var(--line-2)}.cmmenu .cm-t td.no{font-weight:700;white-space:nowrap}.cmmenu .cm-t td.ar{color:#2563eb;font-weight:700}.cmmenu .cm-after{background:#f8fafc}.cmmenu .cm-l{font-size:11px;color:#475569;margin-top:2px}.cmmenu .cm-d{background:#fef08a;border-radius:3px;padding:0 2px}.cmmenu .cm-warn{background:#fff7ed;border:1px solid #fdba74;color:#9a3412;border-radius:7px;padding:4px 7px}.cmmenu .cm-o{font-size:11.5px;color:#334155}.cmmenu .cm-mode button.on,.cmmenu .cm-r.on{background:#dbeafe;border-color:#2563eb;font-weight:700}.cmmenu .cm-r{border:1px solid var(--line-2);border-radius:7px;padding:3px 7px;cursor:pointer}.cmmenu .cm-go{justify-content:flex-end}.cmmenu .cm-b{display:flex;gap:5px;flex-wrap:wrap}.cmmenu small{color:#64748b;line-height:1.4}
+.cmmenu .cm-s.pick{border-color:#2563eb;background:#eff6ff}.sid-box{margin:6px 0;padding:6px 8px;border:1px solid #fca5a5;background:#fff7f7;border-radius:8px;font-size:12px;display:flex;flex-direction:column;gap:5px}.sid-box .sid-p{border-top:1px dashed #fecaca;padding-top:4px;display:flex;flex-direction:column;gap:3px}.sid-box .sid-p .mini{align-self:flex-start}.cmmenu{width:460px;max-height:86vh;overflow:auto}.cmmenu .cm-t{width:100%;border-collapse:collapse}.cmmenu .cm-t th{font-size:11px;color:#64748b;text-align:left;padding:2px 4px}.cmmenu .cm-t td{vertical-align:top;padding:5px 4px;border-top:1px solid var(--line-2)}.cmmenu .cm-t td.no{font-weight:700;white-space:nowrap}.cmmenu .cm-t td.ar{color:#2563eb;font-weight:700}.cmmenu .cm-after{background:#f8fafc}.cmmenu .cm-l{font-size:11px;color:#475569;margin-top:2px}.cmmenu .cm-d{background:#fef08a;border-radius:3px;padding:0 2px}.cmmenu .cm-warn{background:#fff7ed;border:1px solid #fdba74;color:#9a3412;border-radius:7px;padding:4px 7px}.cmmenu .cm-o{font-size:11.5px;color:#334155}.cmmenu .cm-mode button.on,.cmmenu .cm-r.on{background:#dbeafe;border-color:#2563eb;font-weight:700}.cmmenu .cm-r{border:1px solid var(--line-2);border-radius:7px;padding:3px 7px;cursor:pointer}.cmmenu .cm-go{justify-content:flex-end}.cmmenu .cm-b{display:flex;gap:5px;flex-wrap:wrap}.cmmenu small{color:#64748b;line-height:1.4}
 /* V425 우클릭 메뉴 (함체 종류·케이블 상태 바꾸기) */
 .ctxmenu{position:fixed;z-index:70;background:#fff;border:1.5px solid #2f5fc4;border-radius:10px;padding:6px;box-shadow:0 10px 24px -8px rgba(14,26,47,.45);min-width:190px;font-size:12.5px;user-select:none}
 .ctxmenu .cm-h{font-size:12px;color:#0e1a2f;font-weight:700;padding:3px 6px 5px;border-bottom:1px solid var(--line-2);margin-bottom:4px;max-width:260px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
@@ -10209,7 +10209,7 @@ async function edit(op,body,done,msgEl){
   try{
     const res=await api('edit',Object.assign({op,view},body));
     if(res.ok&&typeof res.result==='string'&&/건너뜀|확인 필요/.test(res.result))done=res.result;
-    if(res.ok&&(op==='mid_splice'||op==='rn_swap'||op==='core_clear'||op==='core_move')&&typeof res.result==='string')done=res.result;
+    if(res.ok&&(op==='mid_splice'||op==='rn_swap'||op==='core_clear'||op==='core_move'||op==='after_same_id_join')&&typeof res.result==='string')done=res.result;
     if(res.ok&&op==='node_info'&&res.result&&typeof res.result==='object'&&res.result.rnrm)done+=' · '+res.result.rnrm;
     if(!res.ok){if(res.confirm)return res;const t=res.error||'저장하지 못했어요';if(msgEl){msgEl.textContent=t;msgEl.className='ed-msg bad'}else toast(t);return res}
     const acPrev=view!=='before'&&LIVE?acheckTotal():null;
@@ -10347,7 +10347,7 @@ function editBox(c){
   const align=mm.map(sd=>`<div class="ed-row"><span class="ed-l" style="--c:#9a3412">맞추기</span><input data-al="${sd[0]}" data-f="id" value="${esc(r[sd[3]])}" placeholder="경로 전체에 넣을 코어ID"><input data-al="${sd[0]}" data-f="detail" value="${esc(r[sd[4]])}" placeholder="내역"><button class="mini" data-alg="${sd[0]}" title="이 코어와 연결된 경로 전체(${sd[1]})의 코어ID·내역을 하나로 맞춰요">${sd[1]} 경로 내역 맞추기</button></div>`).join('');
   const tid=[r.b,r.a].find(x=>String(x||'').startsWith('임시-'));
   const temp=tid?`<div class="ed-row"><span class="ed-l" style="--c:#0d9488">임시</span><input id="tmpId" placeholder="${esc(tid)}의 실제 코어ID"><input id="tmpDet" placeholder="실제 내역 (비우면 그대로)"><button class="mini" id="tmpGo" title="같은 임시번호가 붙은 칸 전체(전도면·후도면)를 한 번에 바꿔요">실제 코어ID로 확정</button></div>`:'';
-  return `<div class="editbox"><div class="ed-h"><b>${editN}번 코어 고치기</b><span>${esc(cableName(c))}</span></div>${body}${align}${phase}${temp}${routeTool(c,r)}${autoEditTools(c,r)}
+  return `<div class="editbox"><div class="ed-h"><b>${editN}번 코어 고치기</b><span>${esc(cableName(c))}</span></div>${body}${align}${phase}${temp}${sidBox(c,r)}${routeTool(c,r)}${autoEditTools(c,r)}
     <div class="ed-b"><span class="ed-msg" id="edMsg"></span>${sides.filter(s=>cmHas(r,{id:s[3],det:s[4]})).map(s=>`<button class="mini" data-eddel="${s[0]}" title="${esc(s[1])} ${editN}번 코어ID·내역을 지워요 (신호는 그대로 · Delete 키도 같아요 · Ctrl+Z로 되돌려요)">🗑 ${sides.length>1?esc(s[1])+' ':''}내역 삭제</button>`).join('')}<button class="mini" id="edCancel">닫기</button>${sides.length?'<button class="mini primary" id="edSave">저장 (Enter)</button>':''}</div></div>`;
 }
 /* V351 (user: 자동 배분 중 마음에 드는 건 고정, 안 드는 건 쉽게 옮기기, 경로가 다른 건 새로 돌리기,
@@ -10500,8 +10500,27 @@ function bindPrio(n){
   $('prioSave').onclick=async()=>{const o=cur();const res=await edit('auto_new',{what:'prio',node:n.id,order:o},'케이블 우선순위를 저장했어요 · 자동 배치 다시 맞춤',msg);if(res&&res.ok){prioDraft=null;prioPick=null;draw();if(N[n.id])renderNode(N[n.id])}};
   const cl=$('prioClr');if(cl)cl.onclick=async()=>{const res=await edit('auto_new',{what:'prio',node:n.id,order:[]},'케이블 우선순위를 지웠어요',msg);if(res&&res.ok){prioDraft=null;prioPick=null;draw();if(N[n.id])renderNode(N[n.id])}};
 }
+/* V551 (user 2026-12-28: 후도면에서 코어가 쭉 연결은 돼 있는데 함체에서 서로 안 이어진 곳, 자동 연결 안 돼?): 코어 고치기 칸
+   「🔗 같은 코어ID」 = 후도면에서 이 코어ID가 안 이어진 함체(임시 함체·RN 포함)와 자동으로 못 이은 이유, 고를 수 있는 번호 짝마다
+   「이 두 번호 잇기」(물어보고, 자동접속 제외 표시를 풀고 이음, Ctrl+Z) + 열 때 자동·직접으로 이은 기록. 전도면 보기에서는 안 보임. */
+let sidCache=null;
+function sidBox(c,r){const id=view==='before'||stage?'':String(r.a||'').trim();if(!LIVE||!id)return'';
+  if(!sidCache||sidCache.id!==id||sidCache.D!==D){sidCache={id,D,busy:true};sidLoad(id)}
+  const s=sidCache;if(s.busy)return '<div class="sid-box" id="sidBox"><span class="d">같은 코어ID 연결 확인 중…</span></div>';
+  if(s.error||!s.value)return '';const v=s.value;if(!v.places.length&&!v.log.length)return '';
+  return `<div class="sid-box" id="sidBox"><div class="sid-h">🔗 같은 코어ID <b>${esc(id)}</b> ${v.places.length?`· 후도면에서 안 이어진 곳 <b class="badtxt">${v.places.length}</b>`:'· 안 이어진 곳 없음'}</div>
+    ${v.places.map((p,i)=>`<div class="sid-p"><div><b>${esc(p.name)}</b> · <span class="badtxt">${esc(p.reason)}</span></div><div class="d">${p.slots.map(x=>esc(x.title)+(x.free?'':' (여기서 다른 코어와 이어짐)')).join(' · ')}</div>
+      ${p.pairs.length?p.pairs.map((q,j)=>`<button class="mini primary" data-sidj="${i}:${j}" title="두 번호의 자동접속 제외 표시를 풀고 이어요 · Ctrl+Z로 되돌려요">이 두 번호 잇기: ${esc(q.text)}</button>`).join(' '):'<span class="d">비어 있는 번호 짝이 없어요. 다른 코어와 이어진 쪽을 먼저 끊으세요.</span>'}</div>`).join('')}
+    ${v.log.length?`<details><summary>이은 기록 ${v.log.length}개</summary>${v.log.slice().reverse().map(x=>`<div class="d">${esc(x.at)} · ${esc(x.how)} · ${esc(x.name)}: ${esc(x.a)} ↔ ${esc(x.b)}</div>`).join('')}</details>`:''}</div>`}
+async function sidLoad(id){
+  try{const res=await api('same_id_why',{view:'after',id});if(!sidCache||sidCache.id!==id)return;sidCache.busy=false;if(res.ok)sidCache.value=res.value;else sidCache.error=res.error||'확인 못 함'}
+  catch(e){if(!sidCache||sidCache.id!==id)return;sidCache.busy=false;sidCache.error='연결 끊김'}
+  const c=sel.kind==='cable'&&C[sel.id];if(c&&editN!=null&&$('sidBox')){const snap=sideSnap();renderCable(c);sideRestore(snap)}}
+function bindSid(c){$('side').querySelectorAll('[data-sidj]').forEach(b=>b.onclick=async()=>{const [i,j]=b.dataset.sidj.split(':').map(Number),p=((sidCache||{}).value||{places:[]}).places[i],q=p&&p.pairs[j];if(!q)return;
+  if(!window.confirm(`${p.name}에서 이을까요?\n${q.text}\n\n같은 코어ID ${sidCache.id} · 후도면에 저장 · Ctrl+Z로 되돌려요`))return;const keep=editN;
+  const res=await edit('after_same_id_join',{view:'after',node:p.node,a:q.a,b:q.b},`${p.name} 이음`);if(res&&res.ok&&C[c.id]){sidCache=null;editN=keep;renderCable(C[c.id])}})}
 function bindEdit(c){
-  bindAutoEdit(c);bindRouteTool(c);
+  bindAutoEdit(c);bindRouteTool(c);bindSid(c);
   const save=$('edSave'),cancel=$('edCancel'),tg=$('tmpGo');
   $('side').querySelectorAll('[data-alg]').forEach(b=>b.onclick=async()=>{const sd=b.dataset.alg,keep=editN;
     const id=$('side').querySelector(`input[data-al="${sd}"][data-f="id"]`).value.trim(),det=$('side').querySelector(`input[data-al="${sd}"][data-f="detail"]`).value.trim();

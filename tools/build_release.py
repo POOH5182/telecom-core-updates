@@ -159,6 +159,8 @@ def prepare_payload():
             baseline += '\n\n# BEGIN TELECOM LIVE WORK\n' + (ROOT / 'planning' / 'live_work.py').read_text(encoding='utf-8')
         if version >= 486:
             baseline += '\n\n# BEGIN TELECOM CORE MOVE\n' + (ROOT / 'planning' / 'core_move.py').read_text(encoding='utf-8')
+        if version >= 552:
+            baseline += '\n\n# BEGIN TELECOM AFTER SAME ID\n' + (ROOT / 'planning' / 'after_same_id.py').read_text(encoding='utf-8')
         workflow.write_text(baseline + marker + (ROOT / 'cloud' / 'client.py').read_text(encoding='utf-8'), encoding='utf-8')
     manifest = build_release(ROOT / 'app', ROOT / 'dist')
     payload = (ROOT / 'dist' / manifest['package']).read_bytes()
