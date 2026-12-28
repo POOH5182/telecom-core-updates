@@ -1,4 +1,8 @@
 # Telecom Core updater project
+## V581 / 261228.49v (user 2026-12-28: 2차 RN = I_P → IN, M_P → SP, U_P → P · 「M_P만 달라짐」 + 첫 실제 2차 RN 파일)
+- Display only (stored labels stay): rn_port_display(label,has_s,level) / JS rnPortName(p,id) use the RN 차수 (rn_levels / n.rnlv, same as the 차수 badge): 2차 M_Pn → SPn, 3차 M_Pn → Pn, 1차 unchanged (M_P·S_P; user not asked yet). rn_ports_info passes the level; rn_impact passes per-RN level; rnPortText also maps M_P.
+- 선번조사결과입력 RN 내부 column accepts every alias (rn_port_aliases: I_P1/IP1/IN, M_P2/MP2/SP2 …); size = number of ports.
+- Real 2차 file shape: port cell merged A:B (포트 | blank | 상태 | 코어ID | 내역 | 번호) -> _rn_port_rest drops the blank before a state word (rn_port_cells + rn_system_block base detection). Name line with a space / no 국사명 -> if the cable section above names the same 전산화번호, that spelling wins (alias kept in block). Specs 1:8/4RN, 1:2:8/4RN already parsed. Check: check_rn_second_level (made-up data only; never commit the user's file).
 ## V580 / 261228.48v (user 2026-12-28: 글상자 클릭 시 짝 상자가 어느 케이블인지 확실하게, 시안 「다」) — TEST CHANNEL
 - Box pick (routePick) pair = pick + pick.mate: rb-main stroke = specColor(own cable) (navy for RN PORT boxes), white fill; g.rb-chip (rect + text.rb-tag.rb-chip-t = spec) on the box top-left, resized by rbChipFit in fixLabels; dashed line.rb-guide + circle.rb-guide-dot (white, coloured ring) from the box edge to its anchor on the cable.
 - Pair cables: path.rb-cable-hi.rb-cable-pair (wider, opacity ~.54) over onward rb-cable-next (glowOp*.6). Onward chain boxes keep the old soft look + text caption. Numbers keep their rule. No pill at the cable (V549).
