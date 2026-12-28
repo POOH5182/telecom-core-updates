@@ -5894,7 +5894,8 @@ function routeBoxes(){
       return {x:a[0]+dx*r,y:a[1]+dy*r,ux:dx/l,uy:dy/l}}}};
   const geo=(c,n)=>len[c.id+'@'+n.id]||(len[c.id+'@'+n.id]=pathOf(c,n));
   const solid=[];  // [x1,y1,x2,y2]
-  nodes.filter(nodeShown).forEach(n=>{solid.push([n.x-34,n.y-34,n.x+34,n.y+50]);if(route.ends.some(e=>e.node===n.id))solid.push([n.x-70,n.y+70,n.x+70,n.y+98])});
+  /* V550: the 함체/RN name card (same size as drawn: lw × 26 at y+41) counts as taken, so auto-placed boxes keep off it */
+  nodes.filter(nodeShown).forEach(n=>{solid.push([n.x-34,n.y-34,n.x+34,n.y+50]);{const lw=Math.max(60,Math.min(230,(n.name||'').length*13+22));solid.push([n.x-lw/2,n.y+38,n.x+lw/2,n.y+70])}if(route.ends.some(e=>e.node===n.id))solid.push([n.x-70,n.y+70,n.x+70,n.y+98])});
   cables.filter(shown).forEach(c=>{const [x,y]=c.lab||c.mid||[0,0],w=Math.max(48,cableName(c).length*7.2+16)/2;solid.push([x-w,y-12,x+w,y+12])});
   const hit=(r,pad)=>solid.some(o=>r[0]<o[2]+pad&&o[0]<r[2]+pad&&r[1]<o[3]+pad&&o[1]<r[3]+pad);
   const over=r=>solid.reduce((s,o)=>s+Math.max(0,Math.min(r[2],o[2])-Math.max(r[0],o[0]))*Math.max(0,Math.min(r[3],o[3])-Math.max(r[1],o[1])),0);
@@ -6418,7 +6419,8 @@ function draw(){flowArrowBudget=FLOW_ARROW_MAX;try{renderAllBtn()}catch(e){}
   });
   fieldBadges();routeLabels();traceNums();coreCard();routeBoxes();prioMarks();stopDots();nodeRouteLabels();
   /* V311 (user: 축소하면 연결상자가 함체 이름을 가림 -> 함체가 제일 위): number boxes go under the 함체 layer */
-  {const rb=world.querySelector('g.route-boxes');if(rb)world.insertBefore(rb,gN)}
+  /* V550 (user 2026-12-28: 접속보기 상자가 RN 이름 뒤에 있어 안 보임 → 상자를 최상단으로): replaces V311 (boxes under 함체);
+     moved to the very top at the end of draw() (after fixLabels and port tags). */
   /* V456 (user: 「선택한 케이블」 글씨가 제일 위로): 이름표는 모든 층(함체·상자·이름표) 위에 */
   /* V456 (user: 빈 코어를 누르면 IN에서 2번으로 간 것을 도면에서 알 수 있게): 고른 번호 = 「선택한 케이블 · IN → 2번」, 배정 뒤 = 초록 「✔ IN → 2번 이음」 */
   /* V476 (user: RN 옆에 어떤 포트를 골랐는지 잘 보이게 — 케이블에 「P1 → 2번」을 쓰는 게 아니라): 케이블 위엔 「📍 선택한 케이블」만,
@@ -6443,6 +6445,7 @@ function draw(){flowArrowBudget=FLOW_ARROW_MAX;try{renderAllBtn()}catch(e){}
     if(small){const b=el('tspan',{'font-size':10.5,'font-weight':700},tx);b.textContent=small}
     const ti=el('title',{},pg);ti.textContent=`${n.name} · ${big} 포트${tg.cid?' · '+tg.cid:''}${small}`}}
   fixLabels();
+  {const rb=world.querySelector('g.route-boxes');if(rb)world.appendChild(rb)}  // V550: 접속 보기 상자 = 맨 위
 }
 /* V308 (user: 도면을 축소하면 함체 이름·케이블 규격이 안 보임 → 함체도 좀 크게, 케이블은 규격만, 마우스 대면 ID).
    When zoomed out (more than one drawing unit per screen pixel) every cable pill and 함체 name card is scaled by

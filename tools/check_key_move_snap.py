@@ -92,7 +92,7 @@ const wait=ms=>new Promise(r=>setTimeout(r,ms));
   await pg.evaluate("toggleGrid()");await wait(600);
   await pg.evaluate(()=>{select(null,null)});
   /* boxes */
-  await pg.evaluate(()=>setView('before'));await pg.evaluate(()=>document.getElementById('allBoxes').click());
+  await pg.evaluate(()=>setView('before'));await wait(300);/* V548: 접속 보기 starts on (nothing saved) */await pg.evaluate(()=>{if(!(route&&route.all))document.getElementById('allBoxes').click()});
   await pg.waitForFunction("document.querySelectorAll('g.route-box').length>=2",null,{timeout:5000});
   await pg.evaluate("fit()");
   const kKey=await pg.evaluate(k=>[...document.querySelectorAll('g.route-box')].find(g=>g.dataset.cable===k).dataset.key,K);
