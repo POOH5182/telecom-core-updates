@@ -142,6 +142,7 @@ def work_view_data(before,after,work=None):
     b_stops=_wv_open_stops(before)
     # V566: field path display (빈 번호 on the field path = that core · same-ID number the field path left = 시스템상)
     b_fids=dict((b_report or {}).get('field_ids') or {});b_left=set((b_report or {}).get('field_left') or ())
+    b_recs=_wv_state_dict(before,FIELD_SYS_KEY)  # V568: 시스템 기록 (번호에 다른 코어를 넣어도 남음)
     b_errors=work_view_errors(before);a_errors=work_view_errors(after) if has_after else {}
     nodes=[]
     for nid in list(b_nodes)+[k for k in a_nodes if k not in b_nodes]:
@@ -243,7 +244,7 @@ def work_view_data(before,after,work=None):
                                xd=(x_before.get(slot,'') if (role in WORK_VIEW_REMOVED or not (has_after and ac)) else x_after.get(slot,'')),
                                hb=h_before.get(slot,'') if bc else '',jb=deg_before.get(slot,0) if bc else 0,ja=(deg_after.get(slot,0) if ac else 0) if has_after else (deg_before.get(slot,0) if bc else 0),nb=bool(bc) and slot in rn_before,ha=h_after.get(slot,'') if (ac or not has_after) else '',
                                hd=(h_before.get(slot,'') if (role in WORK_VIEW_REMOVED or not (has_after and ac)) else h_after.get(slot,'')),
-                               s=work_view_state(role,bid,aid),m=methods.get(slot,''),db=db,rb=rb,da=da,ra=ra,fb=b_fids.get(slot,'') if bc else '',lb=(rb if bc and slot in b_left else ''),
+                               s=work_view_state(role,bid,aid),m=methods.get(slot,''),db=db,rb=rb,da=da,ra=ra,fb=b_fids.get(slot,'') if bc else '',lb=(rb if bc and slot in b_left else (_fsr_text(b_recs[f'{cid}#{n}']) if bc and f'{cid}#{n}' in b_recs and work_view_key(bid)!=work_view_key(b_recs[f'{cid}#{n}'].get('id')) else '')),
                                eb=b_errors.get(slot,'') if bc else '',ea=a_errors.get(slot,'') if (has_after and ac) else '',
                                ph=_work_view_phases(phase_store,a if (has_after and ac) else b) if (aid or bid) else []))
         cores[cid]=result
@@ -902,6 +903,48 @@ def _wv_state_dict(store,key):
 
 def _wv_state_put(store,key,value):
     store.conn.execute('INSERT INTO workflow_state VALUES(?,?) ON CONFLICT(key) DO UPDATE SET value=excluded.value',(key,json.dumps(value,ensure_ascii=False)))
+
+
+
+FIELD_SYS_KEY='field_system_records'
+
+
+def _fsr_text(r):
+    det=str(r.get('detail') or '').strip()
+    return f"시스템상 {r.get('id','')}{(' · '+det[:40]) if det else ''} · 현장은 {r.get('to') or '다른 번호'}"
+
+
+def field_system_sync(store):
+    """V568 (user 2026-12-28: 「가」로 하고 3번에 다른 내역을 덮어씌우면?): 전도면 numbers that are only the system's (the
+    field path goes through another number, V566 field_left) are remembered in workflow_state FIELD_SYS_KEY
+    {"cable#n": {id, detail, to, at}}, apart from the number's own 코어ID·내역. So a new core typed on that number
+    later keeps the gray 「시스템상 1123 · 현장은 8번」 line. Called inside each 전도면 edit (before and after it),
+    so Ctrl+Z puts both back. A record goes when the number holds that ID again on the path, or the ID is gone."""
+    try:
+        rep=completion_report(store)
+        if rep.get('kind')!='before':return 0
+    except Exception:return 0
+    left=dict(rep.get('field_left') or {});recs=_wv_state_dict(store,FIELD_SYS_KEY);changed=0
+    for slot,cid in left.items():
+        if str(slot[0]).startswith('PORT:'):continue
+        row=store.core(str(slot[0]),int(slot[1]))
+        if row is None:continue
+        reason=str(((rep.get('by_slot') or {}).get(slot) or {}).get('reason') or '')
+        new=dict(id=str(cid),detail=str(row['detail'] or ''),to=reason.split('현장 연결은 ',1)[1] if '현장 연결은 ' in reason else '')
+        key=f'{slot[0]}#{int(slot[1])}';old=recs.get(key) or {}
+        if any(old.get(f)!=new[f] for f in new):recs[key]=dict(new,at=datetime.now().isoformat(timespec='seconds'));changed+=1
+    present={work_view_key(r[0]) for r in store.conn.execute("SELECT core_id FROM cores WHERE TRIM(COALESCE(core_id,''))<>''")}
+    present|={work_view_key(v) for v in (rep.get('field_ids') or {}).values()}
+    for key,r in list(recs.items()):
+        cab,_,n=key.rpartition('#')
+        try:slot=(cab,int(n))
+        except ValueError:recs.pop(key);changed+=1;continue
+        if slot in left:continue
+        row=store.core(cab,int(n)) if cab else None
+        rid=work_view_key((r or {}).get('id'))
+        if row is None or not rid or rid not in present or work_view_key(row['core_id'])==rid:recs.pop(key);changed+=1
+    if changed:_wv_state_put(store,FIELD_SYS_KEY,recs)
+    return changed
 
 
 def work_view_after_confirmed(store):
@@ -1831,6 +1874,50 @@ def work_view_trace_value(trace):
     return dict(id=str(trace.get('core_id') or ''),groups=groups,issues=[str(x) for x in trace.get('issues') or ()],nums=nums,
                 complete=bool(trace.get('complete')),cables=sorted(str(x) for x in trace.get('highlight') or ()),
                 found=bool(trace.get('rows')))
+
+
+def work_view_trace_field(store,core_id,value):
+    """V568 (user 2026-12-28: 3-3-8인데 케이블에 그려진 코어는 3-3-3, 12에 빨간 점): in the 전도면 a core whose field path
+    goes through another number (V566 field_ids / field_left) is traced along the field 접속 only: the path pills read
+    12C · 8번, the system-only number is left out, no stop when the field path is complete. Other cores: value as is."""
+    try:
+        rep=completion_report(store)
+        if rep.get('kind')!='before':return value
+        key=work_view_key(core_id);fids=rep.get('field_ids') or {};left=rep.get('field_left') or {}
+        if not any(work_view_key(v)==key for v in list(fids.values())+list(left.values())):return value
+        entry=next((e for cid,e in (rep.get('by_id') or {}).items() if work_view_key(cid)==key),None)
+        if not entry:return value
+        kept={(str(x[0]),int(x[1])) for x in entry.get('active_slots') or entry.get('slots') or () if not str(x[0]).startswith('PORT:')}
+        cables={str(c['id']):dict(c) for c in store.cables()};names={str(n['id']):str(n['name'] or '') for n in store.nodes()}
+        kept={x for x in kept if x[0] in cables}
+        if not kept:return value
+        link={}
+        for r in store.conn.execute('SELECT node_id,cable1_id,core1_index,cable2_id,core2_index FROM splices'):
+            a=(str(r[1]),int(r[2]));b=(str(r[3]),int(r[4]))
+            if a in kept and b in kept:link.setdefault(a,[]).append((str(r[0]),b));link.setdefault(b,[]).append((str(r[0]),a))
+        paths=[];seen=set()
+        for start in sorted(kept,key=lambda x:(len(link.get(x,())),x)):
+            if start in seen:continue
+            c=cables[start[0]];ends=(str(c['n1id']),str(c['n2id']))
+            joined={nid for nid,_ in link.get(start,())}
+            frm=next((e for e in ends if e not in joined),ends[0])
+            path=[];cur=start
+            while cur and cur not in seen:
+                seen.add(cur);c=cables[cur[0]];a,b=str(c['n1id']),str(c['n2id']);to=b if frm==a else a
+                path.append(dict(frm=names.get(frm,frm),to=names.get(to,to),cable=str(c['cable_id'] or '').strip() or str(c['spec'] or ''),n=cur[1],cable_id=cur[0],status=str(c['status'] or '기설')))
+                nxt=next((y for nid,y in link.get(cur,()) if nid==to and y not in seen),None);frm=to;cur=nxt
+            paths.append(path)
+        nums={}
+        for path in paths:
+            for st in path:
+                bucket=nums.setdefault(st['cable_id'],[])
+                if st['n'] not in bucket:bucket.append(st['n'])
+        for v in nums.values():v.sort()
+        issues=[] if entry.get('complete') else [x for x in (entry.get('reason_items') or ()) if x]
+        out=dict(value);out.update(groups=[dict(number=i+1,paths=[p],issues=issues if i==0 else []) for i,p in enumerate(paths)],issues=list(issues),nums=nums,
+                                    complete=bool(entry.get('complete')),cables=sorted(nums),found=True)
+        return out
+    except Exception:return value
 
 
 def work_view_phase_info(store):
@@ -8002,7 +8089,7 @@ let rsel=null,rAnchor=null;
 function clearRowTrace(){coreCardAt=null;rowTrace=null;rsel=null;rowTraceSeq++;traceSet=new Set();traceResult=null;routeCore=null;rangeGroups=[];traceOrigin=null}
 function rowTraceTarget(r){
   if(view==='during'&&!stage)return r.a?{id:r.a,view:'during'}:{id:r.b||'',view:'before'};
-  return {id:idOf(r)||'',view};
+  return {id:idOf(r)||(view==='before'&&r.fb)||'',view};  /* V568: 현장 연결로 이어진 빈 번호(8번)도 그 코어 경로 */
 }
 /* V406 (user: 빨간 상자 누른 뒤 코어 줄을 누르면 상자 케이블 강조가 먼저 보여 코어 경로가 잘 안 보임):
    picking a core (row click or Shift range) turns the pressed-box highlight off (orange/magenta cable glow, faded

@@ -1,5 +1,12 @@
 # Telecom Core updater project
 
+- V568 / 261228.36v (user 2026-12-28: 3-3-8인데 경로 그림은 3-3-3 + 12에 빨간 점; 「가」에서 3번에 다른 내역을 덮어씌우면?):
+  work_view_trace_field(store,id,value) (pyw work_view_trace, 전도면 only) re-traces a V566 field-path core along kept slots (incl.
+  virtual empty number): pills 12C·8번, no leftover, issues = completion reasons. rowTraceTarget uses r.fb for the empty number.
+  field_system_sync(store): workflow_state 'field_system_records' {"cable#n":{id,detail,to,at}} for field_left numbers; called inside
+  every 전도면 work_view_apply before and after the action (undo covers it). Row lb shows the record when the number now holds
+  another core; record dropped when the number holds that ID again off the leftover list, or the ID is gone. Check: check_field_path_wins.py.
+
 - V567 / 261228.35v (user 2026-12-28, picked 「나」): .dash.tall -> .dash-b flex column, .kpi-list flex:1, .wc-list flex:1
   (no 30vh cap) so the core list fills a dragged-tall 현황 card; normal size unchanged. cfActs: heading .cf-head with
   확정 풀기/최종확인 at the right, bconf text -> title. cfSlots: all slot details equal -> .cf-one (detail once + one

@@ -66,9 +66,46 @@ class FieldPathWins(unittest.TestCase):
         self.assertTrue(r[(0,3)]['xb']);self.assertTrue(r[(2,8)]['xb'])
         print('PASS ON at one end and OFF at the other end of the field path is still a mismatch')
 
+    def test_trace_follows_field_path(self):
+        # V568 (user: 3-3-8인데 케이블에 그려진 코어는 3-3-3, 12에 빨간 점)
+        v=wf.work_view_trace_field(self.s,'1123',wf.work_view_trace_value(self.s.trace_core_paths('1123')))
+        self.assertEqual(v['nums'],{self.c[0]:[3],self.c[1]:[3],self.c[2]:[8]},v)
+        self.assertTrue(v['complete']);self.assertEqual(v['issues'],[])
+        self.assertEqual(len(v['groups']),1);self.assertEqual([st['n'] for st in v['groups'][0]['paths'][0]],[3,3,8])
+        other=wf.work_view_trace_value(self.s.trace_core_paths('3332'))
+        self.assertEqual(wf.work_view_trace_field(self.s,'3332',other),other)
+        print('PASS core path pills follow the field path 3-3-8 (no 3 on the third cable, no stop)')
+
+    def test_system_record_survives_new_core(self):
+        # V568 (user: 3번에 다른 내역을 또 덮어씌우면?): the system record is kept apart from the number's own values
+        s=self.s
+        with s.action('edit 3'):
+            wf.field_system_sync(s)
+            s.update_core(self.c[2],3,('NEW9','새 내역','normal','',''))
+            wf.field_system_sync(s)
+        s.conn.commit()
+        recs=wf._wv_state_dict(s,wf.FIELD_SYS_KEY)
+        self.assertEqual(recs[f'{self.c[2]}#3']['id'],'1123',recs);self.assertEqual(recs[f'{self.c[2]}#3']['detail'],'d1123')
+        D,r=self.rows()
+        self.assertEqual(r[(2,3)]['b'],'NEW9');self.assertIn('시스템상 1123',r[(2,3)]['lb']);self.assertIn('8번',r[(2,3)]['lb'])
+        self.assertIs(r[(2,8)]['db'],True);self.assertEqual(r[(2,8)]['fb'],'1123')
+        s.undo();s.conn.commit()
+        self.assertEqual(s.core(self.c[2],3)['core_id'],'1123')
+        _,r=self.rows();self.assertIn('시스템상 1123',r[(2,3)]['lb'])
+        # the field path joined back onto 3 -> the record goes away
+        with s.action('back'):
+            wf.field_system_sync(s)
+            s.conn.execute('DELETE FROM splices WHERE node_id=? AND cable2_id=? AND core2_index=8',(self.n[2],self.c[2]))
+            s.conn.execute('INSERT INTO splices VALUES(?,?,?,?,?)',(self.n[2],self.c[1],3,self.c[2],3))
+            wf.field_system_sync(s)
+        s.conn.commit()
+        self.assertEqual(wf._wv_state_dict(s,wf.FIELD_SYS_KEY),{})
+        _,r=self.rows();self.assertEqual(r[(2,3)]['lb'],'');self.assertIs(r[(2,3)]['db'],True)
+        print('PASS system record stays as a gray line when another core is typed on 3, undo puts both back')
+
     def test_page_hides_empty_join_button(self):
         src=Path(wf.__file__).read_text(encoding='utf-8')
-        for part in ("if(side==='b'&&r.fb)return","!((s.v==='before'||s.id==='b')&&r.fb)&&","b&&r.lb?","fb=b_fids.get(slot,'')"):
+        for part in ("{id:idOf(r)||(view==='before'&&r.fb)||'',view}","if(side==='b'&&r.fb)return","!((s.v==='before'||s.id==='b')&&r.fb)&&","b&&r.lb?","fb=b_fids.get(slot,'')"):
             self.assertIn(part,src)
         print('PASS page shows the field core on the empty number and no empty-join button there')
 
