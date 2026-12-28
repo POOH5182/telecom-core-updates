@@ -71,7 +71,8 @@
   (App.work_view_core_move_preview -> workflow.core_move_preview: before/after of n and to for both ways joins/only, links texts
   '함체 · spec (ID) N번', swap, field, other {name,exists,follow=core_move_mirror_ok}). openMoveMenu loads it (cmPrev), table
   지금(전)→옮긴 후 with .cm-d marks, mode buttons [data-cmm] repaint only, save only via #cmGo (「✔ 이대로 옮기기」). check_core_move.
-## V533 / 261228.01v (user 2026-12-28: 후도면 옮긴 절단도 빨간 별 + 선택 테두리 색 = 규격 색 + 한쪽으로만 이어지면 그쪽으로만 화살표)
+## V533 / 261228.01v (user 2026-12-28: 후도면 옮긴 절단도 빨간 별 + 선택 테두리 색 = 규격 색 + 한쪽으로만 이어지면 그쪽으로만 화살표 + 철거 케이블 검정 말고 본래 색)
+- 철거 cable line = specColor(c) also in 「색: 상태별」 (cableStyleRole) and its spec pill lc = specColor (ROLE_C 철거 #424242 no longer used for the line/pill; X marks keep identifying 철거). Legend role item 「철거 (규격 색) ✕」. Excel export label_fill unchanged.
 - rmMovedKind(): moved cut mark = 'cut' (red) in 후도면, 'moved' (yellow) elsewhere; legend rmKey(rmMovedKind()). Line/role colours unchanged.
 - Highlight bands/dashes use specColor(c) (not cableStyle(c).color) in every place: cableBand, trace-glow, traceFlow colours, box-pick rb-cable-hi, nodeRoute flow, live lv-cflow. Never cableStyle(c).color for highlights (check_after_star_band_dir asserts absent).
 - traceDirs: clicked cable k = first of the path -> from entry (flows toward next cable), last -> from exit (toward previous), only cable or middle -> 'mid'; cores disagreeing on the clicked cable -> 'mid'. routeFrom: clicked cable with splices at only one end flows toward that end; none/both -> 'mid'. check_trace_flow updated (K one way; wait 200ms before reading box-pick arrows - SMIL timing), check_cable_copy_drag (after stars red, ignore halo #f6f8fb).

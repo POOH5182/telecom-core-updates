@@ -19,7 +19,7 @@ class DuringRemovalStyle(unittest.TestCase):
         i=t.index('function cableStyle(c)');body=t[i:t.index('function cableBadge',i)]
         d=body[body.index("if(view==='during')"):]
         d=d[:d.index('return {color:\'#1565c0\'')]
-        self.assertIn("if(r==='철거')return {color:'#424242',dash:null,w:4,op:1}",d)
+        self.assertIn("if(r==='철거')return {color:specColor(c),dash:null,w:4,op:1}",d)  # V533: 철거 = 규격 색
         self.assertIn("if(r==='절단')return {color:'#d32f2f',dash:null,w:4,op:1}",d)
         self.assertNotIn("'14 9'",t,'old dashed 철거 line in 전+후도면')
         self.assertIn("x:{ink:'#111',edge:null},wait:{ink:'#64748b',edge:null}",t,'X marks same black as 전도면 (V517 badges)')

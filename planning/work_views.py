@@ -5690,13 +5690,13 @@ function cableStyleRole(c){
   /* 2026-12-09 (V235): 전+후도면 철거·절단 = 전도면과 같은 모양 (점선 X) */
   if(view==='during'){
     /* V259 (user): Ctrl+끌어 옮긴 절단 케이블 = 전+후도면에서도 절단 모양 (★만 노란색) */
-    if(r==='철거')return {color:'#424242',dash:null,w:4,op:1};
+    if(r==='철거')return {color:specColor(c),dash:null,w:4,op:1};  /* V533 (user 2026-12-28: 철거 케이블 검정 말고 본래 색) */
     if(r==='절단')return {color:'#d32f2f',dash:null,w:4,op:1};
     /* V253 (user): 전+후도면에 그린 신설 케이블 = 점선 (프로그램 도면과 같은 긴 점선) */
     if(r==='신설')return {color:'#f59e0b',dash:NEW_DASH,cap:'butt',w:6,op:1};
     return {color:'#1565c0',dash:null,w:4,op:1};
   }
-  if(r==='철거')return {color:'#424242',dash:null,w:4,op:1};
+  if(r==='철거')return {color:specColor(c),dash:null,w:4,op:1};  /* V533 (user 2026-12-28: 철거 케이블 검정 말고 본래 색) */
   if(r==='절단')return {color:'#d32f2f',dash:null,w:4,op:1};
   /* V335 (user 2026-12-17): 후도면 신설 케이블도 전+후도면처럼 점선 */
   if(r==='신설')return {color:'#f59e0b',dash:NEW_DASH,cap:'butt',w:6,op:1};
@@ -6218,7 +6218,7 @@ function draw(){flowArrowBudget=FLOW_ARROW_MAX;
        hovering the cable or its pill shows 「144C (케이블ID)」. Labels keep one screen size when zoomed out (fixLabels). */
     const L=el('g',{class:'cable lab-c'+(dim&&!pickMe?' dim':'')+((rOff||pickOff)&&!dim&&!pickMe?' route-off':''),'data-x':x0(c),'data-y':y0(c),'data-cid':c.id},gL),[x,y]=c.lab||c.mid;
     /* V349 (user): LOT 번호가 있으면 규격 옆에 =LOT= (예: 144C =111=) */
-    const lotTag=String(c.lot||'').trim()?' ='+String(c.lot).trim()+'=':'',full=cableName(c)+lotTag,text=(c.spec||cableName(c))+lotTag,w=Math.max(40,text.length*7.6+16),lc=on?TRACE_C.pill:ROLE_C[rr],open=view==='during'&&rr==='철거대기';
+    const lotTag=String(c.lot||'').trim()?' ='+String(c.lot).trim()+'=':'',full=cableName(c)+lotTag,text=(c.spec||cableName(c))+lotTag,w=Math.max(40,text.length*7.6+16),lc=on?TRACE_C.pill:rr==='철거'?specColor(c):ROLE_C[rr],open=view==='during'&&rr==='철거대기';
     el('rect',{x:x-w/2,y:y-11,width:w,height:22,rx:11,fill:open?'#fff':lc,stroke:open?lc:'#fff','stroke-width':open?1.8:2,'stroke-dasharray':open?'4 3':null},L);
     const t=el('text',{x,y,'dominant-baseline':'central','text-anchor':'middle','font-size':11.5,'font-weight':'bold',fill:open?lc:'#fff','font-family':'var(--font)'},L);t.textContent=text;
     L.dataset.short=text;L.dataset.full=full;L.dataset.w=w;L.dataset.fw=Math.max(48,full.length*7.2+16);
@@ -7497,8 +7497,8 @@ function renderLegend(){
   const lg=$('legend');lg.classList.toggle('lg-closed',!legendOpen);
   if(!legendOpen){lg.innerHTML='<button class="mini lg-open" id="lgOpen" title="선 색 · 칸 상태 · 끊김 표시 보기">범례 ▾</button>';$('lgOpen').onclick=()=>setLegendOpen(true);return}
   const line=(c,dash,w)=>`<svg width="28" height="10"><line x1="1" y1="5" x2="27" y2="5" stroke="${c}" stroke-width="${w||4}" stroke-linecap="round"${dash?` stroke-dasharray="${dash}"`:''}/></svg>`;
-  const items={before:[['#1565c0',null,'기설'],['#424242',null,'철거 '+rmKey('x')],['#d32f2f',null,'절단 '+rmKey('cut')]],
-    during:[['#1565c0',null,'기설'],['#424242',null,'철거 '+rmKey('x')],['#d32f2f',null,'절단 '+rmKey('cut')],['#f59e0b',NEW_DASH,'신설 (점선)',6]],
+  const items={before:[['#1565c0',null,'기설'],['#94a3b8',null,'철거 (규격 색) '+rmKey('x')],['#d32f2f',null,'절단 '+rmKey('cut')]],
+    during:[['#1565c0',null,'기설'],['#94a3b8',null,'철거 (규격 색) '+rmKey('x')],['#d32f2f',null,'절단 '+rmKey('cut')],['#f59e0b',NEW_DASH,'신설 (점선)',6]],
     after:[['#1565c0',null,'기설'],['#f59e0b',NEW_DASH,'신설 (점선)',6]]}[view];
   if(stage&&!stage.final)items.push(['#64748b','6 6','철거 대기 (마지막에 철거) '+rmKey('wait')]);
   if(view!=='before'&&cables.some(movedCut))items.push(['#d32f2f',null,'옮긴 절단 '+rmKey(rmMovedKind())]);
