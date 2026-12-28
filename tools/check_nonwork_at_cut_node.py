@@ -45,7 +45,7 @@ class NonWorkAtCutNode(unittest.TestCase):
         src=Path(wf.__file__).read_text(encoding='utf-8')
         for part in ("if it.get('rnonly') or (it.get('nwork') and not it.get('work')):continue","nwork:!!(it.nwork&&!it.work)",'k2-nw'):
             self.assertIn(part,src,part.encode('ascii','replace'))
-        print('PASS after status / live work keep 작업코어 only; page shows the non-work tag')
+        print('PASS after status / live work keep work cores only; page shows the non-work tag')
 
 
 if __name__=='__main__':
