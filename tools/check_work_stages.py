@@ -343,7 +343,9 @@ class WorkStageTests(unittest.TestCase):
         if 'SKIPBROWSER' in r.stdout:print('SKIP chromium not available');return
         self.assertEqual(r.returncode,0,(r.stdout+r.stderr)[-1500:].encode('ascii','replace'))
         self.assertIn('ALLOK',r.stdout)
-        print('PASS browser: one guide line under the steps, left count, two-press complete, green done line, undo')
+        for line in r.stdout.splitlines():
+            if line.startswith('ROWS '):print('INFO header height',line[5:])
+        print('PASS browser: top bar 가 (steps left, name+version right, guide row 2), left count, two-press complete, green done line, undo')
 
     def test_browser_stage_bar(self):
         node_bin=shutil.which('node')
@@ -476,6 +478,19 @@ function check(c,m){if(!c){console.log('FAIL '+m);process.exit(1)}}
   const geo=await pg.evaluate(()=>{const g=$('st5Guide'),v=$('views'),h=document.querySelector('header.top');return {gt:g.getBoundingClientRect().top,vb:v.getBoundingClientRect().bottom,gh:g.getBoundingClientRect().height,hh:h.getBoundingClientRect().height}});
   check(geo.gt>=geo.vb-2&&geo.gh<40,'one line under the step buttons: '+JSON.stringify(geo));
   check(!(await pg.$('.st5-card')),'no card row below the header');
+  const top=await pg.evaluate(()=>{const r=e=>e.getBoundingClientRect(),h=document.querySelector('header.top'),v=$('views'),f=h.querySelector('.file'),g=$('st5Guide'),a=h.querySelector('.actions');
+    return {brand:getComputedStyle(h.querySelector('.brand')).display,vl:r(v).left-r(h).left,fr:r(h).right-r(f).right,ft:r(f).top,vt:r(v).top,vb:r(v).bottom,at:r(a).top,gt:r(g).top,gw:r(g).width,hw:r(h).width,
+      name:f.textContent,hasVer:!!f.querySelector('#ver')}});
+  check(top.brand==='none','logo + 작업도면 text gone: '+JSON.stringify(top));
+  check(top.vl<20&&top.fr<20,'steps at far left, name+version at far right: '+JSON.stringify(top));
+  check(top.hasVer&&!top.name.includes('telecom_core'),'version sits under the drawing name');
+  check(Math.abs(top.at-top.vt)<12&&Math.abs(top.ft-top.vt)<16,'buttons and name on the first row at 1500px: '+JSON.stringify(top));
+  check(top.gt>=top.vb-2&&top.gw>top.hw*0.9,'guide line = second row, full width: '+JSON.stringify(top));
+  await pg.screenshot({path:path.join(dir,'shot-top-1500.png'),clip:{x:0,y:0,width:1500,height:150}});
+  for(const w of [1440,1366]){await pg.setViewportSize({width:w,height:900});await pg.waitForTimeout(120);
+    console.log('ROWS '+w+' '+await pg.evaluate(()=>Math.round(document.querySelector('header.top').getBoundingClientRect().height)));
+    await pg.screenshot({path:path.join(dir,'shot-top-'+w+'.png'),clip:{x:0,y:0,width:w,height:150}})}
+  await pg.setViewportSize({width:1500,height:900});await pg.waitForTimeout(120);
   await pg.evaluate(()=>{D.during=Object.assign({},D.during||{},{bundone:4});renderHeader()});
   check((await pg.$eval('#st5Guide',e=>e.textContent)).includes('남은 코어 4개'),'left count');
   await pg.screenshot({path:path.join(dir,'shot-cards.png'),clip:{x:0,y:0,width:1500,height:230}});

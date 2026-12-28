@@ -11382,7 +11382,7 @@ function st5Left(n){if(n===1||n===3){const g=D.during||{};return g.bundone||0}
 function st5When(t){const m=/^(\d{4})-(\d{2})-(\d{2}) (\d{2}):(\d{2})/.exec(String(t||''));return m?`${+m[2]}월 ${+m[3]}일 ${m[4]}:${m[5]}`:String(t||'')}
 let st5DoneArm=0;
 /* 사용자 「가」(2026-12-28): 설명은 단계 단추 바로 밑 한 줄 (머리줄 안, 빈 자리) · 길면 글이 먼저 줄고 단추는 그대로 · 마우스 대면 전체 */
-function st5Fit(){const g=$('st5Guide'),v=$('views');if(!g||!v||g.style.display==='none')return;g.style.marginLeft='0px';
+function st5Fit(){const g=$('st5Guide'),v=$('views');if(!g||!v||g.style.display==='none')return;g.style.marginLeft='0px';if(document.querySelector('header.top.st5-top'))return;
   if(g.offsetTop>v.offsetTop+4){const x=v.offsetLeft-g.offsetLeft;if(x>0&&g.offsetWidth-x>=380)g.style.marginLeft=x+'px'}}
 window.addEventListener('resize',()=>{try{st5Fit()}catch(e){}});
 function renderStage5Guide(){const g=$('st5Guide');if(!g)return;const n=st5Now();if(!n||stage){g.style.display='none';return}
@@ -11405,7 +11405,30 @@ async function st5SetDone(n,on){try{const r=await api('stage_done',{n,on});if(!r
     ST5.done=r.status||ST5.done;toast(on?`✓ ${ST5.names[n]} 완료 · 잠겼어요`:`🔓 ${ST5.names[n]} 완료를 풀었어요 · 이제 고칠 수 있어요`,2600);renderHeader()}
   catch(e){toast('프로그램과 연결이 끊겼어요.')}}
 if(ST5){const rh=renderHeader;renderHeader=function(){rh();renderStage5Bar();renderStage5Info();renderStage5Guide()};
-  const ks=document.createElement('style');ks.textContent=`header.top .views.st5{gap:2px;align-items:center}
+  /* 사용자 「가」(2026-12-28 윗줄 정리): 로고·「작업도면 · telecom_core」 없앰 · 윗줄 = 단계(맨 왼쪽) → 도구 → 단추들 → 도면 이름·버전(맨 오른쪽),
+     아랫줄 = 넣을 것·할 일·남은 코어 (전체 폭) + 완료하기 */
+  {const hd=document.querySelector('header.top'),fl=hd&&hd.querySelector('.file'),vr=$('ver');
+   if(hd&&fl){hd.classList.add('st5-top');const box=document.createElement('div');box.className='st5-id';const nm=$('fname'),wh=$('when');
+     if(nm)box.appendChild(nm);if(vr){vr.textContent=(vr.textContent||'').replace(/^telecom_core · /,'');box.appendChild(vr)}fl.appendChild(box);
+     fl.title=[(nm&&nm.textContent)||'',wh?wh.textContent:'',vr?'버전 '+vr.textContent:''].filter(Boolean).join(' · ')}}
+  const ks=document.createElement('style');ks.textContent=`header.top.st5-top{gap:6px 10px;padding:6px 12px}
+header.top.st5-top .brand{display:none}
+header.top.st5-top .views{order:1}header.top.st5-top .top-tools{order:2}
+header.top.st5-top .actions{order:3;margin-left:auto;gap:6px}
+header.top.st5-top .file{order:4;padding-left:10px;border-left:1px solid rgba(255,255,255,.16);max-width:200px;flex:none}
+header.top.st5-top .st5-id{display:flex;flex-direction:column;align-items:flex-end;line-height:1.15;min-width:0}
+header.top.st5-top .st5-id .name{font-weight:700;font-size:13px;max-width:190px}
+header.top.st5-top .st5-id small{font-size:10.5px;color:#8ea3c4;white-space:nowrap}
+header.top.st5-top .st5-guide{order:5;flex:1 1 100%;max-width:none}
+header.top.st5-top .stages{order:6}
+header.top.st5-top .views.st5 .view{padding:5px 8px}
+header.top.st5-top .views.st5 .st5-e{display:none!important}
+header.top.st5-top .views.st5 .st5-arr{font-size:8px}
+header.top.st5-top .top-tools .tt{padding:5px 7px}
+header.top.st5-top .search input{width:96px;transition:width .15s}header.top.st5-top .search input:focus{width:170px}
+header.top.st5-top .file{max-width:170px}header.top.st5-top .st5-id .name{max-width:160px}
+@media(max-width:1439px){header.top.st5-top .st5-guide{flex:1 1 500px;order:5}header.top.st5-top .file{order:6}}
+header.top .views.st5{gap:2px;align-items:center}
 header.top .views.st5 .st5-arr{color:#64748b;font-size:10px}
 header.top .views.st5 .view.on{background:var(--vc);color:#fff}
 header.top .views.st5 .st5-empty{opacity:.75}

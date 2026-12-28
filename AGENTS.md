@@ -1,4 +1,10 @@
 # Telecom Core updater project
+## V583 / 261228.51v (user 2026-12-28 picked 「가」 top bar: previews/html-시안/윗줄-정리/)
+- TEST CHANNEL only (ST5): header.top gets class st5-top. .brand hidden; #fname + #ver moved into .file > .st5-id (name over version,
+  'telecom_core · ' prefix dropped), flex order views 1 → tools 2 → actions 3 → file 4 (far right) → #st5Guide 5 (basis 100% = row 2).
+  Compact: step padding, hidden 「비어 있음」 small (title + dim keep it), search 96px (170 on focus). <1440px: guide shares row 2 with
+  the name box (header stays 2 rows at 1366/1440/1500). check_work_stages browser test asserts the layout + prints header heights.
+
 ## V582 (261228.50v, test-channel) 1차 RN 포트 이름 + 넘친 S_P = U_P
 - User 2026-12-28: 1차 = I_P→IN, M_P→MP, S_P→SP, U_P→P (rn_port_display level 1, JS rnPortName lv 1; rnPortText also S_P).
 - rn_ports_plan: last split stage (S, else M) numbered over spec, NO U_ rows, overflow ≤ spec u → S_P(s+k) = U_Pk (alias kept,
