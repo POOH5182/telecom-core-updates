@@ -37,6 +37,14 @@ AGENTS.md의 버전별 규칙(V48~최신)은 이 파일보다 구체적이며, �
   그 뒤 아래 「검증과 완료 보고」대로 정식 배포를 확인한다.
 - main에 다른 커밋이 생기면 test-channel에 합친다 (release_payload 충돌 시 양쪽 app을 materialize해 pyw 변경을 다시 적용 →
   버전 올림 → `--prepare`).
+- **작은 수정만 따로** (5단계 같은 큰 작업이 테스트 중일 때): `origin/main`에서 `fix/<이름>` 브랜치를 만들어 고치고
+  (버전 = main·test-channel 중 큰 번호 +1) push → test-channel에서 `python tools/payload_merge.py origin/fix/<이름>` → push
+  (테스트 프로그램에서 확인). 사용자가 그 수정만 넘기라고 하면 `python tools/test_channel.py promote --from fix/<이름>`,
+  그 뒤 test-channel에서 `python tools/payload_merge.py origin/main` → push.
+- `payload_merge.py`는 release_payload 안 프로그램을 3-way로 합치고 새 버전 번호(+1)·라벨로 다시 만든다. 프로그램 글이 겹치면
+  아무것도 안 바꾸고 멈춘다. 주의: Release 태그도 이름이 test-channel이라 git 명령엔 `refs/heads/test-channel`을 쓴다.
+- 사용자 단추: 테스트 프로그램 주황 줄 「🚀 정식으로 넘기기」(관리자만) → 바뀌는 것 목록·재확인 → GitHub 「정식으로 넘기기」
+  (promote.yml) 페이지에서 사용자가 Run workflow → test-channel을 main으로 옮기고 정식 배포 시작. 열쇠는 어디에도 저장하지 않는다.
 - 테스트 프로그램은 서버를 읽기만 한다(cloud_http 차단, `tools/check_test_channel.py`). 이 보호를 약하게 만들지 않는다.
 
 ## 수정·배포 방식

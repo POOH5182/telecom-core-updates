@@ -1,0 +1,39 @@
+name: 정식으로 넘기기
+
+# 테스트 프로그램 「🚀 정식으로 넘기기」 단추가 이 페이지를 연다. 저장소 주인이 GitHub에 로그인해서
+# 「Run workflow」를 눌러야만 실행된다 (프로그램·저장소에 열쇠를 두지 않음).
+# 테스트한 브랜치를 main으로 옮기고, 정식 「자동 업데이트 배포」(모든 검사 + 게시)를 시작한다.
+on:
+  workflow_dispatch:
+    inputs:
+      source:
+        description: '넘길 브랜치 (보통 test-channel = 테스트 프로그램 전체. 작은 수정만이면 fix/… 이름)'
+        required: true
+        default: test-channel
+
+permissions:
+  contents: write
+  actions: write
+
+concurrency:
+  group: telecom-promote
+  cancel-in-progress: false
+
+jobs:
+  promote:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - name: 코드 가져오기
+        uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
+        with:
+          fetch-depth: 0
+          ref: main
+      - name: main으로 옮기기
+        env:
+          SOURCE: ${{ github.event.inputs.source }}
+        run: python3 -I tools/test_channel.py promote --from "$SOURCE"
+      - name: 정식 배포 시작 (모든 검사 후 게시)
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: gh workflow run publish.yml --ref main --repo "$GITHUB_REPOSITORY"

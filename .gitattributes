@@ -4,3 +4,6 @@
 *.json text eol=lf
 *.yml text eol=lf
 *.md text eol=lf
+RELEASE_NOTES.md merge=union
+AGENTS.md merge=union
+tools/release_checks.txt merge=union
