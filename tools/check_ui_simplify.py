@@ -52,7 +52,7 @@ class UiSimplifyTests(unittest.TestCase):
                     'fit', 'helpBtn', 'tabTest', 'tabTestBranch', 'tabTestEr', 'tabUpd', 'tabIcon'):
             self.assertIn(f'id="{bid}"', menu, bid + ' moved into the ☰ 더보기 menu')
             self.assertNotIn(f'id="{bid}"', bar, bid + ' not on the top bar')
-        for bid in ('views', 'tools', 'q', 'updBell', 'moreBtn', 'tabQuit', 'allBoxes', 'boxFs'):  # V544: 접속 보기 + 글자 크기 back on top
+        for bid in ('views', 'tools', 'q', 'moreBtn', 'tabQuit', 'allBoxes', 'boxFs'):  # V544: 접속 보기 + 글자 크기 back on top
             self.assertIn(f'id="{bid}"', bar, bid + ' stays on the top bar')
         self.assertIn('id="nextBar"', html)
         for mark in ("const SIDE_GROUPS=[['todo','할 일',['acheck','check','fix','work']],['input','입력',['survey','measure','build']],['find','코어 찾기',['trace']],['more','더보기',['auto','cut','tally','impact','detail']]];",

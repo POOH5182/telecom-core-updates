@@ -5243,6 +5243,12 @@ header.top .top-tools .tt.on{background:#fbbf24;color:#0e1a2f}
 .next-bar .nb-txt b{color:#b91c1c}.next-bar .nb-txt b.k{color:#0e1a2f}.next-bar .nb-txt b.ok{color:#15803d}
 .next-bar .nb-go{flex:none;padding:6px 14px;border-radius:8px;border:0;background:#0e1a2f;color:#fff;font-weight:700;font-size:12.5px;cursor:pointer}
 .next-bar .nb-later{flex:none;padding:5px 10px;border-radius:8px;border:1px solid #e5d3a1;background:#fff;color:#7a6a3f;font-size:12px;cursor:pointer}
+.next-bar .nb-todo{flex:0 1 auto}
+.next-bar .nb-upd{margin-left:auto;display:flex;align-items:center;gap:10px;min-width:0;flex:0 100 auto}
+.next-bar .nb-uv{flex:none;font-weight:800;color:#b91c1c;white-space:nowrap}
+.next-bar .nb-ut{min-width:0;color:#5b4b23;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.next-bar .nb-ug{flex:none;padding:6px 14px;border-radius:8px;border:0;background:#dc2626;color:#fff;font-weight:800;font-size:12.5px;cursor:pointer;white-space:nowrap}
+.next-bar .nb-ug:hover{background:#b91c1c}.next-bar .nb-ug:disabled{opacity:.7;cursor:default}
 .next-bar .nb-n{flex:none;color:#8a7a52;font-size:11.5px}
 .tabs.grp{display:block;padding:0}
 .tabs.grp .gtabs{display:flex;gap:2px;padding:8px 12px 0}
@@ -5271,8 +5277,6 @@ header.top .top-tools .tt.on{background:#fbbf24;color:#0e1a2f}
 .node-more{margin:8px 2px;border:1px dashed #cbd5e1;border-radius:10px;padding:2px 10px;background:#fbfcfe}
 .node-more>summary{cursor:pointer;padding:8px 0;font-size:12.5px;font-weight:700;color:#0e1a2f}
 .node-more>summary small{font-weight:400;color:#64748b;margin-left:4px}
-.upd-bell{background:#dc2626;border-color:#dc2626;color:#fff;font-weight:700;animation:updPulse 2s ease-in-out infinite}
-.upd-bell:hover{background:#b91c1c;border-color:#b91c1c}
 @keyframes updPulse{0%,100%{box-shadow:0 0 0 0 rgba(220,38,38,.55)}50%{box-shadow:0 0 0 6px rgba(220,38,38,0)}}
 </style>
 </head>
@@ -5291,7 +5295,6 @@ header.top .top-tools .tt.on{background:#fbbf24;color:#0e1a2f}
     <div class="actions">
       <span class="conn-pair" id="connPair" style="display:none"><button class="btn-top conn-btn" id="allBoxes" style="display:none" aria-pressed="false" title="접속 보기 · 도면 전체의 코어 접속 번호 상자를 한꺼번에 봐요 (다시 누르면 꺼져요) · 상자를 끌어 옮기면 그 자리에 고정되고, 케이블을 누를 때도 같은 자리에 나와요 · 켜면 옆에 연결상자 글자 크기 가−·가+ 가 나와요">접속<span class="ct"> 보기</span></button><span class="box-fs top-fs" id="boxFs" style="display:none" title="연결상자(글상자) 글자 크기 60~2000% · 가−/가+ (크게 할수록 한 번에 더 많이) · 숫자 칸에 직접 써도 돼요 · 숫자를 두 번 누르면 100% · 이 컴퓨터에 저장돼요"><button class="bf-b" id="boxFsDn" aria-label="연결상자 글자 작게">가−</button><input class="bf-v" id="boxFsVal" value="100" inputmode="numeric" maxlength="4" aria-label="연결상자 글자 크기 % (직접 입력)" title="숫자를 쓰고 Enter · 두 번 누르면 100%"><span class="bf-p">%</span><button class="bf-b" id="boxFsUp" aria-label="연결상자 글자 크게">가+</button></span></span><span class="undo-pair" id="undoPair" style="display:none"><button class="btn-top undo-btn dim" id="undoBtn" title="되돌릴 것이 없어요">↶<span class="ut"> 되돌리기</span></button><button class="btn-top undo-btn dim" id="redoBtn" title="다시 할 것이 없어요">↷<span class="ut"> 다시 하기</span></button></span><span class="readonly" id="mode-badge" title="이 화면은 보기만 해요">보기 전용</span>
       <label class="search"><span style="color:#8ea3c4">⌕</span><input id="q" placeholder="코어ID · 케이블 · 함체 찾기"></label>
-      <button class="btn-top upd-bell" id="updBell" style="display:none" title="새 버전이 나왔어요 · 누르면 바뀌는 내용을 보고 바로 업데이트">🔔 새 버전 · 업데이트</button>
       <button class="btn-top more-btn" id="moreBtn" aria-haspopup="true" aria-expanded="false" title="자주 안 쓰는 기능 · 도면 목록·공유·복사·엑셀·화면·연습 도면·업데이트">☰ 더보기</button>
       <button class="btn-top quit-btn" style="display:none" id="tabQuit" title="저장하고 프로그램을 끝냅니다">⏻</button>
     </div>
@@ -5591,11 +5594,22 @@ function nextTodo(){
   if(!cables.length)return {text:'시스템 엑셀·CSV 파일을 넣어 도면을 만들어요 (도면에 끌어다 놓아도 돼요)',go:LIVE&&$('fileIn')?()=>$('fileIn').click():null,goText:'📂 파일 넣기'};
   if(view==='before')return {text:'<b class="ok">✓ 전도면 할 일이 없어요</b> · 다음은 후도면 확인',go:()=>setView('after'),goText:'후도면으로 ▶'};
   return {text:'<b class="ok">✓ 이 보기 할 일이 없어요</b>',go:null}}
+/* V556 (user 2026-12-28, 예시 다): 새 버전이 나오면 노란 줄 오른쪽에 「🔔 버전 · 바뀐 내용 한 줄 · 지금 업데이트」
+   (위쪽 검은 줄의 빨간 🔔 단추는 없앰). 좁으면 바뀐 내용 글부터 줄어요, 단추는 안 줄어요. */
+function updShort(i){const lab=String(i.latest_label||''),ver=(lab.match(/\d{6}\.\d+v/)||[''])[0];
+  let t=lab.includes('—')?lab.split('—').slice(1).join('—').trim():'';
+  if(!t&&i.notes){const l=String(i.notes).split('\n').map(x=>x.trim()).find(x=>x.startsWith('- '));if(l)t=l.slice(2)}
+  return {ver:ver||'새 버전',text:t.replace(/\*\*/g,'').replace(/\s*\(V\d+\)\s*/g,' ').trim()}}
+function updBarHtml(){let i=null;try{i=updInfo}catch(e){return ''}/* let updInfo is declared further down */
+  if(!i||!i.new||!LIVE)return '';const u=updShort(i);
+  const tip=`지금 ${i.label||''} → 새 ${u.ver}`+(i.notes?'\n\n'+i.notes:'')+'\n\n누르면 도면을 저장하고 새 버전으로 다시 켜요 (10~30초)';
+  return `<div class="nb-upd" title="${esc(tip)}"><span class="nb-uv">🔔 ${esc(u.ver)}</span>${u.text?`<span class="nb-ut">${esc(u.text)}</span>`:''}<button class="nb-ug" id="nbUpd">지금 업데이트</button></div>`}
 function renderNextBar(){
   /* V502 (user 2026-12-27): 단계 표시(시스템 파일 ~ 실시간 작업)는 뺌 — 위쪽 보기 단추와 같고 넘기는 단계가 아니라 헷갈림. 할 일 하나만. */
   const bar=$('nextBar');if(!bar)return;
   const td=nextTodo();
-  bar.innerHTML=`<div class="nb-todo"><span class="nb-txt">다음 할 일: ${td.text}</span>${td.go?`<button class="nb-go" id="nbGo">${td.goText||'바로 가기 ▶'}</button>`:''}${td.later?`<button class="nb-later" id="nbLater" title="이건 나중에 하고 다음 것 보기">나중에</button>`:''}</div>`;
+  bar.innerHTML=`<div class="nb-todo"><span class="nb-txt">다음 할 일: ${td.text}</span>${td.go?`<button class="nb-go" id="nbGo">${td.goText||'바로 가기 ▶'}</button>`:''}${td.later?`<button class="nb-later" id="nbLater" title="이건 나중에 하고 다음 것 보기">나중에</button>`:''}</div>`+updBarHtml();
+  const ub=$('nbUpd');if(ub)ub.onclick=()=>{ub.disabled=true;ub.textContent='시작하는 중…';startUpdate().finally(()=>{if(document.body.contains(ub)){ub.disabled=false;ub.textContent='지금 업데이트'}})};
   const go=$('nbGo');if(go)go.onclick=()=>{td.go();renderNextBar()};
   const lt=$('nbLater');if(lt)lt.onclick=()=>{nextSkip++;renderNextBar()};
 }
@@ -11136,7 +11150,8 @@ async function checkUpdate(quiet){
   if(!r.ok){if(!quiet)toast(r.error||'확인하지 못했어요');return}
   updInfo=r.value||{};
   /* V504 (user 2026-12-27: 업데이트 확인은 더보기 안에 있지만 새 버전이 나오면 밖에 알림): 새 버전이 있을 때만 위쪽 줄 🔔 단추 */
-  {const bell=$('updBell');if(bell){bell.style.display=updInfo.new?'':'none';if(updInfo.new)bell.title=`지금 ${updInfo.label||''} → 새 ${updInfo.latest_label||'버전'} · 누르면 바뀌는 내용을 보고 바로 업데이트`}}
+  /* V556: 새 버전 알림은 노란 줄 오른쪽 (renderNextBar → updBarHtml) */
+  try{renderNextBar()}catch(e){}
   if(updInfo.new){b.classList.add('upd-new');b.textContent='🔔 새 버전 있음 · 지금 업데이트';b.title=`지금 ${updInfo.label} → 새 ${updInfo.latest_label||'버전'}`+(updInfo.notes?'\n\n'+updInfo.notes:'')}
   else{b.classList.remove('upd-new');b.textContent='⟳ 업데이트 확인';if(!quiet)toast(updInfo.error||`최신 버전이에요 · ${updInfo.label}`)}
 }
@@ -11183,7 +11198,7 @@ async function quitProgram(){
   try{const r=await api('quit',{});if(!r.ok){toast(r.error||'종료하지 못했어요');return}}catch(e){toast('프로그램과 연결이 끊겼어요');return}
   document.body.innerHTML='<div style="display:grid;place-items:center;height:100vh;font-size:15px;color:#334155;text-align:center;line-height:1.7"><div><b style="font-size:18px">프로그램을 종료하고 있어요</b><br>서버 저장이 끝나면 닫혀요. 이 탭은 닫아도 돼요.<br><small style="color:#64748b">저장이 오래 걸려도 기다리면 저절로 닫혀요.</small></div></div>';
 }
-if(LIVE){/* V234: while this tab is open the program stays on; closing it ends the program. */try{if(window.EventSource)new EventSource('/api/live?t='+encodeURIComponent(M.token))}catch(e){};$('reload').onclick=reload;$('appTabs').style.display='';document.querySelectorAll('#moreMenu .mm-live').forEach(g=>g.style.display='');$('tabQuit').style.display='';$('tabQuit').onclick=quitProgram;$('tabPick').onclick=()=>{location.href='/?t='+encodeURIComponent(M.token)+'&pick=1'};$('tabTest').onclick=()=>makeTestDrawing('');$('tabTestBranch').onclick=()=>makeTestDrawing('branch');$('tabTestEr').onclick=()=>makeTestDrawing('er');$('tabIcon').onclick=makeDesktopIcon;$('tabUpd').onclick=updateNow;setTimeout(()=>checkUpdate(true),4000);loadPrefs();setInterval(()=>checkUpdate(true),10*60*1000);$('updBell').onclick=updateNow;showTestGuide()}
+if(LIVE){/* V234: while this tab is open the program stays on; closing it ends the program. */try{if(window.EventSource)new EventSource('/api/live?t='+encodeURIComponent(M.token))}catch(e){};$('reload').onclick=reload;$('appTabs').style.display='';document.querySelectorAll('#moreMenu .mm-live').forEach(g=>g.style.display='');$('tabQuit').style.display='';$('tabQuit').onclick=quitProgram;$('tabPick').onclick=()=>{location.href='/?t='+encodeURIComponent(M.token)+'&pick=1'};$('tabTest').onclick=()=>makeTestDrawing('');$('tabTestBranch').onclick=()=>makeTestDrawing('branch');$('tabTestEr').onclick=()=>makeTestDrawing('er');$('tabIcon').onclick=makeDesktopIcon;$('tabUpd').onclick=updateNow;setTimeout(()=>checkUpdate(true),4000);loadPrefs();setInterval(()=>checkUpdate(true),10*60*1000);showTestGuide()}
 window.addEventListener('focus',()=>{if(LIVE&&!busy&&editN==null&&!newCable&&!document.querySelector('.infoform[open] input:focus'))reload(true)});
 
 /* copy for Excel */

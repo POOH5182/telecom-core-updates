@@ -44,7 +44,7 @@ class UpdateDialogTests(unittest.TestCase):
             js=d/'run.js';js.write_text(BROWSER_JS,encoding='utf-8')
             r=subprocess.run([node,str(js),str(d)],capture_output=True,text=True,timeout=120,encoding='utf-8')
             if os.environ.get('UPD_SHOT'):
-                for name in ('upd1.png','upd2.png','upd3.png'):
+                for name in ('upd0.png','upd1.png','upd2.png','upd3.png'):
                     if (d/name).exists():shutil.copy(d/name,os.path.join(os.environ['UPD_SHOT'],name))
         if 'SKIPBROWSER' in r.stdout:
             print('SKIP chromium not available');return
@@ -76,11 +76,22 @@ function check(c,m){if(!c){console.log('FAIL '+m);process.exit(1)}}
   let dialogs=0;pg.on('dialog',d=>{dialogs++;d.accept()});
   await pg.goto('http://local.test/');
   await pg.evaluate(()=>{const v=document.querySelector('.upd-veil');if(v)v.remove()});
-  // V505 (user 2026-12-27): 새 버전이 나오면 ☰ 더보기 밖 위쪽 줄에 🔔 단추 (켜 둔 동안 자동 확인으로 뜸)
-  await pg.waitForSelector('#updBell',{state:'visible',timeout:9000});
-  check(!(await pg.isVisible('#moreMenu')),'bell shown without opening the menu');
-  // new version: one press on the bell -> window with versions + notes
-  await pg.click('#updBell');
+  // V556 (user 2026-12-28, 예시 다): 새 버전이 나오면 노란 줄 오른쪽에 버전 · 바뀐 내용 한 줄 · 지금 업데이트 (검은 줄 🔔 단추 없음)
+  await pg.waitForSelector('#nextBar #nbUpd',{state:'visible',timeout:9000});
+  check(!(await pg.$('#updBell')),'no bell on the dark bar');
+  check(!(await pg.isVisible('#moreMenu')),'notice shown without opening the menu');
+  let nb=await pg.innerText('#nextBar');
+  check(nb.includes('다음 할 일')&&nb.includes('261213.02v')&&nb.includes('업데이트 확인 창이 생겼어요')&&nb.includes('지금 업데이트'),'yellow bar: '+nb);
+  // narrow window: the change text shrinks, the button never
+  for(const w of [1500,900]){await pg.setViewportSize({width:w,height:900});await pg.waitForTimeout(80);
+    const g=await pg.evaluate(()=>{const b=document.getElementById('nbUpd').getBoundingClientRect(),bar=document.getElementById('nextBar').getBoundingClientRect(),t=document.querySelector('#nextBar .nb-ut');
+      return {bw:b.width,inside:b.right<=bar.right+0.5&&b.left>=bar.left,sw:t.scrollWidth,cw:t.clientWidth,txt:document.getElementById('nbUpd').textContent}});
+    check(g.inside&&g.bw>70&&g.txt==='지금 업데이트','button whole at '+w+': '+JSON.stringify(g));
+    if(w===900)check(g.cw<g.sw||g.cw===0,'text shrinks first at 900: '+JSON.stringify(g))}
+  await pg.setViewportSize({width:1500,height:900});
+  await pg.screenshot({path:path.join(dir,'upd0.png'),clip:{x:0,y:0,width:1500,height:110}});
+  // the 업데이트 확인 window (☰ 더보기) still shows versions + notes
+  await pg.click('#moreBtn');await pg.click('#tabUpd');
   await pg.waitForSelector('#updDlg #updGo',{timeout:5000});
   let t=await pg.innerText('#updDlg');
   check(t.includes('261212.07v')&&t.includes('261213.02v')&&t.includes('새 버전이 있어요')&&t.includes('업데이트 확인 창이 생겼어요'),'new window: '+t);
@@ -105,13 +116,18 @@ function check(c,m){if(!c){console.log('FAIL '+m);process.exit(1)}}
   await pg.waitForSelector('#updDlg #updAgain',{timeout:5000});
   t=await pg.innerText('#updDlg');check(t.includes('최신 버전이에요')&&!t.includes('지금 업데이트'),'latest window: '+t);
   await pg.screenshot({path:path.join(dir,'upd2.png')});
-  check(!(await pg.isVisible('#updBell')),'no bell when already latest');
+  check(!(await pg.$('#nbUpd')),'no yellow-bar notice when already latest');
   await pg.click('#updClose');check(!(await pg.$('#updDlg')),'closed');
   // check failed -> reason in the window
   mode='err';await pg.click('#moreBtn');await pg.click('#tabUpd');
   await pg.waitForSelector('#updDlg #updAgain',{timeout:5000});
   t=await pg.innerText('#updDlg');check(t.includes('확인하지 못했어요')&&t.includes('주소가 없어요'),'error window: '+t);
   await pg.screenshot({path:path.join(dir,'upd3.png')});
+  // yellow-bar button = update now in one press
+  await pg.evaluate(()=>closeUpdateDialog());mode='new';await pg.evaluate(()=>checkUpdate(true));await pg.waitForSelector('#nbUpd',{state:'visible',timeout:5000});
+  const before=calls.filter(c=>c[0]==='update'&&c[1]&&c[1].action==='now').length;await pg.click('#nbUpd');
+  await pg.waitForFunction("document.body.innerText.includes('업데이트 중이에요')",null,{timeout:5000});
+  check(calls.filter(c=>c[0]==='update'&&c[1]&&c[1].action==='now').length===before+1,'yellow button starts the update');
   check(errors.length===0,'page errors: '+errors.join(' | '));
   await browser.close();console.log('ALLOK');
 })().catch(e=>{console.log('FAIL '+e);process.exit(1)});

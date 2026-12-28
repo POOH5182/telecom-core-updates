@@ -1,5 +1,9 @@
 # Telecom Core updater project
 
+## V556 / 261228.24v (user 2026-12-28: 새 버전 알림을 노란 줄에 — 예시 다, 바뀐 내용 한 줄까지)
+- #updBell (dark top bar) removed. renderNextBar appends updBarHtml(): div.nb-upd (margin-left:auto) = 「🔔 <ver>」 + span.nb-ut (first title from latest_label after 「—」, else first 「- 」 line of notes; (Vnnn) stripped) + button#nbUpd 「지금 업데이트」 = startUpdate() in one press. Only when updInfo.new and LIVE. checkUpdate re-renders the bar.
+- updInfo is a `let` declared far below renderNextBar: updBarHtml reads it in try (TDZ on first render). nb-upd flex-shrink 100 so the change text shrinks first; button/version flex:none. Checks: check_update_dialog (bar text, narrow 900px, one-press update), check_ui_simplify (updBell dropped from top-bar ids).
+
 - V555 / 261228.23v (user 2026-12-28: 72C에서 6번 코어내역을 없앴는데 접속 보기 상자 6↔6이 남아 있음). core_clear now disconnects every
   join of the cleared number (store.disconnect per node -> auto-join exclusion + history, so the V552 open sweep never rejoins) before
   update_core, in both 전도면 and 후도면 (no more 임시코어 left behind in field drawings). Other cable keeps its details. Confirm text says
