@@ -25,6 +25,20 @@ AGENTS.md의 버전별 규칙(V48~최신)은 이 파일보다 구체적이며, �
 - 도구 자체의 권한 제한으로 막히면 무엇이 막혔는지 정확히 설명한다.
 - 별도 설치파일·다운로드용 ZIP은 사용자가 요청할 때만 만든다.
 
+## 테스트 프로그램 먼저 (사용자 지시 2026-12-28)
+
+- 모든 업데이트는 먼저 **`test-channel` 브랜치**에 올린다 (main에 바로 push하지 않음). 기준은 `origin/test-channel`.
+  버전 규칙은 아래와 같다(main·test-channel 중 큰 번호 +1). push하면 「테스트 프로그램 배포」가 같은 검사를 돌리고
+  테스트용 번호(900000+)·「🧪테스트」 라벨로 바꿔 prerelease `test-channel`에만 올린다. 정식 Release·카톡은 그대로.
+- 테스트 프로그램 사용자에게 "테스트 프로그램에 올렸어요 (정식은 아직)"라고 보고한다. 확인은 Actions 성공 +
+  `https://github.com/POOH5182/telecom-core-updates/releases/download/test-channel/latest.json` 다운로드.
+- **정식으로 넘기기는 사용자가 말하거나 누를 때만**: `python tools/test_channel.py promote`
+  (main이 test-channel에 다 들어 있어야 함. 아니면 먼저 origin/main을 test-channel에 합치고 다시 테스트).
+  그 뒤 아래 「검증과 완료 보고」대로 정식 배포를 확인한다.
+- main에 다른 커밋이 생기면 test-channel에 합친다 (release_payload 충돌 시 양쪽 app을 materialize해 pyw 변경을 다시 적용 →
+  버전 올림 → `--prepare`).
+- 테스트 프로그램은 서버를 읽기만 한다(cloud_http 차단, `tools/check_test_channel.py`). 이 보호를 약하게 만들지 않는다.
+
 ## 수정·배포 방식
 
 - 원본 소스를 수정한다: `cloud/client.py`, `planning/*.py`, 그리고 `app/telecom_core_app.pyw`.
