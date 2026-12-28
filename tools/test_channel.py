@@ -163,21 +163,29 @@ def git(*args):
     return subprocess.run(['git', *args], cwd=ROOT, check=True, capture_output=True, text=True).stdout.strip()
 
 
-def promote():
-    """Move the tested version to the normal program (only when the user says so)."""
-    git('fetch', 'origin', 'main', 'test-channel')
-    main, test = git('rev-parse', 'origin/main'), git('rev-parse', 'origin/test-channel')
+def promote(source='test-channel'):
+    """Move a tested branch to the normal program (only when the user says so).
+    source = 'test-channel' (everything in the test program) or a fix branch such as 'fix/xyz'
+    (only that small fix; it was tried in the test program through tools/payload_merge.py).
+    Full refspecs: a release TAG is also called test-channel."""
+    if not re.fullmatch(r'[A-Za-z0-9._/-]{1,100}', source) or '..' in source:
+        raise SystemExit('Invalid branch name')
+    git('fetch', 'origin', '+refs/heads/main:refs/remotes/origin/main', f'+refs/heads/{source}:refs/remotes/origin/{source}')
+    main, test = git('rev-parse', 'refs/remotes/origin/main'), git('rev-parse', f'refs/remotes/origin/{source}')
     if main == test:
-        raise SystemExit('Nothing to move: test-channel is the same as main.')
+        raise SystemExit(f'Nothing to move: {source} is the same as main.')
     if subprocess.run(['git', 'merge-base', '--is-ancestor', main, test], cwd=ROOT).returncode != 0:
-        raise SystemExit('main has commits that test-channel lacks: merge origin/main into test-channel first '
-                         '(re-test), then promote.')
+        raise SystemExit(f'main has commits that {source} lacks: run "python tools/payload_merge.py origin/main" on {source} '
+                         'first (re-test), then promote.')
     def payload_version(ref):
         return json.loads(git('show', f'{ref}:release_payload/latest.json'))['version']
     if payload_version(test) <= payload_version(main):
-        raise SystemExit('test-channel payload version must be above main. Bump the version on test-channel first.')
+        raise SystemExit(f'{source} payload version must be above main. Bump the version first.')
     git('push', 'origin', f'{test}:refs/heads/main')
-    print(f'Moved test-channel ({test[:10]}, V{payload_version(test)}) to main. Watch 「자동 업데이트 배포」.')
+    print(f'Moved {source} ({test[:10]}, V{payload_version(test)}) to main. Watch 「자동 업데이트 배포」.')
+    if source != 'test-channel':
+        print('Then take main back into the test program: on test-channel run "python tools/payload_merge.py origin/main" and push.')
+    return test
 
 
 def main(argv):
@@ -192,7 +200,8 @@ def main(argv):
     elif command == 'verify':
         verify(out)
     elif command == 'promote':
-        promote()
+        source = argv[argv.index('--from') + 1] if '--from' in argv else 'test-channel'
+        promote(source)
     else:
         raise SystemExit('usage: test_channel.py build|publish|verify|promote')
 
