@@ -11,8 +11,10 @@
   stage_after_transfer(①,②,③,④): ② confirmed cores whose ③ run key + members = ①'s and not broken in ③ keep their 신설 slots, joins, record
   (removed/cleared like _auto_place) and confirmation (still locked); others -> workflow_state 'stage_fix_released' {kept,released[{id,why}],
   detail_diff}; then auto_new_apply. Old ④ -> after_previous_*.sqlite3. Page: #st5Bar on ④ (counts, reasons, two-press rebuild).
-- cloud: CLOUD_FILES/cloud_bundle also carry stage1/stage2 (test uploads are blocked; recheck old-client unpack before promoting).
-  Before promote: the working.sqlite3 holds ① while ①② are open -> cloud upload would send ① as the drawing; decide with the user.
+- cloud: stage1/stage2 are NOT in CLOUD_FILES/cloud_bundle (checks need bundle == CLOUD_FILES; old clients reject extra names). They stay
+  on this PC only (test uploads are blocked anyway). Before promote: decide syncing ①②, and working.sqlite3 holds ① while ①② are open.
+- Names: bundled into one module, so never reuse an existing top-level name (STAGE_NAMES belongs to stage_delete; ours = STAGE5_NAMES).
+  check_shared_drawings greps the exact guard line `for name in ('core','edit','switch','history')`: add routes on a separate line.
 - check_work_stages.py. check_field_path_wins trace order [8,3,3] vs [3,3,8] is flaky (hash order), also on V569.
 
 ## V570 / 261228.38v (user 2026-12-28: 업데이트 서버를 따로 만들어 테스트 다 해보고 넘기기; 설치는 관리자만)
