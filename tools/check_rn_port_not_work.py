@@ -45,7 +45,10 @@ class RNPortNotWork(unittest.TestCase):
         self.b.conn.commit();shutil.copy(self.folder/'before.sqlite3',self.folder/'after.sqlite3')
         after=code['Store'](self.folder/'after.sqlite3')
         after.conn.execute("INSERT OR REPLACE INTO meta VALUES('active_scenario','after')");after.conn.commit()
-        self.addCleanup(after.close)
+        try:self.after_checks(after,sc)
+        finally:after.close()  # Windows: close before the temp folder is removed
+
+    def after_checks(self,after,sc):
         st=wf.work_view_after_status(self.b,after,sc['during'])
         ids={str(r['id']) for r in st['rows']}
         self.assertNotIn('LONE-1',ids);self.assertIn('W-1',ids)
