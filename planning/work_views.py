@@ -11372,7 +11372,9 @@ function routeTool(c,r){
     <div class="ed-b">${e.problem?'':`<button class="mini${e.fixed?'':' primary'}" id="rpFix">${e.fixed?'확정 풀기':'📌 이대로 확정'}</button>`}<button class="mini" id="rpStart">다시 지정</button><button class="mini" id="rpAuto">자동 경로로</button></div>
     ${e.problem||e.fixed?'':'<small>번호가 마음에 안 들면 위 신설 케이블 이름을 눌러 그 코어 줄의 「옮기기」로 고친 다음 확정하세요.</small>'}`:
     `<div class="ed-b" style="justify-content:flex-start"><button class="mini primary" id="rpStart">🧭 경로 지정해서 배치</button><small>신설 케이블을 도면에서 차례로 누르면 그 경로로 선번을 자동으로 잡아요.</small></div>`;
-  return `<div class="route-tool" style="border-top:1px dashed #cbd5e1;margin-top:8px;padding-top:6px"><span class="ed-l" style="--c:#ea580c">경로 지정</span>${res}</div>`;
+  /* V603 (user 2026-12-30: 케이블 누르고 가만히 있는데 차수 밑 경고등 같은 게 계속 깜빡여 없애 줘): 주황 「경로 지정」 이름표를 뺌.
+     칸(그리드) 밖에 놓인 이름표가 위·아래 줄과 겹쳐 그려져 도면이 움직일 때마다 깜빡여 보였다. 단추·설명은 그대로. */
+  return `<div class="route-tool" style="border-top:1px dashed #cbd5e1;margin-top:8px;padding-top:6px">${res}</div>`;
 }
 function bindRouteTool(c){
   const r=(cores[c.id]||[]).find(x=>x.n===editN);if(!r)return;const n=editN,msg=$('edMsg');

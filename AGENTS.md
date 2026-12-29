@@ -1,4 +1,9 @@
 # Telecom Core updater project
+## V603 / 261230.01v (user 2026-12-30: 「케이블 누르고 가만히 있는데 차수 적는것 밑에 경고등같은게 계속 깜빡깜빡거려 없애줘」 + screenshot of the core edit box)
+- Removed the orange `<span class="ed-l">경로 지정</span>` tag from routeTool() (work_views.py). .ed-l is made for the .ed-row grid;
+  inside the plain .route-tool div it overflowed onto the 「🧭 경로 지정해서 배치」 button. Could not reproduce a blink headless (no CSS
+  animation in the edit box) — the tag was the thing the user pointed at. Button, pick mode box, results unchanged. Don't re-add the tag.
+- Check: check_route_tool_label.py.
 ## V602 / 261229.11v (user 2026-12-29: 「해당 케이블에서 차수별로 나눠서 코어진행방향」 + 「전체에서 해당 차수 작업경로」 + 「케이블 눌러서 해당 차수」, then 「만들어서 바로 넘겨줘」)
 - Core phase (JS rowPhs) = row r.ph (core beats cable, already short names) else cable's own phase else 「차수 없음」; rows without ID skipped.
 - Cable route: route.ph ('' = all). routeShow() with routeCore==null and route.ph → routeShowFrom(seed = that phase's numbers of the
