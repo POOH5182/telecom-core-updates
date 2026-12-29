@@ -1,4 +1,14 @@
 # Telecom Core updater project
+## V597 / 261229.06v (user 2026-12-29: 「파일로 함체 넣을 때 짝없는 코어 → 그 라인 빨간색, 안 고치면 입력 안 되게」, picked 「나 · 표 그대로 빨간 줄」)
+- work_view_unpaired(store,nid,parsed,rn): row with ≥2 non-PORT cable columns, number in one only, real (non-임시) core id, not on that
+  RN's ports (file or drawing) → unpaired (item error). Replaces V589 one-side skip/restore (removed). Applies to first import AND re-import.
+- work_view_build_run returns unpaired + src (system file: src_rows/src_cols map clean rows/cols back to raw file cells);
+  work_view_unpaired_grid → preview `unpaired=[{r,need,core_id,detail,row}]` (grid row index, empty grid columns).
+  work_view_build_commit raises 「짝 없는 코어 N줄…」 when any is left. one_side=False only for practice drawings/tests.
+- UI: bdMarkGrid marks grid rows g-bad (red) + need cells g-need (dashed), ✕ (g-del) removes the row, fixed rows g-fixed (green),
+  disables [data-act=bdsave]; upHtml red alert + 「빨간 줄로 ↓」; buildSave blocks; batch fiRun marks such groups bad → 「따로 열기」.
+- Checks: check_reimport_diff (unpaired tests + browser_unpaired). Old fixtures with intentional gaps (check_branch_test,
+  check_breaks_colors, check_file_import) build with the block off.
 ## V596 / 261229.05v (user 2026-12-29: ②에서 만든 신설이 ④에 없음 → 처음엔 있고, ④에서 지우면 없어져도 됨, ②에서 또 만들면 ④에 생김, ②에서 지우면 ④에서도 지움, ④→② 영향 없음)
 - Cause: ④ = identity copy of ③ (= copy of ①); 신설 drawn in ② live only in stage2, so transfer released them ("②의 케이블이나 번호가 ④에 없어요").
 - stage_bring_new: ② items not in ① and not in ④ and not in workflow_state 'stage_new_from2' → copied into ④ (facility rows + RN

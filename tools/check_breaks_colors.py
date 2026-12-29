@@ -38,7 +38,9 @@ class BreakTests(unittest.TestCase):
         self.app.store.close();self.temp.cleanup()
 
     def test_five_enclosures(self):
-        for name,table in tables():
+        # 일부러 끊긴 줄이 있는 연습 표 -> V590 짝 없는 코어 막기는 끄고 넣음
+        with patch.object(W,'work_view_unpaired',lambda *a,**k:[]):
+          for name,table in tables():
             self.assertTrue(self.app.work_view_edit(dict(op='node_build',view='before',name=name,table=table))['ok'])
         got=sorted((i['name'],i['id']) for i in self.app.work_view_live_scene()['issues']['before'] if i['kind']=='끊김')
         # V265 (user chose 「입력하면 자동으로 잇기」): 900008 on two cables at 예시다

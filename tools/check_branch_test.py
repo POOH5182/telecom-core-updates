@@ -38,7 +38,7 @@ class BranchTests(unittest.TestCase):
         s=Store(self.home/'d.sqlite3');s.conn.execute("INSERT OR REPLACE INTO meta VALUES('active_scenario','before')");s.conn.commit();return s
 
     def put(self,s,name):
-        with s.action('표로 도면 만들기'):return wf.work_view_build_commit(s,name,TABLES[name])
+        with s.action('표로 도면 만들기'):return wf.work_view_build_commit(s,name,TABLES[name],one_side=False)   # 연습 표: 일부러 끊긴 줄
 
     def test_branch_drawing(self):
         r=wf.build_branch_test_drawing(Store,self.home/'t','분기예시_1')

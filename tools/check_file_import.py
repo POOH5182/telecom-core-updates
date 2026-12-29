@@ -11,6 +11,7 @@ import shutil
 import subprocess
 import tempfile
 import unittest
+import unittest.mock
 import zipfile
 from pathlib import Path
 from xml.sax.saxutils import escape
@@ -89,7 +90,9 @@ class FileImportTests(unittest.TestCase):
                 if 'SKIPBROWSER' in r.stdout:print('SKIP chromium not available');return
                 self.assertEqual(r.returncode,0,(r.stdout+r.stderr)[-1500:]);self.assertIn('ALLOK',r.stdout,r.stdout[-1500:])
                 groups=json.loads([x for x in r.stdout.splitlines() if x.startswith('GROUPS ')][0][7:])
+                W=code['workflow']
                 for g in groups:
+                  with unittest.mock.patch.object(W,'work_view_unpaired',lambda *a,**k:[]):   # 시험 표의 끊긴 줄 (V590 막기 끔)
                     res=app.work_view_edit(dict(op='node_build',view='before',name=g['name'],table=g['table']));self.assertTrue(res['ok'],res)
                 s=app.store
                 names={str(n['name']) for n in s.nodes()}
