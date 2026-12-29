@@ -214,10 +214,19 @@ function check(c,m){if(!c){console.log('FAIL '+m);process.exit(1)}}
   await pg.waitForSelector('#bdChkBox .bk-table',{timeout:5000});
   check(calls.some(c=>c[0]==='node_build'&&c[1].table&&c[1].name==='함체A'),'name typed -> auto check');
   await pg.click('[data-act="bdsave"]');
+  // V598: 넣고 나면 파일 넣기 창은 닫히고 결과는 알림으로 · 기록은 위 「📂 파일 넣기」로 다시 열어 봐요
+  await pg.waitForFunction(()=>!document.querySelector('#buildBox')&&$('toast').style.display==='block'&&$('toast').textContent.startsWith('✓'),null,{timeout:5000});
+  await pg.evaluate(()=>openBuild());
   await pg.waitForFunction("document.querySelector('[data-bdu]')",null,{timeout:5000});
   const e=calls.find(c=>c[0]==='edit');check(e&&e[1].op==='node_build'&&e[1].view==='before'&&e[1].name==='함체A'&&e[1].table.length===8&&e[1].table[0][2]==='100000232939/72C'&&e[1].table[3][1]==='다다다','save call: '+JSON.stringify(e));
   await pg.screenshot({path:path.join(dir,'shot1.png')});
   const done=await pg.$eval('#buildBox',e=>e.textContent);check(done.includes('끝 미정 케이블')&&done.includes('100000232939')&&done.includes('되돌리기'),'after save: '+done);
+  // V598: 쓰던 표가 없으면 다른 것을 누를 때 파일 넣기 창이 닫혀요 · 쓰던 표가 있으면 그대로
+  await pg.evaluate(()=>{const n=Object.values(N)[0];select('node',n.id)});
+  check(!(await pg.$('#buildBox')),'empty file panel closes when another item is picked');
+  await pg.evaluate(()=>{select(null,null);openBuild();bdGrid=[['코어ID','코어명','K/12C'],['1','가','1']];const n=Object.values(N)[0];select('node',n.id);sel={kind:null,id:null};renderSide()});
+  check(!!(await pg.$('#buildBox')),'panel with a table being typed stays');
+  await pg.evaluate(()=>{bdGrid=[];bdText=''});
   check((await pg.$$('#map circle[stroke-dasharray="6 5"]')).length===4,'4 open-end spots drawn as dashed 함체 (V461)');
   check(!(await pg.$$eval('#map text',t=>t.some(x=>x.textContent==='?'))),'no ? mark on open ends (V461)');
   await pg.screenshot({path:path.join(dir,'shot3.png')});

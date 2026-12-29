@@ -1,4 +1,9 @@
 # Telecom Core updater project
+## V599 / 261229.08v (user 2026-12-29: 「평소에 이 창이 계속 떠있는데 안떠있게」 = right 「📂 파일 넣기」 panel)
+- Cause: sideTab stayed 'build' after a save (buildSave set sideTab='build' + bdMsg '✓ …'), so every later renderSide with nothing
+  selected showed the panel again. Now: buildSave success → toast 5s, sideTab='work', bdMsg=''. select(k) with sideTab 'build' and
+  no table being typed (bdGrid/bdText empty) → sideTab='work'. importFiles with several groups doesn't open the panel (modal only).
+  Drop-anywhere on the map unchanged; record/undo via the top button. Check: check_node_build browser.
 ## V598 (261229.07v, test-channel) RN 포트 「자료 대기」
 - User 2026-12-29: RN inner ports not joined are fine when the data is not there yet; join by itself once neighbour RN/함체
   data puts the core ID on a cable. rn_port_waiting(store,node,idx,core_id) = rn_join_plan 'nocable' AND core ID on NO cable

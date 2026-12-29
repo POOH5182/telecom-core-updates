@@ -7656,6 +7656,8 @@ function toggleSide(){setSideOff(!document.body.classList.contains('side-off'))}
 
 function select(k,id,rows){
   if(drag&&drag.moved)return;
+  /* V598 (user 2026-12-29 「평소에 이 창이 계속 떠있는데 안떠있게」): 파일 넣기 창은 넣는 동안만. 쓰던 표가 없으면 다른 것을 누를 때 닫아요 */
+  if(k&&sideTab==='build'&&!(bdGrid||[]).some(r=>r.some(c=>String(c||'').trim()))&&!String(bdText||'').trim())sideTab='work';
   if(!(k==='cable'&&sel.kind==='cable'&&sel.id===id)){editN=null;if(rsel){rsel=null;rowTraceSeq++;traceSet=new Set()}rAnchor=null}
   /* V323 (user: 코어 경로가 보이는 중에 케이블을 누르면 케이블 정보만): another cable clears the core path and its box */
   if(k==='cable'&&!(sel.kind==='cable'&&sel.id===id)&&(rowTrace||traceResult||traceSet.size||routeCore!=null)){clearRowTrace();durBlink=false;kpiPick=null}
@@ -9893,7 +9895,7 @@ async function importFiles(files){
     catch(e){bad.push(file.name+' · '+(String(e&&e.message||e)||'읽지 못함'))}}
   if(!groups.length){toast(bad.length?bad.join(' / '):'파일에서 표를 찾지 못했어요 (1행 제목 + 아래 선번)');return}
   if(bad.length)toast('못 읽은 파일: '+bad.join(' / '));
-  if(view!=='before')setView('before');sel={kind:null,id:null};sideTab='build';
+  if(view!=='before')setView('before');sel={kind:null,id:null};if(groups.length===1)sideTab='build';else if(sideTab==='build')sideTab='work';   // V598: 여러 함체는 창 없이 목록만
   const label=files.length===1?files[0].name:`파일 ${files.length}개`;
   if(document.body.classList.contains('side-off'))setSideOff(false);
   bdFixed=new Set();bdBadPrev=new Set();
@@ -10144,8 +10146,10 @@ async function buildSave(){
     body.picks=[...bdPick];
     if(!window.confirm(`다른 곳 ${(bdPrev.diffs||[]).length}개 중 「파일」로 고른 ${bdPick.size}개만 도면에 넣을까요?\n나머지는 도면 그대로 둬요.`))return}
   const res=await edit('node_build',body,again?'다시 넣기를 마쳤어요':'표를 넣었어요',null);
-  if(res&&res.ok){const r=res.result||{};toast((r.text||'표를 넣었어요')+' · 전도면 저장');bdText='';bdGrid=[];bdName='';bdPrev=null;bdPick=new Set();bdKind='';bdFixed=new Set();bdBadPrev=new Set();bdMsg='✓ '+(r.text||'넣었어요');bdBad=false;
-    const n=N[r.node];if(n)focusOn(n.x,n.y);sideTab='build';sel={kind:null,id:null};renderSide();buildLoad()}
+  if(res&&res.ok){const r=res.result||{};bdText='';bdGrid=[];bdName='';bdPrev=null;bdPick=new Set();bdKind='';bdFixed=new Set();bdBadPrev=new Set();bdMsg='';bdBad=false;
+    // V598: 넣고 나면 파일 넣기 창을 닫아요 (결과는 알림으로 · 기록은 위 「📂 파일 넣기」에서)
+    toast('✓ '+(r.text||'표를 넣었어요')+' · 전도면 저장',5000);
+    const n=N[r.node];if(n)focusOn(n.x,n.y);sideTab='work';bdStatus=null;sel={kind:null,id:null};renderSide();buildLoad()}
   else if(res&&res.error){bdMsg=res.error;bdBad=true;renderSide()}
 }
 function bindBuild(){

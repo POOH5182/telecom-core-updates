@@ -130,12 +130,12 @@ function check(c,m){if(!c){console.log('FAIL '+m);process.exit(1)}}
   const c=await rd('c.csv');check(c.length===1&&c[0].table[1][1]==='테스트, 쉼표','cp949 csv '+JSON.stringify(c));
   console.log('GROUPS '+JSON.stringify(a));
   // one table -> 표로 만들기 칸
-  await pg.setInputFiles('#fiInput',path.join(dir,'c.csv')).catch(()=>{});
+  await pg.evaluate(()=>{if(!$('fiInput')){sideTab='build';renderSide()}});await pg.setInputFiles('#fiInput',path.join(dir,'c.csv')).catch(()=>{});
   await pg.evaluate(()=>{setView('before');sideTab='build';renderSide()});
-  await pg.setInputFiles('#fiInput',path.join(dir,'c.csv'));
+  await pg.evaluate(()=>{if(!$('fiInput')){sideTab='build';renderSide()}});await pg.setInputFiles('#fiInput',path.join(dir,'c.csv'));
   await pg.waitForFunction(()=>bdGrid.length&&bdGrid[1]&&bdGrid[1][0]==='F9',null,{timeout:5000});
   // many -> modal, save all
-  await pg.setInputFiles('#fiInput',path.join(dir,'a.xlsx'));
+  await pg.evaluate(()=>{if(!$('fiInput')){sideTab='build';renderSide()}});await pg.setInputFiles('#fiInput',path.join(dir,'a.xlsx'));
   await pg.waitForSelector('#fiSave',{timeout:5000});
   const mt=await pg.innerText('#bulkModal');check(mt.includes('함체 2개')||mt.includes('2</b>개')||mt.includes('2개'),'modal '+mt.slice(0,300));
   check(!mt.includes('모두 미리보기')&&!(await pg.$('#fiCheck')),'V385 no preview-all button');
@@ -145,14 +145,14 @@ function check(c,m){if(!c){console.log('FAIL '+m);process.exit(1)}}
   check(ed.length===2&&ed[0]==='시험함체가'&&ed[1]==='시험함체나','save-all edits '+JSON.stringify(ed));
   // V370 many files at once: single-table file -> file name = enclosure name
   await pg.evaluate(()=>{$('bulkModal').classList.remove('open');fiState=null});
-  await pg.setInputFiles('#fiInput',[path.join(dir,'시험함체라.xlsx'),path.join(dir,'시험함체마.csv')]);
+  await pg.evaluate(()=>{if(!$('fiInput')){sideTab='build';renderSide()}});await pg.setInputFiles('#fiInput',[path.join(dir,'시험함체라.xlsx'),path.join(dir,'시험함체마.csv')]);
   await pg.waitForFunction(()=>fiState&&fiState.groups.length===2,null,{timeout:5000});
   const nm=await pg.evaluate(()=>fiState.groups.map(g=>g.name));check(nm[0]==='시험함체라'&&nm[1]==='시험함체마','file names '+JSON.stringify(nm));
   await pg.evaluate(()=>{$('bulkModal').classList.remove('open');fiState=null});
-  await pg.setInputFiles('#fiInput',path.join(dir,'시험함체라.xlsx'));
+  await pg.evaluate(()=>{if(!$('fiInput')){sideTab='build';renderSide()}});await pg.setInputFiles('#fiInput',path.join(dir,'시험함체라.xlsx'));
   await pg.waitForFunction(()=>bdName==='시험함체라'&&bdGrid[1]&&bdGrid[1][0]==='F1',null,{timeout:5000});
   // V372: 시트 2개 파일 -> 첫 시트만, 함체 이름 = 파일 이름 (시트 이름 아님)
-  await pg.setInputFiles('#fiInput',path.join(dir,'시험함체바.xlsx'));
+  await pg.evaluate(()=>{if(!$('fiInput')){sideTab='build';renderSide()}});await pg.setInputFiles('#fiInput',path.join(dir,'시험함체바.xlsx'));
   await pg.waitForFunction(()=>bdName==='시험함체바'&&bdGrid[0]&&bdGrid[0].includes('K-100/12C'),null,{timeout:5000});
   check(await pg.evaluate(()=>!fiState&&!$('bulkModal').classList.contains('open')),'first sheet only -> no multi modal');
   check(!errors.length,'page errors: '+errors.join(' | '));
