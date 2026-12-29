@@ -215,7 +215,14 @@ function check(c,m){if(!c){console.log('FAIL '+m);process.exit(1)}}
   check(calls.some(c=>c[0]==='node_build'&&c[1].table&&c[1].name==='함체A'),'name typed -> auto check');
   await pg.click('[data-act="bdsave"]');
   // V598: 넣고 나면 파일 넣기 창은 닫히고 결과는 알림으로 · 기록은 위 「📂 파일 넣기」로 다시 열어 봐요
-  await pg.waitForFunction(()=>!document.querySelector('#buildBox')&&$('toast').style.display==='block'&&$('toast').textContent.startsWith('✓'),null,{timeout:5000});
+  // V600 (user picked 가): 넣고 나면 「넣은 파일」 정리 카드 = 결과 한 줄 + 요약 3줄 + 확인할 것만 (파일 넣기 칸·붙여넣기 칸 없음)
+  await pg.waitForSelector('#buildBox .dn-sum',{timeout:5000});
+  const card=await pg.innerText('#buildBox');
+  check(card.includes('넣은 파일')&&card.includes('함체A')&&card.includes('케이블')&&card.includes('코어')&&(card.includes('8줄')||card.includes('7줄')),'result card: '+card);
+  check(!(await pg.$('#buildBox #fiDrop'))&&!(await pg.$('#buildBox #bdPaste'))&&!card.includes('케이블 연결 0'),'no drop zone / paste box / number list on the card');
+  check(card.includes('넣은 기록')&&card.includes('붙여 넣기로 넣기'),'small links');
+  if(process.env.BUILD_SHOT)await pg.screenshot({path:path.join(process.env.BUILD_SHOT,'done-card.png'),clip:await pg.$eval('#side',e=>{const r=e.getBoundingClientRect();return {x:r.x,y:r.y,width:r.width,height:Math.min(r.height,900)}})});
+  await pg.click('#bdClose');check(!(await pg.$('#buildBox')),'닫기 closes the card');
   await pg.evaluate(()=>openBuild());
   await pg.waitForFunction("document.querySelector('[data-bdu]')",null,{timeout:5000});
   const e=calls.find(c=>c[0]==='edit');check(e&&e[1].op==='node_build'&&e[1].view==='before'&&e[1].name==='함체A'&&e[1].table.length===8&&e[1].table[0][2]==='100000232939/72C'&&e[1].table[3][1]==='다다다','save call: '+JSON.stringify(e));

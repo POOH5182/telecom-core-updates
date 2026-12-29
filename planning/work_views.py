@@ -5526,6 +5526,16 @@ tbody tr.rsel td.no{box-shadow:inset 4px 0 0 #1e3a8a}
 .bd-chk .bk-table td{padding:4px 6px;border-bottom:1px solid #eef2f7;white-space:nowrap}
 .bd-chk .bk-table td.bk-msg{white-space:normal;min-width:180px}
 .bd-chk .bk-table tr.bk-error td,.bd-chk .bk-table tr.bk-conflict td{background:#fdecec;color:#991b1b;font-weight:600}
+.dn-file{font-size:12.5px;color:#475569;margin:2px 2px 8px}
+.dn-ok,.dn-bad{border-radius:10px;padding:9px 12px;font-weight:700;font-size:14px}
+.dn-ok{background:#ecfdf3;border:1px solid #bbf7d0;color:#166534}.dn-bad{background:#fef2f2;border:1px solid #fecaca;color:#b91c1c}
+.dn-sum{margin:10px 0 4px;border:1px solid #e5e7eb;border-radius:10px}
+.dn-sum div{display:flex;padding:7px 11px;border-top:1px solid #f1f5f9;font-size:13px}.dn-sum div:first-child{border-top:0}
+.dn-sum span{width:76px;color:#64748b;flex:none}
+.dn-h{margin:12px 2px 6px;font-size:13px;color:#b91c1c}
+.dn-err{display:flex;align-items:center;gap:8px;border:1px solid #fecaca;border-left:4px solid #dc2626;border-radius:8px;padding:7px 9px;font-size:12.5px;margin-bottom:6px}
+.dn-err .t{flex:1}.list .dn-err button{width:auto;flex:none}
+.dn-links{margin-top:12px;display:flex;gap:12px;flex-wrap:wrap;font-size:12.5px}.dn-links a{color:#2563eb;text-decoration:none}
 .bd-head{display:flex;align-items:center;gap:8px;margin:2px 2px 8px}.bd-head b{flex:1;font-size:14px;white-space:nowrap}#buildBox .bd-head button{width:auto;flex:0 0 auto;display:inline-block}
 .bd-sum{margin:6px 2px;font-size:13px}
 /* V589 다시 넣기 · 다른 곳만 한 표 (사용자 고른 「나」) */
@@ -7585,7 +7595,7 @@ async function fillConfirmPaths(){if(!LIVE||confFillTried||!(D.bconf_fill>0))ret
   const res=await api('edit',{op:'confirm_path_fill',view:'before'});if(res&&res.ok&&res.scene){applyScene(res.scene);renderAll()}}
 if(LIVE)setTimeout(fillConfirmPaths,2100);
 /* V434: 「📂 파일 넣기」 = 예전 표로 만들기 화면 (파일 고르기·끌어다 놓기·칸에 붙여 넣기·결과·오류·되돌리기) */
-function openBuild(){if(view!=='before')setView('before');sel={kind:null,id:null};sideTab='build';if(document.body.classList.contains('side-off'))setSideOff(false);renderSide();
+function openBuild(){bdDone=null;if(view!=='before')setView('before');sel={kind:null,id:null};sideTab='build';if(document.body.classList.contains('side-off'))setSideOff(false);renderSide();
   const sd=$('side');if(sd)sd.scrollTop=0}
 function fileInCount(){const b=$('fileInCnt');if(!b)return;const st=bdStatus||{},n=(st.open||[]).length+(st.issues||[]).length;b.textContent=n?' '+n:''}
 if(LIVE){const fb=$('fileIn');if(fb){fb.style.display='';fb.onclick=()=>{if(sideTab==='build'&&!sel.kind&&view==='before'&&!document.body.classList.contains('side-off')){sideTab='work';renderSide()}else openBuild()}}}
@@ -7657,7 +7667,7 @@ function toggleSide(){setSideOff(!document.body.classList.contains('side-off'))}
 function select(k,id,rows){
   if(drag&&drag.moved)return;
   /* V598 (user 2026-12-29 「평소에 이 창이 계속 떠있는데 안떠있게」): 파일 넣기 창은 넣는 동안만. 쓰던 표가 없으면 다른 것을 누를 때 닫아요 */
-  if(k&&sideTab==='build'&&!(bdGrid||[]).some(r=>r.some(c=>String(c||'').trim()))&&!String(bdText||'').trim())sideTab='work';
+  if(k&&sideTab==='build'&&!(bdGrid||[]).some(r=>r.some(c=>String(c||'').trim()))&&!String(bdText||'').trim()){sideTab='work';bdDone=null}
   if(!(k==='cable'&&sel.kind==='cable'&&sel.id===id)){editN=null;if(rsel){rsel=null;rowTraceSeq++;traceSet=new Set()}rAnchor=null}
   /* V323 (user: 코어 경로가 보이는 중에 케이블을 누르면 케이블 정보만): another cable clears the core path and its box */
   if(k==='cable'&&!(sel.kind==='cable'&&sel.id===id)&&(rowTrace||traceResult||traceSet.size||routeCore!=null)){clearRowTrace();durBlink=false;kpiPick=null}
@@ -9452,7 +9462,7 @@ function bulkTable(p){
 }
 document.addEventListener('keydown',e=>{if(e.key==='Escape'){const m=$('bulkModal');if(m&&m.classList.contains('open')){e.stopPropagation();m.classList.remove('open')}}},true);
 /* V240 표로 전도면 만들기: 함체 이름 + 그 함체 엑셀표 → 함체·케이블 자동, 같은 케이블ID로 잇기 */
-let bdName='',bdText='',bdPrev=null,bdStatus=null,bdSeq=0,bdMsg='',bdBad=false;
+let bdName='',bdText='',bdPrev=null,bdStatus=null,bdSeq=0,bdMsg='',bdBad=false,bdFile='',bdDone=null;   // V600 bdDone = 방금 넣은 파일 정리 카드
 let bdPick=new Set(),bdKind='';  // V589 다시 넣기: 「파일」로 고른 칸 key · 거르는 종류
 /* V241 엑셀 같은 칸: bdGrid = rows of cells (row 1 = 제목). bdText stays the tab text of it. */
 const BD_MIN_R=500,BD_MIN_C=6;let bdGrid=[];
@@ -9899,7 +9909,7 @@ async function importFiles(files){
   const label=files.length===1?files[0].name:`파일 ${files.length}개`;
   if(document.body.classList.contains('side-off'))setSideOff(false);
   bdFixed=new Set();bdBadPrev=new Set();
-  if(groups.length===1){const g=groups[0];bdGrid=g.table.map(r=>r.slice());bdPrev=null;if(g.name)bdName=g.name;bdSyncText();bdMsg=`「${label}」`+(g.rn?' · RN 파일이에요 (포트·가입자도 같이 넣어요)':'')+(bdName?'':' · 함체 이름을 쓰세요');bdBad=false;clearTimeout(bdChkT);bdChkT=null;renderSide();bdCheckSoon(0);const sd=$('side');if(sd)sd.scrollTop=0;return}
+  bdDone=null;if(groups.length===1){const g=groups[0];bdFile=files.length===1?files[0].name:'';bdGrid=g.table.map(r=>r.slice());bdPrev=null;if(g.name)bdName=g.name;bdSyncText();bdMsg=`「${label}」`+(g.rn?' · RN 파일이에요 (포트·가입자도 같이 넣어요)':'')+(bdName?'':' · 함체 이름을 쓰세요');bdBad=false;clearTimeout(bdChkT);bdChkT=null;renderSide();bdCheckSoon(0);const sd=$('side');if(sd)sd.scrollTop=0;return}
   fiState={file:label,groups:groups.map(g=>Object.assign(g,{st:'',msg:''})),busy:false};renderSide();fiShow()}
 function fiShow(){
   const m=$('bulkModal');if(!m||!fiState)return;const F=fiState,done=F.groups.filter(g=>g.st==='saved').length;
@@ -9912,7 +9922,7 @@ function fiShow(){
   m.classList.add('open');
   m.querySelectorAll('[data-fin]').forEach(i=>i.addEventListener('input',()=>{const g=F.groups[+i.dataset.fin];g.name=i.value;if(g.st!=='saved'){g.st='';g.msg=''}}));
   m.querySelectorAll('[data-fin]').forEach(i=>i.addEventListener('keydown',e=>e.stopPropagation()));
-  m.querySelectorAll('[data-fio]').forEach(b=>b.onclick=()=>{const g=F.groups[+b.dataset.fio];bdGrid=g.table.map(r=>r.slice());bdName=g.name;bdPrev=null;bdFixed=new Set();bdBadPrev=new Set();bdSyncText();bdMsg='';m.classList.remove('open');sideTab='build';clearTimeout(bdChkT);bdChkT=null;renderSide();bdCheckSoon(0)});
+  m.querySelectorAll('[data-fio]').forEach(b=>b.onclick=()=>{const g=F.groups[+b.dataset.fio];bdGrid=g.table.map(r=>r.slice());bdName=g.name;bdFile=g.file||'';bdDone=null;bdPrev=null;bdFixed=new Set();bdBadPrev=new Set();bdSyncText();bdMsg='';m.classList.remove('open');sideTab='build';clearTimeout(bdChkT);bdChkT=null;renderSide();bdCheckSoon(0)});
   $('fiClose').onclick=()=>m.classList.remove('open');
   $('fiSave').onclick=()=>fiRun(true)}
 async function fiRun(save){
@@ -10101,8 +10111,27 @@ async function bdCheck(){
   if(!(bdPrev&&bdPrev.again))bdPick=new Set();
   bdTrackFixed();
   const b=$('bdChkBox');if(b){b.innerHTML=bdChkHtml();bindRd(b)}bdMarkGrid()}
+function bdSpecs(cols){const m={};cols.forEach(c=>{const k=String(c.spec||'?');m[k]=(m[k]||0)+1});return Object.entries(m).map(([k,v])=>k+' '+v).join(' · ')}
+function bdDoneHtml(){
+  const D=bdDone,p=D.p||{},rn=p.rn,cols=(p.columns||[]).filter(c=>c.kind==='cable'),rows=p.rows||[];
+  const bad=(p.issues||[]).filter(i=>i.kind==='error'||i.kind==='conflict'),badRows=new Set(bad.map(i=>i.row).filter(x=>x)),okRows=rows.filter(r=>!badRows.has(r.row)).length;
+  const made=cols.filter(c=>c.action==='새로').length,temps=new Set(cols.map(c=>c.temp).filter(x=>x)).size,joined=cols.filter(c=>c.action==='이음').length;
+  const what=rn?'RN':'함체',lv=rn&&rn.spec?` (${esc(rn.spec)})`:'';
+  const cab=cols.length?`${cols.length}개${made?` · 새로 ${made}`:''}${joined?` · 이음 ${joined}`:''}${cols.length?` (${esc(bdSpecs(cols))})`:''}${temps?` · 임시 함체 ${temps}개`:''}`:'없음';
+  const core=`${rows.length}줄${rn&&rn.ports?` · 포트 ${rn.ports}개 (사용 ${rn.used||0})`:''}${rn&&rn.subs?` · 가입자 ${rn.subs}명`:''}`;
+  const head=bad.length?`<div class="dn-bad">⚠ 확인할 것 ${bad.length}건${okRows?` · 나머지 ${okRows}줄은 넣었어요`:''}</div>`:'<div class="dn-ok">✓ 잘 들어갔어요 · 오류 없음</div>';
+  const errs=bad.length?`<h4 class="dn-h">확인할 것</h4>${bad.map((i,k)=>`<div class="dn-err"><div class="t">${esc(i.text)}</div>${D.node&&N[D.node]?`<button class="mini primary" data-dnn="${k}">도면에서 보기</button>`:''}</div>`).join('')}`:'';
+  const warn=(p.issues||[]).filter(i=>i.kind==='warn');
+  const more=`<details class="bd-more dn-more"><summary>자세히${rn?' (전산화번호·장비ID·포트)':' (케이블별)'}</summary>${rn&&rn.line?`<div class="sub" style="margin:4px">${esc(rn.line)}</div>`:''}${cols.map(c=>`<div class="sub" style="margin:2px 4px"><b>${esc(c.name||c.title)}</b> ${esc(c.spec||'')} · ${esc(c.action||'')}${c.temp?` → 임시 ${esc(c.temp)}`:c.other?` → ${esc(c.other)}`:''}</div>`).join('')}${warn.map(i=>`<div class="sub" style="margin:2px 4px;color:#92400e">참고: ${esc(i.text)}</div>`).join('')}<div class="sub" style="margin:4px;color:#94a3b8">${esc(D.text)}</div></details>`;
+  const log=((bdStatus||{}).log||[]).find(x=>!x.undone&&String(x.node||'')===String(D.node)&&String(x.name||'')===String(D.name));
+  return `<div class="list" id="buildBox"><div class="bd-head"><b>📂 넣은 파일</b><button class="mini" id="bdClose">닫기</button></div>
+   <div class="dn-file">${esc(D.file||D.name)} · ${D.again?'다시 넣음':'방금 넣음'}</div>${head}
+   <div class="dn-sum"><div><span>${D.again?'':'만든 '}${what}</span>${esc(D.name)}${lv}</div><div><span>케이블</span>${cab}</div><div><span>코어</span>${core}</div></div>
+   ${errs}${more}
+   <div class="dn-links">${log?`<a href="#" data-dnu="${esc(log.id)}">↶ 이 파일 넣기 되돌리기</a>`:''}<a href="#" data-dnl="paste">📋 붙여 넣기로 넣기</a><a href="#" data-dnl="log">🕘 넣은 기록</a></div></div>`}
 function buildPanel(){
   const st=bdStatus||{};
+  if(bdDone&&!bdRows().length&&view==='before')return bdDoneHtml();
   if(view!=='before')return `<div class="list"><div class="ed-note" style="margin:6px 2px">파일 넣기는 <b>전도면</b> 보기에서 써요. 숫자키 <b>1</b>을 누르거나 위 「전도면」을 고르세요.</div></div>`;
   const has=bdRows().length>0;
   const brks=(issues.before||[]).filter(i=>i.kind==='끊김');
@@ -10146,15 +10175,22 @@ async function buildSave(){
     body.picks=[...bdPick];
     if(!window.confirm(`다른 곳 ${(bdPrev.diffs||[]).length}개 중 「파일」로 고른 ${bdPick.size}개만 도면에 넣을까요?\n나머지는 도면 그대로 둬요.`))return}
   const res=await edit('node_build',body,again?'다시 넣기를 마쳤어요':'표를 넣었어요',null);
-  if(res&&res.ok){const r=res.result||{};bdText='';bdGrid=[];bdName='';bdPrev=null;bdPick=new Set();bdKind='';bdFixed=new Set();bdBadPrev=new Set();bdMsg='';bdBad=false;
+  if(res&&res.ok){const r=res.result||{};
+    // V600 (user 2026-12-29 picked 「가 · 요약 3줄 + 확인할 것만」): 넣은 파일 정리 카드 (닫기·다른 것 누르면 사라짐)
+    bdDone={name:bdName,file:bdFile,node:r.node||'',text:r.text||'',again:!!again,p:bdPrev||{}};bdFile='';bdText='';bdGrid=[];bdName='';bdPrev=null;bdPick=new Set();bdKind='';bdFixed=new Set();bdBadPrev=new Set();bdMsg='';bdBad=false;
     // V598: 넣고 나면 파일 넣기 창을 닫아요 (결과는 알림으로 · 기록은 위 「📂 파일 넣기」에서)
-    toast('✓ '+(r.text||'표를 넣었어요')+' · 전도면 저장',5000);
-    const n=N[r.node];if(n)focusOn(n.x,n.y);sideTab='work';bdStatus=null;sel={kind:null,id:null};renderSide();buildLoad()}
+    const n=N[r.node];if(n)focusOn(n.x,n.y);sideTab='build';bdStatus=null;sel={kind:null,id:null};renderSide();buildLoad()}
   else if(res&&res.error){bdMsg=res.error;bdBad=true;renderSide()}
 }
 function bindBuild(){
   const box=$('buildBox');if(!box)return;bindJc($('jcList'));fileInCount();
-  const bc=$('bdClose');if(bc)bc.onclick=()=>{sideTab='work';renderSide()};
+  const bc=$('bdClose');if(bc)bc.onclick=()=>{bdDone=null;sideTab='work';renderSide()};
+  if(bdDone&&!bdRows().length){if(bdStatus===null)buildLoad();
+    const bad=((bdDone.p||{}).issues||[]).filter(i=>i.kind==='error'||i.kind==='conflict');
+    box.querySelectorAll('[data-dnn]').forEach(b=>b.onclick=()=>{const n=N[bdDone.node];if(n){focusOn(n.x,n.y);select('node',n.id)}});
+    box.querySelectorAll('[data-dnl]').forEach(a=>a.onclick=e=>{e.preventDefault();const w=a.dataset.dnl;bdDone=null;renderSide();const d=$(w==='paste'?'bdPaste':'bdMore');if(d){d.open=true;d.scrollIntoView({block:'start'})}});
+    box.querySelectorAll('[data-dnu]').forEach(a=>a.onclick=async e=>{e.preventDefault();const res=await edit('node_build_undo',{id:a.dataset.dnu},'표 넣기를 되돌렸어요',null);if(res&&res.ok){bdDone=null;bdStatus=null;sideTab='build';renderSide()}});
+    return}
   const fp=$('fiPick'),fin=$('fiInput');if(fp&&fin){fp.onclick=()=>fin.click();fin.onchange=()=>{const f=[...(fin.files||[])];if(f.length)importFiles(f);fin.value=''}}
   if(bdStatus===null)buildLoad();
   const nm=box.querySelector('[data-k="bdname"]'),grid=$('bdGrid');

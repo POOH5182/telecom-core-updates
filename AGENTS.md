@@ -1,4 +1,11 @@
 # Telecom Core updater project
+## V600 / 261229.09v (user 2026-12-29: 「액셀파일을 넣으면 그 파일 내용 정리와 오류만 쉽게… 쓸데없는 자료 너무 많아」, picked 예시 「가 · 요약 3줄 + 확인할 것만」)
+- buildSave success → bdDone={name,file,node,text,again,p:bdPrev} and the side shows bdDoneHtml (instead of the V599 toast + close):
+  green 「✓ 잘 들어갔어요」 / red 「⚠ 확인할 것 N건 · 나머지 M줄은 넣었어요」 (N = issues error/conflict; warn only under 자세히),
+  3 lines 만든 함체·RN / 케이블 (count·새로·이음·spec·임시) / 코어 (줄·포트·가입자), red cards per error + 「도면에서 보기」,
+  「자세히」 fold (rn.line, cable list, 참고), links 되돌리기 (matching log) · 붙여 넣기로 넣기 · 넣은 기록. No drop zone/paste/log on it.
+- Closes with 닫기, select() of another item, or the top 📂 button (openBuild clears bdDone → normal panel). bdFile = dropped file name.
+- RN port without cable number is NOT an error (another thread: 자료 대기). Check: check_node_build browser (done card).
 ## V599 / 261229.08v (user 2026-12-29: 「평소에 이 창이 계속 떠있는데 안떠있게」 = right 「📂 파일 넣기」 panel)
 - Cause: sideTab stayed 'build' after a save (buildSave set sideTab='build' + bdMsg '✓ …'), so every later renderSide with nothing
   selected showed the panel again. Now: buildSave success → toast 5s, sideTab='work', bdMsg=''. select(k) with sideTab 'build' and
