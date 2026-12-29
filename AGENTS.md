@@ -1,4 +1,11 @@
 # Telecom Core updater project
+## V595 / 261229.04v (user 2026-12-29 test 261229.0902 「TEST 261228」: ③에 ①과 같은 게 안 들어가 있음; ④ = ② 작업 + ③에서 바뀐 것만)
+- Cause: a new drawing's ③ file (before.sqlite3) already existed EMPTY (saved when switching to ①), and ③ was copied from ① only
+  when the file was missing. Now: work_view_stage(→③) copies ① (field_slot_copy) when ③ has no facilities; work_view_stage_fill3_open
+  does the same on page load when the open ③ is empty. ③ with facilities is never replaced.
+- ④: when step ④ is shown, ②③ have facilities and ④ has none, the page calls 'stage_after' once (sessionStorage workview.st5auto4)
+  = ③ identity copy + ② FIX/joins for unchanged cores, changed ones released with reasons. Existing ④ is never rebuilt automatically.
+
 ## V594 / 261229.03v (user 2026-12-29: ③④도 만들어져 있어야 · ③→① / ④→② 영향 없게; cancels V593 「비워줘」, test only)
 - work_view_stage_legacy_clear REMOVED. work_view_stage_legacy_fill (once per moved folder, marker stage_legacy_filled.txt):
   empty ③ ← newest backup/before_cleared_* (V593) else exact copy of ①; empty/missing ④ ← backup/after_cleared_* else copy of ②.

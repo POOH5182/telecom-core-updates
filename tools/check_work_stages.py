@@ -29,6 +29,7 @@ class StageApp(FakeApp):
     work_view_stage_info=App.work_view_stage_info
     work_view_stage_legacy_move=App.work_view_stage_legacy_move
     work_view_stage_legacy_fill=App.work_view_stage_legacy_fill
+    work_view_stage_fill3_open=App.work_view_stage_fill3_open
     work_view_stage_after_make=App.work_view_stage_after_make
     work_view_stage_after=App.work_view_stage_after
     work_view_stage_last=App.work_view_stage_last
@@ -222,6 +223,43 @@ class WorkStageTests(unittest.TestCase):
             self.assertEqual(nodes(self.folder/'before.sqlite3'),4)
         finally:store.close()
         print('PASS drawings tried in the test program: edits carried into 1, filled 1 never replaced, open 1 reloaded')
+
+    def test_new_drawing_3_gets_1_even_if_an_empty_3_file_exists(self):
+        # user 2026-12-29 (test 261229.0902, new drawing): ③ had no ① content because an empty ③ file already existed
+        st=code['Store'](self.folder/'work.sqlite3')
+        st.conn.execute("INSERT OR REPLACE INTO meta VALUES('active_scenario','before')");st.conn.commit();st.close()
+        store=code['Store'](self.folder/'work.sqlite3');app=StageApp(store,self.folder)
+        try:
+            app.work_view_stage({'n':1})
+            self.assertTrue((self.folder/'before.sqlite3').exists());self.assertEqual(nodes(self.folder/'before.sqlite3'),0)   # the empty ③ file
+            for k in ('S1','S2','S3'):store.add_node(k,0,0)
+            store.conn.commit()
+            r=app.work_view_stage({'n':3});self.assertIn('①',r['made'])
+            self.assertEqual(store.conn.execute('SELECT COUNT(*) FROM nodes').fetchone()[0],3)
+            self.assertEqual(nodes(self.folder/'stage1.sqlite3'),3)
+            # ③ with content is never replaced by ①
+            store.add_node('FIELD',0,0);store.conn.commit()
+            app.work_view_stage({'n':1});store.add_node('S4',0,0);store.conn.commit()
+            app.work_view_stage({'n':3});self.assertEqual(sorted(r[0] for r in store.conn.execute('SELECT name FROM nodes')),['FIELD','S1','S2','S3'])
+        finally:store.close()
+        print('PASS new drawing: empty 3 file gets 1 when opened; 3 with content never replaced')
+
+    def test_open_page_on_empty_3_fills_from_1_and_4_from_2(self):
+        st=code['Store'](self.folder/'work.sqlite3')
+        st.conn.execute("INSERT OR REPLACE INTO meta VALUES('active_scenario','before')");st.conn.commit();st.close()
+        store=code['Store'](self.folder/'work.sqlite3');app=StageApp(store,self.folder)
+        try:
+            drawing(self.folder/'stage1.sqlite3',new_cable=True);W.stage_mark(self.folder/'stage1.sqlite3','gis')
+            shutil.copy(self.folder/'stage1.sqlite3',self.folder/'stage2.sqlite3');W.stage_mark(self.folder/'stage2.sqlite3','gis','after')
+            info=app.work_view_stage_info()
+            self.assertEqual(store.conn.execute('SELECT COUNT(*) FROM nodes').fetchone()[0],4)               # open ③ filled
+            self.assertTrue(info['filled'] and '③' in info['filled']['made'][-1])
+            self.assertEqual(info['files']['3']['nodes'],4);self.assertEqual(info['files']['4']['nodes'],0)    # ④ made when first shown (③ + ② FIX)
+            app.work_view_stage_after({});self.assertEqual(nodes(self.folder/'after.sqlite3'),4)
+            self.assertEqual(nodes(self.folder/'stage1.sqlite3'),4)
+            self.assertIsNone(app.work_view_stage_info()['filled'])
+        finally:store.close()
+        print('PASS page opened on an empty 3: filled from 1; 4 made from 3 + FIX of 2 when shown; 1 untouched')
 
     def test_new_drawing_starts_empty_1(self):
         st=code['Store'](self.folder/'work.sqlite3')

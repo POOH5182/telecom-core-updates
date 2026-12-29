@@ -11800,7 +11800,15 @@ function renderStage5Bar(){if(!ST5)return;const now=st5Now();
   const sb=$('strip');if(sb&&now&&!stage){const f=sb.querySelector('span');sb.innerHTML=`<span>●</span>${esc(ST5.names[now])} · ${esc(ST5_SHORT[now])}`+(sb.querySelector('.right')?sb.querySelector('.right').outerHTML:'')}}
 /* ④ 후도면: ②에서 이어받은 FIX · 풀린 코어와 이유 · 「②에서 ④ 다시 만들기」 */
 let st5Open=false,st5Arm=0;
+let st5Auto4=false;
 function renderStage5Info(){const b=$('st5Bar');if(!b)return;const now=st5Now();const R=ST5.released||null;const has2=st5State(2)==='ok';
+  /* 사용자 2026-12-29: ③④가 만들어져 있어야 · ④는 ③ 기준 + ②의 FIX → ④를 처음 볼 때 비어 있으면 바로 만들어요 (그때의 ③으로) */
+  const F=ST5.files||{};
+  if(now===4&&!stage&&LIVE&&!st5Auto4&&ST5.pair==='field'&&((F['2']||{}).nodes)&&((F['3']||{}).nodes)&&!((F['4']||{}).nodes)){st5Auto4=true;
+    let tried='';try{tried=sessionStorage.getItem('workview.st5auto4')||''}catch(e){}
+    if(!tried){try{sessionStorage.setItem('workview.st5auto4','1')}catch(e){}
+      api('stage_after',{}).then(r=>{if(!r.ok){toast(r.error||'④를 만들지 못했어요',4000);return}
+        try{sessionStorage.setItem('workview.stage5','4');sessionStorage.setItem('workview.stage5made',r.text||'④')}catch(e){}location.reload()}).catch(()=>toast('프로그램과 연결이 끊겼어요.'))}}
   if(now!==4||stage||(!has2&&!R)){b.style.display='none';return}
   const rel=(R&&R.released)||[],kept=(R&&R.kept)||[],dd=(R&&R.detail_diff)||[];const has4=(ST5.files['4']||{}).exists;
   b.style.display='';
