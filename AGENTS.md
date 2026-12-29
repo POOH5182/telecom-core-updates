@@ -1,4 +1,16 @@
 # Telecom Core updater project
+## V604 / 261230.02v (user 2026-12-29: 「한쪽에서 정하면 그 코어는 자동으로 쭉 차수정해지게 해줘 그 와중에 충돌이 일어나면 진짜 1차 2차 두번작업해야되는경우가 있고. 아님 엇갈리게 되는 경우가 있으니까 추가할건지 오류인지 체크할수있게」; asked before: 「양쪽에서 차수를 정해야돼?」)
+- planning/work_phase.py: path = core ID numbers + splices (PORT: skipped) followed through other core IDs (_phase_graph/_phase_component).
+  set_core_phase_path / set_cable_phase_path (HTML ops core_phase / cable_phase now call these, return a message string) give the
+  phase to the path's other IDs that have none; those are kept in state['project']['phase_auto'] {core_id: phase} so a later change
+  or clear moves them too. An ID with ANOTHER phase is never overwritten (counted as 충돌 in the message).
+- phase_conflicts(store) (in work_view_phase_info → D.phase.conflicts): per path component, conflict = IDs show different phase
+  sets, or an ID shows 2+ cable-derived phases, or an own phase hides a different cable phase (extra). Approved double work = every
+  ID owns the same 2+ phases. 'fills' = path with one phase whose other IDs have none.
+- phase_conflict_resolve(ids,names,mode): 'set' = every ID owns exactly names (2 = 두 번 작업, 1 = 오류 → 하나만; other phases
+  get it in excluded_cores); 'fill' = empty IDs get the phase (auto). pyw op 'phase_resolve'.
+- Page: phase bar chip #phConfBtn (red when conflicts) → floating #phConf list (renderPhConf), Esc closes, read-only disables.
+  Core-phase rule unchanged otherwise (own beats cable, [[V206]]). Check: check_phase_path_conflict.py.
 ## V603 / 261230.01v (user 2026-12-30: 「케이블 누르고 가만히 있는데 차수 적는것 밑에 경고등같은게 계속 깜빡깜빡거려 없애줘」 + screenshot of the core edit box)
 - Removed the orange `<span class="ed-l">경로 지정</span>` tag from routeTool() (work_views.py). .ed-l is made for the .ed-row grid;
   inside the plain .route-tool div it overflowed onto the 「🧭 경로 지정해서 배치」 button. Could not reproduce a blink headless (no CSS

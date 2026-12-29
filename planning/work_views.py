@@ -1940,7 +1940,10 @@ def work_view_phase_info(store):
         excluded=set(phase.get('excluded_cores',[]))
         for cid in phase.get('cores',[]):
             if cid not in excluded:core.setdefault(str(cid),name)
-    return {'names':[p.get('name','') for p in value.get('phases',[])],'cable':cable,'core':core}
+    # V604: 차수 충돌 (진짜 두 번 작업 / 엇갈린 오류 고르기) + 이어진 코어인데 차수 빈 곳
+    try:conf=phase_conflicts(store)
+    except Exception:conf={'items':[],'fills':[]}
+    return {'names':[p.get('name','') for p in value.get('phases',[])],'cable':cable,'core':core,'conflicts':conf}
 
 
 def work_view_phase_add(store,name):
@@ -5590,6 +5593,15 @@ tbody tr.rsel td.no{box-shadow:inset 4px 0 0 #1e3a8a}
 .phasebar{left:50%;transform:translateX(-50%);bottom:64px;display:flex;gap:4px;align-items:center;padding:5px 8px;border-radius:999px;max-width:calc(100% - 660px);flex-wrap:wrap}
 .phasebar b{font-size:11.5px;color:#6d28d9;margin-right:4px}
 .phasebar .chip.on{background:#7c3aed;border-color:#7c3aed;color:#fff}
+.phasebar .ph-conf-btn{border-color:#f59e0b;color:#b45309}.phasebar .ph-conf-btn.bad{border-color:#dc2626;color:#fff;background:#dc2626}
+.ph-conf{left:50%;transform:translateX(-50%);bottom:106px;width:min(560px,calc(100% - 40px));max-height:min(60vh,520px);overflow:auto;padding:10px 12px;border-radius:14px;z-index:40;font-size:12.5px}
+.ph-conf .pc-top{display:flex;gap:8px;align-items:flex-start;margin-bottom:6px}.ph-conf .pc-top b{color:#b91c1c;white-space:nowrap}.ph-conf .pc-top small{flex:1;color:var(--ink-3)}
+.ph-conf .x{border:0;background:none;cursor:pointer;font-size:14px;color:var(--ink-3)}
+.ph-conf .pc-it{border:1px solid #fecaca;background:#fff7f7;border-radius:10px;padding:7px 9px;margin:6px 0}.ph-conf .pc-it.fill{border-color:#fde68a;background:#fffbeb}
+.ph-conf .pc-h{display:flex;gap:8px;align-items:baseline}.ph-conf .pc-h small,.ph-conf .pc-r small{color:var(--ink-3);margin-left:4px}
+.ph-conf .pc-r{margin:3px 0 0 6px}.ph-conf .pc-r .d,.ph-conf .d{color:var(--ink-3);font-size:11.5px}
+.ph-conf .lnk{border:0;background:none;padding:0;color:#1d4ed8;font-weight:700;cursor:pointer;text-decoration:underline}
+.ph-conf .pc-b{display:flex;flex-wrap:wrap;gap:6px;margin-top:6px}.ph-conf .pc-sub{margin-top:10px;font-weight:700;color:#b45309;display:flex;gap:8px;align-items:center}
 .bd-chk{max-height:380px;overflow:auto;border:1px solid var(--line);border-radius:8px;margin:4px 2px 8px;background:#fff}
 .bd-chk table.bk-table{border-collapse:separate;border-spacing:0;font-size:12px;width:100%}
 .bd-chk .bk-table td{padding:4px 6px;border-bottom:1px solid #eef2f7;white-space:nowrap}
@@ -6353,6 +6365,7 @@ document.addEventListener('keydown',e=>{
     if(m){e.preventDefault();if(LIVE)setTool(m)}return}
   if(ctrl)return;
   if(k==='Escape'&&document.querySelector('.lvd-wrap.open')){document.querySelector('.lvd-wrap.open').classList.remove('open');return}
+  if(k==='Escape'&&phConfOpen&&$('phConf')){phConfClose();return}
   if(k==='Escape'){escStep();return}
   if(low==='g'&&LIVE&&!e.altKey){toggleGrid();return}
   if(k==='Delete'&&LIVE){e.preventDefault();if(coreDeleteKey())return;deleteSelected();return}
@@ -6967,14 +6980,43 @@ let phaseF=(()=>{try{return localStorage.getItem('workview.phase')||''}catch(e){
 function renderPhaseBar(){
   const names=[...new Set(cables.filter(shown).flatMap(c=>c.phases||[]))].sort((a,b)=>a.localeCompare(b,'ko',{numeric:true}));
   const bar=$('phasebar');if(phaseF&&!names.includes(phaseF))names.unshift(phaseF);
-  if(!names.length){bar.style.display='none';return}
+  const pc=phConfData(),nconf=pc.items.length,nfill=pc.fills.length;
+  if(!names.length&&!nconf&&!nfill){bar.style.display='none';phConfClose();return}
   const count=n=>cables.filter(c=>shown(c)&&(c.phases||[]).includes(n)).length;
-  bar.style.display='flex';bar.innerHTML=`<b>작업차수</b><button class="chip btn${phaseF?'':' on'}" data-ph="">전체</button>`+names.map(n=>`<button class="chip btn${n===phaseF?' on':''}" data-ph="${esc(n)}">${esc(n)} <small>${count(n)}</small></button>`).join('');
+  bar.style.display='flex';bar.innerHTML=`<b>작업차수</b><button class="chip btn${phaseF?'':' on'}" data-ph="">전체</button>`+names.map(n=>`<button class="chip btn${n===phaseF?' on':''}" data-ph="${esc(n)}">${esc(n)} <small>${count(n)}</small></button>`).join('')+
+    (nconf||nfill?`<button class="chip btn ph-conf-btn${nconf?' bad':''}" id="phConfBtn" title="같은 코어 경로에 다른 차수가 겹친 곳 · 진짜 두 번 작업인지 오류인지 골라요">${nconf?`⚠ 차수 충돌 <small>${nconf}</small>`:''}${nconf&&nfill?' · ':''}${nfill?`빈 곳 <small>${nfill}</small>`:''}</button>`:'');
+  const cb=$('phConfBtn');if(cb)cb.onclick=()=>{phConfOpen=!phConfOpen;renderPhConf()};renderPhConf();
   bar.querySelectorAll('[data-ph]').forEach(b=>b.onclick=()=>{phaseF=b.dataset.ph;try{localStorage.setItem('workview.phase',phaseF)}catch(e){}
     /* V602: a cable route on screen follows the picked phase (that cable's cores of this phase only) */
     if(route&&!route.all&&route.cable){const want=phaseF&&cablePhCounts(route.cable).some(x=>x.p===pshort(phaseF))?pshort(phaseF):'';if(want!==(route.ph||'')){route.ph=want;route._core=undefined;route._show=null;route._pickK=undefined;routeEnd=null}}
     draw();renderPhaseBar();renderSide();
     if(phaseF)toast(route&&!route.all&&route.cable?`${phaseF}: 누른 케이블의 ${phaseF} 코어 진행방향만 보여요`:`${phaseF} 작업 경로 · 케이블 ${count(phaseF)}개 (흐르는 화살표 = 진행방향)`)});
+}
+/* V604 (user 2026-12-29: 한쪽에서 정하면 그 코어는 자동으로 쭉 차수 + 충돌이면 진짜 1차·2차 두 번 작업인지 엇갈린 오류인지 체크):
+   차수는 코어 경로 전체에 들어가요 (프로그램이 함). 같은 경로에 다른 차수가 겹치면 덮지 않고 여기 목록에 남겨요.
+   고르기: 「두 번 작업」 = 경로 코어 전부 두 차수 다 · 「N차만 (오류)」 = 그 차수 하나로. 빈 곳 = 이어진 코어인데 차수 없음 → 채우기. */
+let phConfOpen=false;
+function phConfData(){const c=(D.phase||{}).conflicts||{};return {items:c.items||[],fills:c.fills||[]}}
+function phConfClose(){phConfOpen=false;const b=$('phConf');if(b)b.remove()}
+function renderPhConf(){
+  let box=$('phConf');const pc=phConfData();
+  if(!phConfOpen||(!pc.items.length&&!pc.fills.length)){if(box)box.remove();phConfOpen=phConfOpen&&(pc.items.length+pc.fills.length>0);return}
+  if(!box){box=document.createElement('section');box.id='phConf';box.className='float ph-conf';const host=$('phasebar');(host&&host.parentNode||document.body).appendChild(box)}
+  const ro=ctxReadOnly(),dis=ro?' disabled':'';
+  const item=(it,i)=>`<div class="pc-it"><div class="pc-h"><b>${esc(it.rows.map(r=>r.id).slice(0,3).join(' · '))}${it.rows.length>3?` 외 ${it.rows.length-3}`:''}</b><small>케이블 ${it.cables}개 경로</small></div>`+
+    it.rows.map(r=>`<div class="pc-r"><button class="lnk" data-pcgo="${i}|${esc(r.id)}" title="그 케이블 코어 줄로">${esc(r.id)}</button> ${r.ph.map(p=>`<span class="ph-tag">${esc(p)}</span>`).join('')}<small>${r.src==='core'?'코어에 준 차수':'케이블 차수'}${r.extra.length?` · 케이블은 ${esc(r.extra.join('·'))}`:''}</small><div class="d">${esc(r.where.join(' / '))}${r.more?` 외 ${r.more}곳`:''}</div></div>`).join('')+
+    `<div class="pc-b"><button class="mini primary" data-pcset="${i}|*"${dis}>두 번 작업 (${esc(it.short.join('+'))})</button>${it.names.map((n,j)=>`<button class="mini" data-pcset="${i}|${j}"${dis}>${esc(it.short[j])}만 (오류)</button>`).join('')}</div></div>`;
+  const fill=(f,i)=>`<div class="pc-it fill"><div class="pc-h"><b>${esc(f.ids.slice(0,4).join(' · '))}${f.ids.length>4?` 외 ${f.ids.length-4}`:''}</b><small>${esc(f.from_ids.join(' · '))} 와 이어짐 · 차수 없음</small></div><div class="pc-b"><button class="mini" data-pcfill="${i}"${dis}>${esc(f.short)}로 채우기</button></div></div>`;
+  box.innerHTML=`<div class="pc-top"><b>차수 충돌 확인</b><small>같은 코어 경로에 다른 차수가 겹친 곳이에요. 진짜 두 번 작업이면 「두 번 작업」, 엇갈려 잘못 들어간 거면 맞는 차수 하나를 골라요.</small><button class="x" id="phConfX" title="닫기">✕</button></div>`+
+    (pc.items.length?pc.items.map(item).join(''):'<div class="d" style="padding:6px 2px">차수 충돌 없음</div>')+
+    (pc.fills.length?`<div class="pc-sub">이어진 코어인데 차수 빈 곳 ${pc.fills.length}개${pc.fills.length>1?` <button class="mini" id="phFillAll"${dis}>모두 채우기</button>`:''}</div>`+pc.fills.map(fill).join(''):'')+(ro?'<div class="d">보기 전용이라 고를 수 없어요</div>':'');
+  $('phConfX').onclick=phConfClose;
+  box.querySelectorAll('[data-pcset]').forEach(b=>b.onclick=async()=>{const [i,j]=b.dataset.pcset.split('|'),it=pc.items[+i];if(!it)return;
+    const names=j==='*'?it.names:[it.names[+j]];await edit('phase_resolve',{ids:it.ids,names,mode:'set'},'차수 정리')});
+  box.querySelectorAll('[data-pcfill]').forEach(b=>b.onclick=async()=>{const f=pc.fills[+b.dataset.pcfill];if(!f)return;await edit('phase_resolve',{ids:f.ids,names:[f.name],mode:'fill'},'차수 채우기')});
+  const fa=$('phFillAll');if(fa)fa.onclick=async()=>{for(const f of pc.fills.slice()){const r=await edit('phase_resolve',{ids:f.ids,names:[f.name],mode:'fill'},'차수 채우기');if(!r||!r.ok)break}};
+  box.querySelectorAll('[data-pcgo]').forEach(b=>b.onclick=()=>{const [i,id]=b.dataset.pcgo.split('|'),it=pc.items[+i],r=it&&it.rows.find(x=>x.id===id);
+    if(!r||!r.slot||!C[r.slot[0]]){toast('이 보기에 그 케이블이 없어요');return}kpiGoRow(r.slot[0],r.slot[1])});
 }
 /* V602 (user 2026-12-29: 전체에서 해당 차수 작업경로 보기): with a phase picked on the bottom 작업차수 bar and nothing else
    picked, every cable that carries that phase's cores gets the route glow + flowing arrows. Direction = outward from the
@@ -11186,7 +11228,7 @@ const liveSide=()=>(D.kind||M.kind)==='after'?'after':'before',liveName=()=>live
 function phaseRow(c){
   if(!LIVE)return'';const P=D.phase||{names:[]};
   if(!(c.edit||{})[liveSide()])return `<div class="ph-row"><label>작업차수</label><small>이 케이블은 지금 열린 ${liveName()}에 없어서 차수를 줄 수 없어요</small></div>`;
-  return `<div class="ph-row" title="케이블에 차수를 주면 안의 코어 전체가 그 차수로 표시돼요. 코어 줄을 눌러 코어마다 따로 줄 수도 있어요."><label>작업차수</label><select id="cPhase">${phaseOptions((P.cable||{})[c.id]||'','차수 없음')}</select><small>${liveName()} 기준</small></div>`;
+  return `<div class="ph-row" title="케이블에 차수를 주면 안의 코어가 이어진 경로 전체에 그 차수로 들어가요 (반대쪽에서 또 줄 필요 없음). 다른 차수와 겹치면 아래 작업차수 ⚠ 차수 충돌에서 골라요."><label>작업차수</label><select id="cPhase">${phaseOptions((P.cable||{})[c.id]||'','차수 없음')}</select><small>${liveName()} 기준</small></div>`;
 }
 function bindPhaseRow(c){
   const s=$('cPhase');if(!s)return;
@@ -11210,6 +11252,7 @@ async function edit(op,body,done,msgEl){
   try{
     const res=await api('edit',Object.assign({op,view},body));
     if(res.ok&&typeof res.result==='string'&&/건너뜀|확인 필요/.test(res.result))done=res.result;
+    if(res.ok&&(op==='core_phase'||op==='cable_phase'||op==='phase_resolve')&&typeof res.result==='string')done=res.result;
     if(res.ok&&(op==='mid_splice'||op==='rn_swap'||op==='core_clear'||op==='core_move'||op==='after_same_id_join')&&typeof res.result==='string')done=res.result;
     if(res.ok&&op==='node_info'&&res.result&&typeof res.result==='object'&&res.result.rnrm)done+=' · '+res.result.rnrm;
     if(!res.ok){if(res.confirm)return res;const t=res.error||'저장하지 못했어요';if(msgEl){msgEl.textContent=t;msgEl.className='ed-msg bad'}else toast(t);return res}
