@@ -85,7 +85,7 @@ const A=JSON.parse(fs.readFileSync(path.join(dir,'answers.json'),'utf8'));
 function check(c,m){if(!c){console.log('FAIL '+m);process.exit(1)}}
 (async()=>{
   let browser;try{browser=await chromium.launch()}catch(e){console.log('SKIPBROWSER');return}
-  const pg=await browser.newPage({viewport:{width:1500,height:900}});const errors=[],calls=[];
+  const pg=await browser.newPage({viewport:{width:1500,height:900}});await pg.addInitScript(()=>{try{localStorage.setItem('workSideAuto','0')}catch(e){}});  /* V606: 오른쪽 칸 늘 보이기 (평소 접힘은 check_side_idle) */const errors=[],calls=[];
   pg.on('pageerror',e=>errors.push(String(e)));pg.on('dialog',d=>d.accept());
   await pg.route('**/api/**',async route=>{const req=route.request(),name=req.url().split('/api/')[1].split('?')[0];
     const b=req.postData()?JSON.parse(req.postData()):null;calls.push([name,b]);let res={ok:true};
@@ -93,7 +93,7 @@ function check(c,m){if(!c){console.log('FAIL '+m);process.exit(1)}}
     await route.fulfill({status:200,contentType:'application/json',body:JSON.stringify(res)})});
   await pg.route('http://local.test/',r=>r.fulfill({status:200,contentType:'text/html; charset=utf-8',body:html}));
   await pg.goto('http://local.test/');await pg.waitForTimeout(300);
-  await pg.evaluate(()=>{localStorage.clear();setView('before')});await pg.waitForTimeout(200);
+  await pg.evaluate(()=>{localStorage.clear();localStorage.setItem('workSideAuto','0');setView('before')});await pg.waitForTimeout(200);
   // ☰ 더보기 메뉴
   check(!(await pg.isVisible('#moreMenu')),'menu closed at start');
   check(!(await pg.isVisible('#tabUpd')),'menu buttons hidden at start');

@@ -5328,10 +5328,10 @@ header.top{background:linear-gradient(180deg,#13223d 0%,var(--navy) 100%);box-sh
 .stages .stg.chk{margin-left:10px;border-color:#b45309;color:#fde68a}.stages .stg.chk .cnt{background:#b91c1c;color:#fff;border-radius:999px;padding:0 6px;margin:0 0 0 4px;font-size:11px}
 .view.on::after{content:"";position:absolute;left:12%;right:12%;bottom:0;height:3px;border-radius:3px 3px 0 0;background:var(--vc)}
 .body{display:grid;grid-template-columns:1fr var(--side-w,440px);min-height:0}
-body.side-off .body{grid-template-columns:1fr 0}body.side-off .side,body.side-off .side-grip{display:none}
+body.side-off .body,body.side-idle .body{grid-template-columns:1fr 0}body.side-off .side,body.side-off .side-grip,body.side-idle .side,body.side-idle .side-grip{display:none}
 .side-fold{position:absolute;top:50%;right:0;transform:translateY(-50%);z-index:7;width:20px;height:72px;padding:0;border:1px solid var(--line);border-right:none;border-radius:9px 0 0 9px;background:#fff;color:var(--ink-2);font-size:12px;line-height:1;cursor:pointer;box-shadow:-4px 0 12px -6px rgba(14,26,47,.35);writing-mode:vertical-rl;letter-spacing:1px}
 .side-fold:hover{background:#eef4ff;color:#1d4ed8}
-body.side-off .side-fold{width:26px;height:110px;background:#1d4ed8;color:#fff;border-color:#1d4ed8;font-weight:600}
+body.side-off .side-fold,body.side-idle .side-fold{width:26px;height:110px;background:#1d4ed8;color:#fff;border-color:#1d4ed8;font-weight:600}
 .side-grip{position:absolute;top:0;right:0;bottom:0;width:9px;cursor:col-resize;z-index:5;background:transparent}
 .side-grip:hover,.side-grip.on{background:linear-gradient(90deg,transparent 3px,#3b82f6 3px,#3b82f6 6px,transparent 6px)}
 body.resizing{cursor:col-resize;user-select:none}
@@ -5958,7 +5958,7 @@ header.top .top-tools .tt.on{background:#fbbf24;color:#0e1a2f}
       <div class="mm-g"><div class="mm-h">도면</div><button class="btn-top" id="fileIn" style="display:none" title="시스템 엑셀·CSV 파일을 넣어 함체를 만들어요 · 파일을 도면에 끌어다 놓아도 돼요 · 넣은 결과·오류·되돌리기도 여기서 봐요">📂 파일 넣기<span id="fileInCnt"></span></button><div class="mm-apps" id="appTabs" style="display:none"><button class="apptab on" id="tabWork" title="지금 보고 있는 HTML 작업도면">▦ 작업도면 <small>HTML</small></button><button class="apptab" id="tabPick" title="내 도면 목록에서 다른 도면을 고릅니다">📂 도면 목록</button><button class="apptab share" id="tabShare" title="이 도면을 다른 사람과 같이 써요 · 지금 쓰는 사람 · 고친 기록 (누가·언제·무엇을)">👥 공유</button><button class="apptab share" id="tabUsers" style="display:none" title="Google로 로그인한 사람 승인 · 차단 (관리자만)">👥 사용자 관리</button></div><button class="btn-top" id="reload" style="display:none" title="프로그램에서 고친 내용을 다시 불러옵니다">새로 고침</button><button class="btn-top kind" id="switchKind" style="display:none" title="프로그램에서 열린 도면을 현장반영 ↔ 후도면으로 바꿉니다"></button></div>
       <div class="mm-g mm-tools" id="mmTools" style="display:none"><div class="mm-h">도구</div><div id="mmToolBtns"></div></div>
       <div class="mm-g"><div class="mm-h">복사 · 내보내기</div><button class="btn-top" id="copyAll" title="전도면·후도면 배정이 다른 칸을 엑셀에 붙여 넣을 수 있게 복사">절체 목록 복사</button><button class="btn-top" id="xlsxOut" style="display:none" title="지금 보고 있는 화면 그대로 엑셀 파일로 만들어요 (보기·보이는 연결 상자·같은 자리·같은 선) · 함체·케이블·연결 상자(글상자, 번호)·상자 잇는 선이 모두 엑셀 도형이라 엑셀에서 옮기고 고칠 수 있어요 · 다운로드 폴더에 저장하고 바로 열어요">📊 도면을 엑셀로</button></div>
-      <div class="mm-g"><div class="mm-h">화면</div><button class="btn-top" id="allBoxReset" style="display:none" title="이 도면에서 끌어 옮긴 상자 위치를 모두 지우고 자동 자리로 돌려요">상자 위치 초기화</button><button class="btn-top" id="fit">전체 보기</button><button class="btn-top" id="helpBtn" title="단축키 보기 (F1)">단축키</button></div>
+      <div class="mm-g"><div class="mm-h">화면</div><button class="btn-top" id="allBoxReset" style="display:none" title="이 도면에서 끌어 옮긴 상자 위치를 모두 지우고 자동 자리로 돌려요">상자 위치 초기화</button><button class="btn-top" id="fit">전체 보기</button><button class="btn-top" id="sidePeekBtn" title="평소엔 접혀 있는 오른쪽 칸(작업도면 요약 · 할 일 · 입력 · 코어 찾기 · 더보기)을 열어요 · \ 키도 같아요">오른쪽 칸 열기</button><button class="btn-top" id="helpBtn" title="단축키 보기 (F1)">단축키</button></div>
       <div class="mm-g mm-live" style="display:none"><div class="mm-h">연습 도면</div><button class="apptab test" id="tabTest" title="여러 경우가 담긴 연습용 도면을 새로 만들어 엽니다 (지금 도면은 그대로)">🧪 테스트 도면</button><button class="apptab test" id="tabTestBranch" title="함체 10개 · 3분기·4분기 · 중간 통과 · 고리 · 끊긴 코어 3개가 있는 예시 도면을 「표로 만들기」 규칙으로 새로 만들어 엽니다 (지금 도면은 그대로)">🧪 분기 예시 (10함체)</button><button class="apptab test" id="tabTestEr" title="함체 4개가 한 줄 · OK 코어(함체1~4)와 ER 코어(함체3에서 멈춤) · 신호 ON/OFF/안잼 · 내역 맞음/다름 28가지 연습 도면을 새로 만들어 엽니다 (다시 누르면 처음 상태로 하나 더 · 지금 도면은 그대로)">🧪 신호·ER 연습 (4함체)</button></div>
       <div class="mm-g mm-live" style="display:none"><div class="mm-h">프로그램</div><button class="apptab test" id="tabUpd" title="누르면 업데이트 확인 창이 열려요 · 지금 버전·새 버전·바뀐 내용을 보고 바로 업데이트">⟳ 업데이트 확인</button><button class="apptab test" id="tabIcon" title="바탕화면에 「통신코어도면」 아이콘을 (다시) 만듭니다 · 누르면 검은 창 없이 업데이트 확인 후 이 화면이 바로 열려요">🖥 바탕화면 아이콘</button><button class="apptab test" id="tabTestApp" style="display:none" title="테스트 프로그램을 옆 폴더에 설치하고 켭니다 · 새 기능을 먼저 써 보는 곳 · 진짜 도면은 안 바뀌어요">🧪 테스트 프로그램</button></div>
     </div>
@@ -6265,7 +6265,7 @@ function nextTodo(){
     return {text:on?`작업 중인 시설 <b class="k">${on}곳</b> · 왼쪽 실시간 작업 현황에서 체크하고 최종확인하세요`:'작업할 시설을 누르고 「작업중」을 켜면 여기서 따라가요',n:0}}
   if(list.length){const k=nextSkip%list.length,i=list[k],cb=C[i.cable]||{};
     return {text:`확인 필요 <b>${list.length}개</b> · ${list.length>1?`${k+1}번째 `:''}<b class="k">${esc(i.id||'(ID 없음)')} · ${esc(cableName(cb))} ${(i.n||[]).join(',')}번</b> <span style="color:#8a7a52">${esc(i.text||'')}</span>`,
-      n:list.length,go:()=>{sideTab='check';goIssue(i)},later:list.length>1}}
+      n:list.length,go:()=>{sideTab='check';sidePeek=true;goIssue(i)},later:list.length>1}}
   const g=D.during||{},a=D.afterst||{};
   if(view==='before'&&(g.bundone||0)>0)return {text:`전도면 미완료 코어 <b>${g.bundone}개</b>${g.bready?` · 최종확인 기다리는 코어 <b class="ok">${g.bready}개</b> (맨 위)`:''}`,go:()=>{kpiSel='d:undone';kpiPick=null;renderDash()}};
   if(view==='during'&&(g.undone||0)>0)return {text:`전+후도면 미완료 코어 <b>${g.undone}개</b>`,go:()=>{kpiSel='d:undone';kpiPick=null;renderDash()}};
@@ -6302,7 +6302,7 @@ function setView(v){view=v;stage=null;corePick=null;const wasAll=route&&route.al
    Alt+` 케이블, Delete, Esc, Ctrl+Z/Y, Ctrl+F). 1·2·3 alone switch views; with Alt
    they no longer switch views. */
 const KEYS=[['↑ · ↓','현황 목록에서 코어를 누른 뒤 위·아래 코어로 넘기기 (도면을 누르면 다시 시설 옮기기)'],['1 · 2 · 3','전도면 · 후도면 · 실시간 작업 보기'],['[ · ]','차수 단계 앞·뒤 (1차 중 → 1차 후 → 2차 중 …)'],['Alt+1','+ 함체 (빈 곳 누르기)'],['Alt+2','+ RN'],['Alt+3','+ 가입자'],['Alt+`','+ 케이블 (시설 두 개 누르기)'],
-  ['Esc','한 칸씩 뒤로 (코어 경로 → 케이블 경로 → 선택 → 처음)'],['Shift+드래그','빈 곳을 끌어 함체 여러 개 고르기'],['Ctrl+클릭','함체를 하나씩 더하기·빼기 (여러 개 선택, Shift+클릭도 같아요) · 번호 상자도 같아요 (하나를 끌면 함께 옮겨져요)'],['코어 줄 → Shift+클릭','케이블 코어 목록에서 두 줄 사이 코어 모두 선택 · 경로 보라색 · 신호 한번에 바꾸기'],['방향키 ← ↑ → ↓','고른 함체·연결 상자를 한 칸씩 옮기기 (함체: 격자 켜짐 40 · 꺼짐 5, 상자: 5 · Shift를 같이 누르면 5배)'],['상자 끌기','연결된 상자와 가로·세로 일직선 근처면 딱 맞춰져요 (초록 안내선 · Alt 누르고 끌면 안 맞춤)'],['G','격자 맞추기 켜기·끄기'],['Delete','선택한 함체·케이블 삭제 (여러 개 고르면 한 번에) · 케이블 코어 줄을 고른 동안은 그 코어 내역 삭제 (Shift 범위면 범위 전부)'],['코어 줄 끌기','케이블 코어 목록에서 줄을 끌어 다른 번호 줄에 놓으면 그 번호로 옮겨요 (있으면 자리 바꿈 · 접속도 같이 / 내역만 고르기)'],['Ctrl+Z','실행취소 (보기의 도면)'],['Ctrl+Y','다시실행'],['Ctrl+F','찾기'],['\\','오른쪽 칸(요약·탭) 접기·펴기 · 화면 가운데 오른쪽 끝 「▶ 접기 / ◀ 펴기」 버튼도 같아요'],['F1 · ?','단축키 보기']];
+  ['Esc','한 칸씩 뒤로 (코어 경로 → 케이블 경로 → 선택 → 처음)'],['Shift+드래그','빈 곳을 끌어 함체 여러 개 고르기'],['Ctrl+클릭','함체를 하나씩 더하기·빼기 (여러 개 선택, Shift+클릭도 같아요) · 번호 상자도 같아요 (하나를 끌면 함께 옮겨져요)'],['코어 줄 → Shift+클릭','케이블 코어 목록에서 두 줄 사이 코어 모두 선택 · 경로 보라색 · 신호 한번에 바꾸기'],['방향키 ← ↑ → ↓','고른 함체·연결 상자를 한 칸씩 옮기기 (함체: 격자 켜짐 40 · 꺼짐 5, 상자: 5 · Shift를 같이 누르면 5배)'],['상자 끌기','연결된 상자와 가로·세로 일직선 근처면 딱 맞춰져요 (초록 안내선 · Alt 누르고 끌면 안 맞춤)'],['G','격자 맞추기 켜기·끄기'],['Delete','선택한 함체·케이블 삭제 (여러 개 고르면 한 번에) · 케이블 코어 줄을 고른 동안은 그 코어 내역 삭제 (Shift 범위면 범위 전부)'],['코어 줄 끌기','케이블 코어 목록에서 줄을 끌어 다른 번호 줄에 놓으면 그 번호로 옮겨요 (있으면 자리 바꿈 · 접속도 같이 / 내역만 고르기)'],['Ctrl+Z','실행취소 (보기의 도면)'],['Ctrl+Y','다시실행'],['Ctrl+F','찾기'],['\\','오른쪽 칸(요약·탭) 접기·펴기 · 화면 가운데 오른쪽 끝 「▶ 접기 / ◀ 펴기」 버튼도 같아요 · 아무것도 안 고르면 평소엔 접혀 있고 케이블·함체를 누르면 열려요'],['F1 · ?','단축키 보기']];
 function toggleHelp(open){const h=$('help');const on=open===undefined?!h.classList.contains('open'):open;
   h.innerHTML=`<div class="box"><h3>단축키</h3><table>${KEYS.map(k=>`<tr><td>${k[0].split(' · ').map(x=>`<kbd>${esc(x)}</kbd>`).join(' ')}</td><td>${esc(k[1])}</td></tr>`).join('')}</table><div style="text-align:right;margin-top:12px"><button class="mini" id="helpClose">닫기 (Esc)</button></div></div>`;
   h.classList.toggle('open',on);if(on)$('helpClose').onclick=()=>toggleHelp(false);}
@@ -7259,7 +7259,7 @@ function draw(){flowArrowBudget=FLOW_ARROW_MAX;try{renderAllBtn()}catch(e){}
     if(n.type==='rn'){const ih=((D.rnimp||{}).hit||{})[n.id];if(ih){const t=ih.kind==='all'?'⚡ 불통':'⚡ 일부',bw=t.length*9+16,bx=x-22-bw,by=y+20,ig=el('g',{class:'rn-imp',style:'cursor:pointer'},g);
       el('rect',{x:bx,y:by,width:bw,height:20,rx:10,fill:ih.kind==='all'?'#dc2626':'#ea580c',stroke:'#fff','stroke-width':2},ig);const it=el('text',{x:bx+bw/2,y:by+10,'dominant-baseline':'central','text-anchor':'middle','font-size':11,'font-weight':'bold',fill:'#fff','font-family':'var(--font)'},ig);it.textContent=t;
       const ii=document.createElementNS('http://www.w3.org/2000/svg','title');ii.textContent=`작업 중 표시한 곳이 끊기면 ${ih.kind==='all'?'이 RN 전체 불통':'이 RN 포트 일부 불통'} · 가입자 ${ih.subs}명 · 누르면 「불통 영향」`;ig.appendChild(ii);
-      ig.addEventListener('click',e=>{e.stopPropagation();sel={kind:null,id:null};sideTab='impact';draw();renderSide()})}
+      ig.addEventListener('click',e=>{e.stopPropagation();sel={kind:null,id:null};sideTab='impact';sidePeek=true;draw();renderSide()})}
       if(impSelHit(n.id))el('circle',{cx:x,cy:y,r:50,class:'imp-ring',fill:'none',stroke:'#dc2626','stroke-width':3.5,'stroke-dasharray':'8 5'},g)}
     if(impMarked('node',n.id)){const LY=lvNodeLay(n.id),t='🚧',bx=LY?x+LY.w/2+4:x-12,by=LY?y+LY.cy-10:y-70,wg=el('g',{class:'imp-work-node'},g);el('rect',{x:bx,y:by,width:24,height:20,rx:6,fill:'#facc15',stroke:'#111827','stroke-width':1.5},wg);const wt=el('text',{x:bx+12,y:by+10,'dominant-baseline':'central','text-anchor':'middle','font-size':12},wg);wt.textContent=t;
       const wi=document.createElementNS('http://www.w3.org/2000/svg','title');wi.textContent='작업 중 표시한 시설';wg.appendChild(wi)}
@@ -7789,10 +7789,10 @@ async function fillConfirmPaths(){if(!LIVE||confFillTried||!(D.bconf_fill>0))ret
   const res=await api('edit',{op:'confirm_path_fill',view:'before'});if(res&&res.ok&&res.scene){applyScene(res.scene);renderAll()}}
 if(LIVE)setTimeout(fillConfirmPaths,2100);
 /* V434: 「📂 파일 넣기」 = 예전 표로 만들기 화면 (파일 고르기·끌어다 놓기·칸에 붙여 넣기·결과·오류·되돌리기) */
-function openBuild(){bdDone=null;if(view!=='before')setView('before');sel={kind:null,id:null};sideTab='build';if(document.body.classList.contains('side-off'))setSideOff(false);renderSide();
+function openBuild(){bdDone=null;if(view!=='before')setView('before');sel={kind:null,id:null};sideTab='build';sidePeek=true;sideShow();renderSide();
   const sd=$('side');if(sd)sd.scrollTop=0}
 function fileInCount(){const b=$('fileInCnt');if(!b)return;const st=bdStatus||{},n=(st.open||[]).length+(st.issues||[]).length;b.textContent=n?' '+n:''}
-if(LIVE){const fb=$('fileIn');if(fb){fb.style.display='';fb.onclick=()=>{if(sideTab==='build'&&!sel.kind&&view==='before'&&!document.body.classList.contains('side-off')){sideTab='work';renderSide()}else openBuild()}}}
+if(LIVE){const fb=$('fileIn');if(fb){fb.style.display='';fb.onclick=()=>{if(sideTab==='build'&&!sel.kind&&view==='before'&&!sideHidden()){sideRest();renderSide()}else openBuild()}}}
 /* V544 (user: 코어연결도보기가 기본으로 켜진 채 시작 + 켜짐/꺼짐 항상 저장): prefs box_all (1/0); nothing saved = on. */
 if(LIVE){$('connPair').style.display='';$('allBoxes').style.display='';$('allBoxes').onclick=()=>{const was=!!(route&&route.all)||allWant;if(was&&!(route&&route.all)){allWant=false;draw();renderAllBtn()}else showAllBoxes();savePrefs({box_all:was?0:1})};$('xlsxOut').style.display='';$('xlsxOut').onclick=()=>xlsxExport();
   $('allBoxReset').onclick=()=>{try{if(prefs.route_boxes)delete prefs.route_boxes[M.name||'']}catch(e){}api('prefs',{set:{route_box_reset:M.name||''}}).catch(()=>{});draw();toast('상자 위치를 자동으로 되돌렸어요')}}window.addEventListener('resize',fit);
@@ -7837,12 +7837,39 @@ function setDashH(h){const d=$('dash');if(!d)return;if(!h){d.classList.remove('t
    Saved per PC in prefs side_off (+ localStorage workSideOff). */
 function setSideOff(off,quiet){off=!!off;const b=document.body;if(b.classList.contains('side-off')===off)return;
   const r0=svg.getBoundingClientRect().width;b.classList.toggle('side-off',off);
-  const f=$('sideFold');if(f){f.textContent=off?'◀ 펴기':'▶ 접기';f.title=off?'오른쪽 칸 펴기 (\\ 키)':'오른쪽 칸 접기 (\\ 키)'}
+  sideFoldLabel();
   const r1=svg.getBoundingClientRect().width;if(r0>0&&r1>0&&vb.w){const k=r1/r0,cy=vb.y+vb.h/2;vb.w*=k;base*=k;vb.h=vb.w*(svg.getBoundingClientRect().height/r1);vb.y=cy-vb.h/2;applyView()}
   try{localStorage.setItem('workSideOff',off?'1':'')}catch(e){}
   if(!quiet&&typeof savePrefs==='function')savePrefs({side_off:off?1:0})}
-function toggleSide(){setSideOff(!document.body.classList.contains('side-off'))}
+/* V606 (user 2026-12-30 「기본으로 계속 떠있는 이 화면 접을 수 있게 · 이 안에 있는 걸 하나도 안 써」):
+   아무것도 안 골랐을 때 나오는 오른쪽 칸(작업도면 요약·할 일·입력·코어 찾기·더보기)은 평소에 접혀 있어요 (body.side-idle).
+   케이블·함체를 누르면 그 창만 열리고, 선택을 풀면 다시 접혀요. 기능이 탭을 직접 열면(파일 넣기·불일치 정리·작업집계 등) 그대로 열려요.
+   「◀ 펴기」·\ 키·☰ 더보기 「오른쪽 칸 열기」로 언제든 열 수 있어요 (sidePeek). 지운 기능은 없어요. */
+let sidePeek=false,_sideLastSel=false,_sideLastTab=null,_sideIdleTab=null;
+function sideFoldLabel(){const b=document.body,off=b.classList.contains('side-off')||b.classList.contains('side-idle'),f=$('sideFold');
+  if(f){f.textContent=off?'◀ 펴기':'▶ 접기';f.title=off?'오른쪽 칸 펴기 (\\ 키)':'오른쪽 칸 접기 (\\ 키)'}}
+function setSideIdle(on){on=!!on;const b=document.body;if(b.classList.contains('side-idle')===on)return;
+  const r0=svg.getBoundingClientRect().width;b.classList.toggle('side-idle',on);
+  const r1=svg.getBoundingClientRect().width;if(r0>0&&r1>0&&vb.w){const k=r1/r0,cy=vb.y+vb.h/2;vb.w*=k;base*=k;vb.h=vb.w*(svg.getBoundingClientRect().height/r1);vb.y=cy-vb.h/2;applyView()}
+  sideFoldLabel()}
+function sideAutoOn(){try{return localStorage.getItem('workSideAuto')!=='0'}catch(e){return true}}   // '0' = 예전처럼 늘 보이기 (검사·필요한 사람용)
+function sideIdleUpdate(){if(!sideAutoOn()){sidePeek=true;setSideIdle(false);return}
+  const has=!!sel.kind||!!(LIVE&&typeof newCable!=='undefined'&&newCable);
+  if(has){sidePeek=false;_sideLastSel=true;_sideLastTab=sideTab;_sideIdleTab=null;setSideIdle(false);return}
+  if(_sideLastSel){_sideLastSel=false;if(sideTab!==_sideLastTab)sidePeek=true;else if(!sidePeek)sideRest()}   // 선택을 풀면서 탭을 연 기능은 열어 둠
+  else if(_sideIdleTab===null)sideRest();
+  else if(!sidePeek&&sideTab!==_sideIdleTab)sidePeek=true;   // 아무것도 안 고른 채 기능이 탭을 열면 보여 줌
+  setSideIdle(!sidePeek)}
+function sideRest(){sidePeek=false;sideTab='check';_sideIdleTab='check'}   // 접힐 때는 기본 탭으로 → 다음에 기능이 어떤 탭을 열어도(같은 탭 두 번째도) 알아챔
+function sideShow(){if(document.body.classList.contains('side-off'))setSideOff(false);sidePeek=true;setSideIdle(false)}
+function sideHidden(){const b=document.body;return b.classList.contains('side-off')||b.classList.contains('side-idle')}
+function toggleSide(){const b=document.body;
+  if(b.classList.contains('side-off')){setSideOff(false);if(b.classList.contains('side-idle')){sidePeek=true;setSideIdle(false)}return}
+  if(b.classList.contains('side-idle')){sidePeek=true;setSideIdle(false);return}   // 숨긴 칸 안 내용은 늘 지금 것이라 다시 그리지 않음 (쓰던 글 유지)
+  if(!sel.kind&&!(LIVE&&typeof newCable!=='undefined'&&newCable)){sidePeek=false;_sideIdleTab=sideTab;setSideIdle(true);return}   // 숨기기만 → 쓰던 글 유지
+  setSideOff(true)}
 (function(){const f=$('sideFold');if(f)f.addEventListener('click',e=>{e.stopPropagation();toggleSide()});
+  const pk=$('sidePeekBtn');if(pk)pk.addEventListener('click',()=>{sideShow()});
   try{if(localStorage.getItem('workSideOff')==='1')setSideOff(true,true)}catch(e){}})();
 /* V241: drag the left edge of the right panel to make it wider (saved in this browser) */
 (function(){const g=$('sideGrip'),root=document.documentElement,KEY='workSideWidth';if(!g)return;
@@ -7925,7 +7952,7 @@ function renderDash(){
   $('dash').innerHTML=`<div class="dash-h"><b>${viewName()} 현황</b><span class="tag">${D.has_after?'후도면 기준':'후도면 없음'}</span></div><div class="dash-b">${body}</div>${foot}<div class="dash-grip" id="dashGrip" title="끌어서 현황 칸 넓이 조절 · 두 번 누르면 원래 넓이"></div><div class="dash-vgrip" id="dashVGrip" title="아래로 끌어서 현황 칸 높이 늘리기 · 두 번 누르면 원래 높이"></div><div class="dash-cgrip" id="dashCGrip" title="모서리를 끌어서 넓이·높이 같이 조절 · 두 번 누르면 원래 크기"></div>`;
   const sb=$('showIss');if(sb)sb.onclick=()=>{issOpen=!issOpen;renderDash()};
   $('dash').querySelectorAll('[data-cutgo]').forEach(b=>b.onclick=()=>{const c=C[b.dataset.cutgo];if(!c)return;const x=cutLoose(c)[0],n=N[x];select('cable',c.id);if(n)focusOn(n.x,n.y)});
-  const dt=$('dashTally');if(dt)dt.onclick=()=>{sel={kind:null,id:null};sideTab='tally';renderSide()};
+  const dt=$('dashTally');if(dt)dt.onclick=()=>{sel={kind:null,id:null};sideTab='tally';sidePeek=true;renderSide()};
   bindIssBox();
   const eo=$('errAllOff');if(eo)eo.onclick=()=>errAllOff();
   const uc=$('afUnClose');if(uc)uc.onclick=()=>{afUnlocked=[];renderDash()};
@@ -8579,6 +8606,7 @@ var overwriteOn=false;try{overwriteOn=localStorage.getItem('workview.overwrite')
 function toggleOverwrite(){overwriteOn=!overwriteOn;try{localStorage.setItem('workview.overwrite',overwriteOn?'1':'0')}catch(e){}
   toast(overwriteOn?'현장선번 덮어쓰기를 켰어요. 연결하면 옛 연결은 끊기고 새로 이어져요 (코어ID·내역 그대로).':'현장선번 덮어쓰기를 껐어요.');renderTools();renderSide()}
 function renderSide(){
+  try{sideIdleUpdate()}catch(e){console.error(e)}
   setTimeout(coreInfo,0);
   infoFoldOnSwitch();
   if(LIVE&&newCable&&!sel.kind)return renderNewCable();
@@ -8727,13 +8755,13 @@ function bindDetailBulk(){
     if(a==='cancel'){dbPending=null;renderSide();return}
     if(a==='save'&&dbPending&&dbPending.items.length){
       const res=await edit('detail_bulk',{view,items:dbPending.items.map(x=>[x[0],x[1]])},`코어ID ${dbPending.items.length}개 내역을 바꿨어요`,box.querySelector('[data-msg="db"]'));
-      if(res&&res.ok){dbPending=null;dbPaste='';sideTab='detail';sel={kind:null,id:null};renderSide()}}});
+      if(res&&res.ok){dbPending=null;dbPaste='';sideTab='detail';sidePeek=true;sel={kind:null,id:null};renderSide()}}});
   box.querySelectorAll('[data-dbo]').forEach(b=>b.onclick=()=>{const r=dbRows().find(x=>x.id===b.dataset.dbo);if(!r||!r.orig)return;
     dbPending={items:[[r.id,r.orig[0],r.d]],miss:[],src:'원래 내역으로'};renderSide()});
   box.querySelectorAll('[data-dbu]').forEach(b=>b.onclick=async()=>{
     if(!window.confirm('이 일괄 수정을 통째로 되돌릴까요?\n그 뒤에 다시 고친 칸은 그대로 둬요.'))return;
     const res=await edit('detail_bulk_undo',{view,id:b.dataset.dbu},'일괄 수정을 되돌렸어요');
-    if(res&&res.ok){sideTab='detail';sel={kind:null,id:null};renderSide()}});
+    if(res&&res.ok){sideTab='detail';sidePeek=true;sel={kind:null,id:null};renderSide()}});
 }
 /* V501 (user 2026-12-27 단순화): 오른쪽 탭 = 할 일 · 입력 · 코어 찾기 · 더보기 4개. 예전 탭은 모두 그 안의 작은 탭으로 있어요
    (할 일 = 점검·확인 필요·불일치 정리·작업 목록 · 입력 = 선번조사결과입력·현장대조·파일 넣기 · 코어 찾기 = 코어 추적 ·
@@ -8781,7 +8809,7 @@ function workPanel(){
 function bindWork(){
   $('side').querySelectorAll('[data-wf]').forEach(b=>b.onclick=()=>{workFilter=b.dataset.wf;renderSide()});
   $('side').querySelectorAll('tr[data-w]').forEach(tr=>tr.onclick=()=>{const id=tr.dataset.w;if(!id)return;
-    if(LIVE){traceId=id;sideTab='trace';runTrace()}else{$('q').value=id;query=id;runSearch();draw();renderSide()}});
+    if(LIVE){traceId=id;sideTab='trace';sidePeek=true;runTrace()}else{$('q').value=id;query=id;runSearch();draw();renderSide()}});
   $('copyWork').onclick=()=>{const rows=D.work||[];clip([['코어ID','분배','결과','메모','지금 경로'].join('\t'),...rows.map(r=>[r.id,r.method,r.result,r.note,r.route].map(v=>String(v||'').replace(/[\t\n]/g,' ')).join('\t'))].join('\n'),'작업 목록')};
 }
 function tracePanel(){
@@ -8809,7 +8837,7 @@ async function runTrace(){dropRoute();
   try{const res=await api('trace',{view,id:traceId});
     if(res.ok){traceResult=res.value;traceSet=new Set(res.value.cables||[])}else toast(res.error||'추적하지 못했어요');
   }catch(e){toast('프로그램과 연결이 끊겼어요')}
-  finally{traceBusy=false;sel={kind:null,id:null};sideTab='trace';draw();renderSide()}
+  finally{traceBusy=false;sel={kind:null,id:null};sideTab='trace';sidePeek=true;draw();renderSide()}
 }
 /* V231 코어 줄 클릭 -> 그 코어의 경로를 도면에 보라색으로 (케이블 창은 그대로).
    전+후도면 보기에서 후도면 ID가 없는(철거) 칸은 전도면 ID로 전도면에서 찾는다. */
@@ -9124,7 +9152,7 @@ function bindField(n){
    drawing. 확정 (현장값 / 시스템값 / 직접 입력) takes it off the 남은 list;
    0 left = 전도면 확정 완료. 변경 기록 keeps who/when/what, each one 되돌리기. */
 let fixData=null,fixBusy=false,fixFilter='todo',fixHi=null,fixSeq=0;
-function openFix(){sel={kind:null,id:null};sideTab='fix';fixData=null;if(view!=='before'||stage)setView('before');else{draw();renderSide()}}
+function openFix(){sel={kind:null,id:null};sideTab='fix';sidePeek=true;fixData=null;if(view!=='before'||stage)setView('before');else{draw();renderSide()}}
 async function loadFix(){if(!LIVE||fixBusy)return;fixBusy=true;const seq=++fixSeq;
   try{const r=await api('field_inbox',{});if(seq!==fixSeq)return;if(r.ok)fixData=r.value;else{fixData={error:r.error||'불러오지 못했어요',items:[],log:[]}}}
   catch(e){fixData={error:'프로그램과 연결이 끊겼어요',items:[],log:[]}}
@@ -9741,7 +9769,7 @@ var cutPick=false,cutFilter='move';
 const CUT_NEXT={'기설':'절단','절단':'철거','철거':'기설'};
 const CUT_J={'절단절체':'#d32f2f','코어절체':'#2f5fc4','그냥 절단':'#64748b','예외':'#7c3aed'};
 const CUT_S={on:['신호 ON',SIG_C.on],off:['신호없음',SIG_C.off],chk:['신호확인필요',SIG_C.wait],mix:['양단 안맞음',SIG_C.mismatch],hold:['보류',SIG_C.errcore],exc:['예외',SIG_C.exception]};
-function toggleCutPick(on){cutPick=on==null?!cutPick:!!on;if(cutPick){if(view==='after')setView('before');if(tool!=='select')setTool('select');sel={kind:null,id:null};sideTab='cut'}
+function toggleCutPick(on){cutPick=on==null?!cutPick:!!on;if(cutPick){if(view==='after')setView('before');if(tool!=='select')setTool('select');sel={kind:null,id:null};sideTab='cut';sidePeek=true}
   svg.style.cursor=cutPick?'pointer':(tool==='select'?'':'crosshair');
   toast(cutPick?'자를 케이블을 누르세요 · 누를 때마다 기설 → 절단 → 철거 → 기설 · Esc로 끝':'자를 케이블 고르기를 껐어요');renderTools();draw();renderSide()}
 function cutClick(c){
@@ -9749,7 +9777,7 @@ function cutClick(c){
   if(c.role==='신설'){toast('신설 케이블은 자를 케이블로 고를 수 없어요');return true}
   if(!c.in_before){toast('전도면에 없는 케이블이에요');return true}
   const next=CUT_NEXT[c.role]||'절단';
-  edit('cable_cut',{view:'before',cables:[c.id],status:next},cableName(c)+' → '+next).then(res=>{if(res&&res.ok){sideTab='cut';sel={kind:null,id:null};renderSide()}});
+  edit('cable_cut',{view:'before',cables:[c.id],status:next},cableName(c)+' → '+next).then(res=>{if(res&&res.ok){sideTab='cut';sidePeek=true;sel={kind:null,id:null};renderSide()}});
   return true}
 function cutRows(){const P=D.cut||{},rows=P.rows||[];
   if(cutFilter==='move')return rows.filter(r=>r.sig!=='off'&&r.sig!=='exc');
@@ -9837,7 +9865,7 @@ function nodeTallyBox(n){
 function bindNodeTally(n){
   const box=$('ntBox');if(!box)return;
   box.querySelectorAll('[data-ntk]').forEach(b=>b.onclick=()=>{const k=b.dataset.ntk,on=!tallyChecks().has(k);tallySet(k,on);renderNode(n);draw();renderDash();toast(on?'작업 끝으로 체크했어요':'체크를 풀었어요')});
-  const a=$('ntAll');if(a)a.onclick=()=>{sel={kind:null,id:null};sideTab='tally';draw();renderSide()};
+  const a=$('ntAll');if(a)a.onclick=()=>{sel={kind:null,id:null};sideTab='tally';sidePeek=true;draw();renderSide()};
 }
 function bindTally(){
   const box=$('tallyBox');if(!box)return;const T=D.tally||{};
@@ -9885,7 +9913,7 @@ function bindAcheck(){
   box.querySelectorAll('[data-ak]').forEach(b=>b.onclick=()=>{const [k,i]=b.dataset.ak.split(':'),x=(g[k]||[])[+i];if(!x)return;const c=C[x.cable];if(!c)return;
     if(!shown(c))setView(view==='after'&&c.role!=='신설'&&c.role!=='기설'?'during':view);goIssue(x)});
   box.querySelectorAll('[data-akt]').forEach(b=>b.onclick=()=>{acheckOpen=b.dataset.akt;renderSide();const d=box.ownerDocument.querySelector(`[data-akd="${acheckOpen}"]`);if(d)d.scrollIntoView({block:'start'})});
-  const r=$('acRun');if(r)r.onclick=async()=>{const res=await edit('auto_new',{what:'run'},'자동 배치를 다시 했어요',$('acMsg'));if(res&&res.ok){sideTab='acheck';renderSide();acheckToast()}};
+  const r=$('acRun');if(r)r.onclick=async()=>{const res=await edit('auto_new',{what:'run'},'자동 배치를 다시 했어요',$('acMsg'));if(res&&res.ok){sideTab='acheck';sidePeek=true;renderSide();acheckToast()}};
   const cp=$('acCopy');if(cp)cp.onclick=()=>{const out=[['구분','코어ID','케이블','번호','내용'].join('\t')];
     ACHECK.forEach(k=>g[k[0]].forEach(x=>{const cb=C[x.cable]||{};out.push([k[1],x.id,cb.id?cableName(cb):'',(x.n||[]).join(','),x.text].map(v=>String(v==null?'':v).replace(/[\t\n]/g,' ')).join('\t'))}));
     clip(out.join('\n'),'후도면 점검 '+(out.length-1)+'줄')};
@@ -9983,12 +10011,12 @@ function msSave(){if(!LIVE)return;const t=msText.length>200000?'':msText;
   if(new Blob([t]).size>50000){msMsg+=' · 표가 커서 저장은 못 했어요 (지금 화면에서는 대조돼요)';return}
   const all=Object.assign({},(prefs||{}).measures||{});if(t)all[M.name||'']=t;else delete all[M.name||''];prefs.measures=all;
   api('prefs',{set:{measure:{drawing:M.name||'',text:t}}}).catch(()=>{})}
-function msApply(text,label){msText=String(text||'');if(!msText.trim()){msRows=null;msCache=null;msMsg='';msSave();sideTab='measure';renderSide();draw();return}
-  msLoad(msText);if(label)msMsg=label+' · '+msMsg;msSave();if(view==='before')setView('after');sideTab='measure';msFilter='bad';renderSide();draw();
+function msApply(text,label){msText=String(text||'');if(!msText.trim()){msRows=null;msCache=null;msMsg='';msSave();sideTab='measure';sidePeek=true;renderSide();draw();return}
+  msLoad(msText);if(label)msMsg=label+' · '+msMsg;msSave();if(view==='before')setView('after');sideTab='measure';sidePeek=true;msFilter='bad';renderSide();draw();
   const R=msCompare();if(R&&R.rows.length)toast(R.bad.length?`현장대조: 예상과 다른 코어 ${R.bad.length}개 (빨간색)`:'현장대조: 측정한 코어가 모두 후도면과 같아요 ✅')}
 async function msFile(file){let sheets;
   try{sheets=await fiRead(file.name,await file.arrayBuffer())}catch(e){toast(String(e&&e.message||e)||'파일을 읽지 못했어요');return}
-  const p=msParse(sheets);if(!p.rows.length){msMsg=`「${file.name}」에서 측정 줄을 찾지 못했어요`;sideTab='measure';renderSide();return}
+  const p=msParse(sheets);if(!p.rows.length){msMsg=`「${file.name}」에서 측정 줄을 찾지 못했어요`;sideTab='measure';sidePeek=true;renderSide();return}
   /* 여러 시트도 한 목록으로 (목록형 글로 바꿔 저장) */
   const text=['케이블ID\t코어번호\t코어ID\t신호',...p.rows.map(r=>[r.cab,r.n,r.id,r.rs||(r.sig?MS_SIGT[r.sig]:'')].map(v=>String(v).replace(/[\t\n]/g,' ')).join('\t'))].join('\n');
   msApply(text,`「${file.name}」`)}
@@ -10110,9 +10138,9 @@ async function importFiles(files){
     catch(e){bad.push(file.name+' · '+(String(e&&e.message||e)||'읽지 못함'))}}
   if(!groups.length){toast(bad.length?bad.join(' / '):'파일에서 표를 찾지 못했어요 (1행 제목 + 아래 선번)');return}
   if(bad.length)toast('못 읽은 파일: '+bad.join(' / '));
-  if(view!=='before')setView('before');sel={kind:null,id:null};if(groups.length===1)sideTab='build';else if(sideTab==='build')sideTab='work';   // V598: 여러 함체는 창 없이 목록만
+  if(view!=='before')setView('before');sel={kind:null,id:null};if(groups.length===1)sideTab='build';else if(sideTab==='build')sideTab='work';sidePeek=true;   // V598: 여러 함체는 창 없이 목록만
   const label=files.length===1?files[0].name:`파일 ${files.length}개`;
-  if(document.body.classList.contains('side-off'))setSideOff(false);
+  sideShow();
   bdFixed=new Set();bdBadPrev=new Set();
   bdDone=null;if(groups.length===1){const g=groups[0];bdFile=files.length===1?files[0].name:'';bdFinfo=g.finfo||null;bdGrid=g.table.map(r=>r.slice());bdPrev=null;if(g.name)bdName=g.name;bdSyncText();bdMsg=`「${label}」`+(g.rn?' · RN 파일이에요 (포트·가입자도 같이 넣어요)':'')+(g.finfo?` · ${g.inner?'표 안':'파일 이름'}에서 읽음: 함체 ${g.name} · 규격 ${g.finfo.spec} · 함체 ID ${g.finfo.hid}`:'')+(bdName?'':' · 함체 이름을 쓰세요');bdBad=false;clearTimeout(bdChkT);bdChkT=null;renderSide();bdCheckSoon(0);const sd=$('side');if(sd)sd.scrollTop=0;return}
   fiState={file:label,groups:groups.map(g=>Object.assign(g,{st:'',msg:''})),busy:false};renderSide();fiShow()}
@@ -10127,7 +10155,7 @@ function fiShow(){
   m.classList.add('open');
   m.querySelectorAll('[data-fin]').forEach(i=>i.addEventListener('input',()=>{const g=F.groups[+i.dataset.fin];g.name=i.value;if(g.st!=='saved'){g.st='';g.msg=''}}));
   m.querySelectorAll('[data-fin]').forEach(i=>i.addEventListener('keydown',e=>e.stopPropagation()));
-  m.querySelectorAll('[data-fio]').forEach(b=>b.onclick=()=>{const g=F.groups[+b.dataset.fio];bdGrid=g.table.map(r=>r.slice());bdName=g.name;bdFinfo=g.finfo||null;bdFile=g.file||'';bdDone=null;bdPrev=null;bdFixed=new Set();bdBadPrev=new Set();bdSyncText();bdMsg='';m.classList.remove('open');sideTab='build';clearTimeout(bdChkT);bdChkT=null;renderSide();bdCheckSoon(0)});
+  m.querySelectorAll('[data-fio]').forEach(b=>b.onclick=()=>{const g=F.groups[+b.dataset.fio];bdGrid=g.table.map(r=>r.slice());bdName=g.name;bdFinfo=g.finfo||null;bdFile=g.file||'';bdDone=null;bdPrev=null;bdFixed=new Set();bdBadPrev=new Set();bdSyncText();bdMsg='';m.classList.remove('open');sideTab='build';sidePeek=true;clearTimeout(bdChkT);bdChkT=null;renderSide();bdCheckSoon(0)});
   $('fiClose').onclick=()=>m.classList.remove('open');
   $('fiSave').onclick=()=>fiRun(true)}
 async function fiRun(save){
@@ -10207,7 +10235,7 @@ function autoRules(a){
 }
 function bindAuto(){
   const box=$('autoBox');if(!box)return;
-  box.querySelectorAll('[data-auw2]').forEach(b=>b.onclick=async()=>{const w=b.dataset.auw2;const res=await edit('auto_new',{what:w,id:'*'},w==='fix'?'지금 배분을 모두 고정했어요':'고정을 모두 풀었어요');if(res&&res.ok){sideTab='auto';renderSide()}});
+  box.querySelectorAll('[data-auw2]').forEach(b=>b.onclick=async()=>{const w=b.dataset.auw2;const res=await edit('auto_new',{what:w,id:'*'},w==='fix'?'지금 배분을 모두 고정했어요':'고정을 모두 풀었어요');if(res&&res.ok){sideTab='auto';sidePeek=true;renderSide()}});
   box.querySelectorAll('[data-amc]').forEach(b=>b.onclick=()=>{const c=C[b.dataset.amc];if(!c)return;select('cable',c.id);if(c.mid)focusOn(c.mid[0],c.mid[1])});
   box.querySelectorAll('[data-atn]').forEach(b=>b.onclick=()=>{const n=N[b.dataset.atn];if(!n)return;select('node',n.id);focusOn(n.x,n.y)});
   box.querySelectorAll('[data-atk]').forEach(b=>b.onclick=()=>{const t=((D.auto||{}).turns||[])[+b.dataset.atk],n=t&&N[t.node];if(!n)return;select('node',n.id);focusOn(n.x,n.y)});const a=D.auto||{},all=[...(a.problems||[]).filter(p=>p.kind!=='대기'),...(a.problems||[]).filter(p=>p.kind==='대기')];
@@ -10216,7 +10244,7 @@ function bindAuto(){
   const msg=box.querySelector('[data-msg="au"]'),T={on:'자동 배치를 켰어요',off:'자동 배치를 껐어요',run:'다시 배치했어요',reset:'다시 자동으로 배치해요'};
   box.querySelectorAll('[data-auw]').forEach(b=>b.onclick=async()=>{const w=b.dataset.auw;
     if(w==='off'&&!window.confirm('자동 배치를 끌까요? 이미 넣은 코어는 그대로 남아요.'))return;
-    const res=await edit('auto_new',{what:w},T[w],msg);if(res&&res.ok){sideTab='auto';renderSide()}});
+    const res=await edit('auto_new',{what:w},T[w],msg);if(res&&res.ok){sideTab='auto';sidePeek=true;renderSide()}});
 }
 /* V435 (user): 「파일 넣기」를 최대한 심플하게 — 파일을 넣으면 바로 검사해서
    ① 충돌·확인 필요 줄은 빨갛게 (그 줄은 넣지 않음) ② 케이블마다 어디로 이어지는지 ③ RN이면 포트마다 안이 어떻게 이어지는지.
@@ -10384,17 +10412,17 @@ async function buildSave(){
     // V600 (user 2026-12-29 picked 「가 · 요약 3줄 + 확인할 것만」): 넣은 파일 정리 카드 (닫기·다른 것 누르면 사라짐)
     bdDone={name:bdName,file:bdFile,node:r.node||'',text:r.text||'',again:!!again,p:bdPrev||{}};bdFile='';bdFinfo=null;bdText='';bdGrid=[];bdName='';bdPrev=null;bdPick=new Set();bdKind='';bdFixed=new Set();bdBadPrev=new Set();bdMsg='';bdBad=false;
     // V598: 넣고 나면 파일 넣기 창을 닫아요 (결과는 알림으로 · 기록은 위 「📂 파일 넣기」에서)
-    const n=N[r.node];if(n)focusOn(n.x,n.y);sideTab='build';bdStatus=null;sel={kind:null,id:null};renderSide();buildLoad()}
+    const n=N[r.node];if(n)focusOn(n.x,n.y);sideTab='build';sidePeek=true;bdStatus=null;sel={kind:null,id:null};renderSide();buildLoad()}
   else if(res&&res.error){bdMsg=res.error;bdBad=true;renderSide()}
 }
 function bindBuild(){
   const box=$('buildBox');if(!box)return;bindJc($('jcList'));fileInCount();
-  const bc=$('bdClose');if(bc)bc.onclick=()=>{bdDone=null;sideTab='work';renderSide()};
+  const bc=$('bdClose');if(bc)bc.onclick=()=>{bdDone=null;sideRest();renderSide()};
   if(bdDone&&!bdRows().length){if(bdStatus===null)buildLoad();
     const bad=((bdDone.p||{}).issues||[]).filter(i=>i.kind==='error'||i.kind==='conflict');
     box.querySelectorAll('[data-dnn]').forEach(b=>b.onclick=()=>{const n=N[bdDone.node];if(n){focusOn(n.x,n.y);select('node',n.id)}});
     box.querySelectorAll('[data-dnl]').forEach(a=>a.onclick=e=>{e.preventDefault();const w=a.dataset.dnl;bdDone=null;renderSide();const d=$(w==='paste'?'bdPaste':'bdMore');if(d){d.open=true;d.scrollIntoView({block:'start'})}});
-    box.querySelectorAll('[data-dnu]').forEach(a=>a.onclick=async e=>{e.preventDefault();const res=await edit('node_build_undo',{id:a.dataset.dnu},'표 넣기를 되돌렸어요',null);if(res&&res.ok){bdDone=null;bdStatus=null;sideTab='build';renderSide()}});
+    box.querySelectorAll('[data-dnu]').forEach(a=>a.onclick=async e=>{e.preventDefault();const res=await edit('node_build_undo',{id:a.dataset.dnu},'표 넣기를 되돌렸어요',null);if(res&&res.ok){bdDone=null;bdStatus=null;sideTab='build';sidePeek=true;renderSide()}});
     return}
   const fp=$('fiPick'),fin=$('fiInput');if(fp&&fin){fp.onclick=()=>fin.click();fin.onchange=()=>{const f=[...(fin.files||[])];if(f.length)importFiles(f);fin.value=''}}
   if(bdStatus===null)buildLoad();
@@ -10412,7 +10440,7 @@ function bindBuild(){
   box.querySelectorAll('[data-bdn]').forEach(b=>b.onclick=()=>{const n=N[b.dataset.bdn];if(n){focusOn(n.x,n.y);select('node',n.id)}});
   box.querySelectorAll('[data-bdu]').forEach(b=>b.onclick=async()=>{
     const res=await edit('node_build_undo',{id:b.dataset.bdu},'표 넣기를 되돌렸어요',null);
-    if(res&&res.ok){sideTab='build';bdStatus=null;renderSide()}else if(res&&res.error){bdMsg=res.error;bdBad=true;renderSide()}});
+    if(res&&res.ok){sideTab='build';sidePeek=true;bdStatus=null;renderSide()}else if(res&&res.error){bdMsg=res.error;bdBad=true;renderSide()}});
 }
 /* V365 RN 내부 입력 (user 2026-12-18): RN 표 = 포트 · 상태 · 코어ID · 코어내역 · 가입자(이름 / 번호 / 주소).
    규격(1:4, 1-8:4, 1-2-8:4, 1-3-8:4 …)대로 I_P·M_P·S_P·U_P 포트를 만들고, 사용+코어ID = 그 코어의 끝(같은 코어ID 케이블 코어와 자동 연결),
@@ -11102,7 +11130,7 @@ function bindNodeCopy(n){document.querySelectorAll('#side [data-ncopy]').forEach
 function bindSurveyBtn(n){const b=$('svOpen');if(b)b.onclick=()=>surveyOpen(n)}
 function surveyOpen(n){
   if(svNode!==n.id){svPrev=null;svMsg='';svBad=false}
-  svName=String(n.name||'');svNode=n.id;sideTab='survey';editN=null;sel={kind:null,id:null};focusRows=new Set();draw();renderSide();
+  svName=String(n.name||'');svNode=n.id;sideTab='survey';sidePeek=true;editN=null;sel={kind:null,id:null};focusRows=new Set();draw();renderSide();
   const f=$('svGrid')&&$('svGrid').querySelector('input[data-r="0"][data-c="0"]');if(f)f.focus()}
 function svLogHtml(){
   return (svLog||[]).map(x=>`<div class="bk-log${x.undone?' undone':''}"><span><b>${x.rows}줄</b> · 연결 ${(x.total||{}).splices||0}개${x.skipped?` · 건너뜀 ${x.skipped}줄`:''}<br><small>${esc(String(x.time||'').replace('T',' '))} · ${esc(x.view==='before'?'전도면':'후도면')} · ${esc(x.who||'')}${x.undone?' · 되돌림 '+esc(String(x.undone).replace('T',' ')):''}</small></span>${x.undone?'':`<button class="mini" data-svu="${esc(x.id)}">되돌리기</button>`}</div>`).join('')}
@@ -11176,7 +11204,7 @@ async function svSave(){
   if(!svCanSave(svPrev)||!svNode)return;const id=svNode,table=svTable();
   const box=$('svBox'),msg=box&&box.querySelector('[data-msg="sv"]');
   const res=await edit('node_bulk',{view:'before',node:id,table,replace:true},'선번조사결과대로 연결을 바꿨어요',msg);
-  if(res&&res.ok){svPrev=null;svGrid=[];svMsg=(res.result||'')+' · 전도면 저장';svBad=false;svLog=null;sideTab='survey';sel={kind:null,id:null};renderSide();svLoadLog()}
+  if(res&&res.ok){svPrev=null;svGrid=[];svMsg=(res.result||'')+' · 전도면 저장';svBad=false;svLog=null;sideTab='survey';sidePeek=true;sel={kind:null,id:null};renderSide();svLoadLog()}
 }
 function svMoveCol(from,to){
   if(from===to||from<0||to<0)return;svFill();
@@ -11220,7 +11248,7 @@ function bindSurvey(){
   box.querySelectorAll('[data-svu]').forEach(b=>b.onclick=async()=>{
     if(!window.confirm('이 선번조사결과 입력 전 연결로 모두 되돌릴까요?'))return;
     const res=await edit('node_bulk_undo',{view:'before',id:b.dataset.svu},'선번조사결과 입력을 되돌렸어요',box.querySelector('[data-msg="sv"]'));
-    if(res&&res.ok){svLog=null;svLogNode='';sideTab='survey';sel={kind:null,id:null};renderSide();svLoadLog()}});
+    if(res&&res.ok){svLog=null;svLogNode='';sideTab='survey';sidePeek=true;sel={kind:null,id:null};renderSide();svLoadLog()}});
 }
 function bindSplice(n){
   const box=$('spliceBox');if(!box)return;
@@ -12012,7 +12040,7 @@ function bindLiveDash(){const box=$('dash');if(!box)return;
   const lq=$('lvQ');if(lq){const go=()=>{liveQ=lq.value;livePick=null;const pos=lq.selectionStart;renderDash();const n=$('lvQ');if(n){n.focus();try{n.setSelectionRange(pos,pos)}catch(e){}}};
     /* 한글 입력 중(조합 중)에는 다시 그리지 않아요 */
     lq.addEventListener('input',e=>{if(e.isComposing)return;go()});lq.addEventListener('compositionend',go)}
-  const im=$('lvImp');if(im)im.onclick=()=>{sel={kind:null,id:null};sideTab='impact';renderSide()};
+  const im=$('lvImp');if(im)im.onclick=()=>{sel={kind:null,id:null};sideTab='impact';sidePeek=true;renderSide()};
   const sx=$('lvSelX');if(sx)sx.onclick=()=>{liveSel=null;livePick=null;renderDash()};
   const ia=$('lvItemAll');if(ia)ia.onclick=()=>{liveItemF='';livePick=null;renderDash()};
   box.querySelectorAll('[data-lvi]').forEach(b=>{b.onclick=()=>{const k=b.dataset.lvi;liveItemF=liveItemF===k?'':k;livePick=null;if(liveItemF&&b.classList.contains('plan'))liveSel='wait';renderDash()};b.ondblclick=()=>lvFind(b.dataset.lvi)});
@@ -12321,7 +12349,7 @@ function showTestGuide(){let g=null;try{g=JSON.parse(localStorage.getItem('workv
   if(!g||!g.name)return;const h=$('help');
   h.innerHTML=`<div class="box" style="max-width:min(640px,94vw);max-height:86vh;overflow:auto"><h3>🧪 테스트 도면 · ${esc(g.name)}</h3><p class="sub">${g.kind==='er'?'함체1 - 함체2 - 함체3 - 함체4 한 줄이에요. OK 코어는 함체1~4를 다 지나고, ER 코어는 함체3에서 멈춰 있어요. 코어 번호 = 경우 번호, 코어내역 앞 숫자도 같아요. K-23(함체2-함체3)이 절단 케이블이라 모든 코어가 전도면 현황에 나와요.':g.kind==='branch'?'함체 10개 표를 「📂 파일 넣기」로 하나씩 넣어 만든 전도면이에요. 오른쪽 「📂 파일 넣기」 화면에 끊긴 코어와 넣은 표 기록이 있어요.':'순서대로 해 보세요. 지금 도면(현장반영)만 만들어져 있고, 전+후도면·후도면는 1차작업을 할 때 자동으로 생겨요.'}</p><ol>${(g.steps||[]).map(s=>`<li><b>${esc(s[0])}</b> · ${esc(s[1])}</li>`).join('')}</ol><h3 style="font-size:13px">들어 있는 경우</h3><ol>${(g.cases||[]).map(s=>`<li><b>${esc(s[0])}</b> · ${esc(s[1])}</li>`).join('')}</ol><div style="text-align:right;margin-top:8px"><button class="mini" id="helpClose">닫기 (Esc)</button></div></div>`;
   h.classList.add('open');$('helpClose').onclick=()=>toggleHelp(false);
-  if(g.kind==='branch'&&view==='before'){sideTab='build';sel={kind:null,id:null};renderSide();buildLoad()}}
+  if(g.kind==='branch'&&view==='before'){sideTab='build';sidePeek=true;sel={kind:null,id:null};renderSide();buildLoad()}}
 async function makeTestDrawing(kind){
   if(busy||movesPending){toast('저장 중이에요. 잠시 후 다시 누르세요.');return}
   const branch=kind==='branch',er=kind==='er';

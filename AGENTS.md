@@ -1,4 +1,13 @@
 # Telecom Core updater project
+## V606 / 261230.04v (user 2026-12-30: 「이 기본으로 계속 떠있는 이 화면 접을 수 있는」「이 안에 있는 걸 하나도 안 써」 = right panel when nothing is picked)
+- body.side-idle (separate from the saved V404 side-off) hides the side panel when nothing is selected. renderSide() → sideIdleUpdate():
+  selection/newCable → open (sidePeek reset); selection cleared with sideTab unchanged → sideRest() (sideTab='check', folded);
+  any code that opens a tab sets `sidePeek=true` next to `sideTab='x'` (all feature entry points) → stays open; sideShow() = open.
+- Fold button / \ key: idle → open (no re-render, typed text kept); open with nothing picked → idle again (no side_off saved);
+  something picked → old side_off fold (saved). ☰ 더보기 「오른쪽 칸 열기」 #sidePeekBtn. No feature removed.
+- localStorage workSideAuto='0' = always show (old behaviour). Browser checks that click side tabs with nothing picked set it via
+  addInitScript (a page that runs localStorage.clear() must set it again). New feature opening a side tab: add sidePeek=true.
+  Check: check_side_idle.py (+ check_side_fold updated).
 ## V605 / 261230.03v (user 2026-12-30: 「도면전체에서 작업차수 찾는법을 모르겠어」 「차수지정했는데 차수별로 보는겡엇는데?」)
 - Cause: cable/core phase ops write to the OPEN drawing (scenario_kind), but the 작업도면 read cable tags from `after or before`
   and core r.ph from the 후도면 slot → phases set with 전도면 open never showed when a 후도면 existed (bar hidden, no chips).

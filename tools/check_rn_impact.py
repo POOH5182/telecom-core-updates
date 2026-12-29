@@ -176,7 +176,7 @@ const dir=process.argv[2];const html=fs.readFileSync(path.join(dir,'page.html'),
 function check(c,m){if(!c){console.log('FAIL '+m);process.exit(1)}}
 (async()=>{
   let browser;try{browser=await chromium.launch()}catch(e){console.log('SKIPBROWSER');return}
-  const pg=await browser.newPage({viewport:{width:1500,height:900}});const errors=[];
+  const pg=await browser.newPage({viewport:{width:1500,height:900}});await pg.addInitScript(()=>{try{localStorage.setItem('workSideAuto','0')}catch(e){}});  /* V606: 오른쪽 칸 늘 보이기 (평소 접힘은 check_side_idle) */const errors=[];
   pg.on('pageerror',e=>errors.push(String(e)));
   await pg.route('**/api/**',r=>{const u=r.request().url(),b=JSON.parse(r.request().postData()||'{}');let out={ok:true};
     if(u.endsWith('/rn_impact'))out=b.marks?X.marks:b.nodes?{ok:true,value:{rns:[],subs:0,rn_count:0,port_rn:0,tsv:'',basis:'전도면'}}:X.imp;else if(u.endsWith('/rn_ports'))out=X.ports;

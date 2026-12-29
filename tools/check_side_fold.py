@@ -79,6 +79,14 @@ function check(c,m){if(!c){console.log('FAIL '+m);process.exit(1)}}
   check(await pg.isVisible('#side'),'side open');
   await pg.click('#sideFold');await pg.waitForTimeout(200);
   check(!(await pg.isVisible('#side')),'side hidden after fold');
+  /* V606: 아무것도 안 고른 채 접으면 평소 접힘(side-idle)으로 돌아가고 설정은 안 바꿈 · 케이블을 고른 채 접어야 side_off 저장 */
+  check(await pg.evaluate(()=>document.body.classList.contains('side-idle')),'nothing picked: idle fold');
+  await pg.evaluate(()=>document.activeElement&&document.activeElement.blur());await pg.keyboard.press('Backslash');await pg.waitForTimeout(200);
+  check(await pg.isVisible('#side'),'idle: \\\\ opens');check(await pg.inputValue('#trId')==='TYPED-123','idle fold keeps typed text');
+  await pg.evaluate(()=>{const k=Object.keys(C)[0];select('cable',k)});await pg.waitForTimeout(200);
+  check(await pg.isVisible('#side'),'cable picked: side open');
+  await pg.click('#sideFold');await pg.waitForTimeout(200);
+  check(!(await pg.isVisible('#side')),'side hidden after fold (cable)');
   const w1=await pg.evaluate(()=>document.getElementById('map').getBoundingClientRect().width);
   check(w1>w0+300,'map wider '+w0+' -> '+w1);
   check(await pg.evaluate(()=>document.getElementById('pct').textContent)===p0,'zoom % same');
@@ -87,7 +95,8 @@ function check(c,m){if(!c){console.log('FAIL '+m);process.exit(1)}}
   check(await pg.evaluate("localStorage.getItem('workSideOff')")==='1','saved in browser');
   await pg.evaluate(()=>document.activeElement&&document.activeElement.blur());await pg.keyboard.press('Backslash');await pg.waitForTimeout(200);
   check(await pg.isVisible('#side'),'\\ key opens again');
-  check(await pg.inputValue('#trId')==='TYPED-123','typed text kept');
+  await pg.evaluate(()=>{sel={kind:null,id:null};sideTab='trace';sidePeek=true;renderSide()});await pg.waitForTimeout(100);
+  await pg.fill('#trId','TYPED-123');check(await pg.isVisible('#side'),'trace tab shown');
   check((await pg.textContent('#sideFold')).includes('접기'),'button says 접기');
   await pg.focus('#trId');await pg.keyboard.press('Backslash');
   check(await pg.isVisible('#side'),'\\ while typing does not fold');

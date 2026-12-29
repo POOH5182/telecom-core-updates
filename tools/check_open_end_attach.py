@@ -139,7 +139,7 @@ const dir=process.argv[2];const html=fs.readFileSync(path.join(dir,'page.html'),
 function check(c,m){if(!c){console.log('FAIL '+m);process.exit(1)}}
 (async()=>{
   let browser;try{browser=await chromium.launch()}catch(e){console.log('SKIPBROWSER');return}
-  const pg=await browser.newPage({viewport:{width:1500,height:850}});const errors=[];const sent=[];let asked=0;
+  const pg=await browser.newPage({viewport:{width:1500,height:850}});await pg.addInitScript(()=>{try{localStorage.setItem('workSideAuto','0')}catch(e){}});  /* V606: 오른쪽 칸 늘 보이기 (평소 접힘은 check_side_idle) */const errors=[];const sent=[];let asked=0;
   pg.on('pageerror',e=>errors.push(String(e)));
   pg.on('dialog',async dg=>{asked++;await dg.accept()});
   await pg.route('**/api/**',r=>{const b=r.request().postData();try{const j=JSON.parse(b||'{}');if(j.op)sent.push(j)}catch(e){}r.fulfill({status:200,contentType:'application/json',body:JSON.stringify({ok:false,error:'test'})})});
@@ -185,7 +185,7 @@ const dir=process.argv[2];const html=fs.readFileSync(path.join(dir,'page.html'),
 function check(c,m){if(!c){console.log('FAIL '+m);process.exit(1)}}
 (async()=>{
   let browser;try{browser=await chromium.launch()}catch(e){console.log('SKIPBROWSER');return}
-  const pg=await browser.newPage({viewport:{width:1500,height:850}});const errors=[];
+  const pg=await browser.newPage({viewport:{width:1500,height:850}});await pg.addInitScript(()=>{try{localStorage.setItem('workSideAuto','0')}catch(e){}});  /* V606: 오른쪽 칸 늘 보이기 (평소 접힘은 check_side_idle) */const errors=[];
   pg.on('pageerror',e=>errors.push(String(e)));pg.on('dialog',d=>d.accept());
   await pg.route('**/api/**',r=>{const u=r.request().url(),b=JSON.parse(r.request().postData()||'{}');let body={ok:false,error:'test'};
     if(/\/api\/edit/.test(u)&&b.op==='open_end_attach')body=R.edit;else if(/\/api\/rn_ports/.test(u))body=R.rn;

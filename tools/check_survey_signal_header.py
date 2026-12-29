@@ -100,7 +100,7 @@ const A=JSON.parse(fs.readFileSync(path.join(dir,'answers.json'),'utf8'));
 function check(c,m){if(!c){console.log('FAIL '+m);process.exit(1)}}
 (async()=>{
   let browser;try{browser=await chromium.launch()}catch(e){console.log('SKIPBROWSER');return}
-  const pg=await browser.newPage({viewport:{width:1400,height:900}});const errors=[];
+  const pg=await browser.newPage({viewport:{width:1400,height:900}});await pg.addInitScript(()=>{try{localStorage.setItem('workSideAuto','0')}catch(e){}});  /* V606: 오른쪽 칸 늘 보이기 (평소 접힘은 check_side_idle) */const errors=[];
   pg.on('pageerror',e=>errors.push(String(e)));
   await pg.route('**/api/**',r=>r.fulfill({status:200,contentType:'application/json',body:JSON.stringify(r.request().url().includes('node_bulk')?A.empty:{ok:true})}));
   await pg.route('http://local.test/',r=>r.fulfill({status:200,contentType:'text/html; charset=utf-8',body:html}));
