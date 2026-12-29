@@ -3459,6 +3459,72 @@ def work_view_open_rename_release(store,node_id,old_name):
     return str(node_id)
 
 
+# V601 (user 2026-12-29): 함체 파일 이름 = 「함체이름_규격_접속함체ID」 (예: 강남1_3_288C_6033123.xlsx).
+# 함체 이름은 모양이 여러 가지(「_」가 들어갈 수도 있음) → 뒤에서부터: 맨 끝 = 숫자만 (함체 ID),
+# 그 앞 = 숫자+C (규격), 나머지 앞부분 전체 = 함체 이름. 이 모양이 아니면 None (예전 방식 그대로).
+FILE_NAME_PARTS=re.compile(r'^(.+?)[\s_]*_\s*([0-9]+)\s*[cC]\s*_+\s*([0-9]+)\s*$')
+
+
+def work_view_file_name_parts(text):
+    """'강남1_3_288C_6033123' -> ('강남1_3', '288C', '6033123'); 다른 모양 -> None.
+    확장자·폴더·「 (1)」(같은 파일 다시 받음) 꼬리는 뺀다."""
+    t=re.split(r'[\\/]',str(text or ''))[-1].strip()
+    t=re.sub(r'\.(xlsx|xlsm|xls|csv|txt)$','',t,flags=re.I).strip()
+    t=re.sub(r'\s*\(\d{1,3}\)$','',t).strip()
+    m=FILE_NAME_PARTS.match(t)
+    if not m:return None
+    name=m.group(1).strip(' _')
+    if not name:return None
+    return name[:60],str(int(m.group(2)))+'C',m.group(3)
+
+
+def work_view_set_file_details(store,node_id,spec,hid):
+    """V601: 파일 이름에서 읽은 규격·함체 ID를 함체 정보에 넣는다 (함체만, 신설은 ID 안 넣음, 빈 값은 그대로).
+    Returns True when something changed."""
+    node=store.node(node_id)
+    if not node or str(node['type'] or '')!='hamche' or work_view_open_end(node):return False
+    try:extra=json.loads(node['extra_json'] or '{}')
+    except (TypeError,ValueError):extra={}
+    cur_spec=str(extra.get('hamcheSpec') or '').strip();cur_id=str(extra.get('hamcheId') or '').strip()
+    spec=str(spec or '').strip() or cur_spec
+    hid=str(hid or '').strip()
+    if not hid or str(node['status'] or '기설')=='신설':hid=cur_id
+    if (spec,hid)==(cur_spec,cur_id):return False
+    store.set_hamche_details(node_id,spec,hid)
+    return True
+
+
+def work_view_name_parts_plan(store):
+    """V601 「그동안 안 된 것」: 예전에 파일 이름 전체가 함체 이름이 된 함체 (「X_288C_123」) → [(id, X, 규격, ID)].
+    같은 이름 X의 다른 진짜 시설이 이미 있으면 뺀다 (어느 쪽인지 몰라서)."""
+    nodes=list(store.nodes());names={}
+    for n in nodes:
+        if not work_view_open_end(n):names.setdefault(str(n['name'] or '').strip(),[]).append(str(n['id']))
+    out=[]
+    for n in nodes:
+        if str(n['type'] or '')!='hamche' or work_view_open_end(n):continue
+        parts=work_view_file_name_parts(n['name'])
+        if not parts:continue
+        if any(x!=str(n['id']) for x in names.get(parts[0],())):continue
+        out.append((str(n['id']),)+parts)
+    return out
+
+
+def work_view_name_parts_fix(store):
+    """Apply work_view_name_parts_plan: 이름 = 함체이름, 규격·함체 ID 채움, 「임시 함체이름」이 있으면 이 함체로 합침.
+    Returns (renamed, merged)."""
+    renamed=merged=0
+    for key,name,spec,hid in work_view_name_parts_plan(store):
+        store.conn.execute('UPDATE nodes SET name=? WHERE id=?',(name,key))
+        work_view_set_file_details(store,key,spec,hid);renamed+=1
+        temp=_build_temp_node(store,name,key)
+        if temp:
+            try:
+                if work_view_temp_node_confirm(store,temp).get('merged'):merged+=1
+            except ValueError:pass
+    return renamed,merged
+
+
 OPEN_ATTACH_LABEL='끝 미정 케이블 끝 붙이기'
 
 
@@ -4346,13 +4412,15 @@ def work_view_build_columns(store,run):
     return out
 
 
-def work_view_build_commit(store,name,table,who='',picks=None,one_side=True):
+def work_view_build_commit(store,name,table,who='',picks=None,one_side=True,spec='',hid=''):
     """One 표 into the drawing (inside the caller's store.action) + 기록.
     Used by the HTML op and the 분기 예시 test drawing. Returns (run, states, text).
     V589 picks = 다시 넣기에서 「파일」로 고른 칸 key 목록 (None = 예전처럼 모두)."""
     run=work_view_build_run(store,name,table,picks,one_side)
     if run.get('unpaired'):raise ValueError(f"짝 없는 코어 {len(run['unpaired'])}줄이 있어요. 빨간 칸에 맞은편 번호를 쓰거나 그 줄을 뺀 뒤 넣으세요.")
     rows=work_view_build_rows(store,run)
+    # V601: 파일 이름 「함체이름_규격_접속함체ID」에서 읽은 규격·함체 ID (함체만)
+    details=bool((spec or hid) and run.get('kind')!='rn' and work_view_set_file_details(store,run['node'],spec,hid))
     states=work_view_build_states(store)
     if not states:raise ValueError('파일로 바꿀 칸을 고르지 않아서 바뀐 것이 없어요.' if run.get('again') and picks is not None and run.get('diffs') else '바뀐 것이 없어요. 이 함체 표는 이미 모두 들어가 있어요.')
     ok=sum(1 for r in run['results'] if r['ok']);bad=len(run['results'])-ok
@@ -4371,6 +4439,7 @@ def work_view_build_commit(store,name,table,who='',picks=None,one_side=True):
         return run,states,head+f" · 연결 {total['splices']}개"
     head=(f'{what} 새로 만듦' if run['created'] else ('임시 함체 확정' if what=='함체' else '임시 함체 → RN 확정') if run.get('confirmed') else f'기존 {what}')+f" · 케이블 새로 {made}개 · 이음 {joined}개"+(f" · 임시 함체로 {temps}개" if temps else '')+(f" · 그냥 지나감 {passed}코어" if passed else '')
     if run.get('rn'):head+=' · '+work_view_build_rn_text(run['rn'])
+    if details:head+=' · 규격·함체 ID '+' '.join(x for x in (str(spec or '').strip(),str(hid or '').strip()) if x)
     return run,states,f"{head} · {ok}줄 저장 · 연결 {total['splices']}개"+(f" · 확인 필요 {len(issues)}건" if issues else '')
 
 
@@ -7576,6 +7645,12 @@ async function joinOpenPairs(){if(!LIVE||pairsTried||!(D.open_pairs>0))return;pa
   if(busy){pairsTried=false;setTimeout(joinOpenPairs,1500);return}
   const res=await edit('open_pairs_join',{},'같은 케이블ID를 이었어요',document.createElement('span'));if(res&&res.ok&&typeof res.result==='string')toast(res.result+' · 전도면 저장')}
 if(LIVE)setTimeout(joinOpenPairs,900);
+/* V601 (user 「그동안 안 된 것도」): 예전에 파일 이름 전체가 함체 이름이 된 것(「X_288C_123」)을 열 때 한 번 나눠요 (Ctrl+Z로 되돌림) */
+let nameFixTried=false;
+async function fixNameParts(){if(!LIVE||nameFixTried||!(D.name_fix>0))return;
+  if(busy){setTimeout(fixNameParts,1500);return}nameFixTried=true;
+  const res=await edit('name_parts_fix',{},'함체 이름·규격·함체 ID를 나눴어요',document.createElement('span'));if(res&&res.ok&&typeof res.result==='string')toast(res.result+' · 전도면 저장')}
+if(LIVE)setTimeout(fixNameParts,600);
 /* V402 (user: 양쪽에서 만들다 가운데 함체에서 만나면 자동 연결): 열면 임시 함체에서 같은 코어ID 2케이블을 한 번 이어요 (Ctrl+Z로 되돌림) */
 let openJoinTried=false;
 async function joinOpenEnds(){if(!LIVE||openJoinTried||!(D.open_joins>0))return;
@@ -9462,7 +9537,7 @@ function bulkTable(p){
 }
 document.addEventListener('keydown',e=>{if(e.key==='Escape'){const m=$('bulkModal');if(m&&m.classList.contains('open')){e.stopPropagation();m.classList.remove('open')}}},true);
 /* V240 표로 전도면 만들기: 함체 이름 + 그 함체 엑셀표 → 함체·케이블 자동, 같은 케이블ID로 잇기 */
-let bdName='',bdText='',bdPrev=null,bdStatus=null,bdSeq=0,bdMsg='',bdBad=false,bdFile='',bdDone=null;   // V600 bdDone = 방금 넣은 파일 정리 카드
+let bdFinfo=null,bdName='',bdText='',bdPrev=null,bdStatus=null,bdSeq=0,bdMsg='',bdBad=false,bdFile='',bdDone=null;   // V600 bdDone = 방금 넣은 파일 정리 카드
 let bdPick=new Set(),bdKind='';  // V589 다시 넣기: 「파일」로 고른 칸 key · 거르는 종류
 /* V241 엑셀 같은 칸: bdGrid = rows of cells (row 1 = 제목). bdText stays the tab text of it. */
 const BD_MIN_R=500,BD_MIN_C=6;let bdGrid=[];
@@ -9875,16 +9950,22 @@ function fiRnShort(full){let t=String(full||'').trim();const c=t.match(/_(\d{4}[
   return t.slice(0,60)||String(full).slice(0,60)}
 function fiRnName(rows){for(const r of rows){const f=r.map(c=>String(c||'').trim()).filter(Boolean);if(!f.length||f.length>2||f.some(c=>FI_PORT.test(c)))continue;
   for(const c of f.slice(0,1)){const m=c.match(FI_RN_LINE);if(m&&m[1].replace(/^[ _]+|[ _]+$/g,'')&&(/RN/i.test(m[1])||/_\d{4}[A-Z]\d{3,4}(?=[_(\s]|$)/i.test(m[1])))return fiRnShort(m[1])}}return ''}
+/* V601 (user 2026-12-29 「파일 안에 그 형식대로 넣을게, 알아서 찾아서」): 표 안 글칸 「함체이름_규격_접속함체ID」 →
+   먼저 코어ID 제목 줄 위(「■ 코어연결정보」 밑 등)에서, 없으면 표 전체에서 처음 맞는 칸. 없으면 null (파일 이름으로). */
+function fiTableParts(rows){rows=rows||[];let h=rows.findIndex(r=>(r||[]).some(c=>fiNorm(c)==='코어id'));if(h<0)h=rows.length;
+  const look=rs=>{for(const r of rs)for(const c of (r||[])){const v=String(c||'').trim();if(v&&v.includes('_')){const p=fiNameParts(v);if(p)return p}}return null};
+  return look(rows.slice(0,h+1))||look(rows.slice(h+1))}
 function fiSystem(rows){let h=rows.findIndex(r=>r.some(c=>fiNorm(c)==='코어id')&&r.some(c=>['코어명','코어내역','내역'].includes(fiNorm(c))));if(h<0)h=rows.findIndex(r=>r.some(c=>fiNorm(c)==='코어id'));return h>0&&rows.slice(0,h).some(r=>r.some(c=>fiNorm(c)==='선로id'||fiNorm(c)==='케이블id'))}
 function fiGroups(sheets){
   const out=[],used=sheets.filter(s=>(s.rows||[]).some(r=>r.filter(Boolean).length>=2));
   used.forEach(s=>{const rows=s.rows,h=rows.findIndex(r=>r.filter(Boolean).length>=2);if(h<0)return;
-    if(fiSystem(rows)||fiRnName(rows)){const rn=fiRnName(rows);out.push({name:rn||(used.length>1?String(s.name).slice(0,60):''),table:rows,sheet:s.name,system:true,rn:!!rn});return}
+    const inner=fiTableParts(rows),fin=inner?{spec:inner.spec,hid:inner.hid}:null;
+    if(fiSystem(rows)||fiRnName(rows)){const rn=fiRnName(rows);out.push({name:rn||(inner?inner.name:used.length>1?String(s.name).slice(0,60):''),table:rows,sheet:s.name,system:true,rn:!!rn,inner:rn?null:inner,finfo:rn?null:fin});return}
     const head=rows[h],nc=head.findIndex(x=>FI_NODE.test(x)&&!/케이블|cable/i.test(x));
     if(nc>=0){const g={};const order=[];
       rows.slice(h+1).forEach(r=>{const k=String(r[nc]||'').trim();if(!k||!r.some((v,j)=>j!==nc&&v))return;if(!g[k]){g[k]=[];order.push(k)}g[k].push(r.filter((_,j)=>j!==nc))});
       order.forEach(k=>out.push({name:k.slice(0,60),table:fiTrim([head.filter((_,j)=>j!==nc),...g[k]]),sheet:s.name}))}
-    else out.push({name:used.length>1?String(s.name).slice(0,60):'',table:rows.slice(h),sheet:s.name})});
+    else out.push({name:inner?inner.name:used.length>1?String(s.name).slice(0,60):'',table:rows.slice(h),sheet:s.name,inner,finfo:fin})});
   return out}
 let fiState=null;
 /* V371 (user: 시스템 파일 = 원래 전도면에 넣던 함체 표와 같음): 함체마다 파일 하나인 경우가 많아서 파일 여러 개를 한 번에
@@ -9892,6 +9973,11 @@ let fiState=null;
 /* V372 (user): 함체 이름 = 파일 이름 (확장자 뺌, 폴더 경로 뺌). 첫 시트 표 하나면 항상 파일 이름으로 넣어요. */
 /* V387: 시스템 파일 이름 「1544H432_144C_6033….xlsx」 → 함체 이름 = 맨 앞 「_」 앞 (연결 접속점 이름과 같은 모양) */
 function fiSysName(base){const p=String(base||'').split('_')[0].trim();return p||base}
+/* V601 (user 2026-12-29): 파일 이름 = 「함체이름_규격_접속함체ID」 → 뒤에서부터 나눠요: 끝 = 숫자만(함체 ID), 그 앞 = 숫자+C(규격),
+   나머지 앞부분 전체 = 함체 이름 (이름 안에 「_」가 있어도 그대로). 이 모양이 아니면 null → 예전 방식. Python work_view_file_name_parts와 같아요. */
+function fiNameParts(base){let t=String(base||'').split(/[\\/]/).pop().trim().replace(/\.(xlsx|xlsm|xls|csv|txt)$/i,'').trim().replace(/\s*\(\d{1,3}\)$/,'').trim();
+  const m=t.match(/^(.+?)[\s_]*_\s*([0-9]+)\s*[cC]\s*_+\s*([0-9]+)\s*$/);if(!m)return null;
+  const name=m[1].replace(/^[ _]+|[ _]+$/g,'');if(!name)return null;return {name:name.slice(0,60),spec:String(parseInt(m[2],10))+'C',hid:m[3]}}
 function fiBase(name){return String(name||'').split(/[\\/]/).pop().replace(/\.[^.]+$/,'').trim().slice(0,60)}
 async function importFile(file){return importFiles([file])}
 async function importFiles(files){
@@ -9900,7 +9986,7 @@ async function importFiles(files){
   let groups=[];const bad=[];
   for(const file of files){
     try{const gs=fiGroups(await fiRead(file.name,await file.arrayBuffer(),true)),base=fiBase(file.name);
-      if(gs.length===1&&!gs[0].rn)gs[0].name=gs[0].system?fiSysName(base):base;
+      if(gs.length===1&&!gs[0].rn&&!gs[0].inner){const np=fiNameParts(base);gs[0].name=np?np.name:gs[0].system?fiSysName(base):base;if(np)gs[0].finfo={spec:np.spec,hid:np.hid}}   // V601 안의 글칸이 먼저, 없으면 파일 이름
       if(!gs.length)bad.push(file.name+' (표 없음)');groups=groups.concat(gs.map(g=>Object.assign(g,{file:file.name})))}
     catch(e){bad.push(file.name+' · '+(String(e&&e.message||e)||'읽지 못함'))}}
   if(!groups.length){toast(bad.length?bad.join(' / '):'파일에서 표를 찾지 못했어요 (1행 제목 + 아래 선번)');return}
@@ -9909,7 +9995,7 @@ async function importFiles(files){
   const label=files.length===1?files[0].name:`파일 ${files.length}개`;
   if(document.body.classList.contains('side-off'))setSideOff(false);
   bdFixed=new Set();bdBadPrev=new Set();
-  bdDone=null;if(groups.length===1){const g=groups[0];bdFile=files.length===1?files[0].name:'';bdGrid=g.table.map(r=>r.slice());bdPrev=null;if(g.name)bdName=g.name;bdSyncText();bdMsg=`「${label}」`+(g.rn?' · RN 파일이에요 (포트·가입자도 같이 넣어요)':'')+(bdName?'':' · 함체 이름을 쓰세요');bdBad=false;clearTimeout(bdChkT);bdChkT=null;renderSide();bdCheckSoon(0);const sd=$('side');if(sd)sd.scrollTop=0;return}
+  bdDone=null;if(groups.length===1){const g=groups[0];bdFile=files.length===1?files[0].name:'';bdFinfo=g.finfo||null;bdGrid=g.table.map(r=>r.slice());bdPrev=null;if(g.name)bdName=g.name;bdSyncText();bdMsg=`「${label}」`+(g.rn?' · RN 파일이에요 (포트·가입자도 같이 넣어요)':'')+(g.finfo?` · ${g.inner?'표 안':'파일 이름'}에서 읽음: 함체 ${g.name} · 규격 ${g.finfo.spec} · 함체 ID ${g.finfo.hid}`:'')+(bdName?'':' · 함체 이름을 쓰세요');bdBad=false;clearTimeout(bdChkT);bdChkT=null;renderSide();bdCheckSoon(0);const sd=$('side');if(sd)sd.scrollTop=0;return}
   fiState={file:label,groups:groups.map(g=>Object.assign(g,{st:'',msg:''})),busy:false};renderSide();fiShow()}
 function fiShow(){
   const m=$('bulkModal');if(!m||!fiState)return;const F=fiState,done=F.groups.filter(g=>g.st==='saved').length;
@@ -9922,7 +10008,7 @@ function fiShow(){
   m.classList.add('open');
   m.querySelectorAll('[data-fin]').forEach(i=>i.addEventListener('input',()=>{const g=F.groups[+i.dataset.fin];g.name=i.value;if(g.st!=='saved'){g.st='';g.msg=''}}));
   m.querySelectorAll('[data-fin]').forEach(i=>i.addEventListener('keydown',e=>e.stopPropagation()));
-  m.querySelectorAll('[data-fio]').forEach(b=>b.onclick=()=>{const g=F.groups[+b.dataset.fio];bdGrid=g.table.map(r=>r.slice());bdName=g.name;bdFile=g.file||'';bdDone=null;bdPrev=null;bdFixed=new Set();bdBadPrev=new Set();bdSyncText();bdMsg='';m.classList.remove('open');sideTab='build';clearTimeout(bdChkT);bdChkT=null;renderSide();bdCheckSoon(0)});
+  m.querySelectorAll('[data-fio]').forEach(b=>b.onclick=()=>{const g=F.groups[+b.dataset.fio];bdGrid=g.table.map(r=>r.slice());bdName=g.name;bdFinfo=g.finfo||null;bdFile=g.file||'';bdDone=null;bdPrev=null;bdFixed=new Set();bdBadPrev=new Set();bdSyncText();bdMsg='';m.classList.remove('open');sideTab='build';clearTimeout(bdChkT);bdChkT=null;renderSide();bdCheckSoon(0)});
   $('fiClose').onclick=()=>m.classList.remove('open');
   $('fiSave').onclick=()=>fiRun(true)}
 async function fiRun(save){
@@ -9938,7 +10024,7 @@ async function fiRun(save){
       // V589: 이미 도면에 있는 함체·RN은 한꺼번에 넣지 않아요 → 「따로 열기」에서 다른 곳을 보고 골라 넣기
       if(v.again){g.st=(v.diffs||[]).length?'warn':'ok';g.msg=(v.diffs||[]).length?`이미 도면에 있어요 · 다른 곳 ${(v.diffs||[]).length}개 → 「따로 열기」에서 골라 넣으세요`:'이미 도면에 있고 다른 곳이 없어요 · 넣을 것 없음';fiShow();continue}
       g.st=iss.length?'warn':'ok';g.msg=(v.rn?`RN · ${v.rn.line} · `:'')+`새 케이블 ${v.made||0} · 이음 ${v.joined||0} · 코어 ${(v.total||{}).cores||0}칸`+(iss.length?` · 확인 ${iss.length}건 (그 줄은 빼고 넣어요)`:'');
-      if(save){const res=await edit('node_build',{name:g.name,table:g.table},`「${g.name}」 넣음`,null);
+      if(save){const res=await edit('node_build',Object.assign({name:g.name,table:g.table},g.finfo||{}),`「${g.name}」 넣음`,null);
         if(res&&res.ok){g.st='saved';made++}else{g.st='bad';g.msg=(res&&res.error)||'넣지 못했어요';bad++}}
     }catch(e){g.st='bad';g.msg='프로그램과 연결이 끊겼어요';bad++}
     fiShow()}
@@ -10168,7 +10254,7 @@ async function buildSave(){
   if(!bdName.trim()){bdMsg='함체 이름을 먼저 입력하세요';bdBad=true;renderSide();const i=$('side').querySelector('[data-k="bdname"]');if(i)i.focus();return}
   if(rows.length<2){bdMsg='1행 제목과 그 아래 선번을 함께 붙여 넣으세요';bdBad=true;renderSide();return}
   // V589 다시 넣기: 검사로 다른 곳을 보고 고른 뒤에만 넣어요 (고른 칸만 파일 값)
-  const again=bdPrev&&bdPrev.again,body={name:bdName,table:rows};
+  const again=bdPrev&&bdPrev.again,body=Object.assign({name:bdName,table:rows},bdFinfo||{});   // V601 파일 이름 규격·함체 ID
   if(!bdPrev||bdPrev.error){bdMsg='검사가 끝난 뒤 넣어요. 잠깐 기다렸다가 다시 누르세요.';bdBad=true;renderSide();bdCheckSoon(0);return}
   if(bdUnpaired().length){bdMsg=`짝 없는 코어 ${bdUnpaired().length}줄이 있어요. 빨간 칸에 맞은편 번호를 쓰거나 ✕로 줄을 빼세요.`;bdBad=true;renderSide();return}
   if(again){if(!(bdPrev.diffs||[]).length){bdMsg='도면과 같아서 넣을 것이 없어요.';bdBad=false;renderSide();return}
@@ -10177,7 +10263,7 @@ async function buildSave(){
   const res=await edit('node_build',body,again?'다시 넣기를 마쳤어요':'표를 넣었어요',null);
   if(res&&res.ok){const r=res.result||{};
     // V600 (user 2026-12-29 picked 「가 · 요약 3줄 + 확인할 것만」): 넣은 파일 정리 카드 (닫기·다른 것 누르면 사라짐)
-    bdDone={name:bdName,file:bdFile,node:r.node||'',text:r.text||'',again:!!again,p:bdPrev||{}};bdFile='';bdText='';bdGrid=[];bdName='';bdPrev=null;bdPick=new Set();bdKind='';bdFixed=new Set();bdBadPrev=new Set();bdMsg='';bdBad=false;
+    bdDone={name:bdName,file:bdFile,node:r.node||'',text:r.text||'',again:!!again,p:bdPrev||{}};bdFile='';bdFinfo=null;bdText='';bdGrid=[];bdName='';bdPrev=null;bdPick=new Set();bdKind='';bdFixed=new Set();bdBadPrev=new Set();bdMsg='';bdBad=false;
     // V598: 넣고 나면 파일 넣기 창을 닫아요 (결과는 알림으로 · 기록은 위 「📂 파일 넣기」에서)
     const n=N[r.node];if(n)focusOn(n.x,n.y);sideTab='build';bdStatus=null;sel={kind:null,id:null};renderSide();buildLoad()}
   else if(res&&res.error){bdMsg=res.error;bdBad=true;renderSide()}

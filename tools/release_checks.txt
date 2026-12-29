@@ -257,3 +257,4 @@ tools/check_fit_place.py | 파일로 넣는 새 함체·RN·임시 함체 자리
 tools/check_rn_pass_join.py | RN 지나가는 같은 코어ID 자동 연결 | 3
 tools/check_reimport_diff.py | 파일 다시 넣기 다른 곳만 한 표·고른 칸만 넣기, 짝 없는 코어 줄 빨간색·고치기 전엔 넣기 막기(처음·다시 넣기, 시스템 파일 칸 위치, RN 포트 예외, 화면 ✕·잠금) 검증 | 3
 tools/check_rn_port_wait.py | RN 포트 자료 대기(케이블에 코어ID 없으면 오류 아님)와 같은 코어ID 자동 연결(파일 순서·직접 입력·여러 곳·손으로 이은 것) 검증 | 3
+tools/check_file_name_parts.py | 함체이름_규격_접속함체ID 읽기(파일 안 글칸 먼저·파일 이름, 뒤에서 나누기, 규격·함체 ID 저장, 예전 통째 이름 나누기·임시 합침) 검증 | 3

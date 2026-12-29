@@ -1,4 +1,13 @@
 # Telecom Core updater project
+## V601 / 261229.10v (user 2026-12-29: 「함체이름_규격_접속함체ID」, 「함체이름은 다양하니깐 너가 구분」, then 「파일 안에 그 형식대로 넣을게… 코어연결정보 밑에」; straight to main, not test-channel)
+- Rule (Python work_view_file_name_parts = JS fiNameParts): split from the END — last `_` part digits only = 함체 ID, before it digits+C = 규격,
+  everything before = 함체 이름 (may contain `_`). Strips extension, folder, trailing ` (1)`. Other shapes = None (old behaviour).
+- JS fiTableParts(rows): first matching cell in rows up to the 코어ID header (「■ 코어연결정보」 밑), else anywhere; fiGroups sets
+  g.name/g.inner/g.finfo. Single file without inner cell → file name parts → else old (system = before first `_`, plain = whole name).
+- node_build takes optional spec/hid → work_view_build_commit(spec,hid) → work_view_set_file_details (hamche only, not openEnd, 신설
+  keeps old ID, empty = keep) before states (so the after-drawing mirror + undo carry it). bdFinfo state for single/따로 열기.
+- 「그동안 안 된 것」: data name_fix = work_view_name_parts_plan(before); page op name_parts_fix once on open (both drawings):
+  rename 「X_288C_123」 → X + details, merge 「임시 X」 into it; skipped when another real X exists. Check: check_file_name_parts.py.
 ## V600 / 261229.09v (user 2026-12-29: 「액셀파일을 넣으면 그 파일 내용 정리와 오류만 쉽게… 쓸데없는 자료 너무 많아」, picked 예시 「가 · 요약 3줄 + 확인할 것만」)
 - buildSave success → bdDone={name,file,node,text,again,p:bdPrev} and the side shows bdDoneHtml (instead of the V599 toast + close):
   green 「✓ 잘 들어갔어요」 / red 「⚠ 확인할 것 N건 · 나머지 M줄은 넣었어요」 (N = issues error/conflict; warn only under 자세히),
