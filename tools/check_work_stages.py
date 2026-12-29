@@ -30,6 +30,7 @@ class StageApp(FakeApp):
     work_view_stage_legacy_move=App.work_view_stage_legacy_move
     work_view_stage_legacy_fill=App.work_view_stage_legacy_fill
     work_view_stage_fill3_open=App.work_view_stage_fill3_open
+    work_view_stage_sync_new=App.work_view_stage_sync_new
     work_view_stage_after_make=App.work_view_stage_after_make
     work_view_stage_after=App.work_view_stage_after
     work_view_stage_last=App.work_view_stage_last
@@ -260,6 +261,71 @@ class WorkStageTests(unittest.TestCase):
             self.assertIsNone(app.work_view_stage_info()['filled'])
         finally:store.close()
         print('PASS page opened on an empty 3: filled from 1; 4 made from 3 + FIX of 2 when shown; 1 untouched')
+
+    def test_new_from_2_reaches_4_and_deletes_follow(self):
+        # user 2026-12-29: 2번에서 만든 신설은 4번에 처음엔 있고, 4번에서 지우면 없어져도 되고(다시 안 생김),
+        # 2번에서 또 만들면 4번에 생기고, 2번에서 지우면 4번에서도 지워짐; 4번 일은 2번에 영향 없음
+        self.legacy_drawing()
+        store=code['Store'](self.folder/'work.sqlite3');app=StageApp(store,self.folder)
+        def names(f,t='nodes',col='name'):
+            c=sqlite3.connect(self.folder/f)
+            try:return sorted(r[0] for r in c.execute(f'SELECT {col} FROM {t}'))
+            finally:c.close()
+        def in2(fn):
+            st=code['Store'](self.folder/'stage2.sqlite3')
+            try:fn(st);st.conn.commit()
+            finally:st.close()
+        try:
+            app.work_view_stage_info()
+            mdf=store.conn.execute("SELECT id FROM nodes WHERE name='MDF'").fetchone()[0]
+            in2(lambda st:st.add_cable(mdf,st.add_node('N2',0,500),'NEW1','12C','신설'))
+            info=app.work_view_stage_info()
+            self.assertIn('N2',names('after.sqlite3'));self.assertIn('NEW1',names('after.sqlite3','cables','cable_id'))
+            self.assertTrue(any('②' in m for m in info['filled']['made']))
+            self.assertEqual(nodes(self.folder/'after.sqlite3'),6)
+            # delete it in ④ -> stays deleted, ② untouched
+            s2=W.stage_content_sig(self.folder/'stage2.sqlite3')
+            def drop(st):
+                k=st.conn.execute("SELECT id FROM cables WHERE cable_id='NEW1'").fetchone()[0]
+                st.conn.execute('DELETE FROM cores WHERE cable_id=?',(k,));st.conn.execute('DELETE FROM cables WHERE id=?',(k,))
+            app.work_view_apply('after','시설 만들기',drop)
+            app.work_view_apply('after','시설 만들기',lambda st:st.add_node('OWN4',9,9))
+            app.work_view_stage_info()
+            self.assertNotIn('NEW1',names('after.sqlite3','cables','cable_id'));self.assertIn('NEW1',names('stage2.sqlite3','cables','cable_id'))
+            self.assertEqual(W.stage_content_sig(self.folder/'stage2.sqlite3'),s2)
+            # made again in ② -> appears in ④
+            in2(lambda st:st.add_cable(mdf,st.add_node('N3',0,700),'NEW2','12C','신설'))
+            app.work_view_stage_info();self.assertIn('NEW2',names('after.sqlite3','cables','cable_id'));self.assertIn('N3',names('after.sqlite3'))
+            # deleted in ② -> deleted in ④ (NEWA = old 신설 in both, NEW2 = taken from ②); ④'s own OWN4 stays
+            def del2(st):
+                k=st.conn.execute("SELECT id FROM cables WHERE cable_id='NEW2'").fetchone()[0]
+                st.conn.execute('DELETE FROM cores WHERE cable_id=?',(k,));st.conn.execute('DELETE FROM cables WHERE id=?',(k,))
+                for n in ('NEWA','N3'):st.conn.execute('DELETE FROM nodes WHERE name=?',(n,))
+            in2(del2)
+            info=app.work_view_stage_info();a4=names('after.sqlite3')
+            self.assertNotIn('NEW2',names('after.sqlite3','cables','cable_id'));self.assertNotIn('NEWA',a4);self.assertNotIn('N3',a4)
+            self.assertIn('OWN4',a4);self.assertIn('N2',a4)
+            self.assertTrue(any('지움' in m for m in info['filled']['made']))
+            # ③ and ① never touched by any of this
+            self.assertEqual(names('stage1.sqlite3'),['A','B','E','MDF'])
+            self.assertIsNone(app.work_view_stage_info()['filled'])
+        finally:store.close()
+        print('PASS new in 2 -> in 4; deleted in 4 stays deleted; made again in 2 -> in 4; deleted in 2 -> deleted in 4; own 4 work kept; 2 untouched')
+
+    def test_rebuild_brings_new_from_2(self):
+        s,app,ids=self.build_1_2_3()
+        try:
+            mdf=s.conn.execute("SELECT id FROM nodes WHERE name='MDF'").fetchone()[0]
+            st=code['Store'](self.folder/'stage2.sqlite3')
+            try:st.add_cable(mdf,st.add_node('N9',0,900),'NEW9','12C','신설');st.conn.commit()
+            finally:st.close()
+            r=app.work_view_stage_after({})
+            c=sqlite3.connect(self.folder/'after.sqlite3')
+            try:self.assertTrue(c.execute("SELECT 1 FROM cables WHERE cable_id='NEW9'").fetchone())
+            finally:c.close()
+            self.assertEqual(r['value']['brought']['cables'].__len__(),1)
+        finally:s.close()
+        print('PASS rebuild 4 from 2 brings the new cables made in 2')
 
     def test_new_drawing_starts_empty_1(self):
         st=code['Store'](self.folder/'work.sqlite3')

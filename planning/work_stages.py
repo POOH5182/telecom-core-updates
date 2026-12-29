@@ -111,7 +111,7 @@ def stage_content_sig(path):
             for (name,) in conn.execute("SELECT name FROM sqlite_master WHERE type='table' ORDER BY name"):
                 if name in STAGE_SIG_SKIP_TABLES or name.startswith('sqlite_'):continue
                 rows=conn.execute(f'SELECT * FROM "{name}"').fetchall()
-                if name=='workflow_state':rows=[r for r in rows if str(r[0])!=STAGE5_DONE_KEY]
+                if name=='workflow_state':rows=[r for r in rows if str(r[0]) not in (STAGE5_DONE_KEY,'stage_new_from2')]
                 if not rows:continue
                 h.update(name.encode());h.update(repr(sorted(rows,key=repr)).encode('utf-8'))
             return h.hexdigest()
@@ -201,7 +201,95 @@ def _stage_break_text(entry):
     return ('③에서 끊김: '+note[:80]) if note else '③에서 끊겨 있어요'
 
 
-def stage_after_transfer(b1,a2,b3,a4):
+STAGE_BROUGHT_KEY='stage_new_from2'   # ids of facilities/cables ④ took from ② (deleted in ④ later = stay deleted)
+STAGE_SYNC_LABEL='5단계: ②에서 새로 만든 것 ④에 넣기'
+
+
+def stage_new_in_2(b1,a2,a4):
+    """Facilities/cables made in ② (in ② but not in ①) that ④ has not taken yet. -> (node rows, cable rows)."""
+    try:brought=_wv_state_dict(a4,STAGE_BROUGHT_KEY)
+    except Exception:brought={}
+    bn=set(brought.get('nodes') or []);bc=set(brought.get('cables') or [])
+    n1={r[0] for r in b1.conn.execute('SELECT id FROM nodes')};c1={r[0] for r in b1.conn.execute('SELECT id FROM cables')}
+    n4={r[0] for r in a4.conn.execute('SELECT id FROM nodes')};c4={r[0] for r in a4.conn.execute('SELECT id FROM cables')}
+    nodes=[r for r in a2.conn.execute('SELECT * FROM nodes').fetchall() if r[0] not in n1 and r[0] not in n4 and r[0] not in bn]
+    cables=[r for r in a2.conn.execute('SELECT * FROM cables').fetchall() if r[0] not in c1 and r[0] not in c4 and r[0] not in bc]
+    return nodes,cables
+
+
+def stage_bring_new(b1,a2,a4):
+    """User 2026-12-29: what was made in ② (신설 케이블·함체·RN) is in ④ at first; deleted in ④ = stays deleted;
+    made in ② later = appears in ④. Copies the structure (facility rows + RN ports, cable rows + empty core rows);
+    the core placement comes from ②'s FIX (stage_after_transfer) and the 자동 배치. Run inside an action on a4."""
+    nodes,cables=stage_new_in_2(b1,a2,a4)
+    try:brought=_wv_state_dict(a4,STAGE_BROUGHT_KEY)
+    except Exception:brought={}
+    bn=list(brought.get('nodes') or []);bc=list(brought.get('cables') or [])
+    ncols=[r[1] for r in a2.conn.execute('PRAGMA table_info(nodes)')];ccols=[r[1] for r in a2.conn.execute('PRAGMA table_info(cables)')]
+    n4cols={r[1] for r in a4.conn.execute('PRAGMA table_info(nodes)')};c4cols={r[1] for r in a4.conn.execute('PRAGMA table_info(cables)')}
+    out=dict(nodes=[],cables=[],skipped=[])
+    for r in nodes:
+        cols=[c for c in ncols if c in n4cols];vals=[r[ncols.index(c)] for c in cols]
+        a4.conn.execute(f'INSERT INTO nodes({",".join(cols)}) VALUES({",".join("?"*len(cols))})',vals)
+        for p in a2.conn.execute('SELECT node_id,port_index,label FROM ports WHERE node_id=?',(r[0],)).fetchall():
+            a4.conn.execute('INSERT OR IGNORE INTO ports(node_id,port_index,label) VALUES(?,?,?)',tuple(p))
+        out['nodes'].append(str(r[0]));bn.append(str(r[0]))
+    have={x[0] for x in a4.conn.execute('SELECT id FROM nodes')}
+    for r in cables:
+        d=dict(zip(ccols,r))
+        if d.get('n1id') not in have or d.get('n2id') not in have:
+            out['skipped'].append(str(d.get('cable_id') or r[0]));continue
+        cols=[c for c in ccols if c in c4cols];vals=[r[ccols.index(c)] for c in cols]
+        a4.conn.execute(f'INSERT INTO cables({",".join(cols)}) VALUES({",".join("?"*len(cols))})',vals)
+        for (i,) in a2.conn.execute('SELECT core_index FROM cores WHERE cable_id=? ORDER BY core_index',(r[0],)).fetchall():
+            a4.conn.execute('INSERT OR IGNORE INTO cores(cable_id,core_index) VALUES(?,?)',(r[0],i))
+        out['cables'].append(str(r[0]));bc.append(str(r[0]))
+    if out['nodes'] or out['cables']:_wv_state_put(a4,STAGE_BROUGHT_KEY,dict(nodes=bn,cables=bc))
+    return out
+
+
+def _stage_linked(b1,a2,a4):
+    """ids in ④ that belong to ② (taken from ②, or the same 신설 in both and not in ①) -> (nodes, cables, stored dict)."""
+    try:brought=_wv_state_dict(a4,STAGE_BROUGHT_KEY)
+    except Exception:brought={}
+    n1={r[0] for r in b1.conn.execute('SELECT id FROM nodes')};c1={r[0] for r in b1.conn.execute('SELECT id FROM cables')}
+    n2={r[0] for r in a2.conn.execute('SELECT id FROM nodes')};c2={r[0] for r in a2.conn.execute('SELECT id FROM cables')}
+    n4={r[0] for r in a4.conn.execute('SELECT id FROM nodes')};c4={r[0] for r in a4.conn.execute('SELECT id FROM cables')}
+    ln=set(brought.get('nodes') or [])|((n4&n2)-n1);lc=set(brought.get('cables') or [])|((c4&c2)-c1)
+    return ln,lc,dict(nodes=n2,cables=c2,n4=n4,c4=c4)
+
+
+def stage_gone_from_2(b1,a2,a4):
+    """신설 that came from ② and were deleted in ② -> still in ④ (to delete there too). -> (node ids, cable ids)."""
+    ln,lc,d=_stage_linked(b1,a2,a4)
+    return sorted((ln-d['nodes'])&d['n4']),sorted((lc-d['cables'])&d['c4'])
+
+
+def stage_drop_gone(b1,a2,a4):
+    """User 2026-12-29: 2번에서 신설 지우면 4번에서도 지워져요 (④에서 직접 만든 것은 그대로). Run inside an action on a4
+    (Ctrl+Z in ④ brings it back). A facility still holding a cable made in ④ is kept."""
+    gn,gc=stage_gone_from_2(b1,a2,a4);out=dict(nodes=[],cables=[],kept_nodes=[])
+    for c in gc:
+        a4.conn.execute('DELETE FROM splices WHERE cable1_id=? OR cable2_id=?',(c,c))
+        a4.conn.execute('DELETE FROM cores WHERE cable_id=?',(c,));a4.conn.execute('DELETE FROM cables WHERE id=?',(c,));out['cables'].append(c)
+    for n in gn:
+        if a4.conn.execute('SELECT 1 FROM cables WHERE n1id=? OR n2id=?',(n,n)).fetchone():out['kept_nodes'].append(n);continue
+        a4.conn.execute('DELETE FROM splices WHERE node_id=?',(n,));a4.conn.execute('DELETE FROM ports WHERE node_id=?',(n,))
+        a4.conn.execute('DELETE FROM nodes WHERE id=?',(n,));out['nodes'].append(n)
+    return out
+
+
+def stage_link_record(b1,a2,a4):
+    """Remember which ④ items belong to ② (so a later delete in ② can follow, and a delete in ④ is never revived)."""
+    ln,lc,_=_stage_linked(b1,a2,a4)
+    try:brought=_wv_state_dict(a4,STAGE_BROUGHT_KEY)
+    except Exception:brought={}
+    if set(brought.get('nodes') or [])>=ln and set(brought.get('cables') or [])>=lc:return False
+    _wv_state_put(a4,STAGE_BROUGHT_KEY,dict(nodes=sorted(ln|set(brought.get('nodes') or [])),cables=sorted(lc|set(brought.get('cables') or []))))
+    return True
+
+
+def stage_after_transfer(b1,a2,b3,a4,only_cables=None):
     """④ 후도면 = ③으로 새로 만든 후도면 (a4) + ②의 FIX (최종완료) 코어 중 현장에서 안 바뀐 것.
     Run inside an open action on a4 (before the 신설 자동 배치).
     kept    : ②와 같은 자리에 두고 최종완료(FIX) 그대로 (내역은 ③ 값; ①과 다르면 detail_diff)
@@ -222,6 +310,9 @@ def stage_after_transfer(b1,a2,b3,a4):
     kept=[];released=[];detail_diff=[]
     for key,val in sorted(conf2.items()):
         k=_auto_key(key);path=val.get('path') if isinstance(val,dict) else None
+        if only_cables is not None:
+            # ④가 이미 있을 때: ②에서 새로 가져온 케이블을 지나는 FIX만 (④에서 이미 확정한 코어는 그대로)
+            if k in {_auto_key(x) for x in conf4} or not isinstance(path,list) or not any(str(x).rpartition('#')[0] in only_cables for x in path):continue
         rec=next((r for r in recs2.values() if _auto_key(r.get('idkey'))==k or _auto_key(r.get('id'))==k),None)
         name=str((rec or {}).get('id') or key)
         r1=runs1.get(k);r3=runs3.get(k);why=''
@@ -283,7 +374,8 @@ def stage_after_transfer(b1,a2,b3,a4):
         kept.append(name)
     st4['records']=recs4;auto_new_save(a4,st4,STAGE_BUILD_LABEL)
     _wv_state_put(a4,AFTER_CONFIRM_KEY,conf4)
-    _wv_state_put(a4,STAGE_RELEASED_KEY,dict(at=datetime.now().strftime('%Y-%m-%d %H:%M'),kept=kept,released=released,detail_diff=detail_diff))
+    if only_cables is None:
+        _wv_state_put(a4,STAGE_RELEASED_KEY,dict(at=datetime.now().strftime('%Y-%m-%d %H:%M'),kept=kept,released=released,detail_diff=detail_diff))
     return dict(kept=kept,released=released,detail_diff=detail_diff)
 
 

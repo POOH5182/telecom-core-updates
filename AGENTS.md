@@ -1,4 +1,13 @@
 # Telecom Core updater project
+## V596 / 261229.05v (user 2026-12-29: ②에서 만든 신설이 ④에 없음 → 처음엔 있고, ④에서 지우면 없어져도 됨, ②에서 또 만들면 ④에 생김, ②에서 지우면 ④에서도 지움, ④→② 영향 없음)
+- Cause: ④ = identity copy of ③ (= copy of ①); 신설 drawn in ② live only in stage2, so transfer released them ("②의 케이블이나 번호가 ④에 없어요").
+- stage_bring_new: ② items not in ① and not in ④ and not in workflow_state 'stage_new_from2' → copied into ④ (facility rows + RN
+  port labels, cable rows + empty cores); then stage_after_transfer(only_cables=brought) puts ② FIX cores on them (skips cores
+  already FIX in ④), auto_new_apply places the rest. stage_drop_gone: linked items (recorded, or same id in ②④ and not in ①) missing
+  from ② → deleted in ④ in one undo group (STAGE_SYNC_LABEL); a facility still holding a ④-own cable is kept.
+- Runs from work_view_stage_info in the field pair (work_view_stage_sync_new, backup first, skipped when ④ is done/locked) and inside
+  「↻ ②에서 ④ 다시 만들기」. stage_content_sig ignores 'stage_new_from2'.
+
 ## V595 / 261229.04v (user 2026-12-29 test 261229.0902 「TEST 261228」: ③에 ①과 같은 게 안 들어가 있음; ④ = ② 작업 + ③에서 바뀐 것만)
 - Cause: a new drawing's ③ file (before.sqlite3) already existed EMPTY (saved when switching to ①), and ③ was copied from ① only
   when the file was missing. Now: work_view_stage(→③) copies ① (field_slot_copy) when ③ has no facilities; work_view_stage_fill3_open
