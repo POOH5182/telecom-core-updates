@@ -6420,7 +6420,7 @@ function routeLabels(){
   if(!route||coreOnly())return;const gR=el('g',{},world);
   /* V480 (user: 몇코어 도착 이런거 없애줘): no 「N코어 도착」 label under the end 함체 any more; only ends where cores stop
      unspliced keep a red 「미접속 N코어」 label (still clickable = that end's numbers in the panel list). */
-  route.ends.forEach(e=>{const n=N[e.node];if(!n||!nodeShown(n)||!e.stop)return;
+  routeEnds().forEach(e=>{const n=N[e.node];if(!n||!nodeShown(n)||!e.stop)return;
     const t=`미접속 ${e.stop}코어`,w=t.length*11+18,bad=true,on=routeEnd===e.node;
     const g=el('g',{style:'cursor:pointer',class:'route-end','data-node':e.node},gR);el('rect',{x:n.x-w/2,y:n.y+72,width:w,height:24,rx:12,fill:bad?'#fff1f2':'#eef6ff',stroke:bad?'#c62828':'#1565c0','stroke-width':on?3:1.8},g);
     const tx=el('text',{x:n.x,y:n.y+84.5,'dominant-baseline':'central','text-anchor':'middle','font-size':12,'font-weight':'bold',fill:bad?'#c62828':'#1565c0','font-family':'var(--font)'},g);tx.textContent=t;
@@ -6507,16 +6507,35 @@ function routeWrap(items,max){
    step aside; only the purple core path shows (fade = trace rule, stop = red dot). Esc back to the cable brings them back;
    코어연결도 보기 (route.all) and a plain cable click are unchanged. An empty row (no ID, no trace) keeps its boxes. */
 const coreOnly=()=>!!(route&&!route.all&&routeCore!=null&&traceSet.size);
+/* V602 (user 2026-12-29: 해당 케이블에서 차수별로 나눠서 코어 진행방향 + 전체에서 해당 차수 작업경로): a core's 작업차수 =
+   its own phase list r.ph (core beats cable, follows the core ID), else the cable's own phase, else 「차수 없음」.
+   Cable route: chips 전체 · 1차 N · 2차 N … in the 전체 경로 box (and on the map) show only that phase's cores
+   (boxes, flowing arrows, glow, 미접속). The bottom 작업차수 bar chip also picks that phase for the clicked cable. */
+const NO_PH='차수 없음';
+function rowPhs(cid,r){const own=((D.phase||{}).cable||{})[cid];const l=(r&&r.ph&&r.ph.length)?r.ph.map(pshort):(own?[pshort(own)]:[]);return l.length?[...new Set(l)]:[NO_PH]}
+function cablePhCounts(cid){const out={},order=((D.phase||{}).names||[]).map(pshort);
+  (cores[cid]||[]).forEach(r=>{if(!(r.b||r.a))return;rowPhs(cid,r).forEach(p=>{(out[p]=out[p]||[]).push(r.n)})});
+  return Object.keys(out).sort((x,y)=>{const i=x===NO_PH?9999:order.indexOf(x),j=y===NO_PH?9999:order.indexOf(y);return ((i<0?999:i)-(j<0?999:j))||x.localeCompare(y,'ko',{numeric:true})}).map(p=>({p,nums:out[p]}))}
+function routePhNums(){if(!route||route.all||!route.ph)return null;const g=cablePhCounts(route.cable).find(x=>x.p===route.ph);return g?g.nums:[]}
+function setRoutePh(p){if(!route||route.all)return;route.ph=p||'';route._core=undefined;route._show=null;route._pickK=undefined;route._chain=null;routeEnd=null;
+  if(typeof dropBoxPick==='function')dropBoxPick();draw();const c=C[route.cable];if(c&&sel.kind==='cable'&&sel.id===c.id)renderCable(c);
+  if(route.ph){const n=(routePhNums()||[]).length;toast(`${route.ph} 코어 ${n}개 진행방향만 보여요`)}}
+function routeEnds(){if(!route)return [];const nums=routePhNums();if(!nums)return route.ends||[];const on=new Set(nums);
+  return (route.ends||[]).map(e=>{const cs=(e.cores||[]).filter(x=>on.has(x.n));return {...e,cores:cs,arrive:cs.filter(x=>x.state!=='미접속').length,stop:cs.filter(x=>x.state==='미접속').length}}).filter(e=>e.cores.length)}
 function routeShow(){
-  if(!route||routeCore==null)return null;
+  if(!route)return null;
+  if(routeCore==null){const nums=routePhNums();if(!nums)return null;const key='ph:'+route.ph;
+    if(route._core===key&&route._show)return route._show;return routeShowFrom(nums.map(n=>route.cable+'#'+n),key)}
   if(route._core===routeCore&&route._show)return route._show;
-  const on=new Set([route.cable+'#'+routeCore]),list=[];let grew=true;
+  return routeShowFrom([route.cable+'#'+routeCore],routeCore)}
+function routeShowFrom(seed,key){
+  const on=new Set(seed),list=[];let grew=true;
   while(grew){grew=false;(route.splices||[]).forEach(sp=>sp.pairs.forEach(([a,b])=>{const x=sp.frm+'#'+a,y=sp.to+'#'+b;
     if(on.has(x)!==on.has(y)){on.add(x);on.add(y);grew=true}}))}
   (route.splices||[]).forEach(sp=>{const pairs=sp.pairs.filter(([a,b])=>on.has(sp.frm+'#'+a));if(pairs.length)list.push({...sp,pairs})});
   const cables=new Set([route.cable]);list.forEach(sp=>{cables.add(sp.frm);cables.add(sp.to)});
   const stops=(route.stops||[]).map(st=>({...st,nums:st.nums.filter(n=>on.has(st.cable+'#'+n))})).filter(st=>st.nums.length);
-  route._core=routeCore;route._show={splices:list,cables,stops};return route._show;
+  route._core=key;route._show={splices:list,cables,stops};return route._show;
 }
 /* V327 (user: 연결상자 누르면 그 코어가 가는 방향의 연결상자와 케이블도 같이 표시): from the picked box's
    cores, across its splice to the partner cable, then on along every cable those cores take (away from the
@@ -6915,19 +6934,24 @@ async function showRoute(c){
   if(route&&route.cable===c.id){route=null;routeEnd=null;routeSeq++;draw();renderCable(c);if(allWant)showAllBoxes(true);return}
   const seq=++routeSeq;routeBusy=true;
   try{const r=await api('route',{view,cable:c.id});if(seq!==routeSeq)return;if(!r.ok){toast(r.error||'경로를 찾지 못했어요');return}
-    if(!(sel.kind==='cable'&&sel.id===c.id))return;route=r.value;route.view=view;routeEnd=null;routeCore=null;renderAllBtn();toast(route.summary.split(' · 케이블 창')[0]);
+    if(!(sel.kind==='cable'&&sel.id===c.id))return;route=r.value;route.view=view;routeEnd=null;routeCore=null;renderAllBtn();
+    route.ph=phaseF&&cablePhCounts(c.id).some(x=>x.p===pshort(phaseF))?pshort(phaseF):'';
+    toast(route.ph?`${route.ph} 코어 ${(routePhNums()||[]).length}개 진행방향만 보여요 (전체 경로 칸에서 차수 바꾸기)`:route.summary.split(' · 케이블 창')[0]);
     draw();renderCable(c)}catch(e){if(seq===routeSeq)toast('프로그램과 연결이 끊겼어요')}finally{if(seq===routeSeq)routeBusy=false}
 }
 function routePanel(c){
   if(!route||route.cable!==c.id)return'';
-  const list=route.ends.map(e=>`<button data-end="${esc(e.node)}"${routeEnd===e.node?' class="on"':''}><i style="--c:${e.stop&&!e.arrive?'#c62828':'#1565c0'}"></i><span><span class="t">${esc(e.name)}</span><span class="d">${e.arrive?e.arrive+'코어 도착':''}${e.arrive&&e.stop?' · ':''}${e.stop?'미접속 '+e.stop+'코어':''}</span></span></button>`).join('');
-  const sel=route.ends.find(e=>e.node===routeEnd);
-  const cores=sel?`<div class="crumb" style="margin:8px 2px 6px">${esc(sel.name)}에 오는 이 케이블 번호</div><table><tbody>${sel.cores.map(x=>`<tr><td class="no">${x.n}</td><td class="cid">${esc(x.id||'-')}${x.detail?`<span class="sub">${esc(x.detail)}</span>`:''}</td><td>${x.state==='미접속'?'<span class="done" style="color:var(--bad)">미접속</span>':'도착'}</td><td class="sub">${esc(x.end)}</td></tr>`).join('')}</tbody></table>`:'<div class="ed-note">말단을 누르면 그곳에 오는 번호가 보여요.</div>';
-  return `<details class="infoform" open id="routeBox"><summary>전체 경로 · 말단 ${route.ends.length}곳 <small>${esc(VIEWS.find(x=>x[0]===route.view)[1])} 기준</small></summary><div class="list" style="padding:0">${list}</div>${cores}</details>`;
+  const ends=routeEnds(),groups=cablePhCounts(c.id),all=(cores[c.id]||[]).filter(r=>r.b||r.a).length;
+  const phChips=groups.length&&!(groups.length===1&&groups[0].p===NO_PH)?`<div class="route-ph" style="display:flex;flex-wrap:wrap;gap:4px;align-items:center;margin:2px 2px 8px"><b style="font-size:12px;color:#6d28d9;margin-right:2px">차수별</b><button class="chip btn${route.ph?'':' on'}" data-rph="">전체 <small>${all}</small></button>${groups.map(g=>`<button class="chip btn${route.ph===g.p?' on':''}" data-rph="${esc(g.p)}">${esc(g.p)} <small>${g.nums.length}</small></button>`).join('')}</div>`:'';
+  const list=ends.map(e=>`<button data-end="${esc(e.node)}"${routeEnd===e.node?' class="on"':''}><i style="--c:${e.stop&&!e.arrive?'#c62828':'#1565c0'}"></i><span><span class="t">${esc(e.name)}</span><span class="d">${e.arrive?e.arrive+'코어 도착':''}${e.arrive&&e.stop?' · ':''}${e.stop?'미접속 '+e.stop+'코어':''}</span></span></button>`).join('');
+  const sel=ends.find(e=>e.node===routeEnd);
+  const coreHtml=sel?`<div class="crumb" style="margin:8px 2px 6px">${esc(sel.name)}에 오는 이 케이블 번호</div><table><tbody>${sel.cores.map(x=>`<tr><td class="no">${x.n}</td><td class="cid">${esc(x.id||'-')}${x.detail?`<span class="sub">${esc(x.detail)}</span>`:''}</td><td>${x.state==='미접속'?'<span class="done" style="color:var(--bad)">미접속</span>':'도착'}</td><td class="sub">${esc(x.end)}</td></tr>`).join('')}</tbody></table>`:'<div class="ed-note">말단을 누르면 그곳에 오는 번호가 보여요.</div>';
+  return `<details class="infoform" open id="routeBox"><summary>전체 경로${route.ph?' · '+esc(route.ph):''} · 말단 ${ends.length}곳 <small>${esc(VIEWS.find(x=>x[0]===route.view)[1])} 기준</small></summary>${phChips}<div class="list" style="padding:0">${list}</div>${coreHtml}</details>`;
 }
 function bindRoute(c){
   const b=$('routeBtn');if(b)b.onclick=()=>showRoute(c);
   const box=$('routeBox');if(box)box.querySelectorAll('[data-end]').forEach(x=>x.onclick=()=>{routeEnd=x.dataset.end;draw();renderCable(c)});
+  if(box)box.querySelectorAll('[data-rph]').forEach(x=>x.onclick=()=>{if(routeCore!=null)clearRowTrace();setRoutePh(x.dataset.rph)});
 }
 function applyGeo(){
   nodes.forEach(n=>{const p=(n.pos||{})[view];if(p){n.x=p[0];n.y=p[1]}});
@@ -6946,16 +6970,33 @@ function renderPhaseBar(){
   if(!names.length){bar.style.display='none';return}
   const count=n=>cables.filter(c=>shown(c)&&(c.phases||[]).includes(n)).length;
   bar.style.display='flex';bar.innerHTML=`<b>작업차수</b><button class="chip btn${phaseF?'':' on'}" data-ph="">전체</button>`+names.map(n=>`<button class="chip btn${n===phaseF?' on':''}" data-ph="${esc(n)}">${esc(n)} <small>${count(n)}</small></button>`).join('');
-  bar.querySelectorAll('[data-ph]').forEach(b=>b.onclick=()=>{phaseF=b.dataset.ph;try{localStorage.setItem('workview.phase',phaseF)}catch(e){}draw();renderPhaseBar();renderSide();
-    if(phaseF)toast(`${phaseF} 케이블 ${count(phaseF)}개만 진하게 보여요`)});
+  bar.querySelectorAll('[data-ph]').forEach(b=>b.onclick=()=>{phaseF=b.dataset.ph;try{localStorage.setItem('workview.phase',phaseF)}catch(e){}
+    /* V602: a cable route on screen follows the picked phase (that cable's cores of this phase only) */
+    if(route&&!route.all&&route.cable){const want=phaseF&&cablePhCounts(route.cable).some(x=>x.p===pshort(phaseF))?pshort(phaseF):'';if(want!==(route.ph||'')){route.ph=want;route._core=undefined;route._show=null;route._pickK=undefined;routeEnd=null}}
+    draw();renderPhaseBar();renderSide();
+    if(phaseF)toast(route&&!route.all&&route.cable?`${phaseF}: 누른 케이블의 ${phaseF} 코어 진행방향만 보여요`:`${phaseF} 작업 경로 · 케이블 ${count(phaseF)}개 (흐르는 화살표 = 진행방향)`)});
 }
+/* V602 (user 2026-12-29: 전체에서 해당 차수 작업경로 보기): with a phase picked on the bottom 작업차수 bar and nothing else
+   picked, every cable that carries that phase's cores gets the route glow + flowing arrows. Direction = outward from the
+   office (MDF/FDF/OFD/국사) along that phase's cables; a part with no office starts from an end that is not RN/가입자. */
+function phaseFlow(){
+  if(!phaseF||!LIVE||route||traceSet.size||corePick||(typeof nodeRouteOn==='function'&&nodeRouteOn()))return null;
+  const list=cables.filter(c=>shown(c)&&(c.phases||[]).includes(phaseF));if(!list.length)return null;
+  const adj={};list.forEach(c=>{[c.a,c.b].forEach(n=>{(adj[n]=adj[n]||[]).push(c)})});
+  const out={},walk=starts=>{const q=starts.slice();for(let i=0;i<q.length&&i<8000;i++){const m=q[i];(adj[m]||[]).forEach(c=>{if(c.id in out)return;out[c.id]=m;q.push(c.a===m?c.b:c.a)})}};
+  const office=n=>OFFICE_RE.test(String((N[n]||{}).name||'')),tip=n=>{const o=N[n]||{};return o.type==='rn'||o.type==='sub'};
+  walk(Object.keys(adj).filter(office));
+  for(let g=0;g<200;g++){const left=list.filter(c=>!(c.id in out));if(!left.length)break;
+    const ns=[...new Set(left.flatMap(c=>[c.a,c.b]))],deg=n=>(adj[n]||[]).filter(c=>!(c.id in out)).length;
+    const st=ns.find(n=>deg(n)===1&&!tip(n))||ns.find(n=>deg(n)===1)||ns[0];walk([st])}
+  return out}
 function draw(){flowArrowBudget=FLOW_ARROW_MAX;try{renderAllBtn()}catch(e){}
   phaseNodes=new Set();if(phaseF)cables.forEach(c=>{if(shown(c)&&(c.phases||[]).includes(phaseF)){phaseNodes.add(c.a);phaseNodes.add(c.b)}});
   applyGeo();world.innerHTML='';
   if(gridOn&&LIVE){const defs=el('defs',{},world),pt=el('pattern',{id:'gridPat',width:GRID,height:GRID,patternUnits:'userSpaceOnUse'},defs);
     el('path',{d:`M ${GRID} 0 L 0 0 0 ${GRID}`,fill:'none',stroke:'#cfd8e6','stroke-width':1},pt);
     el('rect',{x:B[0]-20000,y:B[1]-20000,width:B[2]-B[0]+40000,height:B[3]-B[1]+40000,fill:'url(#gridPat)'},world)}
-  const bad=badSlots(),tDirs=traceSet.size?traceDirs():{};
+  const bad=badSlots(),tDirs=traceSet.size?traceDirs():{},phF=phaseFlow();
   const gC=el('g',{},world),gL=el('g',{},world),gN=el('g',{},world);
   cables.filter(shown).forEach(c=>{
     const on=sel.kind==='cable'&&sel.id===c.id,st=cableStyle(c);
@@ -6985,16 +7026,17 @@ function draw(){flowArrowBudget=FLOW_ARROW_MAX;try{renderAllBtn()}catch(e){}
     if(nrOn&&!pickMe)nodeRouteCable(c,g);
     /* V418 (user: 경로 표시는 어디서나 흐르는 점선+화살표): one clicked cable's route = soft glow + flowing dashes in the
        route colour, outward from the clicked cable (routeFrom). 코어연결도 보기 (route.all) keeps the solid band. */
-    const rFlow=rOn&&(!route.all||!!aF);
-    if(rOn&&!trOn)cableBand(c,g,'route-glow');
+    const rFlow=rOn&&(!route.all||!!aF),pF=!!phF&&(c.id in phF)&&!rOn&&!trOn&&!pickMe;
+    if(rOn&&!trOn||pF)cableBand(c,g,'route-glow');
     if(on&&!rOn&&!trOn)cableBand(c,g,'sel-glow');
     if(query&&hits.has('c:'+c.id)&&!rOn&&!trOn)cableBand(c,g,'hit-glow');
     const mv=movedCut(c),rr=mv?'절단':roleOf(c);
     el('path',{d:c.d,class:'cw-line',fill:'none',stroke:'#fff','stroke-width':(on?st.w+2:st.w)+4,'stroke-opacity':view==='during'&&rr==='신설'?1:.85,'stroke-linecap':'round','stroke-linejoin':'round'},g);
-    const hiOn=trOn||rOn||pickMe||on||!!(pkC&&pkC.includes(c.id))||(nrOn&&!!nodeRoute.by[c.id])||!!(corePick&&corePick.list.includes(c.id));
+    const hiOn=trOn||rOn||pF||pickMe||on||!!(pkC&&pkC.includes(c.id))||(nrOn&&!!nodeRoute.by[c.id])||!!(corePick&&corePick.list.includes(c.id));
     const line=el('path',{d:c.d,class:'cw-line cw-main',fill:'none',stroke:st.color,'stroke-width':st.w+(pickMe?4:hiOn?2:0),'stroke-dasharray':pickMe?null:st.dash,'stroke-opacity':pickMe?1:st.op,'stroke-linecap':st.cap||'round','stroke-linejoin':'round'},g);
     if(trOn)traceFlow(c,g,line,tDirs[c.id],traceDark(specColor(c)));
     if(rFlow&&!trOn)traceFlow(c,g,line,(aF||routeFrom())[c.id],traceDark(specColor(c)));
+    if(pF)traceFlow(c,g,line,phF[c.id],traceDark(specColor(c)));
     if(nrOn&&!pickMe)nodeRouteFlow(c,g,line);
     const rmk=removalMarks(c,rr,line);
     if(xcap)xcap.cables.push({id:c.id,name:cableName(c),pts:xcapPts(c.d,line),color:st.color,w:st.w,dash:!!st.dash,label:text0(c),label_fill:ROLE_C[rr]||'#475569',lab:c.lab||c.mid||null,

@@ -1,4 +1,13 @@
 # Telecom Core updater project
+## V602 / 261229.11v (user 2026-12-29: 「해당 케이블에서 차수별로 나눠서 코어진행방향」 + 「전체에서 해당 차수 작업경로」 + 「케이블 눌러서 해당 차수」, then 「만들어서 바로 넘겨줘」)
+- Core phase (JS rowPhs) = row r.ph (core beats cable, already short names) else cable's own phase else 「차수 없음」; rows without ID skipped.
+- Cable route: route.ph ('' = all). routeShow() with routeCore==null and route.ph → routeShowFrom(seed = that phase's numbers of the
+  clicked cable) = same splices/stops/cables filter as one core; cache key 'ph:'+name in route._core. routeEnds() filters 말단 counts.
+  routePanel chips [data-rph] (hidden when every core is 차수 없음) → setRoutePh (clears box pick, row trace). Single core pick still wins.
+- Whole drawing: phaseFlow() when bottom bar phaseF is set and nothing else shows (no route/trace/corePick/node route) → cables with
+  c.phases ∋ phaseF get route-glow + traceFlow; direction BFS from office (OFFICE_RE) over those cables, other parts start at a
+  degree-1 non-RN/가입자 end. Bar chip with a cable route open sets route.ph; showRoute starts on phaseF when the cable has it.
+- Gotcha: routePanel has a local `coreHtml` (was `cores`, shadowed the global → TDZ error). Check: check_phase_route.py.
 ## V601 / 261229.10v (user 2026-12-29: 「함체이름_규격_접속함체ID」, 「함체이름은 다양하니깐 너가 구분」, then 「파일 안에 그 형식대로 넣을게… 코어연결정보 밑에」; straight to main, not test-channel)
 - Rule (Python work_view_file_name_parts = JS fiNameParts): split from the END — last `_` part digits only = 함체 ID, before it digits+C = 규격,
   everything before = 함체 이름 (may contain `_`). Strips extension, folder, trailing ` (1)`. Other shapes = None (old behaviour).
