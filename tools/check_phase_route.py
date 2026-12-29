@@ -5,6 +5,8 @@ Drawing: MDF -K- B, at B K 1~2 go on R1 to C, K 3~4 go on R2 to D. X1·X2 = 1차
    only for 1~2; 전체 -> both again.
 2. Nothing picked + bottom 작업차수 bar 2차 -> K and R2 glow with arrows away from MDF (R2 runs B -> D), R1 none.
 3. With 2차 picked on the bar, clicking K opens its route already on 2차.
+V605 (user 2026-12-30): top 「차수 ▾」 menu picks the same phase (always there; no phase = where to set one), and phases saved
+in the 전도면 reach the page even when a 후도면 exists (tags/core phases read from both drawings).
 Prints stay ASCII (Windows console)."""
 import json
 import shutil
@@ -34,9 +36,22 @@ class PhaseRoute(unittest.TestCase):
     def tearDown(self):
         self.before.close();self.temp.cleanup()
 
+    def test_phase_in_other_drawing(self):
+        other=code['Store'](self.folder/'after.sqlite3')
+        try:
+            other.conn.execute("INSERT OR REPLACE INTO meta VALUES('active_scenario','after')");other.conn.commit()
+            self.assertEqual(wf.cable_phase_tags(other),{})
+            tags=wf.cable_phase_tags_pair(other,self.before)
+            self.assertEqual(tags.get(self.r1),['1차작업']);self.assertEqual(tags.get(self.r2),['2차작업'])
+            self.assertEqual(sorted(tags.get(self.k)),['1차작업','2차작업'])
+            self.assertEqual(wf._work_view_phase_join(other,{'core_id':'X3'},self.before,{'core_id':'X3'}),['2차'])
+            self.assertEqual(wf._work_view_phase_join(other,{'core_id':'X3'},None,{'core_id':'X3'}),[])
+        finally:other.close()
+        print('PASS phases saved in the other drawing still reach the page')
+
     def test_page_marks(self):
         page=self.app.work_view_text(live='T')
-        for mark in ('function cablePhCounts','function setRoutePh','function routeEnds','function phaseFlow','data-rph'):
+        for mark in ('id="phTopBtn"','function pickPhase','function cablePhCounts','function setRoutePh','function routeEnds','function phaseFlow','data-rph'):
             self.assertIn(mark,page)
         print('PASS page has phase route code')
 
@@ -106,6 +121,22 @@ function check(c,m){if(!c){console.log('FAIL '+m);process.exit(1)}}
   check(s.ph==='2차'&&s.glow.R2&&!s.glow.R1,'cable click with bar 2차 = route on 2차: '+JSON.stringify(s));
   await pg.click('#phasebar [data-ph=""]');await pg.waitForTimeout(150);s=await st();
   check(s.ph===''&&s.glow.R1&&s.glow.R2,'bar 전체 -> route all again: '+JSON.stringify(s));
+  /* V604: top 「차수 ▾」 menu */
+  await pg.evaluate(()=>{dropRoute();clearRowTrace();sel={kind:null,id:null};draw();renderSide()});
+  check(await pg.isVisible('#phTopBtn'),'top 차수 button visible');
+  await pg.click('#phTopBtn');check(await pg.isVisible('#phMenu'),'menu opens');
+  const items=await pg.evaluate(()=>[...document.querySelectorAll('#phMenu [data-tph]')].map(b=>b.textContent.replace(/\s+/g,' ').trim()));
+  check(items.join(',').replace(/ /g,'')==='전체모두,1차케이블2개,2차케이블2개','menu items: '+items.join(','));
+  await pg.click('#phMenu [data-tph="1차"]');await pg.waitForTimeout(150);s=await st();
+  const top=await pg.evaluate(()=>({t:$('phTopBtn').textContent,on:$('phTopBtn').classList.contains('ph-on'),menu:$('phMenu').style.display,bar:[...document.querySelectorAll('#phasebar .chip.on')].map(b=>b.dataset.ph)}));
+  check(s.glow.K&&s.glow.R1&&!s.glow.R2&&top.t==='차수: 1차 ▾'&&top.on&&top.menu==='none'&&top.bar[0]==='1차','top menu 1차 = whole 1차 path, bar follows: '+JSON.stringify([s,top]));
+  await pg.click('#phTopBtn');await pg.click('#phMenu [data-tph=""]');await pg.waitForTimeout(150);s=await st();
+  check(!s.glow.K&&!s.glow.R1&&await pg.evaluate(()=>$('phTopBtn').textContent==='차수 ▾'),'top menu 전체 clears: '+JSON.stringify(s));
+  /* no phases at all -> help text, not an empty menu */
+  await pg.evaluate(()=>{cables.forEach(c=>c.phases=[]);renderPhaseBar()});
+  await pg.click('#phTopBtn');const help=await pg.evaluate(()=>$('phMenu').textContent);
+  const noItems=await pg.evaluate(()=>!document.querySelector('#phMenu [data-tph]'));
+  check(/아직 없어요/.test(help)&&/작업차수/.test(help)&&noItems,'no phase -> where to set it: '+help);
   check(errors.length===0,'page errors: '+errors.join(' | '));
   await browser.close();console.log('ALLOK');
 })().catch(e=>{console.log('FAIL '+e);process.exit(1)});

@@ -119,6 +119,22 @@ def cable_phase_tags(store):
     return result
 
 
+
+def cable_phase_tags_pair(*stores):
+    """V605 (user 2026-12-30: 차수 정했는데 차수별로 보는 줄이 안 나옴): 작업차수 is written to the drawing that is OPEN
+    (전도면 or 후도면), but the 작업도면 used to read cable tags from the 후도면 only — so phases set while the 전도면 was
+    open never reached the page. Tags of every given store (same cable row ids) are joined."""
+    out={}
+    for store in stores:
+        if store is None:continue
+        try:tags=cable_phase_tags(store)
+        except Exception:continue
+        for cid,names in tags.items():
+            bucket=out.setdefault(cid,[])
+            for n in names:
+                if n not in bucket:bucket.append(n)
+    return out
+
 def cable_phase_label(store,cable_id):
     names=cable_phase_tags(store).get(str(cable_id),[])
     return '['+'·'.join(work_phase_short(n) for n in names)+']' if names else ''

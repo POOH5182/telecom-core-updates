@@ -129,6 +129,16 @@ def _work_view_phases(store,core):
     except Exception:return []
 
 
+def _work_view_phase_join(store,core,other,other_core):
+    """V605: 작업차수 is saved in the drawing that was open when it was set, so a core's phase is read from the 후도면 slot
+    and (when that slot also exists in the 전도면) the 전도면 slot too; the first store's order wins."""
+    out=_work_view_phases(store,core)
+    if other is not None and other_core:
+        for n in _work_view_phases(other,other_core):
+            if n not in out:out.append(n)
+    return out
+
+
 def work_view_data(before,after,work=None):
     """Both drawings as one 작업도면. before/after are Store objects; after may
     be None (후도면 not made yet: 후도면 then shows the 현장반영 assignment)."""
@@ -246,7 +256,7 @@ def work_view_data(before,after,work=None):
                                hd=(h_before.get(slot,'') if (role in WORK_VIEW_REMOVED or not (has_after and ac)) else h_after.get(slot,'')),
                                s=work_view_state(role,bid,aid),m=methods.get(slot,''),db=db,rb=rb,da=da,ra=ra,fb=b_fids.get(slot,'') if bc else '',lb=(rb if bc and slot in b_left else (_fsr_text(b_recs[f'{cid}#{n}']) if bc and f'{cid}#{n}' in b_recs and work_view_key(bid)!=work_view_key(b_recs[f'{cid}#{n}'].get('id')) else '')),
                                eb=b_errors.get(slot,'') if bc else '',ea=a_errors.get(slot,'') if (has_after and ac) else '',
-                               ph=_work_view_phases(phase_store,a if (has_after and ac) else b) if (aid or bid) else []))
+                               ph=_work_view_phase_join(phase_store,a if (has_after and ac) else b,before if (has_after and ac and bc) else None,b) if (aid or bid) else []))
         cores[cid]=result
     work_view_spread_methods(cores)
     issues=work_view_issues(cables,cores)
@@ -5590,7 +5600,14 @@ tbody tr.rsel td.no{box-shadow:inset 4px 0 0 #1e3a8a}
 .core-card .cc-ok{font-size:11.5px;font-weight:700;border-radius:999px;padding:1px 8px;color:#fff;background:#16a34a}.core-card .cc-ok.bad{background:#dc2626}
 .core-card .cc-off{margin-left:4px;border:0;background:transparent;border-radius:6px;padding:0 5px;cursor:pointer;font:inherit;font-size:13px;line-height:20px;color:#94a3b8}
 .core-card .cc-off:hover{background:#f1f5f9;color:#475569}
-.phasebar{left:50%;transform:translateX(-50%);bottom:64px;display:flex;gap:4px;align-items:center;padding:5px 8px;border-radius:999px;max-width:calc(100% - 660px);flex-wrap:wrap}
+.phasebar{left:50%;transform:translateX(-50%);bottom:64px;display:flex;gap:4px;align-items:center;padding:5px 8px;border-radius:999px;max-width:max(340px,calc(100% - 660px));flex-wrap:wrap}
+/* V605 top 「차수 ▾」 */
+.ph-top{position:relative;display:inline-flex}
+.btn-top.ph-on{background:#7c3aed;border-color:#7c3aed;color:#fff}
+.ph-menu{position:absolute;top:calc(100% + 6px);right:0;z-index:60;background:#fff;color:#0f172a;border:1px solid #dbe3ef;border-radius:12px;box-shadow:0 12px 32px rgba(15,23,42,.22);padding:8px;min-width:230px;max-width:320px}
+.ph-menu button{display:flex;width:100%;justify-content:space-between;align-items:center;gap:10px;border:0;background:none;padding:7px 10px;border-radius:8px;font-size:13px;color:#0f172a;cursor:pointer;text-align:left}
+.ph-menu button:hover{background:#f3e8ff}.ph-menu button.on{background:#7c3aed;color:#fff}.ph-menu button small{opacity:.75}
+.ph-menu .ph-h{font-size:11.5px;color:#6d28d9;font-weight:700;padding:2px 10px 6px}.ph-menu .ph-help{font-size:12px;color:#475569;line-height:1.55;padding:4px 10px 6px}
 .phasebar b{font-size:11.5px;color:#6d28d9;margin-right:4px}
 .phasebar .chip.on{background:#7c3aed;border-color:#7c3aed;color:#fff}
 .phasebar .ph-conf-btn{border-color:#f59e0b;color:#b45309}.phasebar .ph-conf-btn.bad{border-color:#dc2626;color:#fff;background:#dc2626}
@@ -5932,6 +5949,7 @@ header.top .top-tools .tt.on{background:#fbbf24;color:#0e1a2f}
     <div class="st5-guide" id="st5Guide" style="display:none"></div>
     <div class="actions">
       <span class="conn-pair" id="connPair" style="display:none"><button class="btn-top conn-btn" id="allBoxes" style="display:none" aria-pressed="false" title="접속 보기 · 도면 전체의 코어 접속 번호 상자를 한꺼번에 봐요 (다시 누르면 꺼져요) · 상자를 끌어 옮기면 그 자리에 고정되고, 케이블을 누를 때도 같은 자리에 나와요 · 켜면 옆에 연결상자 글자 크기 가−·가+ 가 나와요">접속<span class="ct"> 보기</span></button><span class="box-fs top-fs" id="boxFs" style="display:none" title="연결상자(글상자) 글자 크기 60~2000% · 가−/가+ (크게 할수록 한 번에 더 많이) · 숫자 칸에 직접 써도 돼요 · 숫자를 두 번 누르면 100% · 이 컴퓨터에 저장돼요"><button class="bf-b" id="boxFsDn" aria-label="연결상자 글자 작게">가−</button><input class="bf-v" id="boxFsVal" value="100" inputmode="numeric" maxlength="4" aria-label="연결상자 글자 크기 % (직접 입력)" title="숫자를 쓰고 Enter · 두 번 누르면 100%"><span class="bf-p">%</span><button class="bf-b" id="boxFsUp" aria-label="연결상자 글자 크게">가+</button></span></span><span class="undo-pair" id="undoPair" style="display:none"><button class="btn-top undo-btn dim" id="undoBtn" title="되돌릴 것이 없어요">↶<span class="ut"> 되돌리기</span></button><button class="btn-top undo-btn dim" id="redoBtn" title="다시 할 것이 없어요">↷<span class="ut"> 다시 하기</span></button></span><span class="readonly" id="mode-badge" title="이 화면은 보기만 해요">보기 전용</span>
+      <span class="ph-top" id="phTop"><button class="btn-top" id="phTopBtn" aria-haspopup="true" aria-expanded="false" title="작업차수별로 보기 · 고른 차수 코어가 지나는 케이블만 진하게 + 진행방향 화살표">차수 ▾</button><div class="ph-menu" id="phMenu" style="display:none"></div></span>
       <label class="search"><span style="color:#8ea3c4">⌕</span><input id="q" placeholder="코어ID · 케이블 · 함체 찾기"></label>
       <button class="btn-top more-btn" id="moreBtn" aria-haspopup="true" aria-expanded="false" title="자주 안 쓰는 기능 · 도면 목록·공유·복사·엑셀·화면·연습 도면·업데이트">☰ 더보기</button>
       <button class="btn-top quit-btn" style="display:none" id="tabQuit" title="저장하고 프로그램을 끝냅니다">⏻</button>
@@ -6977,20 +6995,35 @@ function applyGeo(){
 }
 /* V220 작업차수 filter: only cables (and their facilities) of one phase stay bright */
 let phaseF=(()=>{try{return localStorage.getItem('workview.phase')||''}catch(e){return ''}})(),phaseNodes=new Set();
+/* V605 (user 2026-12-30: 「도면전체에서 작업차수 찾는법을 모르겠어」 「차수지정했는데 차수별로 보는겡엇는데?」): the bottom bar could be
+   squeezed away by a wide side panel, so the top row always has 「차수 ▾」 (menu = 전체 + every phase with its cable count; none yet =
+   where to set one). Both use pickPhase. */
+function phaseChoices(){return [...new Set(cables.filter(shown).flatMap(c=>c.phases||[]))].sort((a,b)=>a.localeCompare(b,'ko',{numeric:true}))}
+function phaseCount(n){return cables.filter(c=>shown(c)&&(c.phases||[]).includes(n)).length}
+function pickPhase(p){phaseF=p||'';try{localStorage.setItem('workview.phase',phaseF)}catch(e){}
+  /* V602: a cable route on screen follows the picked phase (that cable's cores of this phase only) */
+  if(route&&!route.all&&route.cable){const want=phaseF&&cablePhCounts(route.cable).some(x=>x.p===pshort(phaseF))?pshort(phaseF):'';if(want!==(route.ph||'')){route.ph=want;route._core=undefined;route._show=null;route._pickK=undefined;routeEnd=null}}
+  draw();renderPhaseBar();renderSide();
+  if(phaseF)toast(route&&!route.all&&route.cable?`${phaseF}: 누른 케이블의 ${phaseF} 코어 진행방향만 보여요`:`${phaseF} 작업 경로 · 케이블 ${phaseCount(phaseF)}개 (흐르는 화살표 = 진행방향)`)}
+function renderPhaseTop(names){const b=$('phTopBtn');if(!b)return;b.textContent=phaseF?`차수: ${phaseF} ▾`:'차수 ▾';b.classList.toggle('ph-on',!!phaseF);
+  const m=$('phMenu');if(m&&m.style.display!=='none')fillPhaseMenu(names)}
+function fillPhaseMenu(names){const m=$('phMenu');names=names||phaseChoices();
+  m.innerHTML=`<div class="ph-h">작업차수별로 보기</div>`+(names.length?`<button data-tph=""${phaseF?'':' class="on"'}><span>전체</span><small>모두</small></button>`+names.map(n=>`<button data-tph="${esc(n)}"${n===phaseF?' class="on"':''}><span>${esc(n)}</span><small>케이블 ${phaseCount(n)}개</small></button>`).join('')+
+    `<div class="ph-help">케이블을 누르면 오른쪽 「전체 경로」에서도 차수별로 볼 수 있어요.</div>`:
+    `<div class="ph-help">${VIEWS.find(x=>x[0]===view)[1]}에는 차수를 정한 케이블·코어가 아직 없어요.<br>케이블을 누르고 오른쪽 아래 「더보기」 → 「작업차수」에서 정하거나, 코어 줄을 눌러 코어 고치기 칸에서 정하세요.</div>`);
+  m.querySelectorAll('[data-tph]').forEach(x=>x.onclick=()=>{setPhaseMenu(false);pickPhase(x.dataset.tph)})}
+function setPhaseMenu(on){const m=$('phMenu'),b=$('phTopBtn');if(!m)return;if(on)fillPhaseMenu();m.style.display=on?'':'none';b.setAttribute('aria-expanded',on?'true':'false')}
 function renderPhaseBar(){
-  const names=[...new Set(cables.filter(shown).flatMap(c=>c.phases||[]))].sort((a,b)=>a.localeCompare(b,'ko',{numeric:true}));
+  const names=phaseChoices();
   const bar=$('phasebar');if(phaseF&&!names.includes(phaseF))names.unshift(phaseF);
+  renderPhaseTop(names);
   const pc=phConfData(),nconf=pc.items.length,nfill=pc.fills.length;
   if(!names.length&&!nconf&&!nfill){bar.style.display='none';phConfClose();return}
-  const count=n=>cables.filter(c=>shown(c)&&(c.phases||[]).includes(n)).length;
+  const count=phaseCount;
   bar.style.display='flex';bar.innerHTML=`<b>작업차수</b><button class="chip btn${phaseF?'':' on'}" data-ph="">전체</button>`+names.map(n=>`<button class="chip btn${n===phaseF?' on':''}" data-ph="${esc(n)}">${esc(n)} <small>${count(n)}</small></button>`).join('')+
     (nconf||nfill?`<button class="chip btn ph-conf-btn${nconf?' bad':''}" id="phConfBtn" title="같은 코어 경로에 다른 차수가 겹친 곳 · 진짜 두 번 작업인지 오류인지 골라요">${nconf?`⚠ 차수 충돌 <small>${nconf}</small>`:''}${nconf&&nfill?' · ':''}${nfill?`빈 곳 <small>${nfill}</small>`:''}</button>`:'');
   const cb=$('phConfBtn');if(cb)cb.onclick=()=>{phConfOpen=!phConfOpen;renderPhConf()};renderPhConf();
-  bar.querySelectorAll('[data-ph]').forEach(b=>b.onclick=()=>{phaseF=b.dataset.ph;try{localStorage.setItem('workview.phase',phaseF)}catch(e){}
-    /* V602: a cable route on screen follows the picked phase (that cable's cores of this phase only) */
-    if(route&&!route.all&&route.cable){const want=phaseF&&cablePhCounts(route.cable).some(x=>x.p===pshort(phaseF))?pshort(phaseF):'';if(want!==(route.ph||'')){route.ph=want;route._core=undefined;route._show=null;route._pickK=undefined;routeEnd=null}}
-    draw();renderPhaseBar();renderSide();
-    if(phaseF)toast(route&&!route.all&&route.cable?`${phaseF}: 누른 케이블의 ${phaseF} 코어 진행방향만 보여요`:`${phaseF} 작업 경로 · 케이블 ${count(phaseF)}개 (흐르는 화살표 = 진행방향)`)});
+  bar.querySelectorAll('[data-ph]').forEach(b=>b.onclick=()=>pickPhase(b.dataset.ph));
 }
 /* V604 (user 2026-12-29: 한쪽에서 정하면 그 코어는 자동으로 쭉 차수 + 충돌이면 진짜 1차·2차 두 번 작업인지 엇갈린 오류인지 체크):
    차수는 코어 경로 전체에 들어가요 (프로그램이 함). 같은 경로에 다른 차수가 겹치면 덮지 않고 여기 목록에 남겨요.
@@ -7018,11 +7051,13 @@ function renderPhConf(){
   box.querySelectorAll('[data-pcgo]').forEach(b=>b.onclick=()=>{const [i,id]=b.dataset.pcgo.split('|'),it=pc.items[+i],r=it&&it.rows.find(x=>x.id===id);
     if(!r||!r.slot||!C[r.slot[0]]){toast('이 보기에 그 케이블이 없어요');return}kpiGoRow(r.slot[0],r.slot[1])});
 }
+if($('phTopBtn')){$('phTopBtn').onclick=e=>{e.stopPropagation();setPhaseMenu($('phMenu').style.display==='none')};
+  document.addEventListener('mousedown',e=>{const m=$('phMenu');if(!m||m.style.display==='none')return;if(m.contains(e.target)||$('phTopBtn').contains(e.target))return;setPhaseMenu(false)},true)}
 /* V602 (user 2026-12-29: 전체에서 해당 차수 작업경로 보기): with a phase picked on the bottom 작업차수 bar and nothing else
    picked, every cable that carries that phase's cores gets the route glow + flowing arrows. Direction = outward from the
    office (MDF/FDF/OFD/국사) along that phase's cables; a part with no office starts from an end that is not RN/가입자. */
 function phaseFlow(){
-  if(!phaseF||!LIVE||route||traceSet.size||corePick||(typeof nodeRouteOn==='function'&&nodeRouteOn()))return null;
+  if(!phaseF||route||traceSet.size||corePick||(typeof nodeRouteOn==='function'&&nodeRouteOn()))return null;
   const list=cables.filter(c=>shown(c)&&(c.phases||[]).includes(phaseF));if(!list.length)return null;
   const adj={};list.forEach(c=>{[c.a,c.b].forEach(n=>{(adj[n]=adj[n]||[]).push(c)})});
   const out={},walk=starts=>{const q=starts.slice();for(let i=0;i<q.length&&i<8000;i++){const m=q[i];(adj[m]||[]).forEach(c=>{if(c.id in out)return;out[c.id]=m;q.push(c.a===m?c.b:c.a)})}};

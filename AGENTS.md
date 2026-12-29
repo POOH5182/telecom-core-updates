@@ -1,4 +1,13 @@
 # Telecom Core updater project
+## V605 / 261230.03v (user 2026-12-30: 「도면전체에서 작업차수 찾는법을 모르겠어」 「차수지정했는데 차수별로 보는겡엇는데?」)
+- Cause: cable/core phase ops write to the OPEN drawing (scenario_kind), but the 작업도면 read cable tags from `after or before`
+  and core r.ph from the 후도면 slot → phases set with 전도면 open never showed when a 후도면 existed (bar hidden, no chips).
+  Fix: scene c.phases = workflow.cable_phase_tags_pair(after,before) (union); r.ph = _work_view_phase_join (후도면 slot + 전도면 slot).
+  Tally keeps the old cable_tags (tally_tags = cable_phase_tags(after or before)): the union made untagged cores fall back to a
+  cable's first tag (check_work_tally test_phase_split).
+- Top row 「차수 ▾」 (#phTopBtn/#phMenu, left of search, always shown) → pickPhase (same as bottom bar); label 「차수: 1차 ▾」 purple
+  while on; no phases → help text where to set one. phaseFlow no longer needs LIVE. Bottom bar max-width max(340px,100%-660px).
+- Check: check_phase_route (top menu + other-drawing phases). Local Linux: check_work_tally test_browser_tab fails on base too.
 ## V604 / 261230.02v (user 2026-12-29: 「한쪽에서 정하면 그 코어는 자동으로 쭉 차수정해지게 해줘 그 와중에 충돌이 일어나면 진짜 1차 2차 두번작업해야되는경우가 있고. 아님 엇갈리게 되는 경우가 있으니까 추가할건지 오류인지 체크할수있게」; asked before: 「양쪽에서 차수를 정해야돼?」)
 - planning/work_phase.py: path = core ID numbers + splices (PORT: skipped) followed through other core IDs (_phase_graph/_phase_component).
   set_core_phase_path / set_cable_phase_path (HTML ops core_phase / cable_phase now call these, return a message string) give the
