@@ -1,5 +1,5 @@
 """V545 (user 2026-12-28): an RN inner core (IN port) not joined to any cable in 전도면, and not a
-작업코어, showed as 완료 by itself in 후도면. It stays in 전도면 미완료 (RN 내부 안 이어짐, V439) but is
+작업코어, showed as 완료 by itself in 후도면. V598: with no data on any cable it is 자료 대기 (not 미완료); it is
 not counted in 후도면 현황 nor 실시간 작업. A 작업코어 at an RN port is still counted.
 Prints stay ASCII (Windows console)."""
 import tempfile
@@ -32,11 +32,13 @@ class RNPortNotWork(unittest.TestCase):
     def scene(self):
         sc=self.app.work_view_scene();return sc.get('value',sc) if isinstance(sc,dict) and 'value' in sc else sc
 
-    def test_before_keeps_lone_port_undone(self):
+    def test_before_lone_port_is_waiting(self):
+        # V598 (user 2026-12-29: RN 내부는 연결 안 되어 있어도 돼, 자료 없는 게 맞아): a port core on no cable at all = 자료 대기,
+        # not 전도면 미완료 any more (it joins by itself once a cable at the RN gets that core ID)
         rows={str(r.get('id')):r for r in self.scene()['during']['rows']}
-        self.assertIn('LONE-1',rows,list(rows));self.assertEqual(rows['LONE-1']['bstate'],'undone');self.assertTrue(rows['LONE-1'].get('rnonly'))
+        self.assertTrue('LONE-1' not in rows or rows['LONE-1'].get('bstate')!='undone',rows.get('LONE-1'))
         self.assertFalse(rows['W-1'].get('rnonly'))
-        print('PASS before view: lone RN port core stays undone (RN inner not joined)')
+        print('PASS before view: lone RN port core (no data on any cable) is waiting, not undone')
 
     def test_after_and_live_skip_lone_port(self):
         sc=self.scene()

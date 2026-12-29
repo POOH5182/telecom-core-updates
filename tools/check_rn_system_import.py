@@ -89,11 +89,11 @@ class RnSystemImportTests(unittest.TestCase):
         self.assertFalse([n for n in self.s.nodes() if n['name']=='파일이름'],'name comes from the RN line')
         ports=self.ports(rn['id']);self.assertEqual(list(ports),['I_P1','U_P1','U_P2','U_P3','U_P4'])
         self.assertEqual(ports['I_P1'],('7003','회선 셋 내역~RN'))
-        # I_P1 7003 = 800000000001 2번 at this RN -> joined; U_P1 5005 has no cable core -> port only + 확인
+        # I_P1 7003 = 800000000001 2번 at this RN -> joined; U_P1 5005 has no cable core anywhere -> port only, 자료 대기 (V598)
         c1=self.cable('800000000001');self.assertTrue(self.s.splice_for(rn['id'],c1['id'],2))
         info=W.rn_ports_info(self.s,rn['id']);self.assertEqual((info['rid'],info['code']),('300000001','9999X001'))
         row={r['port']:r for r in info['rows']}
-        self.assertTrue(row['I_P1']['link']);self.assertEqual(row['U_P1']['warn'],'케이블 코어와 연결 안 됨')
+        self.assertTrue(row['I_P1']['link']);self.assertEqual((row['U_P1']['warn'],row['U_P1']['wait']),('',True))  # V598: 자료 대기
         self.assertEqual((row['U_P1']['name'],row['U_P1']['ref']),('홍길동','1800000002'))
         self.assertEqual(row['U_P2']['kind'],'subonly' if row['U_P2']['name'] else 'idle')
         st=self.app.work_view_node_build({})['value']['status']
@@ -219,10 +219,17 @@ class RnSystemImportTests(unittest.TestCase):
         put(9,'8888');self.assertFalse(self.linked(rn['id'],'U_P1'))
         print('PASS typed core ID joins the RN port at once, one undo, not after a manual disconnect')
 
+    def far7202(self):
+        # V598 (user 2026-12-29): a port core found on NO cable = 자료 대기, not red. These two tests check how a REAL unjoined
+        # port looks (core in the drawing but not reaching the RN, e.g. moved away), so they switch the 자료 대기 check off.
+        import sys
+        for m in {id(x):x for x in [W]+[v for k,v in list(sys.modules.items()) if k.startswith('workflow_v') and hasattr(v,'rn_port_waiting')]}.values():
+            old=m.rn_port_waiting;m.rn_port_waiting=lambda *a,**k:False;self.addCleanup(setattr,m,'rn_port_waiting',old)
+
     def test_unconnected_marks_and_undone(self):
         # V439: U_P1 7202 = not joined; I_P1 7201 joined to 800000000011.
         # V457 (user: 임시 끝함체에서 멈춘 건 안 이어짐 아님): far 임시 함체 with ONE cable = end -> ok
-        self.assertTrue(self.build('x',RN_NOLETTERS)['ok'])
+        self.far7202();self.assertTrue(self.build('x',RN_NOLETTERS)['ok'])
         rn=self.node('가나101-2-6');pr=W.rn_port_problems(self.s)[rn['id']]
         self.assertEqual(pr['stop'],[],'single-cable temp end is an end');self.assertEqual(W.rn_ports_info(self.s,rn['id'])['counts']['stop'],0)
         c0=self.cable('800000000011');far=c0['n2id'] if str(c0['n1id'])==str(rn['id']) else c0['n1id']
@@ -305,7 +312,7 @@ class RnSystemImportTests(unittest.TestCase):
         node=shutil.which('node')
         if not node or subprocess.run([node,'-e',"require('playwright')"],capture_output=True,text=True).returncode:
             print('SKIP node/playwright not installed');return
-        self.assertTrue(self.build('x',RN_NOLETTERS)['ok'])
+        self.far7202();self.assertTrue(self.build('x',RN_NOLETTERS)['ok'])
         with tempfile.TemporaryDirectory() as d:
             d=Path(d);(d/'page.html').write_text(self.app.work_view_text(live='T'),encoding='utf-8')
             (d/'ports.json').write_text(json.dumps(W.rn_ports_info(self.s,self.node('가나101-2-6')['id']) | {'where':'전도면','tsv':''},ensure_ascii=False,default=str),encoding='utf-8')

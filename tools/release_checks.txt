@@ -256,3 +256,4 @@ tools/check_rn_second_level.py | 2차 RN 포트 이름(IN·SP·P), 포트 칸 �
 tools/check_fit_place.py | 파일로 넣는 새 함체·RN·임시 함체 자리(아는 끝 옆·줄 방향, 임시 함체 빈 쪽으로·선 위·겹침·가로지름 피함, 가로·세로 먼저·대각선은 막힐 때만, RN은 IN 코어 케이블 옆, 나누는 함체 가운데, 모르면 도면 바깥, 기존 시설 안 옮김) 검증 | 2
 tools/check_rn_pass_join.py | RN 지나가는 같은 코어ID 자동 연결 | 3
 tools/check_reimport_diff.py | 파일 다시 넣기 다른 곳만 한 표·고른 칸만 넣기, 짝 없는 코어 줄 빨간색·고치기 전엔 넣기 막기(처음·다시 넣기, 시스템 파일 칸 위치, RN 포트 예외, 화면 ✕·잠금) 검증 | 3
+tools/check_rn_port_wait.py | RN 포트 자료 대기(케이블에 코어ID 없으면 오류 아님)와 같은 코어ID 자동 연결(파일 순서·직접 입력·여러 곳·손으로 이은 것) 검증 | 3

@@ -1,4 +1,10 @@
 # Telecom Core updater project
+## V598 (261229.07v, test-channel) RN 포트 「자료 대기」
+- User 2026-12-29: RN inner ports not joined are fine when the data is not there yet; join by itself once neighbour RN/함체
+  data puts the core ID on a cable. rn_port_waiting(store,node,idx,core_id) = rn_join_plan 'nocable' AND core ID on NO cable
+  anywhere AND RN not 철거/절단. Waiting -> rn_ports_info warn '' + wait=True (counts.wait), rn_port_problems skips it (no ⚠
+  badge, no 전도면 미완료), file screen state 'wait' (gray 「자료 대기」, not counted as 확인). Core on a cable elsewhere, many
+  candidates, 철거 RN = still red. Autojoin unchanged (rn_port_autojoin after every edit). Check: check_rn_port_wait.
 ## V597 / 261229.06v (user 2026-12-29: 「파일로 함체 넣을 때 짝없는 코어 → 그 라인 빨간색, 안 고치면 입력 안 되게」, picked 「나 · 표 그대로 빨간 줄」)
 - work_view_unpaired(store,nid,parsed,rn): row with ≥2 non-PORT cable columns, number in one only, real (non-임시) core id, not on that
   RN's ports (file or drawing) → unpaired (item error). Replaces V589 one-side skip/restore (removed). Applies to first import AND re-import.

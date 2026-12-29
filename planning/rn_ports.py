@@ -358,19 +358,24 @@ def rn_ports_info(store,node_id):
             pin=store.conn.execute("SELECT core_id FROM ports WHERE node_id=? AND label='I_P1'",(node_id,)).fetchone()
             note=f"→ IN 코어 {str(pin['core_id'] or '').strip() if pin else ''}에 담김 (3차 RN)"
         warn='' if not core_id or link else '케이블 코어와 연결 안 됨'
+        # V598 (user 2026-12-29: RN 내부 상태는 연결 안 되어 있어도 돼, 자료 없는 게 맞아 · 주변 RN·함체에서 케이블에 코어ID를
+        # 심으면 같은 걸 알아서 연결): 이 RN에 닿는 케이블에 같은 코어ID가 아직 없으면 오류가 아니라 「자료 대기」.
+        # 같은 코어ID가 케이블에 있는데 못 이은 것(여러 곳·이미 다른 연결)만 빨간 확인으로 남아요.
+        wait=bool(warn) and rn_port_waiting(store,node_id,int(p['port_index']),core_id)
+        if wait:warn=''
         if core_id and link:
             state,where=rn_port_path_end(store,node_id,int(p['port_index']))
             if state=='stop':warn=f"끝까지 안 이어짐 · {where or '어딘가'}에서 멈춤"
         rows.append(dict(port=label,core_id=core_id,detail=detail,link=link,kind=kind,kind_label=RN_KIND_LABEL[kind],
                          name=sub.get('name',''),no=sub.get('no',''),addr=sub.get('addr',''),ref=sub.get('ref',''),note=note,peers=rn_peers(store,node_id,core_id) if core_id else [],
-                         warn=warn,link_at=link_at))
+                         warn=warn,wait=wait,link_at=link_at))
     out=[dict(x) for x in (extra.get('rnOut') or []) if isinstance(x,dict)]
     has_s=any(re.fullmatch(r'S_?P\d+',str(r['port']),re.I) for r in rows+out)
     level=((rn_levels(store).get(str(node_id)) or {}).get('level') or 0)
     for r in rows+out:r['disp']=rn_port_display(r.get('port'),has_s,level)
     counts={}
     for r in rows:counts[r['kind']]=counts.get(r['kind'],0)+1
-    counts['out']=len(out);counts['nolink']=sum(1 for r in rows if r['warn']=='케이블 코어와 연결 안 됨');counts['stop']=sum(1 for r in rows if r['warn'].startswith('끝까지'))
+    counts['out']=len(out);counts['nolink']=sum(1 for r in rows if r['warn']=='케이블 코어와 연결 안 됨');counts['stop']=sum(1 for r in rows if r['warn'].startswith('끝까지'));counts['wait']=sum(1 for r in rows if r.get('wait'))
     return dict(name=str(node['name'] or ''),cables=rn_port_cables(store,node_id),rid=str(extra.get('rnId') or ''),code=str(extra.get('rnCode') or ''),full=str(extra.get('rnFull') or ''),spec=rn_current_spec(node),rows=rows,out=out,counts=counts,at=str(extra.get('rnInputAt') or ''))
 
 
@@ -657,6 +662,17 @@ def rn_port_link(store,node_id,label,cable_id,number,replace=False):
     return f'{label} ↔ {title} {n}번 이음'+(f' · 코어ID {cid} → {pid}' if other else f' · 코어ID {pid} 넣음' if pid and not cid else '')
 
 
+def rn_port_waiting(store,node_id,index,core_id):
+    """V598: 포트 코어ID가 있는데 이 RN에 닿는 케이블에 같은 코어ID가 아직 없음 = 옆 함체·RN 자료를 기다리는 정상 상태.
+    그 자료가 들어오면 rn_port_autojoin이 저절로 이어요."""
+    if rn_join_plan(store,node_id,index,core_id)[0]!='nocable':return False
+    node=store.node(node_id)
+    if node is not None and str(node['status'] or '').strip() in ('철거','절단'):return False  # 철거 RN 포트 코어 = 작업할 코어 (V441)
+    # 그 코어ID가 도면 어느 케이블에든 있으면 (다른 곳으로 옮겨 간 코어 등) 진짜 확인할 일이에요
+    key=work_view_key(core_id)
+    return not store.conn.execute("SELECT 1 FROM cores WHERE LOWER(TRIM(core_id))=? AND cable_id NOT LIKE 'PORT:%' LIMIT 1",(key,)).fetchone()
+
+
 def rn_port_path_end(store,node_id,index):
     """V439: 포트에서 코어를 따라가 끝을 찾아요 -> ('nolink'|'ok'|'stop', 멈춘 곳 이름).
     끝 = 다른 RN·가입자 포트, 가입자, 케이블 1개뿐인 끝단 함체(임시 포함), 끝단함체 지정. 그 밖에서 끊기면 stop."""
@@ -697,6 +713,7 @@ def rn_port_problems(store):
     for p in store.conn.execute("SELECT p.node_id,p.port_index,p.label,p.core_id FROM ports p JOIN nodes n ON n.id=p.node_id WHERE n.type='rn' AND TRIM(COALESCE(p.core_id,''))<>'' ORDER BY p.node_id,p.port_index"):
         nid=str(p['node_id']);state,where=rn_port_path_end(store,nid,int(p['port_index']))
         if state=='ok':continue
+        if state=='nolink' and rn_port_waiting(store,nid,int(p['port_index']),p['core_id']):continue  # V598: 자료 대기 = 오류 아님
         d=out.setdefault(nid,dict(nolink=[],stop=[]))
         if state=='nolink':d['nolink'].append([str(p['label']),str(p['core_id']).strip()])
         else:d['stop'].append([str(p['label']),str(p['core_id']).strip(),where])

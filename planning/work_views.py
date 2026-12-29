@@ -4260,7 +4260,10 @@ def work_view_build_rn_list(store,nid,plan):
             else:to=f"{c} {n}번"
         r=by.get(label) or {};sub=sub_text(label)
         state='join' if sp else ('open' if cid else ('sub' if sub else 'idle'))
+        # V598 (user 2026-12-29): 이 RN 케이블에 같은 코어ID가 아직 없으면 「자료 대기」 (오류 아님, 나중에 저절로 이어요)
+        if state=='open' and rn_port_waiting(store,nid,idx,cid):state='wait'
         note=r.get('note','') if state!='join' else ''
+        if state=='wait':note='옆 함체·RN 자료에서 케이블에 같은 코어ID가 들어오면 저절로 이어요'
         if state=='open' and not note:note=(r.get('join') or ('','',''))[2] or '같은 코어ID 케이블 코어가 없어요'
         out.append(dict(port=label,core_id=cid,detail=detail,sub=sub,to=to,state=state,note=note))
     for r in plan['items']:
@@ -10001,7 +10004,7 @@ function bindAuto(){
 /* V435 (user): 「파일 넣기」를 최대한 심플하게 — 파일을 넣으면 바로 검사해서
    ① 충돌·확인 필요 줄은 빨갛게 (그 줄은 넣지 않음) ② 케이블마다 어디로 이어지는지 ③ RN이면 포트마다 안이 어떻게 이어지는지.
    버튼은 「도면에 넣기」 하나. 칸에 붙여 넣기·기록(되돌리기)·끝 미정 목록은 접어 둠. */
-const BD_RN_ST={join:['이어짐','#15803d'],open:['안 이어짐','#c62828'],sub:['사용안함','#64748b'],idle:['안 씀','#94a3b8'],bad:['잘못된 줄','#c62828']};
+const BD_RN_ST={join:['이어짐','#15803d'],open:['안 이어짐','#c62828'],wait:['자료 대기','#64748b'],sub:['사용안함','#64748b'],idle:['안 씀','#94a3b8'],bad:['잘못된 줄','#c62828']};
 function bdColText(c){
   const t=BD_ACT[c.action]||['','#64748b'];let to='';
   if(c.error)return `<span class="bd-bad">⚠ ${esc(c.error)}</span>`;
@@ -10177,7 +10180,7 @@ function rnBox(n){
   const lv=n.rnlv||{},i=rnInfoNode===n.id?rnInfo:null,c=(i&&i.counts)||{};
   const chip=(k,t,v)=>v?`<span class="bk-chip" style="--c:${RN_KIND_C[k]}">${t} ${v}</span>`:'';
   const head=lv.why?`<small class="rn-why">${esc(lv.why)}</small>`:'';
-  const sum=i?(i.rows.length?`<div style="display:flex;gap:4px;flex-wrap:wrap;margin-top:4px">${chip('use','사용',c.use)}${chip('subonly','사용안함',c.subonly)}${chip('noid','코어ID 없음',c.noid)}${chip('idle','빈 포트',c.idle)}${chip('out','규격 밖',c.out)}${c.stop?`<button class="bk-chip rn-stop" id="rnStop" style="--c:#c62828;cursor:pointer" title="케이블과는 이어졌는데 반대쪽 끝까지 안 가고 중간 함체에서 멈춘 포트 코어예요">끝까지 안 이어짐 ${c.stop} ›</button>`:''}${c.nolink?`<button class="bk-chip rn-nolink" id="rnNolink" style="--c:#b45309;cursor:pointer" title="눌러서 케이블·번호를 골라 잇거나, 시스템에서 뽑을 케이블ID를 복사해요">케이블 연결 안 됨 ${c.nolink} ›</button>`:''}</div>`:'<small>아직 RN 내부를 넣지 않았어요</small>'):'<small>불러오는 중…</small>';
+  const sum=i?(i.rows.length?`<div style="display:flex;gap:4px;flex-wrap:wrap;margin-top:4px">${chip('use','사용',c.use)}${chip('subonly','사용안함',c.subonly)}${chip('noid','코어ID 없음',c.noid)}${chip('idle','빈 포트',c.idle)}${chip('out','규격 밖',c.out)}${c.stop?`<button class="bk-chip rn-stop" id="rnStop" style="--c:#c62828;cursor:pointer" title="케이블과는 이어졌는데 반대쪽 끝까지 안 가고 중간 함체에서 멈춘 포트 코어예요">끝까지 안 이어짐 ${c.stop} ›</button>`:''}${c.nolink?`<button class="bk-chip rn-nolink" id="rnNolink" style="--c:#b45309;cursor:pointer" title="눌러서 케이블·번호를 골라 잇거나, 시스템에서 뽑을 케이블ID를 복사해요">케이블 연결 안 됨 ${c.nolink} ›</button>`:''}${c.wait?`<span class="bk-chip rn-wait-chip" style="--c:#64748b" title="옆 함체·RN 자료에서 이 RN 케이블에 같은 코어ID가 들어오면 저절로 이어요">자료 대기 ${c.wait}</span>`:''}</div>`:'<small>아직 RN 내부를 넣지 않았어요</small>'):'<small>불러오는 중…</small>';
   return `<div class="ed-note rnbox" style="margin:6px 2px">${head}${sum}
    <div style="display:flex;gap:6px;flex-wrap:wrap;margin-top:6px">${LIVE?'<button class="mini primary" id="rnOpen" title="시스템 RN 표를 붙여 넣어 포트·코어ID·가입자를 넣어요 (전도면에 저장)">🔌 RN 내부 입력</button>':''}<button class="mini" id="rnCopy"${i&&(i.rows.length||i.out.length)?'':' disabled'} title="포트 · 구분 · 코어ID · 코어내역 · 연결 · 가입자명 · 가입자번호 · 주소">📋 엑셀 복사</button></div>
    <small>케이블끼리 잇는 코어는 아래 「선번조사결과입력」으로 넣어요.</small></div>${rnUpBox(n)}${rnSwapBox(n)}`}
@@ -10332,7 +10335,7 @@ function rnCmpHtml(n){
   if(!rows.length)return h('<div class="ed-note">아직 RN 내부를 넣지 않았어요.</div></div>');
   const who=r=>[r.name,r.no,r.addr].filter(Boolean).join(' · ');
   return h('')+`<div class="nc-wrap" style="margin-top:4px${rnFix.startsWith(n.id+'|')?';max-height:none':''}"><table class="nc-t rn-cmp-t"><thead><tr><th>포트</th><th>코어ID</th><th>코어내역 · 가입자</th><th>케이블 연결</th></tr></thead><tbody>${rows.map(r=>
-    `<tr data-rnp="${esc(r.port)}"${(rnFocus&&rnFocus.id===n.id&&rnFocus.port===r.port)||(rnBoxPorts&&rnBoxPorts.node===n.id&&rnBoxPorts.ports.has(r.port))?' class="nc-on"':''} style="--c:${RN_KIND_C[r.kind]||'#64748b'};--bg:#fff" title="${esc([rnPortText(r.note,n.id),(r.peers||[]).length?'같은 코어 다른 RN: '+[].concat(r.peers).join(', '):''].filter(Boolean).join(' · '))}"><td style="white-space:nowrap"><b>${esc(r.disp||rnPortName(r.port,n.id))}</b><br><span class="bk-chip" style="--c:${RN_KIND_C[r.kind]||'#64748b'}">${esc(r.kind_label||'')}</span></td><td class="nc-id">${esc(r.core_id||'-')}</td><td class="nc-det">${esc(r.detail||'')}${who(r)?`<div style="color:#6d28d9">👤 ${esc(who(r))}</div>`:''}</td><td>${esc(r.link||'')}${r.warn?(LIVE&&r.core_id&&!r.link&&(i.cables||[]).length?`<button class="mini rn-fix-b${rnFix===n.id+'|'+r.port?' on':''}" data-rnfix="${esc(r.port)}" style="color:#c62828;font-weight:600;border-color:#fca5a5;white-space:normal;text-align:left" title="눌러서 케이블과 코어 번호를 골라 배정해요">⚠ ${esc(r.warn)} ›</button>`:`<div style="color:#c62828;font-weight:600">⚠ ${esc(r.warn)}</div>`):''}</td></tr>${rnFix===n.id+'|'+r.port&&r.core_id&&!r.link?`<tr class="rn-fix-row"><td colspan="4" style="background:#fff7ed">${rnFixHtml(n,i,r)}</td></tr>`:''}`).join('')}</tbody></table></div>${rnLinkHint(n,i)}<span class="ed-msg" id="rnCmpMsg"></span></div>`}
+    `<tr data-rnp="${esc(r.port)}"${(rnFocus&&rnFocus.id===n.id&&rnFocus.port===r.port)||(rnBoxPorts&&rnBoxPorts.node===n.id&&rnBoxPorts.ports.has(r.port))?' class="nc-on"':''} style="--c:${RN_KIND_C[r.kind]||'#64748b'};--bg:#fff" title="${esc([rnPortText(r.note,n.id),(r.peers||[]).length?'같은 코어 다른 RN: '+[].concat(r.peers).join(', '):''].filter(Boolean).join(' · '))}"><td style="white-space:nowrap"><b>${esc(r.disp||rnPortName(r.port,n.id))}</b><br><span class="bk-chip" style="--c:${RN_KIND_C[r.kind]||'#64748b'}">${esc(r.kind_label||'')}</span></td><td class="nc-id">${esc(r.core_id||'-')}</td><td class="nc-det">${esc(r.detail||'')}${who(r)?`<div style="color:#6d28d9">👤 ${esc(who(r))}</div>`:''}</td><td>${esc(r.link||'')}${r.wait&&!r.warn?`<div class="rn-wait" style="color:#64748b">자료 대기 · 같은 코어ID가 케이블에 들어오면 저절로 이어요${LIVE&&(i.cables||[]).length?` <button class="mini rn-fix-b${rnFix===n.id+'|'+r.port?' on':''}" data-rnfix="${esc(r.port)}" style="color:#475569" title="지금 직접 케이블 번호를 골라 이어요">직접 잇기 ›</button>`:''}</div>`:''}${r.warn?(LIVE&&r.core_id&&!r.link&&(i.cables||[]).length?`<button class="mini rn-fix-b${rnFix===n.id+'|'+r.port?' on':''}" data-rnfix="${esc(r.port)}" style="color:#c62828;font-weight:600;border-color:#fca5a5;white-space:normal;text-align:left" title="눌러서 케이블과 코어 번호를 골라 배정해요">⚠ ${esc(r.warn)} ›</button>`:`<div style="color:#c62828;font-weight:600">⚠ ${esc(r.warn)}</div>`):''}</td></tr>${rnFix===n.id+'|'+r.port&&r.core_id&&!r.link?`<tr class="rn-fix-row"><td colspan="4" style="background:#fff7ed">${rnFixHtml(n,i,r)}</td></tr>`:''}`).join('')}</tbody></table></div>${rnLinkHint(n,i)}<span class="ed-msg" id="rnCmpMsg"></span></div>`}
 /* V448 (user: 「케이블 코어와 연결 안 됨」을 누르면 케이블(방향·규격 등)을 고르고 코어 몇 번 배정을 쉽게):
    그 줄 바로 밑에 ① 케이블 카드 (방향 함체 · 규격 · 케이블ID · 상태 · 빈 번호 수) ② 코어 번호 ③ 배정. 같은 코어ID 있는 케이블을 먼저 골라 둠. */
 let rnFix='',rnFixCable={},rnFixNum={};
@@ -10416,7 +10419,9 @@ function rnFixShow(n,port,coreId,stay){const key=n.id+'|'+port,cid=rnFixCable[ke
   traceResult=null;traceSet=new Set();rnFocus={id:n.id,port,cid:coreId||''};  // V455: 고른 케이블 = 주황 띠 + 「선택한 케이블」 (rnPickCable)
   const c=C[cid],m=c.lab||c.mid;if(m&&!stay){const r=svg.getBoundingClientRect(),px=(m[0]-vb.x)/vb.w*r.width,py=(m[1]-vb.y)/vb.h*r.height;if(px<40||py<60||px>r.width-380||py>r.height-40)focusOn(m[0],m[1])}
   draw()}
-function rnLinkHint(n,i){const c=(i.rows||[]).filter(r=>r.core_id&&!r.link).length;if(!c)return '';
+function rnLinkHint(n,i){const w=(i.rows||[]).filter(r=>r.wait&&!r.link).length,c=(i.rows||[]).filter(r=>r.core_id&&!r.link&&!r.wait).length;
+  /* V598: 자료 대기 포트는 정상 (같은 코어ID가 케이블에 오면 저절로 이어요) */
+  if(!c)return w?`<div class="ed-note" style="margin-top:6px">자료 대기 포트 ${w}개 · 옆 함체·RN 자료에서 이 RN 케이블에 같은 코어ID가 들어오면 저절로 이어요.</div>`:'';
   if(!LIVE)return `<div class="ed-note" style="margin-top:6px">케이블과 이어지지 않은 포트 ${c}개 (프로그램에서 열면 이을 수 있어요)</div>`;
   if(!(i.cables||[]).length)return `<div class="ed-note" style="margin-top:6px">케이블과 이어지지 않은 포트 ${c}개 · 이 RN에 닿는 케이블이 아직 없어요. 케이블을 먼저 그리세요.</div>`;
   return `<div class="ed-note" style="margin-top:6px">케이블과 이어지지 않은 포트 ${c}개 · 빨간 「케이블 코어와 연결 안 됨 ›」을 눌러 케이블과 코어 번호를 배정하세요.</div>`}

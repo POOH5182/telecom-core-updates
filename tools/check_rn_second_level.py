@@ -107,7 +107,7 @@ class RnSecondLevel(unittest.TestCase):
         self.assertEqual([disp[k] for k in ('I_P1','M_P1','M_P8','U_P1')],['IN','SP1','SP8','P1'])
         tsv=W.rn_ports_tsv(info).split('\r\n');self.assertTrue(tsv[1].startswith('IN\t'));self.assertTrue(tsv[2].startswith('SP1\t'))
         row={r['port']:r for r in info['rows']}
-        self.assertEqual(row['M_P2']['warn'],'케이블 코어와 연결 안 됨','port core not in the cable table -> not joined yet')
+        self.assertEqual((row['M_P2']['warn'],row['M_P2']['wait']),('',True),'V598: port core not on any cable yet -> 자료 대기 (not red)')
         a,b=self.cable('800000007518'),self.cable('800000007520')
         for x,y in ((8,9),(9,7),(10,2),(11,8)):
             sp=self.s.splice_for(rn['id'],a['id'],x);self.assertTrue(sp,(x,y))
