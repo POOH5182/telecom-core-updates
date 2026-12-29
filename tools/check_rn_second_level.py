@@ -160,7 +160,7 @@ class RnSecondLevel(unittest.TestCase):
             r=subprocess.run([node,str(d/'run.js'),str(d)],capture_output=True,text=True,timeout=120,encoding='utf-8')
         if 'SKIPBROWSER' in r.stdout:print('SKIP chromium');return
         self.assertIn('ALLOK',r.stdout,(r.stdout+r.stderr)[-1200:])
-        print('PASS page: 2nd-level RN shows SP (M_P), 3rd level P, badge colours 1차 black / 2차 purple / 3차 yellow')
+        print('PASS page: 2nd-level RN shows SP (M_P), 3rd level P, badge colours 1st black, 2nd purple, 3rd yellow')
 
 
 BROWSER_JS=r"""

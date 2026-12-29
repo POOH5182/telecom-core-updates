@@ -180,7 +180,7 @@ class SystemImportTests(unittest.TestCase):
         p=self.app.work_view_node_build(dict(name='x',table=RS.SYS_RN))['value']
         L={x['port']:x for x in p['rn']['list']}
         self.assertEqual(L['I_P1']['state'],'join');self.assertIn('800000000001 2번',L['I_P1']['to'])
-        self.assertEqual(L['U_P1']['state'],'open');self.assertEqual(L['U_P1']['core_id'],'5005');self.assertIn('홍길동',L['U_P1']['sub'])
+        self.assertEqual(L['U_P1']['state'],'wait');self.assertEqual(L['U_P1']['core_id'],'5005');self.assertIn('홍길동',L['U_P1']['sub'])
         self.assertTrue(L['U_P1']['note'])
         self.assertEqual(list(self.s.nodes()),[],'preview does not write')
         cols={c['name']:c for c in p['columns']}

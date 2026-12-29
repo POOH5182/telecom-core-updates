@@ -46,7 +46,7 @@ class RnPortWait(unittest.TestCase):
         # a cable at the RN without that ID: still waiting
         self.assertTrue(self.build('a',ham('800000009101',[(2,'7700999')]))['ok'])
         self.assertTrue(self.row()['wait']);self.assertNotIn(rid,W.rn_port_problems(self.s))
-        print('PASS port core with no data on the cables yet = 자료 대기, no red / badge / 미완료')
+        print('PASS port core with no data on the cables yet = waiting, no red, badge or undone')
 
     def check_join(self,order):
         F={'rn':RN_FILE,'a':ham('800000009101',[(3,'7700001'),(4,'7700004')])}
