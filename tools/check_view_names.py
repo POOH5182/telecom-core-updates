@@ -45,9 +45,9 @@ class ViewNames(unittest.TestCase):
         if not node:
             print('node missing: skip run');return
         t=page()
-        src='\n'.join(js_fn(t,n) for n in ('ppath','plens','ppoint','peven','psvg','geoFor','applyGeo'))
+        src='\n'.join(js_fn(t,n) for n in ('parStep','pgeo','ppath','plens','ppoint','peven','psvg','geoFor','applyGeo'))
         harness=src+"""
-const P_GAP=26,P_END=18,P_TAPER=65;
+const P_GAP=26,P_END=18,P_TAPER=65,P_GAP_PX=14,P_MIN_PX=9,P_SPAN_PX=36,P_END_PX=9,P_TAPER_PX=34;let parK=1;  // V610
 const VISIBLE={before:['기설','철거','절단'],during:['기설','철거','절단','신설'],after:['기설','신설']};
 let view='before',stage=null;const movedCut=()=>false;
 const shown=c=>VISIBLE[view].includes(c.role);

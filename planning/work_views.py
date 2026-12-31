@@ -7004,7 +7004,8 @@ function applyGeo(){
      parallel lines are spread only over the cables this view shows, so a hidden cable leaves no gap */
   const grp={};cables.forEach(c=>{if(!shown(c))return;const k=[c.a,c.b].sort().join('|');(grp[k]=grp[k]||[]).push(c)});
   Object.values(grp).forEach(list=>{list.sort((x,y)=>((x.pi||[0])[0])-((y.pi||[0])[0]));
-    list.forEach((c,i)=>{const pi=c.pi||[0,1];if(pi[1]===list.length&&pi[0]===i)return;const g=geoFor(c,view,[i,list.length]);if(g){c.d=g.d;c.mid=g.mid;c.lab=g.lab;c.marks=g.marks}})});
+    list.forEach((c,i)=>{const pi=c.pi||[0,1];if(pi[1]===list.length&&pi[0]===i&&(parK===1||list.length<2))return;  /* V610: zoomed out → screen gap */
+      const g=geoFor(c,view,[i,list.length]);if(g){c.d=g.d;c.mid=g.mid;c.lab=g.lab;c.marks=g.marks}})});
 }
 /* V220 작업차수 filter: only cables (and their facilities) of one phase stay bright */
 let phaseF=(()=>{try{return localStorage.getItem('workview.phase')||''}catch(e){return ''}})(),phaseNodes=new Set();
@@ -7344,7 +7345,10 @@ function labScale(g,s){const x=+g.dataset.x,y=+g.dataset.y;if(s===1)g.removeAttr
 function labText(L,txt,w){const r=L.querySelector('rect'),t=L.querySelector('text'),x=+L.dataset.x;t.textContent=txt;r.setAttribute('x',x-w/2);r.setAttribute('width',w)}
 function labHover(L,on){
   if(on&&document.querySelector(`g.trace-num[data-cable="${CSS.escape(L.dataset.cid||'')}"]`))return;  // V561: path pill already shows it
-  if(on){labText(L,L.dataset.full,+L.dataset.fw);L.classList.add('lab-hover');L.style.display='';if(L.parentNode.lastChild!==L)L.parentNode.appendChild(L)}
+  if(on){labText(L,L.dataset.full,+L.dataset.fw);L.classList.add('lab-hover');L.style.display='';if(L.parentNode.lastChild!==L)L.parentNode.appendChild(L);
+    /* V610: moving the pill to the top under the pointer can lose its mouseleave (pill stuck on the long ID) -> the next move off it ends the hover */
+    if(!L._offMv){const off=e=>{const t=e.target;if(t&&(L.contains(t)||(t.closest&&t.closest(`g.cable[data-id="${CSS.escape(L.dataset.cid||'')}"]`))))return;
+      document.removeEventListener('mousemove',off,true);L._offMv=null;if(L.classList.contains('lab-hover'))labHover(L,false)};L._offMv=off;document.addEventListener('mousemove',off,true)}}
   else{labText(L,L.dataset.short,+L.dataset.w);L.classList.remove('lab-hover');fixLabels()}
 }
 function labName(NG,two){
@@ -7362,6 +7366,7 @@ function labName(NG,two){
 function fixLabels(){
   const svg=$('map');if(!svg||!svg.getBoundingClientRect)return;const r=svg.getBoundingClientRect();if(!r.width)return;
   const k=Math.max(1,(svg.viewBox&&svg.viewBox.baseVal&&svg.viewBox.baseVal.width||r.width)/r.width);labK=k;
+  {const ps=parStep(k);if(ps!==parK){parK=ps;parRedrawSoon()}}  /* V610: parallel cables keep their screen gap */
   /* V551: captions over picked boxes (「누른 상자」·「반대편」) keep a readable size when zoomed out */
   {const kk=Math.min(4,k);svg.querySelectorAll('g.rb-chip').forEach(gc=>rbChipFit(gc,kk));svg.querySelectorAll('text.rb-tag:not(.rb-chip-t)').forEach(t=>{t.setAttribute('font-size',+(11.5*kk).toFixed(1));t.setAttribute('y',+t.dataset.top-6-6*kk)})}
   const nodesG=[...svg.querySelectorAll('g.lab-node')],names=nodesG.map(g=>g.querySelector('g.lab-n')).filter(Boolean);
@@ -7459,6 +7464,8 @@ function labSpot(L,k,M,obs,keep,hit){
       for(const sg of [1,-1]){const px=q[0]+sg*nx*ox,py=q[1]+sg*ny*off,bx=scr(px,py,s);if(free(bx))return {s,x:px,y:py,box:bx}}}}
   return null;
 }
+/* V610: redraw once the wheel stops on a new zoom step (not on every tick) */
+let parT=0;function parRedrawSoon(){clearTimeout(parT);parT=setTimeout(()=>{parT=0;if(typeof draw==='function')draw()},180)}
 let labRaf=0;function fixLabelsSoon(){if(labRaf)return;labRaf=requestAnimationFrame(()=>{labRaf=0;fixLabels()})}
 /* V265 (user: 코어를 누르면 케이블마다 몇번에 배분됐는지 도면에 표시): every cable on
    the blinking core path gets a purple 「7번」 pill under its name label (V267: was right of it). Numbers come from
@@ -9506,11 +9513,23 @@ function moveNodeDrag(e){
 /* V217 moves show at once: the page moves the facility and redraws its cables
    itself, then saves in the background (one after another). */
 const P_GAP=26,P_END=18,P_TAPER=65;
-function ppath(x1,y1,x2,y2,i,n){
+/* V610 (user 2026-12-31: 「함체사이에 케이블 2조가 지나가는데 … 도면을 축소하니깐 안보임」, 예시안 가안 「축소해도 간격 유지」):
+   zoomed out, cableWidthFit makes every line at least CABLE_MIN_PX on screen but the 26 gap shrank with the drawing, so
+   2~3 parallel cables merged into one line. parK = zoom-out factor (in steps, 1 = 100% or closer = old shapes exactly).
+   With parK>1 the gap is P_GAP_PX on screen (several cables: whole bundle at most P_SPAN_PX, gap never under P_MIN_PX),
+   the ends gather P_END_PX from the centre (inside the 함체 symbol) and the taper grows too. draw() reruns on a new step. */
+const P_GAP_PX=14,P_MIN_PX=9,P_SPAN_PX=36,P_END_PX=9,P_TAPER_PX=34;let parK=1;
+function parStep(k){if(!(k>P_GAP/P_GAP_PX))return 1;  /* below ~1.86x the old 26 gap is already >= 14px on screen */
+  const q=1.2;return +Math.pow(q,Math.round(Math.log(k)/Math.log(q))).toFixed(3)}
+function pgeo(n,k){if(!(k>1))return [P_GAP,P_END,P_TAPER];
+  const gs=n>1?Math.max(P_MIN_PX,Math.min(P_GAP_PX,P_SPAN_PX/(n-1))):P_GAP_PX;
+  return [Math.max(P_GAP,gs*k),Math.max(P_END,P_END_PX*k),Math.max(P_TAPER,P_TAPER_PX*k)]}
+function ppath(x1,y1,x2,y2,i,n,k){
   if(n<=1)return [[x1,y1],[(x1+x2)/2,(y1+y2)/2],[x2,y2]];
-  const dx=x2-x1,dy=y2-y1,len=Math.max(1,Math.hypot(dx,dy)),ux=dx/len,uy=dy/len,px=-uy,py=ux,off=(i-(n-1)/2)*P_GAP,end=Math.max(-P_END,Math.min(P_END,off));
+  const [GAP,END,TAPER]=pgeo(n,k||1);
+  const dx=x2-x1,dy=y2-y1,len=Math.max(1,Math.hypot(dx,dy)),ux=dx/len,uy=dy/len,px=-uy,py=ux,off=(i-(n-1)/2)*GAP,end=Math.max(-END,Math.min(END,off));
   if(end===off)return [[x1+px*off,y1+py*off],[x2+px*off,y2+py*off]];
-  const t=Math.min(P_TAPER,len*.25);
+  const t=Math.min(TAPER,len*.25);
   return [[x1+px*end,y1+py*end],[x1+ux*t+px*off,y1+uy*t+py*off],[x2-ux*t+px*off,y2-uy*t+py*off],[x2+px*end,y2+py*end]];
 }
 function plens(p){const l=[0];for(let i=1;i<p.length;i++)l.push(l[i-1]+Math.hypot(p[i][0]-p[i-1][0],p[i][1]-p[i-1][1]));return l}
@@ -9520,7 +9539,7 @@ function ppoint(p,t){const l=plens(p),target=Math.max(0,Math.min(1,t))*l[l.lengt
 function peven(p,sp){const total=plens(p).pop();if(total<=1)return [ppoint(p,.5)];const n=Math.max(1,Math.floor(total/Math.max(1,sp)));return Array.from({length:n},(_,k)=>ppoint(p,(k+.5)/n))}
 function psvg(p){return p.length===3?`M ${p[0][0]} ${p[0][1]} Q ${p[1][0]} ${p[1][1]} ${p[2][0]} ${p[2][1]}`:'M '+p.map(q=>q[0]+' '+q[1]).join(' L ')}
 function geoFor(c,v,pi){
-  const ends=[c.a,c.b].sort(),a=(N[ends[0]].pos||{})[v],b=(N[ends[1]].pos||{})[v];if(!a||!b)return null;  /* same end order as the program (sorted ids) */const [i,n]=pi||c.pi||[0,1],p=ppath(a[0],a[1],b[0],b[1],i,n);
+  const ends=[c.a,c.b].sort(),a=(N[ends[0]].pos||{})[v],b=(N[ends[1]].pos||{})[v];if(!a||!b)return null;  /* same end order as the program (sorted ids) */const [i,n]=pi||c.pi||[0,1],p=ppath(a[0],a[1],b[0],b[1],i,n,parK);
   return {d:psvg(p),mid:ppoint(p,.5),lab:ppoint(p,n===1?.5:.3+.4*i/Math.max(1,n-1)),marks:(c.role==='철거'||c.role==='절단')?peven(p,150):[]};
 }
 function moveLocal(id,x,y,v){

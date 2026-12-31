@@ -1,4 +1,13 @@
 # Telecom Core updater project
+## V610 / 261231.04v (user 2026-12-31: 「함체사이에 케이블 2조가 지나가는데 케이블이 잘 안보여」「원래는 잘보이는데 도면을 축소하니깐 안보임」, 예시안 → 「가로 해줘」 = 가안 축소해도 간격 유지; 3조도 같은 방식)
+- Cause: ppath gap P_GAP=26 is in drawing units (shrinks when zoomed out) while cableWidthFit keeps each line >= 8px on screen
+  → 2~3 parallel cables merged into one line. Fix (work_views.py JS): parK = parStep(labK) (1 below 26/14 ≈ 1.86x, then 1.2^n steps);
+  pgeo(n,k) → screen gap 14px (n>2: bundle <= 36px, gap >= 9px), ends 9px from centre, taper 34px; ppath(...,k) / geoFor use parK.
+  applyGeo recomputes every group of 2+ shown cables when parK>1; parK 1 = stored c.geo shapes exactly as before.
+  fixLabels sets parK and parRedrawSoon() → one draw() 180ms after the wheel stops on a new step.
+- labHover: re-appending the hovered pill could lose mouseleave (pill stuck on long ID) → a one-time document mousemove ends it.
+- Check: check_parallel_zoom.py (+ check_view_names harness gets parStep/pgeo + P_*_PX consts). Any new js_fn harness that
+  pulls ppath/geoFor must include parStep, pgeo and those consts.
 ## V609 / 261231.03v (user 2026-12-31: 「함체 옮기는데 한칸한칸이 너무작아. 9칸을 하나로 해줘」)
 - HTML 작업도면 const GRID 40 -> 120 (3x3). snapV/grid pattern/arrow-key step/node_add all use GRID, so one constant.
   Snap is absolute (round to multiple of 120), so old nodes on 40 jump onto 120 only when moved. localStorage key
