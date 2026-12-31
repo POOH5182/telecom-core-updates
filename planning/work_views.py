@@ -3486,9 +3486,18 @@ def work_view_file_name_parts(text):
     t=re.sub(r'\s*\(\d{1,3}\)$','',t).strip()
     m=FILE_NAME_PARTS.match(t)
     if not m:return None
-    name=m.group(1).strip(' _')
+    name=work_view_strip_label(m.group(1))
     if not name:return None
     return name[:60],str(int(m.group(2)))+'C',m.group(3)
+
+
+# V608 (user 2026-12-31 「함체명 읽을때 네모 코어연결정보는 제외」): 같은 칸 앞 제목 글 「■ 코어연결정보」(·연결선로 등)는 이름이 아니다
+NAME_LABEL=re.compile(r'^[\s■□▪▫◆◇●○※\-·:：_]*(?:접속\s*함체\s*)?(?:코어\s*연결\s*정보|연결\s*선로|함체\s*(?:이름|명))?[\s■□▪▫◆◇●○※\-·:：_]*')
+
+
+def work_view_strip_label(text):
+    """'■ 코어연결정보 1543F313#2' -> '1543F313#2' (제목 글·기호만 빼고, 남는 게 없으면 '')."""
+    return NAME_LABEL.sub('',str(text or '').strip(),count=1).strip(' _')
 
 
 def work_view_set_file_details(store,node_id,spec,hid):
@@ -3517,7 +3526,11 @@ def work_view_name_parts_plan(store):
     for n in nodes:
         if str(n['type'] or '')!='hamche' or work_view_open_end(n):continue
         parts=work_view_file_name_parts(n['name'])
-        if not parts:continue
+        if not parts:
+            # V608: 예전에 「■ 코어연결정보 X」로 들어간 이름 → X (규격·ID는 그대로)
+            raw=str(n['name'] or '').strip();bare=work_view_strip_label(raw)
+            if not bare or bare==raw:continue
+            parts=(bare[:60],'','')
         if any(x!=str(n['id']) for x in names.get(parts[0],())):continue
         out.append((str(n['id']),)+parts)
     return out
@@ -10124,7 +10137,9 @@ function fiSysName(base){const p=String(base||'').split('_')[0].trim();return p|
    나머지 앞부분 전체 = 함체 이름 (이름 안에 「_」가 있어도 그대로). 이 모양이 아니면 null → 예전 방식. Python work_view_file_name_parts와 같아요. */
 function fiNameParts(base){let t=String(base||'').split(/[\\/]/).pop().trim().replace(/\.(xlsx|xlsm|xls|csv|txt)$/i,'').trim().replace(/\s*\(\d{1,3}\)$/,'').trim();
   const m=t.match(/^(.+?)[\s_]*_\s*([0-9]+)\s*[cC]\s*_+\s*([0-9]+)\s*$/);if(!m)return null;
-  const name=m[1].replace(/^[ _]+|[ _]+$/g,'');if(!name)return null;return {name:name.slice(0,60),spec:String(parseInt(m[2],10))+'C',hid:m[3]}}
+  const name=fiStripLabel(m[1]);if(!name)return null;return {name:name.slice(0,60),spec:String(parseInt(m[2],10))+'C',hid:m[3]}}
+/* V608 (user): 같은 칸 앞 「■ 코어연결정보」 같은 제목 글은 함체 이름에서 빼요 (Python work_view_strip_label과 같아요) */
+function fiStripLabel(t){return String(t||'').trim().replace(/^[\s■□▪▫◆◇●○※\-·:：_]*(?:접속\s*함체\s*)?(?:코어\s*연결\s*정보|연결\s*선로|함체\s*(?:이름|명))?[\s■□▪▫◆◇●○※\-·:：_]*/,'').replace(/^[ _]+|[ _]+$/g,'')}
 function fiBase(name){return String(name||'').split(/[\\/]/).pop().replace(/\.[^.]+$/,'').trim().slice(0,60)}
 async function importFile(file){return importFiles([file])}
 async function importFiles(files){

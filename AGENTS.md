@@ -1,4 +1,9 @@
 # Telecom Core updater project
+## V608 / 261231.02v (user 2026-12-31: 「함체명 읽을때 네모 코어연결정보는 제외하고 읽어」 — screenshot name 「■ 코어연결정보 1543F313#2」)
+- The 이름_규격_ID text sat in the same cell as the 「■ 코어연결정보」 label. work_view_strip_label / JS fiStripLabel drop a leading
+  label (기호 ■□◆● etc. + 코어연결정보·연결선로·함체 이름/명, spaces allowed) from the parsed name.
+- work_view_name_parts_plan also lists 함체 whose stored name only changes by that strip (spec/ID empty = kept) → name_parts_fix on
+  open renames + merges 「임시 X». Check: check_file_name_parts.py (label cases + test_label_name_fixed).
 ## V607 / 261231.01v (user 2026-12-31: 「도면명 수정할수있게」)
 - Route rename_drawing {id ('' = open drawing), name} → App.work_view_rename_drawing. Cloud: CloudController.web_rename —
   owner only (row.mine False refused), view-only open drawing refused, other-holder lock refused. Open drawing / never-sent /
