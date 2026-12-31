@@ -6,7 +6,7 @@ as a 작업도면 (임시도면 stage), the page server answers with this list i
 The 작업도면 page links here with 「📂 도면 목록」 (/?t=..&pick=1).
 
 Routes used: drawings (list + which one is open), open_drawing {id},
-new_drawing {name}, delete_drawing {id} (V311), test_drawing, switch {kind:'before'}, quit. (V364: show_app removed with the old program.)
+new_drawing {name}, delete_drawing {id} (V311), rename_drawing {id,name} (V607), test_drawing, switch {kind:'before'}, quit. (V364: show_app removed with the old program.)
 """
 
 
@@ -66,13 +66,13 @@ __SHARE_CSS__
 <div class="note" id="note"></div>
 <div class="sh-nick" id="nickBox" style="display:none"><b>내 별칭</b><input id="nick" maxlength="30" placeholder="예: 오렌지 · 김대리"><button class="btn" id="nickSave">저장</button><small id="nickNote">도면을 공유할 때 다른 사람에게 이 이름으로 보여요.</small></div>
 <section class="card">
-<h2>내 도면 <small id="count"></small><span class="r"><button class="btn" id="refresh">새로고침</button><button class="btn sh" id="selShare" disabled title="도면 줄을 먼저 누르세요">👥 공유</button><button class="btn sh" id="usersBtn" style="display:none" title="Google로 로그인한 사람 승인 · 차단 (관리자만)">👥 사용자 관리</button><button class="btn del" id="selDel" disabled title="도면 줄을 먼저 누르세요">🗑 삭제</button><span class="hsep"></span><button class="btn" id="test" title="여러 경우가 담긴 연습용 새 도면을 만들어 엽니다">🧪 테스트 도면</button><button class="btn" id="testBranch" title="함체 10개 · 3분기·4분기 · 중간 통과 · 고리 · 끊긴 코어 3개 예시 도면을 새로 만들어 엽니다">🧪 분기 예시 (10함체)</button></span></h2>
+<h2>내 도면 <small id="count"></small><span class="r"><button class="btn" id="refresh">새로고침</button><button class="btn sh" id="selShare" disabled title="도면 줄을 먼저 누르세요">👥 공유</button><button class="btn sh" id="usersBtn" style="display:none" title="Google로 로그인한 사람 승인 · 차단 (관리자만)">👥 사용자 관리</button><button class="btn" id="selRen" disabled title="도면 줄을 먼저 누르세요">✏ 이름 바꾸기</button><button class="btn del" id="selDel" disabled title="도면 줄을 먼저 누르세요">🗑 삭제</button><span class="hsep"></span><button class="btn" id="test" title="여러 경우가 담긴 연습용 새 도면을 만들어 엽니다">🧪 테스트 도면</button><button class="btn" id="testBranch" title="함체 10개 · 3분기·4분기 · 중간 통과 · 고리 · 끊긴 코어 3개 예시 도면을 새로 만들어 엽니다">🧪 분기 예시 (10함체)</button></span></h2>
 <div class="search"><input id="q" placeholder="도면 이름 찾기"></div>
 <ul id="list"><li class="empty">목록 불러오는 중…</li></ul>
 <div class="new"><input id="newName" maxlength="120" placeholder="새 도면 이름"><button class="btn" id="newBtn">새 도면 만들기</button></div>
 </section>
 <div class="msg" id="msg"></div>
-<div class="foot">도면 줄을 누르면 그 도면이 골라지고, 「열기」를 눌러야 작업도면으로 들어가요. 줄을 고른 뒤 위쪽 「👥 공유」·「🗑 삭제」를 누르면 그 도면에 적용돼요 (지금 열린 도면은 다른 도면을 먼저 연 뒤에 지워요). 지운 도면은 이 PC의 삭제 보관함에 보관돼요. 「👥 공유」로 다른 사람과 같이 쓸 수 있어요 (한 번에 한 명만 고치고, 그동안 다른 사람은 보기만).</div>
+<div class="foot">도면 줄을 누르면 그 도면이 골라지고, 「열기」를 눌러야 작업도면으로 들어가요. 줄을 고른 뒤 위쪽 「👥 공유」·「✏ 이름 바꾸기」(F2)·「🗑 삭제」를 누르면 그 도면에 적용돼요 (지금 열린 도면은 다른 도면을 먼저 연 뒤에 지워요). 지운 도면은 이 PC의 삭제 보관함에 보관돼요. 「👥 공유」로 다른 사람과 같이 쓸 수 있어요 (한 번에 한 명만 고치고, 그동안 다른 사람은 보기만).</div>
 </main>
 __SHARE_HTML__
 <script id="meta" type="application/json">__META__</script>
@@ -108,9 +108,12 @@ function openBtn(r){
 let selId=null;
 function selRow(){return rows.find(r=>r.id===selId)||null}
 function canDel(r){return !!r&&r.id!==state.current&&!r.default&&r.mine!==false}
+/* V607 도면 이름 바꾸기: 주인만 · PC 저장 방식은 열린 도면·기본 도면 빼고 */
+function canRen(r){return !!r&&r.mine!==false&&!r.default&&!(state.pc&&r.id===state.current)}
 function syncSel(){
   const r=selRow();if(!r)selId=null;
-  const sh=$('selShare'),de=$('selDel');
+  const sh=$('selShare'),de=$('selDel'),rn=$('selRen');
+  rn.disabled=!canRen(r)||busy;rn.title=!r?'도면 줄을 먼저 누르세요':(r.mine===false?'다른 사람 도면은 이름을 바꿀 수 없어요':(r.default?'기본 도면은 이름을 바꿀 수 없어요':(state.pc&&r.id===state.current?'지금 열린 도면은 다른 도면을 먼저 연 뒤에 바꿔요':`「${r.name}」 도면 이름을 바꿔요 (F2)`)));
   sh.style.display=state.shares?'':'none';
   sh.disabled=!r||!!r.local||busy;sh.title=!r?'도면 줄을 먼저 누르세요':(r.local?'PC에만 있는 도면은 서버에 올라간 뒤 공유할 수 있어요':`「${r.name}」 도면을 다른 사람과 같이 써요 · 고친 기록 보기`);
   de.disabled=!canDel(r)||busy;de.title=!r?'도면 줄을 먼저 누르세요':(r.id===state.current?'지금 열린 도면은 다른 도면을 먼저 연 뒤에 지워요':(r.default?'기본 도면은 지울 수 없어요':(r.mine===false?'다른 사람 도면은 지울 수 없어요':`「${r.name}」 도면을 지웁니다 (삭제 보관함에 보관)`)));
@@ -153,6 +156,26 @@ async function deleteIt(id){
     if(r.deleted){busy=false;rows=rows.filter(x=>x.id!==id);render();say(`「${row.name}」 도면을 지웠어요.`);load();return}
     waitDelete(id,row.name)}catch(e){say('프로그램과 연결이 끊겼어요',true);busy=false;render()}
 }
+async function renameIt(id){
+  if(busy)return;const row=rows.find(r=>r.id===id);if(!row)return;
+  const typed=prompt(`「${row.name}」 도면의 새 이름을 입력하세요. (최대 120자)`,row.name);if(typed==null)return;
+  const name=typed.replace(/\s+/g,' ').trim();if(!name){say('새 도면 이름을 입력하세요.',true);return}
+  if(name.length>120){say('도면 이름은 120자까지 쓸 수 있어요.',true);return}
+  if(name===row.name){say('이름이 그대로예요.');return}
+  if(rows.some(r=>r.id!==id&&r.name===name)&&!confirm(`같은 이름 「${name}」 도면이 이미 있어요. 그래도 이 이름으로 바꿀까요?`))return;
+  busy=true;render();say(`「${row.name}」 → 「${name}」 이름 바꾸는 중…`);
+  try{const r=await api('rename_drawing',{id,name});
+    if(!r.ok){say(r.error||'이름을 바꾸지 못했어요',true);busy=false;render();return}
+    if(r.done){busy=false;rows.forEach(x=>{if(x.id===id){x.name=r.name;if(r.id)x.id=r.id}});if(r.id&&selId===id)selId=r.id;render();say(`「${r.old||row.name}」 → 「${r.name}」 이름을 바꿨어요.`+(r.test?' (테스트 프로그램이라 이 PC에서만 바뀌어요)':''));load();return}
+    waitRename(id,row.name,name)}catch(e){say('프로그램과 연결이 끊겼어요',true);busy=false;render()}
+}
+async function waitRename(id,old,name){
+  try{const r=await api('drawings',{});if(r.ok){const d=r.value.rename;
+      if(d&&d.id===id&&d.status==='done'){state=r.value;rows=state.rows||rows;busy=false;render();say(`「${old}」 → 「${name}」 이름을 바꿨어요.`);return}
+      if(d&&d.id===id&&d.status==='failed'){state=r.value;rows=state.rows||rows;busy=false;render();say(d.error||'이름을 바꾸지 못했어요',true);return}}
+  }catch(e){}
+  setTimeout(()=>waitRename(id,old,name),700);
+}
 async function waitDelete(id,name){
   try{const r=await api('drawings',{});if(r.ok){const d=r.value.delete;
       if(d&&d.id===id&&d.status==='done'){state=r.value;rows=(state.rows||[]).filter(x=>x.id!==id);busy=false;render();say(`「${name}」 도면을 지웠어요.`);return}
@@ -166,6 +189,8 @@ $('list').onclick=e=>{const li=e.target.closest('li[data-id]');if(li){selId=li.d
 initUsersButton($('usersBtn'));
 $('selShare').onclick=()=>{const r=selRow();if(r&&!r.local)openSharePanel(r.id,r.name)};
 $('selDel').onclick=()=>{const r=selRow();if(canDel(r))deleteIt(r.id)};
+$('selRen').onclick=()=>{const r=selRow();if(canRen(r))renameIt(r.id)};
+document.addEventListener('keydown',e=>{if(e.key==='F2'&&!/INPUT|TEXTAREA/.test((e.target||{}).tagName||'')){const r=selRow();if(canRen(r)){e.preventDefault();renameIt(r.id)}}});
 $('q').oninput=render;$('refresh').onclick=async()=>{try{await api('drawings',{refresh:true})}catch(e){}load()};
 $('newBtn').onclick=async()=>{const name=$('newName').value.trim();if(!name){say('새 도면 이름을 입력하세요.',true);$('newName').focus();return}
   if(busy)return;busy=true;say('새 도면을 만드는 중…');

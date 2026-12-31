@@ -1,4 +1,15 @@
 # Telecom Core updater project
+## V607 / 261231.01v (user 2026-12-31: 「도면명 수정할수있게」)
+- Route rename_drawing {id ('' = open drawing), name} → App.work_view_rename_drawing. Cloud: CloudController.web_rename —
+  owner only (row.mine False refused), view-only open drawing refused, other-holder lock refused. Open drawing / never-sent /
+  test program: entry['name'] only (+persist, update_title); tick→capture sends it (synced_name != name). Other server drawing:
+  jobs.run load → save(same payload/sha, base_revision=loaded revision, note) → cache name+synced_name, base_revision advanced only
+  if it matched; status in web_drawings()['rename'] (page polls like delete). Test program never renames other server drawings.
+- PC mode: renames data/projects/<name>.sqlite3 + scenarios/<name>; open drawing and default telecom_core refused; value pc=True.
+- work_view_prefs_rename(old,new): route_boxes/measures/tally_checks keyed by drawing NAME move to the new name (never overwrite).
+  Any new per-drawing pref keyed by M.name must be added there.
+- UI: picker 「✏ 이름 바꾸기」 #selRen (canRen) + F2 + prompt(); work page ☰ 더보기 #tabRename + dblclick #fname → renameDrawing()
+  (updates M.name/#fname and moves the page's prefs keys). Check: check_drawing_rename.py.
 ## V606 / 261230.04v (user 2026-12-30: 「이 기본으로 계속 떠있는 이 화면 접을 수 있는」「이 안에 있는 걸 하나도 안 써」 = right panel when nothing is picked)
 - body.side-idle (separate from the saved V404 side-off) hides the side panel when nothing is selected. renderSide() → sideIdleUpdate():
   selection/newCable → open (sidePeek reset); selection cleared with sideTab unchanged → sideRest() (sideTab='check', folded);

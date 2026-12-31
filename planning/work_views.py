@@ -5955,7 +5955,7 @@ header.top .top-tools .tt.on{background:#fbbf24;color:#0e1a2f}
       <button class="btn-top quit-btn" style="display:none" id="tabQuit" title="저장하고 프로그램을 끝냅니다">⏻</button>
     </div>
     <div class="more-menu" id="moreMenu" hidden>
-      <div class="mm-g"><div class="mm-h">도면</div><button class="btn-top" id="fileIn" style="display:none" title="시스템 엑셀·CSV 파일을 넣어 함체를 만들어요 · 파일을 도면에 끌어다 놓아도 돼요 · 넣은 결과·오류·되돌리기도 여기서 봐요">📂 파일 넣기<span id="fileInCnt"></span></button><div class="mm-apps" id="appTabs" style="display:none"><button class="apptab on" id="tabWork" title="지금 보고 있는 HTML 작업도면">▦ 작업도면 <small>HTML</small></button><button class="apptab" id="tabPick" title="내 도면 목록에서 다른 도면을 고릅니다">📂 도면 목록</button><button class="apptab share" id="tabShare" title="이 도면을 다른 사람과 같이 써요 · 지금 쓰는 사람 · 고친 기록 (누가·언제·무엇을)">👥 공유</button><button class="apptab share" id="tabUsers" style="display:none" title="Google로 로그인한 사람 승인 · 차단 (관리자만)">👥 사용자 관리</button></div><button class="btn-top" id="reload" style="display:none" title="프로그램에서 고친 내용을 다시 불러옵니다">새로 고침</button><button class="btn-top kind" id="switchKind" style="display:none" title="프로그램에서 열린 도면을 현장반영 ↔ 후도면으로 바꿉니다"></button></div>
+      <div class="mm-g"><div class="mm-h">도면</div><button class="btn-top" id="fileIn" style="display:none" title="시스템 엑셀·CSV 파일을 넣어 함체를 만들어요 · 파일을 도면에 끌어다 놓아도 돼요 · 넣은 결과·오류·되돌리기도 여기서 봐요">📂 파일 넣기<span id="fileInCnt"></span></button><div class="mm-apps" id="appTabs" style="display:none"><button class="apptab on" id="tabWork" title="지금 보고 있는 HTML 작업도면">▦ 작업도면 <small>HTML</small></button><button class="apptab" id="tabPick" title="내 도면 목록에서 다른 도면을 고릅니다">📂 도면 목록</button><button class="apptab" id="tabRename" title="지금 열린 도면의 이름을 바꿔요 · 위쪽 도면 이름을 두 번 눌러도 돼요">✏ 도면 이름 바꾸기</button><button class="apptab share" id="tabShare" title="이 도면을 다른 사람과 같이 써요 · 지금 쓰는 사람 · 고친 기록 (누가·언제·무엇을)">👥 공유</button><button class="apptab share" id="tabUsers" style="display:none" title="Google로 로그인한 사람 승인 · 차단 (관리자만)">👥 사용자 관리</button></div><button class="btn-top" id="reload" style="display:none" title="프로그램에서 고친 내용을 다시 불러옵니다">새로 고침</button><button class="btn-top kind" id="switchKind" style="display:none" title="프로그램에서 열린 도면을 현장반영 ↔ 후도면으로 바꿉니다"></button></div>
       <div class="mm-g mm-tools" id="mmTools" style="display:none"><div class="mm-h">도구</div><div id="mmToolBtns"></div></div>
       <div class="mm-g"><div class="mm-h">복사 · 내보내기</div><button class="btn-top" id="copyAll" title="전도면·후도면 배정이 다른 칸을 엑셀에 붙여 넣을 수 있게 복사">절체 목록 복사</button><button class="btn-top" id="xlsxOut" style="display:none" title="지금 보고 있는 화면 그대로 엑셀 파일로 만들어요 (보기·보이는 연결 상자·같은 자리·같은 선) · 함체·케이블·연결 상자(글상자, 번호)·상자 잇는 선이 모두 엑셀 도형이라 엑셀에서 옮기고 고칠 수 있어요 · 다운로드 폴더에 저장하고 바로 열어요">📊 도면을 엑셀로</button></div>
       <div class="mm-g"><div class="mm-h">화면</div><button class="btn-top" id="allBoxReset" style="display:none" title="이 도면에서 끌어 옮긴 상자 위치를 모두 지우고 자동 자리로 돌려요">상자 위치 초기화</button><button class="btn-top" id="fit">전체 보기</button><button class="btn-top" id="sidePeekBtn" title="평소엔 접혀 있는 오른쪽 칸(작업도면 요약 · 할 일 · 입력 · 코어 찾기 · 더보기)을 열어요 · \ 키도 같아요">오른쪽 칸 열기</button><button class="btn-top" id="helpBtn" title="단축키 보기 (F1)">단축키</button></div>
@@ -12464,10 +12464,23 @@ async function quitProgram(){
   try{const r=await api('quit',{});if(!r.ok){toast(r.error||'종료하지 못했어요');return}}catch(e){toast('프로그램과 연결이 끊겼어요');return}
   document.body.innerHTML='<div style="display:grid;place-items:center;height:100vh;font-size:15px;color:#334155;text-align:center;line-height:1.7"><div><b style="font-size:18px">프로그램을 종료하고 있어요</b><br>서버 저장이 끝나면 닫혀요. 이 탭은 닫아도 돼요.<br><small style="color:#64748b">저장이 오래 걸려도 기다리면 저절로 닫혀요.</small></div></div>';
 }
-if(LIVE){/* V234: while this tab is open the program stays on; closing it ends the program. */try{if(window.EventSource)new EventSource('/api/live?t='+encodeURIComponent(M.token))}catch(e){};$('reload').onclick=reload;$('appTabs').style.display='';document.querySelectorAll('#moreMenu .mm-live').forEach(g=>g.style.display='');$('tabQuit').style.display='';$('tabQuit').onclick=quitProgram;$('tabPick').onclick=()=>{location.href='/?t='+encodeURIComponent(M.token)+'&pick=1'};$('tabTest').onclick=()=>makeTestDrawing('');$('tabTestBranch').onclick=()=>makeTestDrawing('branch');$('tabTestEr').onclick=()=>makeTestDrawing('er');$('tabIcon').onclick=makeDesktopIcon;$('tabUpd').onclick=updateNow;testChannelInit();setTimeout(()=>checkUpdate(true),4000);loadPrefs();setInterval(()=>checkUpdate(true),10*60*1000);showTestGuide()}
+if(LIVE){/* V234: while this tab is open the program stays on; closing it ends the program. */try{if(window.EventSource)new EventSource('/api/live?t='+encodeURIComponent(M.token))}catch(e){};$('reload').onclick=reload;$('appTabs').style.display='';document.querySelectorAll('#moreMenu .mm-live').forEach(g=>g.style.display='');$('tabQuit').style.display='';$('tabQuit').onclick=quitProgram;$('tabPick').onclick=()=>{location.href='/?t='+encodeURIComponent(M.token)+'&pick=1'};$('tabRename').onclick=renameDrawing;$('fname').ondblclick=renameDrawing;$('fname').title='두 번 누르면 도면 이름을 바꿔요';$('tabTest').onclick=()=>makeTestDrawing('');$('tabTestBranch').onclick=()=>makeTestDrawing('branch');$('tabTestEr').onclick=()=>makeTestDrawing('er');$('tabIcon').onclick=makeDesktopIcon;$('tabUpd').onclick=updateNow;testChannelInit();setTimeout(()=>checkUpdate(true),4000);loadPrefs();setInterval(()=>checkUpdate(true),10*60*1000);showTestGuide()}
 window.addEventListener('focus',()=>{if(LIVE&&!busy&&editN==null&&!newCable&&!document.querySelector('.infoform[open] input:focus'))reload(true)});
 
 /* copy for Excel */
+/* V607 도면 이름 바꾸기 (user 2026-12-31: 도면명 수정할수있게): 지금 열린 도면. 이 PC 화면 설정(상자 위치 등)도 새 이름으로 따라가요. */
+async function renameDrawing(){
+  const old=M.name||'';const typed=window.prompt('도면의 새 이름을 입력하세요. (최대 120자)',old);if(typed==null)return;
+  const name=typed.replace(/\s+/g,' ').trim();if(!name){toast('새 도면 이름을 입력하세요');return}
+  if(name.length>120){toast('도면 이름은 120자까지 쓸 수 있어요');return}
+  if(name===old){toast('이름이 그대로예요');return}
+  try{const r=await api('rename_drawing',{id:'',name});if(!r.ok){toast(r.error||'이름을 바꾸지 못했어요',4200);return}
+    M.name=r.name||name;$('fname').textContent=M.name;
+    try{for(const k of ['route_boxes','measures','tally_checks']){const d=prefs&&prefs[k];if(d&&(old in d)&&!(M.name in d)){d[M.name]=d[old];delete d[old]}}}catch(e){}
+    try{renderSide()}catch(e){}
+    toast(`「${old}」 → 「${M.name}」 이름을 바꿨어요`+(r.test?' (테스트 프로그램이라 이 PC에서만)':''),3200)}
+  catch(e){toast('프로그램과 연결이 끊겼어요',4200)}
+}
 function toast(t,ms){const e=$('toast');e.textContent=t;e.style.display='block';clearTimeout(toast.h);toast.h=setTimeout(()=>e.style.display='none',ms||2200)}
 function clip(text,label){
   const done=()=>toast(label+' 복사됨 · 엑셀에 붙여 넣으세요');

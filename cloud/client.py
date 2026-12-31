@@ -781,6 +781,7 @@ class CloudController:
         self.projects_id = None if getattr(app,'_work_view_html_start',False) else self.app.after(200,self.projects)
         self.web_catalog = None
         self.web_delete_state = None
+        self.web_rename_state = None
         self.web_catalog_at = 0
         self.web_catalog_error = ''
         # V327 공유 도면: one editor at a time. This program run's lock id; the
@@ -1579,6 +1580,7 @@ class CloudController:
                 'loading':loading and self.web_catalog is None,'busy':bool(self.jobs.busy),'switching':bool(self.switching),
                 'error':self.web_catalog_error,'email':self.session.profile.get('email',''),
                 'delete':getattr(self,'web_delete_state',None),
+                'rename':getattr(self,'web_rename_state',None),
                 'nickname':self.session.profile.get('nickname') or '','shares':bool(getattr(self,'web_shares',False)),
                 'refused':self.open_refused,'view':self.view_only()}
 
@@ -1731,6 +1733,101 @@ class CloudController:
             self.web_delete_state = None
             raise ValueError('서버와 연결 중입니다. 잠시 후 다시 누르세요.')
         return {'id':drawing_id,'deleted':False}
+
+    def web_rename(self, drawing_id, name):
+        """V607 도면 이름 바꾸기 (HTML 도면 목록 · 작업도면 ☰ 더보기).
+        Same rules as the old 「이름 변경」 button: the open drawing (or a drawing never
+        sent to the server) changes its name here and the next sync sends it; another
+        server drawing is loaded and saved again with only the new name (same payload,
+        same revision check). Only the owner renames; a drawing someone else is editing
+        is refused. Returns {id, old, name, done}; done False = the server step runs in
+        the background (web_rename_state)."""
+        try:
+            drawing_id = str(uuid.UUID(str(drawing_id or self.current or '')))
+        except ValueError:
+            raise ValueError('도면을 다시 골라 주세요.')
+        name = re.sub(r'\s+', ' ', str(name or '')).strip()
+        if not name:
+            raise ValueError('새 도면 이름을 입력하세요.')
+        if len(name) > 120:
+            raise ValueError('도면 이름은 120자까지 쓸 수 있어요.')
+        if self.access_lost or self.closing:
+            raise ValueError('서버 연결이 끊겼어요. 프로그램을 다시 실행하세요.')
+        if drawing_id in self.index.get('deleted',{}):
+            raise ValueError('삭제된 도면입니다.')
+        rows = {r['id']:r for r in (self.web_catalog or [])}
+        row = rows.get(drawing_id)
+        entry = self.index['docs'].get(drawing_id)
+        if row is None and entry is None:
+            raise ValueError('목록에 없는 도면입니다. 새로고침 후 다시 누르세요.')
+        if row is not None and row.get('mine') is False:
+            raise ValueError('다른 사람의 도면은 이름을 바꿀 수 없어요. 도면 주인에게 부탁하세요.')
+        old = (entry or {}).get('name') if (drawing_id == self.current and entry) else ((row or {}).get('name') or (entry or {}).get('name') or '')
+        if name == old:
+            return {'id':drawing_id,'old':old,'name':name,'done':True,'same':True}
+        if drawing_id == self.current and self.view_only():
+            raise ValueError(self.edit_block())
+        if row is not None and row.get('lock_email') and not row.get('lock_mine') and drawing_id != self.current:
+            raise ValueError('「'+str(row.get('lock_email'))+'」님이 이 도면을 쓰고 있어요. 그분이 닫은 뒤 바꿔 주세요.')
+        def renamed_here():
+            for item in (self.web_catalog or []):
+                if item['id'] == drawing_id:
+                    item['name'] = name
+            mover = getattr(self.app,'work_view_prefs_rename',None)
+            if callable(mover):
+                try:mover(old,name)
+                except Exception:pass
+        if drawing_id == self.current or (entry and int(entry.get('base_revision',0) or 0) == 0) or (CLOUD_TEST_CHANNEL and entry):
+            # The next capture sees synced_name != name and sends the drawing with the new name.
+            entry['name'] = name
+            self.persist()
+            renamed_here()
+            self.web_rename_state = {'id':drawing_id,'old':old,'name':name,'status':'done','error':''}
+            if drawing_id == self.current:
+                try:self.app.update_title()
+                except Exception:pass
+            return {'id':drawing_id,'old':old,'name':name,'done':True,'test':bool(CLOUD_TEST_CHANNEL)}
+        if CLOUD_TEST_CHANNEL:
+            raise ValueError('테스트 프로그램은 서버를 읽기만 해요. 이 도면을 먼저 열고 이름을 바꾸세요 (이 PC에서만 바뀌어요).')
+        if self.jobs.busy:
+            raise ValueError('서버와 연결 중입니다. 잠시 후 다시 누르세요.')
+        def work():
+            drawing = self.session.call('load',id=drawing_id)
+            result = self.session.call('save',id=drawing_id,name=name,
+                base_revision=drawing['revision'],operation_id=str(uuid.uuid4()),
+                payload=drawing['payload'],sha256=drawing['sha256'],note='도면 이름 변경: '+old+' → '+name)
+            return drawing['revision'],result
+        def saved(result):
+            try:
+                previous_revision,response = result
+                if not isinstance(response,dict) or response.get('name') != name:
+                    raise CloudError('서버에서 이름 변경을 확인하지 못했습니다.')
+                cached = self.index['docs'].get(drawing_id)
+                if cached:
+                    cached.update(name=name,synced_name=name)
+                    # Only the name changed on the server: a matching cache keeps its content baseline.
+                    if cached.get('base_revision') == previous_revision:
+                        cached['base_revision'] = response['revision']
+                    self.persist()
+                for item in (self.web_catalog or []):
+                    if item['id'] == drawing_id:
+                        item['revision'] = response.get('revision',item.get('revision'))
+                renamed_here()
+                self.web_rename_state = {'id':drawing_id,'old':old,'name':name,'status':'done','error':''}
+            except Exception as error:
+                failure(error)
+        def failure(error):
+            code = getattr(error,'code','') if isinstance(error,CloudError) else ''
+            if code in CONFLICT_CODES:
+                text = '다른 사람(또는 다른 PC)이 이 도면을 쓰고 있거나 방금 바꿨어요. 새로고침 후 다시 바꿔 주세요.'
+            else:
+                text = '이름을 바꾸지 못했어요. 도면 내용은 그대로예요. ' + cloud_error_text(error)
+            self.web_rename_state = {'id':drawing_id,'old':old,'name':name,'status':'failed','error':text}
+        self.web_rename_state = {'id':drawing_id,'old':old,'name':name,'status':'running','error':''}
+        if not self.jobs.run(work,saved,failure):
+            self.web_rename_state = None
+            raise ValueError('서버와 연결 중입니다. 잠시 후 다시 누르세요.')
+        return {'id':drawing_id,'old':old,'name':name,'done':False}
 
     def web_new(self, name):
         """V232: 새 도면 from the HTML list (same as the 「새 도면」 button, name typed in the page)."""
