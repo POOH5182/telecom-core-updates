@@ -1,6 +1,6 @@
 """V357: 방향키로 함체·연결 상자 옮기기 + 상자를 끌 때 연결된 상자와 가로·세로 일직선 보정 (user request).
 
-전도면: K A-B, R B-C (K 1~4 -> R 25~28). 함체 B를 고르고 → 누르면 격자 40칸만큼, Shift+↓ 는 200 옮겨지고
+전도면: K A-B, R B-C (K 1~4 -> R 25~28). 함체 B를 고르고 → 누르면 격자 120칸만큼(V609), Shift+↓ 는 600 옮겨지고
 0.4초 뒤 node_move 하나로 저장. 전체 연결 상자에서 상자를 고르고 ← 누르면 5 옮겨져 저장. K 상자를 R 상자와
 거의 같은 높이로 끌어 놓으면 정확히 같은 높이로 맞춰지고(초록 안내선), Alt를 누르고 끌면 그대로."""
 import json
@@ -82,14 +82,17 @@ const wait=ms=>new Promise(r=>setTimeout(r,ms));
   const xy=()=>pg.evaluate(b=>[N[b].x,N[b].y],B);
   const x0=await xy();
   await pg.keyboard.press('ArrowRight');await pg.keyboard.press('ArrowRight');
-  let x1=await xy();check(x1[0]===x0[0]+80&&x1[1]===x0[1],'two right presses = +80 (grid 40): '+JSON.stringify([x0,x1]));
-  await pg.keyboard.press('Shift+ArrowDown');x1=await xy();check(x1[1]===x0[1]+200,'Shift+down = +200: '+JSON.stringify(x1));
+  let x1=await xy();const g2=v=>Math.round(v/120)*120,xr=g2(g2(x0[0]+120)+120);/* V609: grid 120 */
+  check(x1[0]===xr&&x1[0]%120===0&&x1[0]-x0[0]>=180&&x1[1]===x0[1],'two right presses = two 120 grid steps: '+JSON.stringify([x0,x1]));
+  await pg.keyboard.press('Shift+ArrowDown');x1=await xy();check(x1[1]===g2(x0[1]+600),'Shift+down = +600 (120 x5): '+JSON.stringify(x1));
   check(edits.length===0,'nothing saved while keys are still moving');
   await wait(700);
-  check(edits.length===1&&edits[0].op==='node_move'&&edits[0].node===B&&edits[0].x===x0[0]+80&&edits[0].y===x0[1]+200,'one save after rest: '+JSON.stringify(edits));
+  check(edits.length===1&&edits[0].op==='node_move'&&edits[0].node===B&&edits[0].x===xr&&edits[0].y===g2(x0[1]+600),'one save after rest: '+JSON.stringify(edits));
   await pg.evaluate("toggleGrid()");await pg.keyboard.press('ArrowLeft');x1=await xy();
-  check(x1[0]===x0[0]+75,'grid off: left = -5: '+JSON.stringify(x1));
+  check(x1[0]===xr-5,'grid off: left = -5: '+JSON.stringify(x1));
   await pg.evaluate("toggleGrid()");await wait(600);
+  /* V609: grid 120 puts B elsewhere than the old 40 run did; put B back where the box part below was written for (475,200) */
+  await pg.evaluate(b=>{moveLocal(b,475,200,view);draw()},B);await wait(200);
   await pg.evaluate(()=>{select(null,null)});
   /* boxes */
   await pg.evaluate(()=>setView('before'));await wait(300);/* V548: 접속 보기 starts on (nothing saved) */await pg.evaluate(()=>{if(!(route&&route.all))document.getElementById('allBoxes').click()});

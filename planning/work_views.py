@@ -3592,7 +3592,7 @@ def _build_key(value):
     return str(value or '').strip().casefold()
 
 
-BUILD_GRID=40  # V391 (user): 표·파일로 만든 함체도 화면 40칸 격자 위에 (page GRID와 같음)
+BUILD_GRID=40  # V391 (user): 표·파일로 만든 함체도 40칸 격자 위에 (V609: 화면 GRID는 120, 만들 때 간격은 그대로 40)
 
 
 def _build_snap(v):
@@ -6315,7 +6315,7 @@ function setView(v){view=v;stage=null;corePick=null;const wasAll=route&&route.al
    Alt+` 케이블, Delete, Esc, Ctrl+Z/Y, Ctrl+F). 1·2·3 alone switch views; with Alt
    they no longer switch views. */
 const KEYS=[['↑ · ↓','현황 목록에서 코어를 누른 뒤 위·아래 코어로 넘기기 (도면을 누르면 다시 시설 옮기기)'],['1 · 2 · 3','전도면 · 후도면 · 실시간 작업 보기'],['[ · ]','차수 단계 앞·뒤 (1차 중 → 1차 후 → 2차 중 …)'],['Alt+1','+ 함체 (빈 곳 누르기)'],['Alt+2','+ RN'],['Alt+3','+ 가입자'],['Alt+`','+ 케이블 (시설 두 개 누르기)'],
-  ['Esc','한 칸씩 뒤로 (코어 경로 → 케이블 경로 → 선택 → 처음)'],['Shift+드래그','빈 곳을 끌어 함체 여러 개 고르기'],['Ctrl+클릭','함체를 하나씩 더하기·빼기 (여러 개 선택, Shift+클릭도 같아요) · 번호 상자도 같아요 (하나를 끌면 함께 옮겨져요)'],['코어 줄 → Shift+클릭','케이블 코어 목록에서 두 줄 사이 코어 모두 선택 · 경로 보라색 · 신호 한번에 바꾸기'],['방향키 ← ↑ → ↓','고른 함체·연결 상자를 한 칸씩 옮기기 (함체: 격자 켜짐 40 · 꺼짐 5, 상자: 5 · Shift를 같이 누르면 5배)'],['상자 끌기','연결된 상자와 가로·세로 일직선 근처면 딱 맞춰져요 (초록 안내선 · Alt 누르고 끌면 안 맞춤)'],['G','격자 맞추기 켜기·끄기'],['Delete','선택한 함체·케이블 삭제 (여러 개 고르면 한 번에) · 케이블 코어 줄을 고른 동안은 그 코어 내역 삭제 (Shift 범위면 범위 전부)'],['코어 줄 끌기','케이블 코어 목록에서 줄을 끌어 다른 번호 줄에 놓으면 그 번호로 옮겨요 (있으면 자리 바꿈 · 접속도 같이 / 내역만 고르기)'],['Ctrl+Z','실행취소 (보기의 도면)'],['Ctrl+Y','다시실행'],['Ctrl+F','찾기'],['\\','오른쪽 칸(요약·탭) 접기·펴기 · 화면 가운데 오른쪽 끝 「▶ 접기 / ◀ 펴기」 버튼도 같아요 · 아무것도 안 고르면 평소엔 접혀 있고 케이블·함체를 누르면 열려요'],['F1 · ?','단축키 보기']];
+  ['Esc','한 칸씩 뒤로 (코어 경로 → 케이블 경로 → 선택 → 처음)'],['Shift+드래그','빈 곳을 끌어 함체 여러 개 고르기'],['Ctrl+클릭','함체를 하나씩 더하기·빼기 (여러 개 선택, Shift+클릭도 같아요) · 번호 상자도 같아요 (하나를 끌면 함께 옮겨져요)'],['코어 줄 → Shift+클릭','케이블 코어 목록에서 두 줄 사이 코어 모두 선택 · 경로 보라색 · 신호 한번에 바꾸기'],['방향키 ← ↑ → ↓','고른 함체·연결 상자를 한 칸씩 옮기기 (함체: 격자 켜짐 120 · 꺼짐 5, 상자: 5 · Shift를 같이 누르면 5배)'],['상자 끌기','연결된 상자와 가로·세로 일직선 근처면 딱 맞춰져요 (초록 안내선 · Alt 누르고 끌면 안 맞춤)'],['G','격자 맞추기 켜기·끄기'],['Delete','선택한 함체·케이블 삭제 (여러 개 고르면 한 번에) · 케이블 코어 줄을 고른 동안은 그 코어 내역 삭제 (Shift 범위면 범위 전부)'],['코어 줄 끌기','케이블 코어 목록에서 줄을 끌어 다른 번호 줄에 놓으면 그 번호로 옮겨요 (있으면 자리 바꿈 · 접속도 같이 / 내역만 고르기)'],['Ctrl+Z','실행취소 (보기의 도면)'],['Ctrl+Y','다시실행'],['Ctrl+F','찾기'],['\\','오른쪽 칸(요약·탭) 접기·펴기 · 화면 가운데 오른쪽 끝 「▶ 접기 / ◀ 펴기」 버튼도 같아요 · 아무것도 안 고르면 평소엔 접혀 있고 케이블·함체를 누르면 열려요'],['F1 · ?','단축키 보기']];
 function toggleHelp(open){const h=$('help');const on=open===undefined?!h.classList.contains('open'):open;
   h.innerHTML=`<div class="box"><h3>단축키</h3><table>${KEYS.map(k=>`<tr><td>${k[0].split(' · ').map(x=>`<kbd>${esc(x)}</kbd>`).join(' ')}</td><td>${esc(k[1])}</td></tr>`).join('')}</table><div style="text-align:right;margin-top:12px"><button class="mini" id="helpClose">닫기 (Esc)</button></div></div>`;
   h.classList.toggle('open',on);if(on)$('helpClose').onclick=()=>toggleHelp(false);}
@@ -6873,7 +6873,7 @@ function boxGuide(d,sn){const old=$('boxGuide');if(old)old.remove();if(!d||!sn||
   if(sn.gx)el('line',{...st,class:'guide-v',x1:x,y1:Math.min(y,sn.gx.y)-40,x2:x,y2:Math.max(y,sn.gx.y)+40},g);
   if(sn.gy)el('line',{...st,class:'guide-h',x1:Math.min(x,sn.gy.x)-60,y1:y,x2:Math.max(x,sn.gy.x)+60,y2:y},g)}
 /* V357 (user: 함체나 연결상자 키보드로 이동): arrow keys move the picked / Ctrl-selected boxes (5, Shift 25) or
-   the selected 함체 (Ctrl 여러 개 포함; 격자 켜짐 40칸, 꺼짐 5; Shift x5). The page moves at once and saves
+   the selected 함체 (Ctrl 여러 개 포함; 격자 켜짐 120칸(V609), 꺼짐 5; Shift x5). The page moves at once and saves
    once the keys rest (0.4 s), one save per burst. */
 let keyMoveT=null,keyMoveView='before';const keyMoveNodes=new Set(),keyMoveBoxes=new Map();
 function keyMove(k,big){
@@ -9473,7 +9473,7 @@ function renderTools(){
   box.querySelectorAll('button[data-t]').forEach(b=>b.onclick=()=>setTool(b.dataset.t));
   const mm=$('mmToolBtns');
   if(mm){$('mmTools').style.display='';
-    mm.innerHTML=`<button class="btn-top${locked?' on':''}" id="allLock" title="${targetName()}의 함체 전체 잠금">${locked?'🔒 전체 잠김 (풀기)':'🔓 전체 잠금'}</button><button class="btn-top${gridOn?' on':''}" id="gridBtn" title="함체를 40칸 격자에 맞춰 움직여요 (G로 켜기/끄기)">${gridOn?'격자 켜짐 (끄기)':'격자'} <kbd>G</kbd></button>`+
+    mm.innerHTML=`<button class="btn-top${locked?' on':''}" id="allLock" title="${targetName()}의 함체 전체 잠금">${locked?'🔒 전체 잠김 (풀기)':'🔓 전체 잠금'}</button><button class="btn-top${gridOn?' on':''}" id="gridBtn" title="함체를 큰 격자(120, 예전 9칸을 한 칸)에 맞춰 움직여요 (G로 켜기/끄기)">${gridOn?'격자 켜짐 (끄기)':'격자'} <kbd>G</kbd></button>`+
       (view!=='after'?`<button class="btn-top${cutPick?' on':''}" id="cutBtn" title="켜고 케이블을 누를 때마다 기설 → 절단 → 철거 → 기설로 바뀌어요. 옆 「절단 판정」 탭에 코어마다 절단절체·코어절체·그냥 절단이 나와요.">${cutPick?'✂ 자를 케이블 고르는 중 (끄기)':'✂ 자를 케이블'}</button>`:'')+
       (view==='before'?`<button class="btn-top${overwriteOn?' on':''}" id="owBtn" title="켜면 이미 연결된 코어도 옛 연결을 끊고 새로 이어요. 코어ID·내역은 그대로예요.">${overwriteOn?'✎ 현장선번 덮어쓰기 중 (끄기)':'현장선번 덮어쓰기'}</button>`:'');
     $('allLock').onclick=toggleAllLock;$('gridBtn').onclick=toggleGrid;
@@ -9532,11 +9532,11 @@ function moveLocal(id,x,y,v){
 }
 /* V219 격자 맞추기 (G): facilities snap to a 20 grid when dropped */
 /* V257 (사용자 요청 「칸에 맞춰 딱딱」): 격자 40칸, 처음부터 켜짐 (G로 끌 수 있음). */
-const GRID=40;let gridOn=(()=>{try{return localStorage.getItem('workview.grid40')!=='0'}catch(e){return true}})();
+const GRID=120;/* V609 (user 「한칸한칸이 너무작아. 9칸을 하나로」): 가로3×세로3 = 40칸 9개를 한 칸으로 → 120 */let gridOn=(()=>{try{return localStorage.getItem('workview.grid40')!=='0'}catch(e){return true}})();
 function snapV(v){return gridOn?Math.round(v/GRID)*GRID:v}
 /* V248: no hidden wall at the top/left (was 40): 함체 can go anywhere the screen shows */
 const WV_COORD=100000;function wvCoord(v){return Math.round(Math.max(-WV_COORD,Math.min(WV_COORD,+v||0)))}
-function toggleGrid(){gridOn=!gridOn;try{localStorage.setItem('workview.grid40',gridOn?'1':'0')}catch(e){}renderTools();draw();toast(gridOn?'격자 맞추기 켬 · 함체가 40칸 격자에 딱딱 맞춰 움직여요':'격자 맞추기 끔 · 자유롭게 움직여요')}
+function toggleGrid(){gridOn=!gridOn;try{localStorage.setItem('workview.grid40',gridOn?'1':'0')}catch(e){}renderTools();draw();toast(gridOn?'격자 맞추기 켬 · 함체가 큰 격자(120)에 딱딱 맞춰 움직여요':'격자 맞추기 끔 · 자유롭게 움직여요')}
 let moveChain=Promise.resolve(),movesPending=0;
 function sendMove(body,label){
   movesPending++;

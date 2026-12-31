@@ -40,7 +40,7 @@ class WorkCoresTests(unittest.TestCase):
 
     def test_page(self):
         page=self.app.work_view_text(live='T')
-        for name in ('function workCoresBox','작업코어','신호없음',"workview.grid40",'const GRID=40'):self.assertIn(name,page)
+        for name in ('function workCoresBox','작업코어','신호없음',"workview.grid40",'const GRID=120'):self.assertIn(name,page)
         print('PASS page has the work core list and the 40 grid')
 
     def test_browser(self):
@@ -67,7 +67,7 @@ function check(c,m){if(!c){console.log('FAIL '+m);process.exit(1)}}
   await pg.route('**/api/**',r=>r.fulfill({status:200,contentType:'application/json',body:JSON.stringify({ok:true})}));
   await pg.route('http://local.test/',r=>r.fulfill({status:200,contentType:'text/html; charset=utf-8',body:html}));
   await pg.goto('http://local.test/');
-  check(await pg.evaluate('gridOn&&GRID===40'),'grid on by default');
+  check(await pg.evaluate('gridOn&&GRID===120'),'grid on by default');
   await pg.evaluate(()=>{setView('before');renderAll()});
   let t=await pg.innerText('#wcBox');
   check(t.includes('ON1')&&t.includes('OFF2')&&t.includes('NOSIG3')&&t.includes('신호 ON 1')&&t.includes('신호없음 2'),'before list: '+t);

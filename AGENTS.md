@@ -1,4 +1,9 @@
 # Telecom Core updater project
+## V609 / 261231.03v (user 2026-12-31: 「함체 옮기는데 한칸한칸이 너무작아. 9칸을 하나로 해줘」)
+- HTML 작업도면 const GRID 40 -> 120 (3x3). snapV/grid pattern/arrow-key step/node_add all use GRID, so one constant.
+  Snap is absolute (round to multiple of 120), so old nodes on 40 jump onto 120 only when moved. localStorage key
+  'workview.grid40' kept (user's on/off). BUILD_GRID (표·파일 만들기 spacing) stays 40 on purpose. Check: check_grid_big.py;
+  check_key_move_snap / check_work_cores updated to 120.
 ## V608 / 261231.02v (user 2026-12-31: 「함체명 읽을때 네모 코어연결정보는 제외하고 읽어」 — screenshot name 「■ 코어연결정보 1543F313#2」)
 - The 이름_규격_ID text sat in the same cell as the 「■ 코어연결정보」 label. work_view_strip_label / JS fiStripLabel drop a leading
   label (기호 ■□◆● etc. + 코어연결정보·연결선로·함체 이름/명, spaces allowed) from the parsed name.
