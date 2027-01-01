@@ -6610,8 +6610,13 @@ function routeClip(items,max,rows){
   if(i<items.length)cur+=` … 외 ${items.length-i}`;
   if(cur)lines.push(cur);return lines.length?lines:['-'];
 }
+/* V611 (user 2026-12-31: 「케이블클릭하면 접속보기 안눌렀는데 이 접속보기가 안나오게」): a plain cable click (접속 보기 off →
+   cable route, route.all false) draws no number boxes any more; 접속 보기 on (route.all) keeps them. routeBoxCable = true only
+   for older browser checks that still measure the cable-route boxes. Instead each route cable gets a 「N/규격C」 pill (routeUse). */
+let routeBoxCable=false;
 function routeBoxes(){
   if(coreOnly())return;
+  if(route&&!route.all&&!routeBoxCable)return;
   const f=routeShow(),stops=(f?f.stops:route&&route.stops)||[];let list=(f?f.splices:route&&route.splices)||[];if(!list.length&&!stops.length)return;
   if(route&&route.all&&cables.some(c=>c.role==='철거'||c.role==='절단')){const ws=routeWorkSet();list=list.map(sp=>({...sp,pairs:sp.pairs.map(p=>[p[0],p[1],p[2],!routeIsWork(ws,sp.frm,p[0])&&!routeIsWork(ws,sp.to,p[1])?1:0])}))}
   const gR=el('g',{class:'route-boxes'},world);
@@ -7292,7 +7297,7 @@ function draw(){flowArrowBudget=FLOW_ARROW_MAX;try{renderAllBtn()}catch(e){}
       msel.clear();nodeClickClear();select('node',n.id)});
     g.addEventListener('contextmenu',e=>openCtx('node',n,e));
   });
-  fieldBadges();routeLabels();traceNums();coreCard();routeBoxes();prioMarks();stopDots();nodeRouteLabels();
+  fieldBadges();routeLabels();routeUse();traceNums();coreCard();routeBoxes();prioMarks();stopDots();nodeRouteLabels();
   /* V311 (user: 축소하면 연결상자가 함체 이름을 가림 -> 함체가 제일 위): number boxes go under the 함체 layer */
   /* V550 (user 2026-12-28: 접속보기 상자가 RN 이름 뒤에 있어 안 보임 → 상자를 최상단으로): replaces V311 (boxes under 함체);
      moved to the very top at the end of draw() (after fixLabels and port tags). */
@@ -7566,6 +7571,30 @@ function coreCardPlace(){
   box.style.top=top+'px'}
 window.addEventListener('resize',()=>coreCardPlace());
 function traceNumText(list){const a=list.slice(0,4).join('·');return a+(list.length>4?'…':'')+'번'}
+/* V611 (user 2026-12-31: 「케이블 클릭시 케이블마다 몇C씩 쓰는지 표시」, 예시 「다」): with a cable route on screen (접속 보기 off) every
+   cable on the route shows a white pill 「쓰는수/규격C」 + a small bar in the cable's spec colour, in place of its spec pill.
+   쓰는수 = the clicked cable's cores that run through that cable (route splices, phase chip / core pick followed); the clicked
+   cable itself = its cores with an ID or 내역 (phase chip = that phase). Class trace-num so zoom/overlap/spec-hide rules apply. */
+function routeUseCounts(){
+  if(!route||route.all||coreOnly()||!C[route.cable])return null;
+  const f=routeShow(),list=(f?f.splices:route.splices)||[],m={};
+  const add=(cid,n)=>{if(!cid||String(cid).startsWith('PORT:')||cid===route.cable)return;(m[cid]=m[cid]||new Set()).add(n)};
+  list.forEach(sp=>sp.pairs.forEach(p=>{add(sp.frm,p[0]);add(sp.to,p[1])}));
+  const out={};Object.entries(m).forEach(([k,v])=>out[k]=v.size);
+  const ph=routePhNums();out[route.cable]=ph?ph.length:(cores[route.cable]||[]).filter(r=>r.b||r.a).length;
+  return out}
+function routeUse(){
+  const cnt=routeUseCounts();if(!cnt)return;
+  const gU=el('g',{class:'route-use'},world);
+  cables.filter(shown).forEach(c=>{const u=cnt[c.id];if(u==null||!(c.lab||c.mid))return;
+    const [x,y]=c.lab||c.mid,n=+c.size||parseInt(c.spec,10)||0,col=specColor(c),t=n?`${u}/${n}C`:`${u}C`,tw=t.length*7.9,bw=n?22:0,w=Math.max(46,tw+bw+(bw?28:20)),x1=x-w/2;
+    const g=el('g',{class:'trace-num use-pill','data-cable':c.id,'data-use':u,'data-cap':n,'data-x':x,'data-y':y,'pointer-events':'none'},gU);
+    el('rect',{x:x1,y:y-13,width:w,height:26,rx:13,fill:'#fff',stroke:col,'stroke-width':2.5},g);
+    const tx=el('text',{x:x1+10+tw/2,y,'dominant-baseline':'central','text-anchor':'middle','font-size':12.5,'font-weight':'bold',fill:col,'font-family':'var(--font)'},g);tx.textContent=t;
+    if(n){const bx=x1+w-10-bw;el('rect',{class:'use-bar',x:bx,y:y-4,width:bw,height:8,rx:4,fill:'#e2e8f0'},g);
+      el('rect',{class:'use-fill',x:bx,y:y-4,width:Math.max(u?3:0,bw*Math.min(1,u/n)),height:8,rx:4,fill:col},g)}
+    el('title',{},g).textContent=`${cableName(c)} · ${c.id===route.cable?'이 케이블에서 쓰는 코어':'누른 케이블 코어가 지나가는 수'} ${u}개${n?` / ${n}C`:''}`});
+}
 function traceNums(){
   const nm=traceResult&&traceResult.nums;if(!nm||!traceSet.size)return;
   const gT=el('g',{class:'trace-nums'},world);

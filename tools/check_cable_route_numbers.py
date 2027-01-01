@@ -130,6 +130,30 @@ function check(c,m){if(!c){console.log('FAIL '+m);process.exit(1)}}
   /* V282: every number is written, no 「외」 */
   const cl=await pg.evaluate("routeClip(Array.from({length:40},(_,i)=>String(i*2+1)),22,999)");
   check(!cl.join('').includes('외')&&cl.join(' ').split(',').filter(x=>x.trim()).length===40,'all numbers: '+JSON.stringify(cl));
+  /* V611 (user: 접속 보기 안 켰으면 케이블 눌러도 번호 상자 없음 + 케이블마다 「쓰는수/규격C」 막대, 예시 「다」) */
+  {await pg.evaluate(()=>{select(null,null);setView('before')});const U=String(__U__);
+    await pg.evaluate(k=>{document.querySelector(`g.cable[data-id="${k}"]`).dispatchEvent(new MouseEvent('click',{bubbles:true}))},K);
+    await pg.waitForFunction(k=>route&&route.cable===k&&document.querySelectorAll('g.use-pill').length>0,K,{timeout:5000}).catch(()=>{});
+    const u=await pg.evaluate(()=>({all:!!(route&&route.all),boxes:document.querySelectorAll('g.route-box').length,
+      pills:Object.fromEntries([...document.querySelectorAll('g.use-pill')].map(g=>[g.dataset.cable,g.querySelector('text').textContent])),
+      bars:[...document.querySelectorAll('g.use-pill')].map(g=>+g.querySelector('rect.use-fill').getAttribute('width')/+g.querySelector('rect.use-bar').getAttribute('width')),
+      plain:[...document.querySelectorAll('g.use-pill')].map(g=>{const L=document.querySelector(`g.lab-c[data-cid="${g.dataset.cable}"]`);return L?L.style.display:'none'})}));
+    const want={[K]:'8/12C',[R]:'5/36C',[T]:'2/12C',[U]:'4/12C'};
+    check(!u.all&&u.boxes===0,'V611 no number boxes with 접속 보기 off: '+JSON.stringify(u));
+    check(JSON.stringify(Object.keys(u.pills).sort().map(k=>[k,u.pills[k]]))===JSON.stringify(Object.keys(want).sort().map(k=>[k,want[k]])),'V611 use pills: '+JSON.stringify(u.pills)+' want '+JSON.stringify(want));
+    check(u.bars.every(x=>x>0&&x<=1),'V611 bars: '+JSON.stringify(u.bars));
+    check(u.plain.every(x=>x==='none'),'V611 plain spec pill hidden under the use pill: '+JSON.stringify(u.plain));
+    /* one core picked -> purple core pills only, no use pills */
+    await pg.keyboard.press('Escape');await pg.waitForTimeout(100);
+    const gone=await pg.evaluate(()=>{select(null,null);return document.querySelectorAll('g.use-pill').length});
+    check(gone===0,'V611 use pills gone after clearing: '+gone);
+    /* 접속 보기 on (route.all) keeps the boxes */
+    await pg.evaluate(()=>showAllBoxes(true));await pg.waitForFunction("route&&route.all&&document.querySelectorAll('g.route-box').length>0",null,{timeout:5000}).catch(()=>{});
+    const allB=await pg.evaluate(()=>({n:document.querySelectorAll('g.route-box').length,use:document.querySelectorAll('g.use-pill').length}));
+    check(allB.n>0&&allB.use===0,'V611 접속 보기 on keeps boxes, no use pills: '+JSON.stringify(allB));
+    await pg.evaluate(()=>{allWant=false;route=null;select(null,null);draw()});
+    console.log('PASS V611 cable click: no boxes, use pills 8/12C 5/36C 2/12C 4/12C');}
+  await pg.evaluate(()=>{routeBoxCable=true});  /* older V278~V553 box-layout checks below measure the cable-route boxes */
   for(const v of ['before','during','after']){
     await pg.evaluate(v=>{select(null,null);setView(v)},v);
     if(!(await pg.$(`g.cable[data-id="${K}"]`))){console.log('SKIPVIEW '+v);continue}

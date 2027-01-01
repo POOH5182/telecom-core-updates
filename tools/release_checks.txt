@@ -50,7 +50,7 @@ tools/check_trace_core_numbers.py | 코어 누르면 경로의 케이블마다 �
 tools/check_node_panel_trim.py | 함체 패널에 시설 안 접속·연결된 케이블 목록 없음 검증 | 1
 tools/check_tools_drag.py | 맨 위 줄 작은 만들기 단추(선택·함체·RN·가입자·케이블), 나머지 도구·파일 넣기는 ☰ 더보기, 지금 도구 줄·끄기, 좁은 창 안 겹침 검증 | 2
 tools/check_key_move_snap.py | 방향키로 함체·연결 상자 옮기기 + 상자 끌 때 연결 상자와 가로·세로 일직선 맞춤 검증 | 2
-tools/check_cable_route_numbers.py | 케이블 누르면 경로 함체마다 케이블별 번호 상자 + 연결 화살표(작업전·중·후) 검증 | 2
+tools/check_cable_route_numbers.py | 케이블 누르면 접속 보기 꺼짐이면 번호 상자 없이 케이블마다 쓰는수/규격C 막대, 켜짐·옛 상자 배치(작업전·중·후) 검증 | 2
 tools/check_after_mismatch_tile.py | 작업후 현황 불일치 정리 칸(연결됨·내역 다름 경로 수, 목록, 경로 내역 맞추기) 검증 | 2
 tools/check_after_final_confirm.py | 후도면 현황 새로 만들기(전도면 완료 중 신호없음 제외 · 완료/미완료/불일치정리 · 최종확인 · 정리완료) 검증 | 4
 tools/check_after_lock_bundle.py | 후도면 최종확인 한번에·미완료 묶음 자동 배치로 고치기·확정 잠금과 풀림 알림 검증 | 4

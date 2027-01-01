@@ -1,4 +1,12 @@
 # Telecom Core updater project
+## V611 / 270101.01v (user 2026-12-31: 「케이블클릭하면 접속보기 안눌렀는데 이 접속보기가 안나오게」「케이블 클릭시 케이블마다 몇C씩 쓰는지 표시」, 예시안 「다」 = 쓰는수/규격 + 막대)
+- routeBoxes() returns when route && !route.all (plain cable click, 접속 보기 off) unless `routeBoxCable` (test-only flag, default false).
+  접속 보기 on (route.all) boxes unchanged. Old checks that measure cable-route boxes set routeBoxCable=true (check_cable_route_numbers
+  after the V611 block, check_trace_flow).
+- routeUse() (called before traceNums in draw): g.route-use > g.trace-num.use-pill per route cable, white pill 「u/nC」 + bar (rect.use-bar /
+  rect.use-fill) in specColor; pointer-events none. Counts routeUseCounts(): other cables = distinct numbers on that cable in
+  routeShow()/route.splices (PORT: skipped); clicked cable = rows with b||a (phase chip → routePhNums length). Hidden when coreOnly().
+  Class trace-num on purpose → fixLabels moves it off 함체/labels and hides the plain spec pill (V561). Check: check_cable_route_numbers.
 ## V610 / 261231.04v (user 2026-12-31: 「함체사이에 케이블 2조가 지나가는데 케이블이 잘 안보여」「원래는 잘보이는데 도면을 축소하니깐 안보임」, 예시안 → 「가로 해줘」 = 가안 축소해도 간격 유지; 3조도 같은 방식)
 - Cause: ppath gap P_GAP=26 is in drawing units (shrinks when zoomed out) while cableWidthFit keeps each line >= 8px on screen
   → 2~3 parallel cables merged into one line. Fix (work_views.py JS): parK = parStep(labK) (1 below 26/14 ≈ 1.86x, then 1.2^n steps);

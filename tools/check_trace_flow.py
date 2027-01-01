@@ -121,18 +121,20 @@ function check(c,m){if(!c){console.log('FAIL '+m);process.exit(1)}}
   const s2=await pg.evaluate("({dash:document.querySelectorAll('path.trace-flow').length,arrows:document.querySelectorAll('path.trace-arrow').length})");
   check(s2.dash===0&&s2.arrows===0,'no direction -> no dashes, no arrows: '+JSON.stringify(s2));
   /* V418: cable click (전체 경로) = route colour flows outward from the clicked cable K (two halves), R from B */
+  /* V611: a plain cable click draws no number boxes any more (check_cable_route_numbers); the box checks below turn them back on */
+  await pg.evaluate(()=>{routeBoxCable=true});
   await pg.evaluate(k=>{clearRowTrace();select('cable',k);autoRoute(C[k])},K);
   await pg.waitForFunction(k=>route&&route.cable===k,K,{timeout:5000}).catch(()=>{});
   const r1=await pg.evaluate(([K,R])=>({mid:document.querySelectorAll(`g.cable[data-id="${K}"] g.flow-arrows[data-ends="b"]`).length,
     ra:__arw(`g.cable[data-id="${R}"]`).map(a=>a[1]),
-    glow:document.querySelectorAll('path.route-glow').length,boxes:document.querySelectorAll('g.route-boxes g').length}),[K,R]);
-  check(r1.mid===0&&r1.glow>=2&&r1.boxes>0,'cable route: K goes on only at B -> one way (V533), boxes shown: '+JSON.stringify(r1)+' '+errors.join('|'));
+    glow:document.querySelectorAll('path.route-glow').length,boxes:document.querySelectorAll('g.route-boxes g').length,use:document.querySelectorAll('g.use-pill').length}),[K,R]);
+  check(r1.mid===0&&r1.glow>=2&&r1.boxes>0&&r1.use>=2,'cable route: K goes on only at B -> one way (V533), boxes shown: '+JSON.stringify(r1)+' '+errors.join('|'));
   check(r1.ra.length>=1&&r1.ra.every(t=>Math.abs(rot(t)-90)<5),'route: R runs on from B to C: '+r1.ra.join(' / '));
   /* one core picked inside that route: boxes, end pills and the route glow step aside, purple path only */
   await pg.click('tr[data-row="1"]');
   await pg.waitForFunction("traceResult&&routeCore===1",null,{timeout:5000}).catch(()=>{});
-  const r2=await pg.evaluate("({only:coreOnly(),boxes:document.querySelectorAll('g.route-boxes').length,glow:document.querySelectorAll('path.route-glow').length,flow:document.querySelectorAll('g.flow-arrows').length,badges:document.querySelectorAll('g.trace-num').length})");
-  check(r2.only&&r2.boxes===0&&r2.glow===0&&r2.flow>=2&&r2.badges>=2,'single core: no boxes / route glow, purple path + N badges: '+JSON.stringify(r2));
+  const r2=await pg.evaluate("({only:coreOnly(),boxes:document.querySelectorAll('g.route-boxes').length,glow:document.querySelectorAll('path.route-glow').length,flow:document.querySelectorAll('g.flow-arrows').length,badges:document.querySelectorAll('g.trace-num').length,use:document.querySelectorAll('g.use-pill').length})");
+  check(r2.only&&r2.use===0&&r2.boxes===0&&r2.glow===0&&r2.flow>=2&&r2.badges>=2,'single core: no boxes / route glow, purple path + N badges: '+JSON.stringify(r2));
   await pg.keyboard.press('Escape');
   const r3=await pg.evaluate("({boxes:document.querySelectorAll('g.route-boxes g').length,glow:document.querySelectorAll('path.route-glow').length})");
   check(r3.boxes>0&&r3.glow>=2,'Esc back to the cable brings the boxes back: '+JSON.stringify(r3));
